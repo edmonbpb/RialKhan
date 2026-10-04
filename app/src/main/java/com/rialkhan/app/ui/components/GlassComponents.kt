@@ -249,6 +249,12 @@ fun PersianAmountCard(
     var copiedToClipboard by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    // DEFECT 3 — `formattedToman` and `formattedRial` are the engine's latin-digit machine strings
+    // (`PersianNumberUtil.formatWithCommas` output). This card is the money figure the user reads, so
+    // it prints Persian digits through the same path the bento tiles use, and the copied text with it.
+    val tomanFa = persianDigits(result.formattedToman)
+    val rialFa = persianDigits(result.formattedRial)
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         GlassCard(
             modifier = modifier.fillMaxWidth(),
@@ -300,7 +306,7 @@ fun PersianAmountCard(
                         onClick = {
                             clipboardManager.setText(
                                 AnnotatedString(
-                                    "${result.formattedToman} تومان\n${result.formattedRial} ریال\n" +
+                                    "$tomanFa تومان\n$rialFa ریال\n" +
                                         "به حروف: ${result.tomanWords} تومان",
                                 ),
                             )
@@ -322,7 +328,7 @@ fun PersianAmountCard(
                 Spacer(modifier = Modifier.height(Space.X2L))
 
                 Text(
-                    text = result.formattedToman,
+                    text = tomanFa,
                     fontSize = fs(32),
                     fontWeight = FontWeight.Black,
                     color = palette.primary,
@@ -356,7 +362,7 @@ fun PersianAmountCard(
                         )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "${result.formattedRial} ریال",
+                            text = "$rialFa ریال",
                             fontSize = fs(15),
                             fontWeight = FontWeight.Bold,
                             color = palette.onSurface,

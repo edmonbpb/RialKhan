@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug-only label: keeps this build distinguishable on a shared test phone. -->
+    <string name="app_name">ریال‌خوان (آزمایش)</string>
+</resources>

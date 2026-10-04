@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
@@ -180,3 +181,18 @@ fun RadioDot(
             .background(if (selected) color else Color.Transparent, CircleShape),
     )
 }
+
+/**
+ * DEFECT 3 (TEST_PLAN.md section 1, PRD.md section 4.2) — the single path for money digits on screen.
+ *
+ * [PersianNumberUtil.formatWithCommas] groups correctly but still returns ASCII `0-9`, and
+ * `ConversionResult.formattedToman` / `formattedRial` are built from it, so the result card printed
+ * latin digits while the bento tiles beside it printed Persian ones. In a Persian financial app the
+ * money figure is the one number that must not be ambiguous, so every grouped amount the user reads
+ * goes through here — the same pair the tiles already use (`BentoGridDashboard.kt:49`).
+ */
+fun persianAmount(value: Long): String =
+    PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(value))
+
+/** Persian digits for text the engine has already grouped and punctuated. */
+fun persianDigits(value: String): String = PersianNumberUtil.toPersianDigits(value)

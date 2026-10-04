@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rialkhan.app.data.model.ConversionResult
-import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
@@ -62,8 +61,12 @@ fun FloatingFinancialIsland(
 ) {
     val palette = LocalThemeColors.current
     val clipboard = LocalClipboardManager.current
+    // DEFECT 3 — the copied/shared reading is money the user reads on screen, so it carries Persian
+    // digits like the figure above it. `formattedToman`/`formattedRial` are the engine's latin-digit
+    // machine strings; PersianNumberUtil.parseAmount accepts both glyph sets, so pasting this back in
+    // still reads.
     val shareText = result?.let {
-        "${it.formattedToman} تومان\n${it.formattedRial} ریال\nبه حروف: ${it.tomanWords}"
+        "${persianDigits(it.formattedToman)} تومان\n${persianDigits(it.formattedRial)} ریال\nبه حروف: ${it.tomanWords}"
     }.orEmpty()
 
     val counter = remember { Animatable(0f) }
@@ -111,8 +114,10 @@ fun FloatingFinancialIsland(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.Bottom,
                 ) {
+                    // DEFECT 3 — this is the figure the screen exists to show, so it is printed with the
+                    // same Persian grouped digits the bento tiles use, never the engine's latin ones.
                     Text(
-                        text = PersianNumberUtil.formatWithCommas(counted),
+                        text = persianAmount(counted),
                         fontSize = fs(40),
                         fontWeight = FontWeight.Black,
                         color = palette.primary,
@@ -136,7 +141,7 @@ fun FloatingFinancialIsland(
                 if (current.remainderRial > 0L) {
                     Spacer(modifier = Modifier.height(Space.Small))
                     Text(
-                        text = "باقی‌مانده: ${current.remainderRial} ریال (نیم‌تومان‌ها)",
+                        text = "باقی‌مانده: ${persianAmount(current.remainderRial)} ریال (نیم‌تومان‌ها)",
                         fontSize = fs(11),
                         color = palette.onSurfaceVariant,
                     )

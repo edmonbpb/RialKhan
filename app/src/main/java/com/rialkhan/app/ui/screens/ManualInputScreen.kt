@@ -78,14 +78,14 @@ private const val MAX_DIGITS = 15
 /**
  * صفحه «تبدیل دستی» (Manual Input Screen).
  *
- * چیدمان کاملاً راست‌چین (RTL) شامل:
- * ۱. فیلد ورودی بزرگ با نمایش ارقام فارسی و جداکننده هزارگان.
- * ۲. کیپد عددی ۰ تا ۹ به همراه کلید «۰۰»، «حذف رقم» (Backspace) و «پاک کردن کامل».
- * ۳. کلید تعویض واحد ورودی بین «ریال» و «تومان».
- * ۴. نمایش نتیجه تبدیل از طریق [PersianAmountCard].
- * ۵. دکمه «ذخیره در تاریخچه» برای ثبت دائمی نتیجه در پایگاه داده محلی.
- * ۶. شمارشگر زندهٔ صفرها و کلیدهای میان‌بر صفر (PRD.md §4.2 / TASKS.md §2.1).
- * ۷. داشبورد بنتوگرید که با یک لمس مبلغ را جایگزین می‌کند، نه اینکه به آن بیفزاید.
+ * چیدمان کاملاً راست‌چین (RTL) است و ترتیب زیر، همان ترتیب نمایش روی صفحه است:
+ * ۱. فیلد ورودی بزرگ با نمایش ارقام فارسی و جداکننده هزارگان، و شمارشگر زندهٔ صفرها در همان کارت.
+ * ۲. کلید تعویض واحد ورودی بین «ریال» و «تومان».
+ * ۳. نمایش نتیجه تبدیل از طریق [FloatingFinancialIsland] و [PersianAmountCard]، درست زیر همان کلید و پیش از کیپد.
+ * ۴. داشبورد بنتوگرید که با یک لمس مبلغ را جایگزین می‌کند، نه اینکه به آن بیفزاید.
+ * ۵. ردیف «افزودن به مبلغ فعلی» و کلیدهای میان‌بر صفر (PRD.md §4.2 / TASKS.md §2.1).
+ * ۶. کیپد عددی ۰ تا ۹ به همراه کلید «۰۰»، «حذف رقم» (Backspace) و «پاک کردن کامل».
+ * ۷. دکمه «ذخیره در تاریخچه» برای ثبت دائمی نتیجه در پایگاه داده محلی.
  * ۸. کارت پیش‌فاکتور برای مبلغ‌های مثبت.
  *
  * پهنای محتوا در [com.rialkhan.app.MainActivity] با همان سقف ۷۶۰dp و وسط‌چین به این صفحه
@@ -238,6 +238,45 @@ fun ManualInputScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // DEFECT 1 (PRD.md §4.2 «live conversion») — the result cluster is composed here, straight
+            // after the input card and the unit toggle and before the quick-amount dashboard. On the
+            // 412.dp phone it used to sit under the keypad, two scrolls below the fold; the Toman figure
+            // is the whole promise of this screen, so it now has to be readable without scrolling.
+            // DESIGN_SYSTEM.md §4.3 — the island replaces the old static result card on this screen.
+            FloatingFinancialIsland(
+                result = conversionResult,
+                // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
+                // frequencies are the cue that a reading is about to start.
+                onSpeak = { viewModel.speechHelper.speakWithChime(it) },
+                onShare = { text -> shareText(text, "اشتراک‌گذاری مبلغ") },
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            if (conversionResult != null) {
+                PersianAmountCard(result = conversionResult!!, palette = palette)
+            } else {
+                GlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    backgroundColor = palette.surface.copy(alpha = 0.35f),
+                    borderColor = palette.outline.copy(alpha = 0.2f)
+                ) {
+                    Text(
+                        text = "برای مشاهده معادل، ابتدا مبلغی وارد کنید",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        fontSize = fs(14),
+                        color = palette.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // DEFECT 1 — moved below the result cluster, nothing inside it changed.
             // PRD.md §4.2 — the bento grid. A tile emits Rial and REPLACES the amount, so it goes to
             // setManualAmountFromRial and never to applyQuickAmount, which adds to it.
             BentoGridDashboard(
@@ -300,40 +339,6 @@ fun ManualInputScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // DESIGN_SYSTEM.md §4.3 — the island replaces the old static result card on this screen.
-            FloatingFinancialIsland(
-                result = conversionResult,
-                // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
-                // frequencies are the cue that a reading is about to start.
-                onSpeak = { viewModel.speechHelper.speakWithChime(it) },
-                onShare = { text -> shareText(text, "اشتراک‌گذاری مبلغ") },
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            if (conversionResult != null) {
-                PersianAmountCard(result = conversionResult!!, palette = palette)
-            } else {
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    backgroundColor = palette.surface.copy(alpha = 0.35f),
-                    borderColor = palette.outline.copy(alpha = 0.2f)
-                ) {
-                    Text(
-                        text = "برای مشاهده معادل، ابتدا مبلغی وارد کنید",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        fontSize = fs(14),
-                        color = palette.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
             Button(
                 onClick = {
                     viewModel.saveCurrentConversionToHistory()
@@ -366,10 +371,11 @@ fun ManualInputScreen(
                 )
             }
 
-            // PRD.md §4.2 — the pre-invoice, below the result. It is mounted only for a positive
+            // PRD.md §4.2 — the pre-invoice, the last block of the scroll. It is mounted only for a
             // Rial amount: at zero every line of it would read «صفر» and the discount field would
-            // look like it was broken. It sits under the save button on purpose, so the primary
-            // action of the screen stays above the fold while the card scrolls.
+            // look like it was broken. It sits after the keypad and the save button, so the save
+            // action still comes first in reading order; DEFECT 1 moved only the result cluster, up
+            // to the unit toggle, and left this card at the end of the screen.
             if (currentRialAmount > 0L) {
                 Spacer(modifier = Modifier.height(Space.XL))
 

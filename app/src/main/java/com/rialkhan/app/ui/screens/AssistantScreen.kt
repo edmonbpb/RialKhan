@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.ui.components.GlassCard
+import com.rialkhan.app.ui.components.persianAmount
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.ui.theme.fs
@@ -227,7 +229,7 @@ private fun ChatHeader(
                 color = palette.onBackground
             )
             Text(
-                text = "$messageCount پیام",
+                text = "${persianDigits(messageCount.toString())} پیام",
                 fontSize = fs(12),
                 color = palette.onSurfaceVariant
             )
@@ -307,7 +309,7 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
                 if (message.referencedAmount != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "مبلغ مرجع: ${message.referencedAmount} ریال",
+                        text = "مبلغ مرجع: ${persianAmount(message.referencedAmount)} ریال",
                         fontSize = fs(11),
                         color = palette.onSurfaceVariant
                     )

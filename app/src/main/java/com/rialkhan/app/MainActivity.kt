@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -191,14 +191,36 @@ fun RialKhanBottomBar(
         modifier = Modifier
             .widthIn(max = BottomBarMaxWidth)
             .fillMaxWidth()
-            .height(76.dp)
+            // DEFECT 2 — no height is pinned here on purpose; the bar is Material's own minimum and
+            // nothing less. Verified in the material3 1.3.0 sources: NavigationBar floors its Row at
+            // NavigationBarHeight = 80.dp *after* windowInsetsPadding, every item re-floors itself at
+            // the same 80.dp *after* the caller's modifier, and the item's inner layout places
+            // icon (24.dp) + 4.dp + 4.dp + label at that height whatever box it is handed. So the old
+            // `height(76.dp)` clamped the row to 76 - 48 = 28.dp and let the label hang out of its
+            // own clickable box (measured on the phone: item box [0,2126][198,2205] = 79px, label at
+            // y=2187..2236) — the icon answered taps, the label did not. 80.dp is the shortest height
+            // whose item box still contains icon *and* label (DESIGN_SYSTEM.md §6).
             .clip(RoundedCornerShape(topStart = Radius.Large, topEnd = Radius.Large)),
         containerColor = palette.surfaceVariant.copy(alpha = 0.96f),
         contentColor = palette.onSurface,
+        // Spelled out because it is load-bearing, not decoration: Scaffold's paddingValues.bottom is
+        // the bar's own measured height and nothing else (`bottom = bottomBarHeight` whenever a
+        // bottomBar exists), so this is the *only* place the navigation-strip is paid for. Passing
+        // WindowInsets(0.dp) would not remove a double count — it would drop the row onto the
+        // Back/Home/Recents buttons (nav.xml: navigationBarBackground [0,2205][1080,2340]) and kill
+        // label taps again, which is what main-01.png shows.
+        windowInsets = NavigationBarDefaults.windowInsets,
     ) {
         AppScreen.bottomBarEntries.forEach { screen ->
             val isSelected = currentScreen == screen
             NavigationBarItem(
+                // DEFECT 2 — inert today, and kept anyway. Material applies its own
+                // `defaultMinSize(80.dp)` to the item *after* this modifier, so the 80.dp floor wins
+                // and 48.dp never bites. It stays as the guard for what DESIGN_SYSTEM.md §6 and
+                // TEST_PLAN.md §4.2 promise: 80.dp is a library constant, 48.dp is this app's, and if
+                // a future Material lowers that constant the clickable box still holds icon *and*
+                // label rather than repeating the overflow the 76.dp pin caused.
+                modifier = Modifier.heightIn(min = MinTouchTarget),
                 selected = isSelected,
                 onClick = { onScreenSelected(screen) },
                 icon = {
