@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +53,7 @@ import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.RadioDot
 import com.rialkhan.app.ui.components.SectionCard
 import com.rialkhan.app.ui.components.SelectChip
+import com.rialkhan.app.ui.components.VoiceCustomizationSheet
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppFontColorPreference
 import com.rialkhan.app.ui.theme.AppFontFamily
@@ -64,17 +69,24 @@ import com.rialkhan.app.ui.theme.resolve
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ApiKeyValidation
 import com.rialkhan.app.util.GeminiKeyFormat
+import com.rialkhan.app.util.SpeechHelper
+import com.rialkhan.app.util.UserApiKeyManager
 
 private val SettingsTabs = listOf("ظاهر", "شبکه", "هوش مصنوعی", "پشتیبان‌گیری")
 
 /**
  * TASKS.md §5.5 — the four documented settings tabs: appearance, anti-sanction network,
  * assistant/API key, and cloud backup with Google authentication.
+ *
+ * The voice sheet is owned here rather than by the assistant tab: `MainViewModel` decides when it
+ * is visible, and a bottom sheet rendered inside the tab's `verticalScroll` would be measured by
+ * that scroll before Material gets to place it in its own layer.
  */
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val palette = LocalThemeColors.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val voiceSheetVisible by viewModel.voiceSheetVisible.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Column(
@@ -120,10 +132,29 @@ fun SettingsScreen(viewModel: MainViewModel) {
             when (selectedTab) {
                 0 -> AppearanceTab(prefs = prefs, viewModel = viewModel)
                 1 -> NetworkTab(viewModel = viewModel)
-                2 -> AssistantTab(viewModel = viewModel, voiceRate = prefs.voiceRate)
+                2 -> AssistantTab(
+                    prefs = prefs,
+                    viewModel = viewModel,
+                    onOpenVoiceSheet = viewModel::showVoiceSheet,
+                )
                 else -> BackupTab(viewModel = viewModel)
             }
         }
+    }
+
+    // PRD.md §4.4 — the voice panel, mounted the moment the ViewModel asks for it. Every callback
+    // goes straight to the ViewModel, which persists the value and hands it to SpeechHelper in the
+    // same step; the two sliders therefore cannot offer anything the engine would clamp away.
+    if (voiceSheetVisible) {
+        VoiceCustomizationSheet(
+            pitch = prefs.voicePitch,
+            rate = prefs.voiceRate,
+            onPitchChange = viewModel::setVoicePitch,
+            onRateChange = viewModel::setVoiceRate,
+            onPlayChime = { viewModel.speechHelper.playChime() },
+            onSpeakSample = { viewModel.speechHelper.speakWithChime(it) },
+            onDismiss = viewModel::hideVoiceSheet,
+        )
     }
 }
 
@@ -409,20 +440,41 @@ private fun SettingLine(label: String, value: String) {
 /* ----------------------------- tab 3: assistant --------------------------- */
 
 @Composable
-private fun AssistantTab(viewModel: MainViewModel, voiceRate: Float) {
+private fun AssistantTab(
+    prefs: com.rialkhan.app.util.AppPreferences,
+    viewModel: MainViewModel,
+    onOpenVoiceSheet: () -> Unit,
+) {
     val palette = LocalThemeColors.current
+    val context = LocalContext.current
     val apiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
     val validation by viewModel.apiKeyValidation.collectAsStateWithLifecycle()
     var revealed by remember { mutableStateOf(false) }
+
+    // The same store the ViewModel writes through, consulted here for the only two facts this copy
+    // needs: whether anything was typed on this device, and whether the active key is the packaged
+    // default. Neither is derivable from MainViewModel.geminiApiKey — that flow is `readKey()`, which
+    // has already merged the packaged value into it — and comparing it against BuildConfig by hand
+    // would be a guess about what the store actually holds.
+    val keyStore = remember { UserApiKeyManager(context.applicationContext) }
+    val hasUserKey = remember(apiKey) { keyStore.hasUserStoredKey() }
+    val packagedDefaultInUse = remember(apiKey) { keyStore.isUsingPackagedDefault }
 
     SectionCard(
         title = "کلید API جِمینای",
         subtitle = "مدل gemini-2.5-flash با کلید خود شما؛ روی همین دستگاه رمزنگاری و ذخیره می‌شود.",
     ) {
         OutlinedTextField(
-            value = if (revealed) apiKey else GeminiKeyFormat.mask(apiKey),
+            // Never seeded with the packaged key: readKey() falls back to BuildConfig.GEMINI_API_KEY,
+            // so showing that here would put the owner's key in the field and the first keystroke
+            // would re-save it as a key this device's user had typed. Blank means "nothing typed
+            // on this device yet", which is exactly what the field is for.
+            value = if (packagedDefaultInUse) "" else apiKey,
             onValueChange = { viewModel.setGeminiApiKey(it) },
-            label = { Text("کلید (با AIza آغاز می‌شود)") },
+            // Masked by the visual transformation, never by writing a masked string into the value:
+            // a field holding "AIza…Kx9" would hand that broken text to saveKey() on any edit.
+            visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+            label = { Text("کلید API") },
             singleLine = true,
             trailingIcon = {
                 IconButton(onClick = { revealed = !revealed }) {
@@ -435,6 +487,33 @@ private fun AssistantTab(viewModel: MainViewModel, voiceRate: Float) {
             },
             modifier = Modifier.fillMaxWidth(),
         )
+
+        // The hint is the format GeminiKeyFormat actually enforces: two accepted shapes, not one
+        // prefix. Saying only "starts with AIza" rejects the newer dotted keys Google now issues.
+        Text(
+            text = "قالب‌های پذیرفته‌شده: «AIza» با ۳۹ نویسه، یا کلید تازهٔ «AQ» نقطه‌دار با ۴۰ تا ۵۳ نویسه.",
+            fontSize = fs(11),
+            color = palette.onSurfaceVariant,
+            lineHeight = fs(17),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        SettingLine(
+            label = "کلید فعال",
+            value = when {
+                hasUserKey -> "کلید خود شما (${GeminiKeyFormat.mask(apiKey)})"
+                packagedDefaultInUse -> "پیش‌فرض برنامه"
+                else -> "بدون کلید"
+            },
+        )
+
+        if (packagedDefaultInUse) {
+            NoticeBanner(
+                text = "کلید فعال، پیش‌فرض بستهٔ برنامه است و روی این دستگاه ذخیره نشده است. فیلد " +
+                    "عمداً خالی نشان داده می‌شود تا کلید صاحب بسته دوباره به نام شما ذخیره نشود.",
+                tone = NoticeTone.Idle,
+            )
+        }
 
         when (validation) {
             is ApiKeyValidation.Invalid -> NoticeBanner((validation as ApiKeyValidation.Invalid).reasonFa, NoticeTone.Blocked)
@@ -466,21 +545,96 @@ private fun AssistantTab(viewModel: MainViewModel, voiceRate: Float) {
     }
 
     SectionCard(title = "صدای دستیار") {
-        var rate by remember(voiceRate) { mutableStateOf(voiceRate) }
+        var rate by remember(prefs.voiceRate) { mutableStateOf(prefs.voiceRate) }
         Text("سرعت بیان: ${"%.1f".format(rate)} برابر", fontSize = fs(13), color = palette.onSurface)
         SliderRow(value = rate, onValueChange = { rate = it }, onCommit = { viewModel.setVoiceRate(it) })
+
+        VoiceSheetRow(
+            pitch = prefs.voicePitch,
+            rate = prefs.voiceRate,
+            onOpen = onOpenVoiceSheet,
+        )
     }
 }
 
+/**
+ * The range is [SpeechHelper]'s own, not a hand-picked window. A slider offering 0.6f..1.6f while
+ * the engine clamps to [SpeechHelper.MinRate]..[SpeechHelper.MaxRate] could display a value the
+ * engine then silently rewrote, and could never reach the fast end at all. The same reasoning gives
+ * the row its 48dp floor: Material's slider track is far thinner than a thumb.
+ */
 @Composable
 private fun SliderRow(value: Float, onValueChange: (Float) -> Unit, onCommit: (Float) -> Unit) {
-    androidx.compose.material3.Slider(
-        value = value,
-        onValueChange = onValueChange,
-        valueRange = 0.6f..1.6f,
-        onValueChangeFinished = { onCommit(value) },
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouchTarget),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Slider(
+            value = value.coerceIn(SpeechHelper.MinRate, SpeechHelper.MaxRate),
+            onValueChange = onValueChange,
+            valueRange = SpeechHelper.MinRate..SpeechHelper.MaxRate,
+            onValueChangeFinished = { onCommit(value) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * PRD.md §4.4 — the door to the voice panel. The two live numbers are printed on the row itself, so
+ * the current setting is readable without opening anything.
+ */
+@Composable
+private fun VoiceSheetRow(
+    pitch: Float,
+    rate: Float,
+    onOpen: () -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouchTarget),
+        shape = RoundedCornerShape(Radius.Medium),
+        accentBorderColor = palette.primary,
+        onClick = onOpen,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Space.Medium),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.VolumeUp,
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(Space.Medium))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "صدای گوینده",
+                    fontSize = fs(14),
+                    fontWeight = FontWeight.Bold,
+                    color = palette.onSurface,
+                )
+                Text(
+                    text = "زیروبمی ${"%.1f".format(pitch)} و سرعت ${"%.1f".format(rate)} — زنگ آزمایش و خوانش نمونه",
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant,
+                    lineHeight = fs(16),
+                )
+            }
+            Text(
+                text = "باز کردن",
+                fontSize = fs(12),
+                fontWeight = FontWeight.Bold,
+                color = palette.primary,
+            )
+        }
+    }
 }
 
 /* ------------------------------ tab 4: backup ----------------------------- */
@@ -493,14 +647,22 @@ private fun BackupTab(viewModel: MainViewModel) {
     val accounts = viewModel.googleAccounts
     var chosen by remember { mutableStateOf(accounts.firstOrNull()?.name) }
 
-    SectionCard(title = "پشتیبان‌گیری محلی", subtitle = "یک فایل JSON رمزنگاری‌شده در حافظهٔ خصوصی برنامه") {
+    SectionCard(
+        title = "پشتیبان‌گیری محلی",
+        // The envelope is binary and sealed, not a JSON document: BackupEnvelopeCodec writes an
+        // "RKB" magic plus an AES-GCM IV and ciphertext, and the JSON only exists inside it.
+        // Promising «یک فایل JSON» advertised a readable document that no file here ever is.
+        subtitle = "یک فایل باینری رمزنگاری‌شده با پسوند rkb در حافظهٔ خصوصی برنامه، مهرشده با کلید Keystore همین دستگاه",
+    ) {
         BackupButton("ساخت فایل پشتیبان", busy) { viewModel.exportBackupLocally() }
         BackupButton("بازیابی از آخرین فایل", busy) { viewModel.restoreBackupLocally() }
     }
 
     SectionCard(
         title = "گوگل درایو",
-        subtitle = "فایل در پوشهٔ App Directory حساب شما نگهداری می‌شود.",
+        // The copy has to carry the device-bound consequence, not just the folder: BackupDeviceKey
+        // is non-exportable, so nothing re-seals a Drive copy for a second handset yet.
+        subtitle = "همان فایل rkb در پوشهٔ App Directory حساب شما می‌ماند. کلید مهر آن از Keystore همین گوشی بیرون نمی‌رود، پس نسخهٔ Drive روی گوشی دیگر باز نمی‌شود.",
     ) {
         if (accounts.isEmpty()) {
             NoticeBanner(

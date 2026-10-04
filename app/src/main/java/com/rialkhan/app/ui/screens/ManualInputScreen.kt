@@ -9,12 +9,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,9 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.ui.components.AdvancedInvoiceCard
+import com.rialkhan.app.ui.components.BentoGridDashboard
 import com.rialkhan.app.ui.components.GlassSurface
 import com.rialkhan.app.ui.components.PersianAmountCard
+import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.theme.LocalThemeColors
+import com.rialkhan.app.ui.theme.MinTouchTarget
+import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 import com.rialkhan.app.ui.theme.fs
@@ -76,7 +84,14 @@ private const val MAX_DIGITS = 15
  * ۳. کلید تعویض واحد ورودی بین «ریال» و «تومان».
  * ۴. نمایش نتیجه تبدیل از طریق [PersianAmountCard].
  * ۵. دکمه «ذخیره در تاریخچه» برای ثبت دائمی نتیجه در پایگاه داده محلی.
+ * ۶. شمارشگر زندهٔ صفرها و کلیدهای میان‌بر صفر (PRD.md §4.2 / TASKS.md §2.1).
+ * ۷. داشبورد بنتوگرید که با یک لمس مبلغ را جایگزین می‌کند، نه اینکه به آن بیفزاید.
+ * ۸. کارت پیش‌فاکتور برای مبلغ‌های مثبت.
+ *
+ * پهنای محتوا در [com.rialkhan.app.MainActivity] با همان سقف ۷۶۰dp و وسط‌چین به این صفحه
+ * می‌رسد، پس اینجا دوباره سقف گذاشته نمی‌شود.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ManualInputScreen(
     viewModel: MainViewModel,
@@ -93,6 +108,20 @@ fun ManualInputScreen(
     val conversionResult by viewModel.manualConversionResult.collectAsStateWithLifecycle()
 
     val unitLabel = if (isInputRial) "ریال" else "تومان"
+
+    // Rial-first, and from one source only: the converter result is what the result card prints, so
+    // the zero counter and the invoice card are read from the same number and cannot drift from it.
+    // No amount is re-derived from the raw text here — a second parse is where a 10x unit error
+    // would enter.
+    val currentRialAmount = conversionResult?.rialAmount ?: 0L
+
+    fun shareText(text: String, chooserTitle: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(send, chooserTitle))
+    }
 
     fun appendDigit(digit: String) {
         if (inputText.length >= MAX_DIGITS) return
@@ -177,6 +206,25 @@ fun ManualInputScreen(
                                 .background(palette.primary)
                         )
                     }
+
+                    // PRD.md §4.2 / TASKS.md §2.1 — the live zero counter. The engine's own string is
+                    // rendered verbatim and nothing is composed around it: a single-digit amount
+                    // returns SINGLE_DIGIT_LABEL and an out-of-table one returns
+                    // UNSUPPORTED_SCALE_MARKER, so the screen can never invent a «۰ صفر» for a number
+                    // that has no meaningful zero. It rides on the conversion result rather than on the
+                    // raw digits, so an input the converter refused cannot be labelled «یک رقم».
+                    if (conversionResult != null) {
+                        Spacer(modifier = Modifier.height(Space.Medium))
+                        Text(
+                            text = "شمارشگر صفرها: " +
+                                PersianNumberUtil.zeroCountDescription(currentRialAmount),
+                            fontSize = fs(13),
+                            color = palette.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            lineHeight = fs(20),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -190,7 +238,31 @@ fun ManualInputScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // TASKS.md §5.2 — the documented quick-add keys.
+            // PRD.md §4.2 — the bento grid. A tile emits Rial and REPLACES the amount, so it goes to
+            // setManualAmountFromRial and never to applyQuickAmount, which adds to it.
+            BentoGridDashboard(
+                onAmountSelected = { rialAmount ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.setManualAmountFromRial(rialAmount)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(Space.Large))
+
+            // TASKS.md §5.2 — the documented quick-add keys, kept beside the grid they differ from:
+            // these deltas add to what is already typed, the tiles above set it. The caption is the
+            // only thing that tells a reader which of the two lists does which.
+            Text(
+                text = "افزودن به مبلغ فعلی",
+                fontSize = fs(13),
+                fontWeight = FontWeight.Bold,
+                color = palette.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(Space.Small))
+
             QuickAmountRow(
                 amounts = DefaultQuickAmounts,
                 onPick = { quick ->
@@ -198,6 +270,23 @@ fun ManualInputScreen(
                     viewModel.applyQuickAmount(quick.rialDelta)
                 },
                 modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(Space.Large))
+
+            // TASKS.md §2.1 — the zero-shortcut keys, next to the keypad because they rewrite the
+            // digits the keypad is typing.
+            ZeroShortcutRow(
+                onPick = { key ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    // The engine result goes through unchanged. Re-clamping it to MAX_DIGITS here
+                    // would drop a trailing zero, and a dropped zero is the 10x error this product
+                    // exists to prevent; applyZeroShortcut already stops at Long.MAX_VALUE.
+                    viewModel.onManualInputChanged(
+                        PersianNumberUtil.applyZeroShortcut(inputText, key)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -214,14 +303,10 @@ fun ManualInputScreen(
             // DESIGN_SYSTEM.md §4.3 — the island replaces the old static result card on this screen.
             FloatingFinancialIsland(
                 result = conversionResult,
-                onSpeak = { viewModel.speechHelper.speak(it) },
-                onShare = { text ->
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }
-                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری مبلغ"))
-                },
+                // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
+                // frequencies are the cue that a reading is about to start.
+                onSpeak = { viewModel.speechHelper.speakWithChime(it) },
+                onShare = { text -> shareText(text, "اشتراک‌گذاری مبلغ") },
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -281,7 +366,66 @@ fun ManualInputScreen(
                 )
             }
 
+            // PRD.md §4.2 — the pre-invoice, below the result. It is mounted only for a positive
+            // Rial amount: at zero every line of it would read «صفر» and the discount field would
+            // look like it was broken. It sits under the save button on purpose, so the primary
+            // action of the screen stays above the fold while the card scrolls.
+            if (currentRialAmount > 0L) {
+                Spacer(modifier = Modifier.height(Space.XL))
+
+                AdvancedInvoiceCard(
+                    baseRial = currentRialAmount,
+                    modifier = Modifier.fillMaxWidth(),
+                    onShare = { text -> shareText(text, "اشتراک‌گذاری فاکتور") },
+                )
+            }
+
             SnackbarHost(hostState = snackbarHostState)
+        }
+    }
+}
+
+/**
+ * PRD.md §4.2 / TASKS.md §2.1 — the zero-shortcut keys.
+ *
+ * Every chip is a pure rewrite of the digits the keypad is typing: [PersianNumberUtil.applyZeroShortcut]
+ * is the only thing that decides the result, so a chip can never append more zeros than the engine
+ * allows, and the labels are the engine's own ([PersianNumberUtil.ZeroShortcut.labelFa]) rather than
+ * text written next to a number that could drift from it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ZeroShortcutRow(
+    onPick: (PersianNumberUtil.ZeroShortcut) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalThemeColors.current
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "کلیدهای صفر",
+            fontSize = fs(13),
+            fontWeight = FontWeight.Bold,
+            color = palette.onSurface,
+        )
+
+        Spacer(modifier = Modifier.height(Space.Small))
+
+        // FlowRow, not a Row: six labels at 130 % font scale would otherwise squeeze each other,
+        // and a chip that cannot be tapped is worse than a chip that wraps.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.Small),
+            verticalArrangement = Arrangement.spacedBy(Space.Small),
+        ) {
+            PersianNumberUtil.ZeroShortcut.entries.forEach { key ->
+                SelectChip(
+                    label = key.labelFa,
+                    selected = false,
+                    onClick = { onPick(key) },
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                )
+            }
         }
     }
 }

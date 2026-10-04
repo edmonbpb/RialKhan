@@ -15,6 +15,11 @@ import java.util.Locale
  * ۴. تبدیل دوطرفه ارقام میان انگلیسی (0-9)، فارسی (۰-۹) و عربی (٠-٩).
  * ۵. تفکیک سه‌رقمی استاندارد با ویرگول.
  * ۶. استخراج و پارس ایمن مبالغ از رشته‌های متنی آلوده به کاما، برچسب‌ها و فاصله‌ها.
+ * ۷. شمارشگر زنده صفرها («۶ صفر: میلیون») و کلیدهای خالص میانبر افزودن صفر با سقف Long.MAX_VALUE.
+ *
+ * صادقانه بودن خروجی حروفی یک الزام است، نه یک بهبود: هر گرهٔ سه‌رقمی که طبقاتش در جدول
+ * [SCALES] وجود نداشته باشد باید به جای نوشتن یک رشتهٔ باورپذیر نادرست، [UNSUPPORTED_SCALE_MARKER]
+ * برگردد.
  */
 object PersianNumberUtil {
 
@@ -40,7 +45,9 @@ object PersianNumberUtil {
         "ششصد", "هفتصد", "هشتصد", "نهصد"
     )
 
-    // طبقات سه‌رقمی مقیاس عددی
+    // طبقات سه‌رقمی مقیاس عددی.
+    // طول این جدول باید از تعداد گره‌های سه‌رقمی Long.MAX_VALUE (هفت گره) بیشتر یا برابر باشد؛
+    // کمبود یک طبقه، گرهٔ پیشرو را بدون نام می‌گذارد و حروف با رقم‌ها اختلاف می‌کند.
     private val SCALES = arrayOf(
         "",
         "هزار",
@@ -50,6 +57,14 @@ object PersianNumberUtil {
         "کادریلیون",
         "کوینتیلیون"
     )
+
+    /** نشانگر صریح: مقداری که با جدول طبقات موجود قابل بیان نیست. */
+    const val UNSUPPORTED_SCALE_MARKER = "خارج از محدوده"
+
+    /** متن شمارشگر زنده برای ارقام تک‌رقمی؛ هرگز «۰ صفر» تولید نمی‌شود. */
+    const val SINGLE_DIGIT_LABEL = "یک رقم"
+
+    private const val LONG_MAX_DIGITS = "9223372036854775807"
 
     /**
      * تبدیل تمامی ارقام انگلیسی و عربی موجود در [input] به ارقام فارسی (۰-۹).
@@ -102,10 +117,14 @@ object PersianNumberUtil {
      * - 100 -> "یکصد"
      * - 1000 -> "یک هزار"
      * - 1250000000 -> "یک میلیارد و دویست و پنجاه میلیون"
+     *
+     * اگر روزی جدول طبقات کوتاه‌تر از گره‌های عدد بماند، خروجی [UNSUPPORTED_SCALE_MARKER] است
+     * و نه رشته‌ای که طبقهٔ گم‌شده را سایلنت حذف می‌کند.
      */
     fun numberToPersianWords(number: Long): String {
         if (number == 0L) return "صفر"
         if (number < 0L) {
+            // negation of Long.MIN_VALUE overflows back to itself, so the magnitude is spelled out once
             if (number == Long.MIN_VALUE) {
                 return "منفی نه کوینتیلیون و دویست و بیست و سه کادریلیون و سیصد و هفتاد و دو تریلیون و سی و شش میلیارد و هشتصد و پنجاه و چهار میلیون و هفتصد و هفتاد و پنج هزار و هشتصد و هشت"
             }
@@ -117,10 +136,11 @@ object PersianNumberUtil {
         var scaleIndex = 0
 
         while (temp > 0L) {
+            if (scaleIndex >= SCALES.size) return UNSUPPORTED_SCALE_MARKER
             val chunk = (temp % 1000L).toInt()
             if (chunk > 0) {
                 val wordsForChunk = convertThreeDigitChunk(chunk)
-                val scale = if (scaleIndex < SCALES.size) SCALES[scaleIndex] else ""
+                val scale = SCALES[scaleIndex]
                 val chunkString = if (scale.isNotEmpty()) {
                     "$wordsForChunk $scale"
                 } else {
@@ -160,6 +180,106 @@ object PersianNumberUtil {
         }
 
         return parts.joinToString(" و ")
+    }
+
+    // =========================================================================
+    // شمارشگر زنده صفرها و کلیدهای میانبر افزودن صفر (PRD.md §4.2)
+    // =========================================================================
+
+    /**
+     * کلیدهای میانبر صفحهٔ ورود دستی. [labelFa] دقیقاً همان برچسبی است که PRD.md §4.2 می‌خواهد
+     * (+۰۰ صد، +۰۰۰ هزار، +۶ صفر میلیون) تا لایهٔ رابط فقط این جدول را بخواند.
+     */
+    enum class ZeroShortcut(val zeroCount: Int, val labelFa: String) {
+        ADD_TWO_ZEROS(2, "+۰۰ صد"),
+        ADD_THREE_ZEROS(3, "+۰۰۰ هزار"),
+        ADD_SIX_ZEROS(6, "+۶ صفر میلیون"),
+        ADD_NINE_ZEROS(9, "+۹ صفر میلیارد"),
+        ADD_TWELVE_ZEROS(12, "+۱۲ صفر تریلیون"),
+        ADD_FIFTEEN_ZEROS(15, "+۱۵ صفر کادریلیون")
+    }
+
+    /**
+     * نام فارسی طبقهٔ مربوط به [zeroCount] صفر متوالی، بر پایهٔ همان جدول [SCALES]:
+     * ۲ -> «صد»، ۳ -> «هزار»، ۵ -> «صد هزار»، ۶ -> «میلیون»، ۹ -> «میلیارد»،
+     * ۱۲ -> «تریلیون»، ۱۵ -> «کادریلیون»، ۱۸ -> «کوینتیلیون».
+     *
+     * نگارش «صد» در این جدول با نگارش بانکی «یکصد» در حروف عدد تفاوت عامدانهٔ جایگاه است:
+     * اینجا نام طبقه آمده، نه مقدار. طبقات بیرون از جدول -> [UNSUPPORTED_SCALE_MARKER].
+     */
+    fun scaleWordFor(zeroCount: Int): String {
+        if (zeroCount < 1) return UNSUPPORTED_SCALE_MARKER
+        val scaleIndex = zeroCount / 3
+        val offset = zeroCount % 3
+        if (scaleIndex >= SCALES.size) return UNSUPPORTED_SCALE_MARKER
+        val scale = SCALES[scaleIndex]
+        return when (offset) {
+            0 -> scale
+            1 -> if (scale.isEmpty()) "ده" else "ده $scale"
+            else -> if (scale.isEmpty()) "صد" else "صد $scale"
+        }
+    }
+
+    /**
+     * شمارشگر زنده صفرها: تعداد رقم‌های [rialAmount] منهای یک را به طبقهٔ فارسی آن گره می‌زند.
+     *
+     * - 100 -> "۲ صفر: صد"
+     * - 1_000_000 -> "۶ صفر: میلیون"
+     * - 1_000_000_000_000_000 -> "۱۵ صفر: کادریلیون"
+     *
+     * اعداد تک‌رقمی (شامل صفر مطلق) هیچ صفر معناداری ندارند، پس [SINGLE_DIGIT_LABEL]
+     * برمی‌گردند و هرگز رشتهٔ «۰ صفر» ساخته نمی‌شود. علامت منفی در شمارش صفرها نقش ندارد.
+     */
+    fun zeroCountDescription(rialAmount: Long): String {
+        val digitCount = digitCountOf(rialAmount)
+        if (digitCount <= 1) return SINGLE_DIGIT_LABEL
+        val zeroCount = digitCount - 1
+        val scale = scaleWordFor(zeroCount)
+        if (scale == UNSUPPORTED_SCALE_MARKER) return scale
+        return "${toPersianDigits(zeroCount.toString())} صفر: $scale"
+    }
+
+    /**
+     * کلید خالص میانبر صفر: به رقم‌های تایپ‌شدهٔ [currentDigits] تا [ZeroShortcut.zeroCount] صفر
+     * می‌افزاید، اما فقط تا جایی که مقدار نتیجه از Long.MAX_VALUE عبور نکند.
+     *
+     * - ورودی تهی یا فقط صفر -> "" (بدون رقم معنادار، افزودن صفر بی‌معنا است)
+     * - اگر خود رقم‌ها از Long.MAX_VALUE بزرگ‌تر باشند هیچ صفری افزوده نمی‌شود؛ رد کردن چنین
+     *   ورودیای وظیفهٔ [parseAmount] است که null می‌دهد.
+     */
+    fun applyZeroShortcut(currentDigits: String, key: ZeroShortcut): String {
+        val base = significantDigits(currentDigits)
+        if (base.isEmpty() || !isWithinLongRange(base)) return base
+
+        var result = base
+        var appended = 0
+        while (appended < key.zeroCount) {
+            val candidate = result + '0'
+            if (!isWithinLongRange(candidate)) break
+            result = candidate
+            appended++
+        }
+        return result
+    }
+
+    /** رقم‌های لاتین بدون صفرهای پیشرو؛ ارقام فارسی و عربی و هر کاراکتر دیگر حذف می‌شوند. */
+    private fun significantDigits(input: String): String =
+        toEnglishDigits(input).filter { it in '0'..'9' }.trimStart('0')
+
+    /**
+     * مقایسهٔ رشته‌ای برابر طول‌ها کافی است: همهٔ کاراکترها رقم‌اند، پس ترتیب لغوی همان
+     * ترتیب عددی است و Long.MAX_VALUE بدون تبدیل عددی (و بدون سرریز) کنترل می‌شود.
+     */
+    private fun isWithinLongRange(digits: String): Boolean {
+        if (digits.isEmpty()) return false
+        if (digits.length < LONG_MAX_DIGITS.length) return true
+        return digits.length == LONG_MAX_DIGITS.length && digits <= LONG_MAX_DIGITS
+    }
+
+    /** تعداد رقم‌های قدر مطلق، بدون negation که برای Long.MIN_VALUE سرریز می‌کند. */
+    private fun digitCountOf(value: Long): Int {
+        val magnitude = if (value < 0L) value.toString().substring(1) else value.toString()
+        return magnitude.length
     }
 
     /**

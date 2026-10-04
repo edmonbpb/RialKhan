@@ -3,6 +3,8 @@ package com.rialkhan.app.util
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * TASKS.md §3.3 — the two-way Persian voice engine.
@@ -37,6 +40,20 @@ class SpeechHelper(context: Context) {
     private val _voiceAvailability = MutableStateFlow(VoiceAvailability.NotChecked)
     val voiceAvailability: StateFlow<VoiceAvailability> = _voiceAvailability.asStateFlow()
 
+    private val chime = ChimePlayer()
+
+    /** `TextToSpeech` is initialised on the main looper, so the deferred reading returns to it. */
+    private val mainThread = Handler(Looper.getMainLooper())
+
+    /** Bumped by [stop] so a reading still queued behind the chime is dropped, not spoken. */
+    private val readingSequence = AtomicInteger()
+
+    @Volatile
+    private var pitchValue = DefaultPitch
+
+    /** Pitch actually in force; readable before the engine exists, so the sheet never lies. */
+    val pitch: Float get() = pitchValue
+
     enum class VoiceAvailability { NotChecked, Unavailable, PersianReady, FallbackLanguage }
 
     init {
@@ -54,6 +71,8 @@ class SpeechHelper(context: Context) {
                     }
                 }
                 engine?.setOnUtteranceProgressListener(progressListener)
+                // The sheet can set a pitch before this callback runs; apply what was asked for.
+                engine?.setPitch(pitchValue)
             } else {
                 _voiceAvailability.value = VoiceAvailability.Unavailable
             }
@@ -91,13 +110,42 @@ class SpeechHelper(context: Context) {
         engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
 
+    /**
+     * PRD.md §4.4 — the attention cue, then the reading. The chime plays to completion first so a
+     * low-vision or elderly user knows speech is about to start; a device that cannot produce the
+     * chime still gets the reading, because the cue is an enhancement and never a gate.
+     */
+    fun speakWithChime(text: String, utteranceId: String = "chimed-reading") {
+        if (text.isBlank() || !ttsReady) {
+            speak(text, utteranceId)
+            return
+        }
+        val token = readingSequence.incrementAndGet()
+        chime.play {
+            mainThread.post {
+                if (token == readingSequence.get()) speak(text, utteranceId)
+            }
+        }
+    }
+
+    /** The voice sheet's test button: the cue on its own, with no reading attached to it. */
+    fun playChime(onFinished: () -> Unit = {}) = chime.play(onFinished)
+
     fun stop() {
+        // Invalidates any reading still queued behind its chime, so "stop" really means stop.
+        readingSequence.incrementAndGet()
         engine?.stop()
         _isSpeaking.value = false
     }
 
     fun setRate(rate: Float) {
-        engine?.setSpeechRate(rate.coerceIn(0.5f, 2.0f))
+        engine?.setSpeechRate(rate.coerceIn(MinRate, MaxRate))
+    }
+
+    /** Same contract as [setRate], with the value remembered so [pitch] is readable early. */
+    fun setPitch(pitch: Float) {
+        pitchValue = pitch.coerceIn(MinPitch, MaxPitch)
+        engine?.setPitch(pitchValue)
     }
 
     /** Cold-flow variant used by [LiveVoiceManager]; emits each transcript and cancels on close. */
@@ -149,12 +197,20 @@ class SpeechHelper(context: Context) {
         engine?.shutdown()
         engine = null
         ttsReady = false
+        chime.release()
     }
 
     companion object {
         val PersianLocale = Locale("fa", "IR")
         const val PersianTag = "fa-IR"
         const val RECOGNITION_TIMEOUT_SECONDS = 20L
+
+        /** The slider bounds the voice sheet exposes; 1.0 is the engine's own default. */
+        const val MinPitch = 0.5f
+        const val MaxPitch = 2.0f
+        const val DefaultPitch = 1.0f
+        const val MinRate = 0.5f
+        const val MaxRate = 2.0f
     }
 }
 

@@ -1,10 +1,16 @@
 package com.rialkhan.app.ui.viewmodel
 
+import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rialkhan.app.auth.GoogleAuthManager
 import com.rialkhan.app.auth.GoogleDriveSyncManager
+import com.rialkhan.app.auth.GoogleIdentityLauncher
+import com.rialkhan.app.auth.GoogleIdentityOutcome
 import com.rialkhan.app.auth.SyncOutcome
+import com.rialkhan.app.auth.UnconfiguredGoogleIdentityLauncher
 import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
@@ -26,9 +32,14 @@ import com.rialkhan.app.data.repository.HistoryRepository
 import com.rialkhan.app.data.repository.HistoryRepositoryImpl
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
+import com.rialkhan.app.domain.vision.ReadingEngine
+import com.rialkhan.app.domain.vision.ReceiptVisionScanner
+import com.rialkhan.app.domain.vision.VisionScanResult
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppThemeMode
 import com.rialkhan.app.ui.theme.DayNightMode
+import com.rialkhan.app.util.AccessState
+import com.rialkhan.app.util.AccessStateManager
 import com.rialkhan.app.util.AppPreferences
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.ApiKeyValidation
@@ -59,6 +70,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefsManager = ThemePreferencesManager(application)
     private val apiKeyManager = UserApiKeyManager(application)
     val speechHelper = SpeechHelper(application)
+
+    private val accessManager = AccessStateManager(application)
+    private val googleAuthManager = GoogleAuthManager(application)
+
+    /**
+     * PRD.md §4.5 — the Google door as the gate sees it. It is `Unconfigured` in this build because
+     * no OAuth client id exists yet, and the launcher says so rather than faking a session.
+     * `LoginScreen` calls [GoogleIdentityLauncher.requestIdentity] itself; [requestGoogleIdentity]
+     * is the same call with the bookkeeping attached, for any caller that would rather not handle
+     * the outcome.
+     */
+    val googleIdentityLauncher: GoogleIdentityLauncher = UnconfiguredGoogleIdentityLauncher()
+
+    /**
+     * SPEC.md §3.1 — the only thing that decides whether the app is readable. `MainActivity`
+     * renders `LoginScreen` alone while [AccessState.isLocked] holds.
+     */
+    val accessState: StateFlow<AccessState> = accessManager.accessState
 
     // Navigation & Theme
     private val _currentScreen = MutableStateFlow(AppScreen.MANUAL)
@@ -98,6 +127,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedCandidate = MutableStateFlow<OcrCandidate?>(null)
     val selectedCandidate: StateFlow<OcrCandidate?> = _selectedCandidate.asStateFlow()
+
+    // Gemini vision state (SPEC.md §2.1). The scanner reuses the same geminiClient and the same
+    // local OCR processor, so a receipt has one key, one proxy route and one offline engine.
+    private val visionScanner = ReceiptVisionScanner(
+        geminiClient = geminiClient,
+        ocrProcessor = ocrProcessor,
+    )
+
+    private val _visionResult = MutableStateFlow<VisionScanResult?>(null)
+
+    /**
+     * The one honest receipt reading. `ReceiptReading.amountRial` is the number the engine
+     * *reported*, deliberately un-converted: when [com.rialkhan.app.domain.vision.ReceiptReading.amountMayBeToman]
+     * holds, a call site that wants Rial must multiply by ten itself, exactly as
+     * [selectCandidate] does for the local candidates.
+     */
+    val visionResult: StateFlow<VisionScanResult?> = _visionResult.asStateFlow()
+
+    private val _isVisionScanning = MutableStateFlow(false)
+    val isVisionScanning: StateFlow<Boolean> = _isVisionScanning.asStateFlow()
 
     // History state
     private val _historySearchQuery = MutableStateFlow("")
@@ -165,6 +214,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _liveVoiceError = MutableStateFlow<String?>(null)
     val liveVoiceError: StateFlow<String?> = _liveVoiceError.asStateFlow()
 
+    private val _voiceSheetVisible = MutableStateFlow(false)
+
+    /**
+     * PRD.md §4.4 — the pitch/rate sheet is app state rather than composable state, so Settings
+     * owns one open/closed value that survives the screen it is rendered from.
+     */
+    val voiceSheetVisible: StateFlow<Boolean> = _voiceSheetVisible.asStateFlow()
+
     // Cloud and local backup (TASKS.md §5.5 tab 4)
     private val driveSync = GoogleDriveSyncManager(
         context = application,
@@ -190,12 +247,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         networkManager.updateConfig(_preferences.value.dnsConfig)
         speechHelper.setRate(_preferences.value.voiceRate)
+        speechHelper.setPitch(_preferences.value.voicePitch)
         benchmarkDnsServers()
+    }
+
+    // ---- access gate ------------------------------------------------------
+
+    /**
+     * SPEC.md §3.2 step 2, in the order the spec lists it: the Google session is dropped, both
+     * gate flags go down (`is_guest_mode` included — [AccessStateManager.lockOut] writes all three
+     * keys in one commit), and the active tab becomes LOGIN. The flags are what locks the UI; the
+     * tab only records where the user was, so TEST_PLAN.md §3.2 step 4 holds even if a screen ever
+     * asks for `currentScreen` while locked.
+     */
+    fun logoutUser() {
+        googleAuthManager.signOut()
+        accessManager.lockOut()
+        _currentScreen.value = AppScreen.LOGIN
+    }
+
+    /**
+     * TEST_PLAN.md §3.1 — one tap on the guest door and every section is reachable; nothing here is
+     * narrowed for a guest, and no Google call is made.
+     */
+    fun continueAsGuest() {
+        accessManager.enterAsGuest()
+        landOnFirstScreenAfterUnlock()
+    }
+
+    /**
+     * PRD.md §4.5 — records the address a verified identity handed back. Never call it with typed
+     * text: [AccessStateManager.signInWith] exists precisely because no path accepts that.
+     */
+    fun onGoogleSignedIn(accountEmail: String) {
+        accessManager.signInWith(accountEmail)
+        landOnFirstScreenAfterUnlock()
+    }
+
+    /**
+     * Runs the account picker and books whatever it honestly reports. [LoginScreen] drives the
+     * launcher itself and only this VM may write the gate, so a caller that uses this does not have
+     * to remember to. Nothing unlocks unless the outcome is
+     * [GoogleIdentityOutcome.SignedIn], which today no launcher can produce.
+     */
+    suspend fun requestGoogleIdentity(activity: Activity?): GoogleIdentityOutcome {
+        val outcome = googleIdentityLauncher.requestIdentity(activity)
+        if (outcome is GoogleIdentityOutcome.SignedIn) onGoogleSignedIn(outcome.email)
+        return outcome
+    }
+
+    private fun landOnFirstScreenAfterUnlock() {
+        if (_currentScreen.value == AppScreen.LOGIN) _currentScreen.value = AppScreen.MANUAL
     }
 
     // ---- appearance -------------------------------------------------------
 
+    /**
+     * Navigation between the six real destinations. [AppScreen.LOGIN] is not selectable: the gate
+     * is a lock, not a tab, and [logoutUser] is the only way back to it.
+     */
     fun setScreen(screen: AppScreen) {
+        if (screen == AppScreen.LOGIN) return
         _currentScreen.value = screen
     }
 
@@ -210,6 +322,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setVoiceRate(rate: Float) = updatePrefs { it.copy(voiceRate = rate) }.also {
         speechHelper.setRate(rate)
+    }
+
+    /** PRD.md §4.4 — the same contract as [setVoiceRate]: persisted, then handed to the engine. */
+    fun setVoicePitch(pitch: Float) = updatePrefs { it.copy(voicePitch = pitch) }.also {
+        speechHelper.setPitch(pitch)
+    }
+
+    /**
+     * Opens the pitch/rate sheet. `VoiceCustomizationSheet` is a `ModalBottomSheet` owned by the
+     * screen that hosts it; this flag is only the visible-or-not half of that, so a screen can be
+     * written as `if (voiceSheetVisible) VoiceCustomizationSheet(pitch = preferences.voicePitch,
+     * rate = preferences.voiceRate, onPitchChange = ::setVoicePitch, onRateChange =
+     * ::setVoiceRate, onPlayChime = speechHelper::playChime, onSpeakSample =
+     * speechHelper::speak, onDismiss = ::hideVoiceSheet)` and nothing else has to be added here.
+     */
+    fun showVoiceSheet() {
+        _voiceSheetVisible.value = true
+    }
+
+    fun hideVoiceSheet() {
+        _voiceSheetVisible.value = false
     }
 
     private fun updatePrefs(transform: (AppPreferences) -> AppPreferences) {
@@ -236,6 +369,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recalculateManualConversion()
     }
 
+    /**
+     * `BentoGridDashboard`'s `onAmountSelected` emits **Rial** and means "this amount", not "add
+     * this amount", so the field is replaced rather than stepped. The text follows whichever unit
+     * the toggle is on, exactly as [applyQuickAmount] keeps the unit honest for deltas.
+     */
+    fun setManualAmountFromRial(rialAmount: Long) {
+        val safeRial = rialAmount.coerceAtLeast(0L)
+        _manualInputText.value =
+            if (_isInputRial.value) safeRial.toString() else (safeRial / 10L).toString()
+        recalculateManualConversion()
+    }
+
     fun clearManualInput() {
         _manualInputText.value = ""
         _manualConversionResult.value = null
@@ -254,7 +399,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun speakCurrentAmount() {
         val result = _manualConversionResult.value ?: return
-        speechHelper.speakAmount(result.rialAmount)
+        // PRD.md §4.4 — the automatic reading is chime-first, so SpeechHelper.speakAmount (no cue)
+        // cannot be used here. The wording below is that function's, kept identical so the sentence
+        // a user hears does not change; only the short chime in front of it is new.
+        speechHelper.speakWithChime(amountReadingFa(result.rialAmount))
+    }
+
+    /** Mirrors `SpeechHelper.speakAmount`: words, never digits, and Toman whenever it is exact. */
+    private fun amountReadingFa(rialAmount: Long): String {
+        val wholeToman = rialAmount % 10L == 0L
+        val value = if (wholeToman) rialAmount / 10L else rialAmount
+        return PersianNumberUtil.numberToPersianWords(value) +
+            if (wholeToman) " تومان" else " ریال"
     }
 
     fun saveCurrentConversionToHistory(notes: String? = null) {
@@ -508,8 +664,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectCandidate(candidate: OcrCandidate) {
         _selectedCandidate.value = candidate
-        _manualConversionResult.value = PersianNumberUtil.convertRialToToman(candidate.amount)
+        _manualConversionResult.value =
+            PersianNumberUtil.convertRialToToman(candidate.amountInRial())
     }
+
+    /**
+     * SPEC.md §2 / PRD.md §4.1 — `OcrCandidate.amount` is the number *printed* on the receipt and
+     * [OcrCandidate.currencyUnit] says what that number counts. A receipt printed in Toman is
+     * therefore ten times smaller in Rial terms than its digits alone suggest, so every consumer
+     * normalises here first. Without this a «۵۰۰٬۰۰۰ تومان» receipt was shown as ۵۰٬۰۰۰ تومان —
+     * the amount the user is about to pay, divided by ten.
+     */
+    private fun OcrCandidate.amountInRial(): Long =
+        if (currencyUnit?.contains(TomanUnitFa) == true) amount * 10L else amount
 
     fun setOcrScanning(scanning: Boolean) {
         _isOcrScanning.value = scanning
@@ -520,9 +687,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedCandidate.value = result?.primaryCandidate
     }
 
+    // ---- receipt vision ---------------------------------------------------
+
+    /**
+     * SPEC.md §2.1 — the full line for one camera or gallery frame: the Gemini vision model first
+     * with the key the user already owns, then the local ML Kit engine as its fallback. The result
+     * lands in [visionResult] as-is; a failure is never folded into a zero amount, and no amount is
+     * pushed into the manual field from here — that is the screen's call to make.
+     */
+    fun onVisionImage(bitmap: Bitmap, rotationDegrees: Int = 0) {
+        if (_isVisionScanning.value) return
+        _isVisionScanning.value = true
+        _visionResult.value = null
+        viewModelScope.launch {
+            _visionResult.value = try {
+                visionScanner.scan(
+                    apiKey = _geminiApiKey.value,
+                    bitmap = bitmap,
+                    rotationDegrees = rotationDegrees,
+                )
+            } catch (error: Exception) {
+                // An exception inside the pipeline is still a failed reading, not a silent success.
+                VisionScanResult.NoAmountFound(
+                    engine = ReadingEngine.GeminiVision,
+                    detailFa = "بینایی ماشین اجرا نشد: " +
+                        (error.localizedMessage ?: error.message ?: "خطای ناشناخته"),
+                )
+            }
+            _isVisionScanning.value = false
+        }
+    }
+
+    /** Lets the screen fall back to its idle state once a reading has been consumed. */
+    fun clearVisionResult() {
+        _visionResult.value = null
+    }
+
     override fun onCleared() {
         liveVoice.stop()
         speechHelper.shutdown()
         super.onCleared()
     }
 }
+
+/** The unit word `ReceiptOcrProcessor` and the vision model both report for a Toman figure. */
+private const val TomanUnitFa = "تومان"

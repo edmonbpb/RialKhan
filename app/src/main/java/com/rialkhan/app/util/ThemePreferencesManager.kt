@@ -36,6 +36,7 @@ data class AppPreferences(
     val proxyUser: String = "",
     val proxyPass: String = "",
     val voiceRate: Float = 1.0f,
+    val voicePitch: Float = 1.0f,
 ) {
     val dnsConfig: DnsConfig
         get() = DnsConfig(
@@ -85,6 +86,7 @@ class ThemePreferencesManager(context: Context) {
         proxyUser = store.getString(KEY_PROXY_USER, "").orEmpty(),
         proxyPass = store.getString(KEY_PROXY_PASS, "").orEmpty(),
         voiceRate = store.getFloat(KEY_VOICE_RATE, 1.0f),
+        voicePitch = store.getFloat(KEY_VOICE_PITCH, 1.0f),
     )
 
     private fun write(prefs: AppPreferences) {
@@ -104,6 +106,7 @@ class ThemePreferencesManager(context: Context) {
             .putString(KEY_PROXY_USER, prefs.proxyUser)
             .putString(KEY_PROXY_PASS, prefs.proxyPass)
             .putFloat(KEY_VOICE_RATE, prefs.voiceRate)
+            .putFloat(KEY_VOICE_PITCH, prefs.voicePitch)
             .apply()
     }
 
@@ -129,6 +132,7 @@ class ThemePreferencesManager(context: Context) {
         private const val KEY_PROXY_USER = "proxy_user"
         private const val KEY_PROXY_PASS = "proxy_pass"
         private const val KEY_VOICE_RATE = "voice_rate"
+        private const val KEY_VOICE_PITCH = "voice_pitch"
     }
 }
 

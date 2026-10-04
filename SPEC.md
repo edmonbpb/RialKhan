@@ -1,166 +1,185 @@
 # سند مشخصات فنی و معماری پروژه (Technical Specification: SPEC.md)
-## نام پروژه: ریال‌خوان (RialKhan) — دستیار هوشمند تبدیل ریال به تومان
+## نام پروژه: ریال‌خوان (RialKhan) — دستیار هوشمند تبدیل ریال به تومان و مدیریت مالی
+**نسخه سند:** ۲.۱.۰  
 **زبان و بستر توسعه:** Kotlin | Jetpack Compose (Material Design 3) | Min SDK 24 | Target SDK 36  
-**معماری:** Clean Architecture + MVVM با جریان داده یک‌طرفه (UDF) و StateFlow
+**معماری:** Clean Architecture + MVVM با جریان داده یک‌طرفه (UDF) و Reactive StateFlow
+
+**وضعیت انطباق با کد:** تمام بند ۱ تا ۶ این سند سطر‌به‌سطر از روی شاخهٔ زندهٔ `com.rialkhan.app` خوانده شده‌اند و هر ادعا شمارهٔ فایل و سطر خود را کنار دارد. آنچه در کد نیست، در این سند هم نیست: درِ گوگل پیکربندی‌نشده است (بند ۳.۳)، موتور آفلاین فارسی‌خوان نیست (بند ۲.۲)، و پشتیبان Drive روی گوشی دیگر باز نمی‌شود (بند ۳.۵). بندهای باز: هیچ سنجش دستی روی دستگاه برای این سند انجام نشده است (بند ۷).
 
 ---
 
 ## ۱. ساختار ماژول‌ها و پکیج‌های سورس‌کد
+
+بستهٔ برنامه `com.rialkhan.app` است؛ `applicationId` و `namespace` هر دو همان‌اند (`app/build.gradle.kts:9` و `:13`). شاخهٔ قدیمی `com.example` دیگر در مخزن وجود ندارد.
+
 ```
-com.example/
-├── MainActivity.kt                      # اکتیویتی اصلی با launchMode="singleTask" و Compose Root
+com.rialkhan.app/                        # app/build.gradle.kts:9,13
+├── RialKhanApp.kt                       # Application؛ ساخت دیتابیس تکین
+├── MainActivity.kt                      # launchMode="singleTask" (Manifest:27)، دروازهٔ دسترسی، بدنهٔ ۷۶۰dp
 ├── auth/
-│   ├── GoogleAuthManager.kt             # احراز هویت با اکانت گوگل
-│   └── GoogleDriveSyncManager.kt        # پشتیبان‌گیری و بازیابی پایگاه داده در Google Drive
+│   ├── GoogleAuthManager.kt             # درخواست توکن drive.appdata از AccountManager پلتفرم
+│   ├── GoogleDriveSyncManager.kt        # پشتیبان محلی و ابری، پوشهٔ AppData، بسته‌مهرشدهٔ rkb
+│   └── GoogleIdentityLauncher.kt        # دروازهٔ هویت گوگل؛ در این ساخت فقط نمونهٔ پیکربندی‌نشده هست
 ├── data/
-│   ├── AppDatabase.kt                   # دیتابیس Room با نسخه و پشتیبانی از مایگریشن
-│   ├── ChatDao.kt & ChatMessageEntity   # ذخیره‌سازی پیام‌های چت هوش مصنوعی
-│   ├── HistoryDao.kt & HistoryEntity    # نگهداری سوابق رسیدها و تبدیل‌های مالی
-│   └── HistoryRepository.kt             # لایه مخزن دسترسی به داده‌ها
-├── network/
-│   └── AppNetworkManager.kt             # هسته ضدتحریم (DNS هوشمند + پروکسی SOCKS5/HTTP + تست پینگ واقعی)
-├── ocr/
-│   ├── ReceiptOcrProcessor.kt           # موتور پردازش محلی تصاویر با Google ML Kit
-│   └── ReceiptScanResult.kt             # مدل داده مبالغ، کاندیداها و ضرایب اطمینان
+│   ├── local/AppDatabase.kt             # Room نسخهٔ ۱ با fallbackToDestructiveMigration
+│   ├── local/dao/{HistoryDao,ChatDao}.kt
+│   ├── local/entity/{HistoryItemEntity,ChatMessageEntity}.kt
+│   ├── mapper/HistoryMapper.kt
+│   ├── model/{ConversionResult,OcrCandidate,OcrResult}.kt
+│   ├── network/{AntiSanctionDns,AppNetworkManager,DnsConfig,GeminiClient}.kt
+│   └── repository/{ChatRepository,HistoryRepository}.kt
+├── domain/
+│   ├── engine/PersianNumberUtil.kt      # هستهٔ ریاضی و نگارش حروفی فارسی
+│   ├── money/InvoiceMath.kt             # حساب صحیح پیش‌فاکتور (تخفیف، ارزش افزوده)
+│   ├── ocr/ReceiptOcrProcessor.kt       # موتور آفلاین ML Kit + خط‌لولهٔ فیلتر و امتیازدهی
+│   └── vision/ReceiptVisionScanner.kt   # خط لولهٔ بینایی ماشین و فال‌بک محلی
 ├── ui/
-│   ├── MainViewModel.kt                 # مدل‌نمای مرکزی مدیریت تب‌ها، OCR، تم، صوت و چت
+│   ├── navigation/AppScreen.kt          # هفت مقصد؛ LOGIN و NETWORK در نوار پایین نیستند
+│   ├── camera/ReceiptCameraPreview.kt   # پیش‌نمای زندهٔ CameraX و چرخش فریم به وضعیت درست
+│   ├── components/
+│   │   ├── AdvancedInvoiceCard.kt       # کارت پیش‌فاکتور
+│   │   ├── BentoGridDashboard.kt        # داشبورد مقادیر سریع
+│   │   ├── FloatingFinancialIsland.kt   # جزیرهٔ مالی شناور + ردیف مبالغ میانبر
+│   │   ├── GlassComponents.kt           # GlassSurface، GlassCard، PersianAmountCard، StatusBadge
+│   │   ├── UiKit.kt                     # SectionCard، NoticeBanner، SelectChip، RadioDot
+│   │   ├── VoiceCustomizationSheet.kt   # شیت زیروبمی و سرعت و تست زنگ
+│   │   └── VoiceWaveform.kt             # نمودار موج و پنل گفتگوی زنده
 │   ├── screens/
-│   │   ├── ScanScreen.kt                # اسکنر دوربین و گالری با ML Kit
-│   │   ├── ManualInputScreen.kt         # تبدیل بلادرنگ دستی با جزیره مالی
-│   │   ├── AssistantScreen.kt           # چت و گفتگوی هوشمند با جمنای
-│   │   ├── HistoryScreen.kt             # نمایش و فیلتر سوابق مالی
-│   │   ├── SettingsScreen.kt            # تنظیمات تم، تایپوگرافی، صدا و حساب
-│   │   └── NetworkSettingsScreen.kt     # صفحه اختصاصی تنظیمات پیشرفته شبکه و DNS
-│   └── theme/
-│       ├── AppTypographyConfig.kt       # موتور داینامیک فونت، سایز و رنگ متن
-│       ├── Color.kt                     # پالت رنگ‌های پایه
-│       ├── Glassmorphism.kt             # کامپوننت‌های شیشه‌ای، کارت‌ها، قلم‌موها و انیمیشن
-│       ├── Theme.kt                     # نقطه ورود Composable تم با LocalProviderها
-│       ├── ThemeMode.kt                 # تعاریف پوسته‌های ۸گانه و کالراسکیماهای روز/شب
-│       └── Type.kt                      # تایپوگرافی پایه متریال
+│   │   ├── ScanScreen.kt                # رسید با بینایی ماشین، متن خام، محدودیت‌ها
+│   │   ├── ManualInputScreen.kt         # تبدیل دستی، شمارشگر صفرها، پیش‌فاکتور
+│   │   ├── AssistantScreen.kt           # چت جمنای و استودیوی صوتی زنده
+│   │   ├── HistoryScreen.kt             # تاریخچه، جست‌وجو، فیلتر، خروجی متنی
+│   │   ├── NetworkSettingsScreen.kt     # DNS، پروکسی، پروب زنده
+│   │   ├── SettingsScreen.kt            # پوسته، قلم، صدا، کلید API، پشتیبان
+│   │   └── LoginScreen.kt               # دروازهٔ ورود: دو در، بدون فیلد ایمیل
+│   ├── theme/{Color,Theme,ThemeMode,Dimens,AppTypographyConfig}.kt
+│   └── viewmodel/MainViewModel.kt       # مدل‌نمای مرکزی؛ مالک کل چرخهٔ حیات
 └── util/
-    ├── PersianNumberUtil.kt             # محاسبات ریاضی ریال/تومان، تبدیل حروفی و فرمت اعداد
-    ├── SpeechHelper.kt                  # دستیار صوتی (Text-To-Speech و Voice Recognition)
-    ├── LiveVoiceManager.kt              # موتور مکالمه صوتی پیوسته با هوش مصنوعی
-    ├── GeminiChatService.kt             # ارتباط با Google Generative Language API
-    ├── ThemePreferencesManager.kt      # ذخیره‌سازی ترجیحات تم، دارک‌مود و فونت در SharedPreferences
-    └── UserApiKeyManager.kt             # مدیریت امن کلیدهای اختصاصی API جمنای کاربر
+    ├── AccessStateManager.kt            # دو پرچم دروازه + نشانی حساب، ماندگار در SharedPreferences
+    ├── ChimePlayer.kt                   # سنتز زنگ دو فرکانسی با هالهٔ اکو
+    ├── ImageEncoder.kt                  # مقیاس ۱۲۰۰ پیکسل، JPEG ۸۵٪، Base64 بدون شکست خط
+    ├── LiveVoiceManager.kt              # گفتگوی زندهٔ دوطرفه روی SpeechRecognizer
+    ├── SpeechHelper.kt                  # TextToSpeech فارسی، زیروبمی/سرعت، خوانش با زنگ
+    ├── ThemePreferencesManager.kt       # پیکربندی برنامه در SharedPreferences
+    └── UserApiKeyManager.kt             # مهر کلید API با Keystore و فال‌بک صریح
 ```
 
----
+**وابستگی‌های اعلام‌شده در `app/build.gradle.kts`:** Jetpack Compose (BOM 2024.09.00)، Room 2.7.0 با کامپایلر KSP، CameraX 1.5.0، `com.google.mlkit:text-recognition:16.0.1`، OkHttp 4.10.0 با logging-interceptor، Gson 2.11.0 و coroutines 1.10.2 (`app/build.gradle.kts:73-121`، `gradle/libs.versions.toml:89`). Firebase و `google-services.json` در این برنامه نیستند؛ افزونهٔ `secrets` فایل `.env` را به `BuildConfig` می‌گذارد (`app/build.gradle.kts:66-70`). کتابخانه‌های Credential Manager و GoogleId در کاتالوگ فهرست شده‌اند (`gradle/libs.versions.toml:98-100`) ولی در بلوک `dependencies` اعلام **نشده‌اند** — دلیلش بند ۳.۳ است.
 
-## ۲. مشخصات هسته شبکه و رفع تحریم (Anti-Sanction Network Engine)
-
-### ۲.۱. ساختار تنظیمی `NetworkSettings`
-```kotlin
-enum class NetworkBypassMode(val displayName: String, val subtitle: String) {
-    DNS("سامانه ضدتحریم DNS", "دور زدن تحریم‌های گوگل با سرورهای هوشمند شکن، الکترو و ۴۰۳"),
-    PROXY("پروکسی اختصاصی", "هدایت ترافیک از طریق پورت محلی V2Ray، کلش یا سرور SOCKS5/HTTP"),
-    DIRECT("اتصال مستقیم", "بدون تغییر دی‌ان‌اس یا پروکسی (اینترنت عادی دستگاه)")
-}
-
-data class NetworkSettings(
-    val bypassMode: NetworkBypassMode = NetworkBypassMode.DNS,
-    val dnsProvider: DnsProvider = DnsProvider.SHECAN,
-    val customDnsIp1: String = "178.22.122.100",
-    val customDnsIp2: String = "185.51.200.2",
-    val proxyType: ProxyType = ProxyType.SOCKS5,
-    val proxyHost: String = "127.0.0.1",
-    val proxyPort: Int = 10808,
-    val proxyUser: String = "",
-    val proxyPass: String = ""
-)
-```
-
-### ۲.۲. کلاینت OkHttp یکپارچه
-در `AppNetworkManager.kt`:
-1. اگر `bypassMode == DNS`: پروکسی غیرفعال است (`NO_PROXY`) و از کلاس داخلی `CustomServerDns` با پروتکل UDP پورت ۵۳ و فالبک TCP پورت ۵۳ برای ریزالو آی‌پی‌های گوگل استفاده می‌شود.
-2. اگر `bypassMode == PROXY`: دی‌ان‌اس سیستم حفظ شده و ترافیک به سوکت SOCKS5 یا HTTP مشخص‌شده ارسال می‌گردد.
-3. در صورت تغییر تنظیمات، کش DNS بلافاصله باطل شده و کلاینت مجدداً نمونه‌سازی می‌شود.
-
-### ۲.۳. الگوریتم تست اتصال و پینگ واقعی جمنای
-```kotlin
-suspend fun testConnection(context: Context): ConnectionTestResult {
-    // ارسال پروب زنده به اندپوینت رسمی مدل‌های جمنای
-    val testUrl = "https://generativelanguage.googleapis.com/v1beta/models"
-    // بررسی دقیق پاسخ:
-    // کد ۴۰۳ یا پیام‌های User location is not supported و PERMISSION_DENIED نشانه تحریم فعال هستند.
-    // کدهای ۲۰۰، ۴۰۰ (نیازمند کلید API) یا ۴۰۴ نشانه باز بودن کامل ارتباط و دور زدن تحریم هستند.
-    // زمان تاخیر بر حسب میلی‌ثانیه اندازه‌گیری و بدون تقلب گزارش می‌شود.
-}
-```
+**پیکربندی زمان اجرا:** `minSdk = 24`، `targetSdk = 36`، `compileSdk = 36.1` (`app/build.gradle.kts:10,14,15`). `versionName` روی `2.0.0` نشسته است (`app/build.gradle.kts:17`) و همین رشته در `BackupPayload` هم پیش‌فرض است (`auth/GoogleDriveSyncManager.kt:36`)؛ عنوان ۲.۱.۰ این سند، نسخهٔ سند است نه نسخهٔ بیلد. مجوزهای اعلان‌شده: `CAMERA`، `INTERNET`، `ACCESS_NETWORK_STATE`، `GET_ACCOUNTS`، `RECORD_AUDIO`، با `camera` غیرضروری (`AndroidManifest.xml:5-12`).
 
 ---
 
-## ۳. موتور پردازش OCR رسید بانکی (`ReceiptOcrProcessor.kt`)
+## ۲. مشخصات موتور بینایی ماشین و OCR
 
-1. **مدل ML Kit:** استفاده از `TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)` برای پردازش سریع آفلاین بر روی فریم‌های تصویر دوربین و عکس‌های گالری.
-2. **الگوهای منظم ارقام (Regex Patterns):**
-   - تطبیق الگوهای `\d{1,3}([,،\s]\d{3})+` جهت شناسایی ارقام تفکیک‌شده سه‌رقمی.
-   - فیلتر کردن تاریخ‌ها، شماره کارت‌ها (۱۶ رقمی)، شماره شبا (IR) و شماره پیگیری.
-   - جستجوی برچسب‌های متنی کلیدی در خطوط مجاور: «مبلغ»، «ریال»، «تومان»، «پرداخت»، «قابل پرداخت»، «جمع کل».
-3. **تخصیص ضریب اطمینان (Confidence Scoring):**
-   - وجود برچسب مبلغ نزدیک عدد: +۴۰ امتیاز
-   - وجود کلمه ریال یا تومان: +۳۰ امتیاز
-   - اندازه قلم بزرگتر در رسید (BoundingBox): +۲۰ امتیاز
-   - استخراج تمام کاندیداها با قابلیت سوئیچ و انتخاب دستی توسط کاربر در UI.
+دو موتور داریم، دو هویت، و هیچ‌کدام جای دیگری را جا نمی‌زند: `domain/vision/ReceiptVisionScanner.kt` برای مسیر گوگل و `domain/ocr/ReceiptOcrProcessor.kt` برای مسیر آفلاین دستگاه.
 
----
+### ۲.۱. خط لولهٔ چندرسانه‌ای (Gemini Vision)
+1. **آماده‌سازی تصویر:** بلندترین ضلع حداکثر `1200px`، کیفیت JPEG ۸۵٪ و Base64 با `NO_WRAP` (`util/ImageEncoder.kt:21,22,38-52`). اگر رمزگذاری نشود، نتیجه `ImageUnavailable` است نه یک خوانش خالی (`ReceiptVisionScanner.kt:50-57`).
+2. **بدنهٔ درخواست:** `contents` با `parts` (تصویر `inline_data` و سپس متن پرامپت)، `system_instruction` به‌شکل مستقل و `generationConfig` فقط با `temperature = 0.3` و `maxOutputTokens = 2048` (`data/network/GeminiClient.kt:238-256`). **هیچ `responseMimeType` باز نمی‌شود** — این ساختار در `GeminiClient.kt:57-60` وجود ندارد — و `system_instruction` هم یک `Content` نیست، چون API نقش `system` را نمی‌پذیرد (`GeminiClient.kt:34-40`). به همین دلیل قید «فقط JSON، بدون قفس کد» در خودِ پرامپت نوشته شده و سپس در پارس هر قفسی را می‌زاید (`ReceiptVisionScanner.kt:172-199, 253-267`).
+3. **آدرس و کلید:** پروب و فهرست مدل‌ها به `https://generativelanguage.googleapis.com/v1beta/models` و فراخوان اصلی به `…/{model}:generateContent` (`data/network/AppNetworkManager.kt:18`، `GeminiClient.kt:167`). کلید در سرآمد `x-goog-api-key` می‌رود، هرگز در رشتهٔ پرس‌وجوی `?key=`، تا در لاگ پروکسی و تاریخچه کپی نشود (`AppNetworkManager.kt:20-24`).
+4. **مدل:** `gemini-2.5-flash` به‌عنوان پیش‌فرض پین‌شده (`GeminiClient.kt:181`). عمداً هیچ شناسهٔ دومِ ساختگی وجود ندارد: اگر گوگل همین را برای این کلید نپذیرد، برنامه از خودِ کلید می‌پرسد چه مدل‌هایی دارد (`listAvailableModels` / `listModelsForGeneration` در `GeminiClient.kt:196-204`) و تنها مدلی را جایگزین می‌کند که `generateContent` را اعلام کرده باشد (`GeminiClient.kt:221-233` و پالایش `modelIds` در `:130-140`). هر مدلی که آزموده شود در پیام خطا نام برده می‌شود.
+5. **قرارداد خروجی مدل:** یک شیء JSON با `raw_text`، `amount_rial`، `store_name`، `tracking_code`، `date_time` و کلید اختیاری `amount_unit` (`ReceiptVisionScanner.kt:194-198`). فیلد مبلغ عمداً `JsonElement` است تا `1500000` و `"۱,۵۰۰,۰۰۰ ریال"` و `"1500000.0"` پیش از اعتبارسنجی به Double تبدیل نشوند (`:489-502`).
+6. **اعتبارسنجی، نه اعتماد:** مبلغ باید در بازهٔ `1` تا `10^15` ریال باشد؛ بالاتر از آن «شماره است نه مبلغ» و رد می‌شود (`:165-166, 295-302`). اگر `raw_text` خالی باشد، مبلغ تنها پذیرفته نمی‌شود (`:304-310`). نقض قالب به `MalformedModelOutput` می‌رود با متن خام مدل، و هیچ‌گاه به صفر یا مقدار ساختگی (`:274-295, 473-478`).
+7. **واحد:** تبدیل تومان/ریال در همین لایه انجام نمی‌شود؛ `reportedUnitFa` و `amountMayBeToman` بیرون داده می‌شوند و فراخوان یک‌جا و دیدنی ضرب می‌کند (`:312-338`, `ScanScreen.kt:799-805`, `MainViewModel.kt:671-679`).
+8. **نتیجهٔ نهایی:** چهار شاخهٔ بسته — `Recognised`، `VisionUnavailable` (کلید نبود / شبکه نبود / تحریم / رد درخواست / تصویر نامعتبر)، `MalformedModelOutput`، `NoAmountFound` (`:458-486`). شکست هرگز به موفقِ خالی بدل نمی‌شود.
 
-## ۴. موتور ریاضی تبدیل ریال به تومان (`PersianNumberUtil.kt`)
+### ۲.۲. محدودیت ثبت‌شدهٔ موتور آفلاین (مهم‌ترین تصحیح این سند)
+`ReceiptOcrProcessor` کلاینت ML Kit را با `TextRecognizerOptions` برمی‌دارد که **خط لاتین** است (`domain/ocr/ReceiptOcrProcessor.kt:9` و `:28`). پس:
+- این موتور **متن فارسی و عربی رسید را نمی‌خواند** و نمی‌تواند «استخراج بی‌نقص متن خام فارسی» باشد؛ ادعای دقیق و کامل متنِ رسید فقط روی مسیر بینایی ماشین برقرار است.
+- حداکثر کاری که روی تصویر می‌کند برداشتن **گروه‌های رقم ASCII** است؛ یعنی مبلغی که می‌دهد ممکن است شمارهٔ پیگیری یا هر عدد دیگر باشد (`ReceiptVisionScanner.kt:202-206`).
+- خودِ کد همین را در داده می‌نویسد: `LOCAL_ENGINE_LIMITATIONS_FA` سه جملهٔ صریح است و `ReadingEngine.LocalMlKit` برچسب «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» را حمل می‌کند (`ReceiptVisionScanner.kt:202-206, 410-419`)؛ `ScanScreen` همان‌ها را در پنل «محدودیت‌های این خوانش» چاپ می‌کند و نه ادعای دقت (`ui/screens/ScanScreen.kt:498-500, 565-591, 946-948`).
 
-- **فرمول پایه:** $\text{تومان} = \lfloor \text{ریال} / 10 \rfloor$؛ باقیمانده به صورت اعشار یا خرده‌ریال نمایش داده می‌شود.
-- **تبدیل حروفی به فارسی:**
-  - تفکیک طبقات عددی: هزار، میلیون، میلیارد، تریلیون، کادریلیون.
-  - پیوند هوشمند با حرف عطف «و» و نگارش بدون ابهام در انتهای عبارت با پسوند «تومان تمام».
-  - پشتیبانی کامل از تبدیل معکوس (تومان به ریال با ضرب در ۱۰).
+### ۲.۳. خط‌لولهٔ محلی: فیلتر و امتیازدهی
+`processText` / `processVisionText` متن را خط‌به‌خط نرمال می‌کند (`ReceiptOcrProcessor.kt:136-170`) و سپس سه فاز اجرا می‌شود:
+1. **سپر دادهٔ حساس** پیش از استخراج مبلغ: کارت ۱۶ رقمی، تاریخ‌های شمسی/میلادی/فشرده، شبا، و خطوط پیگیری/مرجع/RRN/STAN/پایانه/پذیرنده با برچسب `[SHIELDED]` از متن بیرون کشیده می‌شوند (`:35-42, 183-228`).
+2. **استخراج کاندیدا:** الگوی عدد فرمت‌شده با جداکننده و الگوی عدد پیوستهٔ ۴ تا ۱۵ رقم؛ شماره همراه `09xxxxxxxxx` حذف می‌شود (`:45-46, 244-289`).
+3. **امتیازدهی:** مجاورت با کلیدواژهٔ مبلغ (تا +۵۵)، واحد پول (+۳۰)، بزرگی قلم نسبت به میانه (+۲۰)، فرمت سه‌رقمی (+۱۰)؛ سپس حذف تکراری و رتبه‌بندی (`:49-71, 326-404, 292-309`).
 
----
-
-## ۵. سیستم شخصی‌سازی بصری و تایپوگرافی (`AppTypographyConfig.kt`)
-
-### ۵.۱. فونت‌های بومی نصب‌شده
-- **وزیرمتن (`vazirmatn.ttf`):** قلم مدرن و رسمی فارسی.
-- **مرکزی متن (`markazi_text.ttf`):** قلم مطبوعاتی، سنتی و اداری.
-- **روبیک (`rubik.ttf`):** قلم هندسی با گوشه‌های نرم.
-- **قلم سیستم و ماشین‌تحریر:** برای سازگاری حداکثری.
-
-### ۵.۲. مقیاس‌پذیری متن
-تولید داینامیک شیء `Typography` متریال ۳ در تابع `createCustomTypography` با اعمال ضریب مقیاس:
-$$\text{ScaledSp} = \text{BaseSp} \times \text{scale}$$
-(مقیاس بین ۰.۸۵ تا ۱.۳۰ با مقادیر از پیش‌تعیین‌شده ۸۸٪، ۱۰۰٪، ۱۱۵٪ و ۱۳۰٪).
-
-### ۵.۳. پالت‌های تم ۸گانه
-هر تم در `ThemeMode.kt` دو شیء مستقل `darkColorScheme` و `lightColorScheme` با کنتراست ارگونومیک (کاهش خستگی چشم و حذف سفیدی زننده) دارد.  
-کارت‌ها از طریق `GlassCard` و لایه‌های پس‌زمینه از طریق `GlassBackground` به متغیر `LocalIsDarkTheme` گوش فرا می‌دهند.
+### ۲.۴. چه زمانی فهرست «چند عدد» دیده می‌شود
+بر خلاف نسخهٔ قدیمی، در خوانشِ قطعیِ بینایی ماشین هیچ کاندیدایی نمایش داده نمی‌شود. این فهرست فقط وقتی می‌آید که موتور محلی تصمیم را قطعی نکرده باشد: `showCandidates = reading.engine == LocalMlKit && candidates.size > 1` (`ScanScreen.kt:140-143`)، و همان‌جا هم متنش این است که «هیچ‌کدام قطعی نیست» (`:941-944`).
 
 ---
 
-## ۶. پایداری تسک و جلوگیری از کلونینگ ناخواسته
-در `AndroidManifest.xml`:
-```xml
-<activity
-    android:name=".MainActivity"
-    android:exported="true"
-    android:launchMode="singleTask"
-    android:taskAffinity=""
-    android:label="@string/app_name"
-    android:theme="@style/Theme.MyApplication">
-    <intent-filter>
-        <action android:name="android.intent.action.MAIN" />
-        <category android:name="android.intent.category.LAUNCHER" />
-    </intent-filter>
-</activity>
-```
-این پیکربندی مانع از باز شدن پنجره‌های تکراری و تداخل با قابلیت‌های Dual Apps رابط‌های شیائومی، سامسونگ و هواوی می‌گردد.
+## ۳. چرخهٔ امنیت، احراز هویت و پشتیبان
+
+### ۳.۱. مدل وضعیت دسترسی
+`AccessState` دقیقاً سه فیلد دارد و یک شرط: `isLoggedIn`، `isGuestMode`، `accountEmail`، و `isLocked = !isLoggedIn && !isGuestMode` (`util/AccessStateManager.kt:19-25`). کلیدهای ماندگار `is_logged_in`، `is_guest_mode`، `account_email` در فایل `rialkhan_auth_prefs` هستند (`:46-48, 160`). `accountEmail` فقط دادهٔ نمایشی است و هرگز دسترسی نمی‌سازد (`:11-14`). تنها راه‌های ورود به این وضعیت `enterAsGuest()` و `signInWith()`‌اند و هیچ مسیری متن تایپ‌شدهٔ کاربر را به نشانی ایمیل تبدیل نمی‌کند (`:104-107`, و `AccessStateManager.kt:76-79`).
+
+### ۳.۲. دروازه و چرخهٔ خروج
+1. تا `accessState.isLocked` برقرار است، کل ترکیبِ صفحه فقط `LoginScreen` است: بدون `Scaffold`، بدون نوارها و بدون مقصد ناوبری (`MainActivity.kt:101-121`).
+2. دکمهٔ خروج در نوار بالا با رنگ خطای تم و لااقل ۴۸dp است (`MainActivity.kt:252-264`) و یک لمس کافی نیست: دیالوگ تأیید می‌آید و متنش صریحاً می‌گوید تاریخچهٔ محلی دست‌نخورده می‌ماند (`MainActivity.kt:276-330`).
+3. `logoutUser()` به همان ترتیب سند: `googleAuthManager.signOut()`، سپس `lockOut()` که هر سه کلید را در یک commit پایین می‌آورد، و در آخر مقصد روی `LOGIN` (`MainViewModel.kt:263-267`, `AccessStateManager.kt:113-134`).
+4. حالت مهمان یک لمس است و هیچ بخشی را نمی‌بندد (`LoginScreen.kt:185-221`, `MainViewModel.kt:273-276`).
+
+### ۳.۳. درِ گوگل: پیکربندی‌نشده، و دقیقاً چه لازم دارد
+در این ساخت تنها پیاده‌سازی موجود `UnconfiguredGoogleIdentityLauncher` است و **هیچ مسیری ندارد که `SignedIn` برگرداند** (`auth/GoogleIdentityLauncher.kt:133-143`): بدون Activity → `Failed`، بدون شناسهٔ client → `NotConfigured`، با شناسه ولی بدون کتابخانه → `Failed`. به بیان دیگر «ورود با حساب گوگل» تا انجام کارهای زیر **باز نمی‌شود**؛ `MainActivity` نیز همان نمونهٔ پیکربندی‌نشده را می‌سازد (`MainViewModel.kt:84`):
+
+1. ساخت **OAuth client از نوع Android** در Google Cloud Console با بستهٔ `com.rialkhan.app` و SHA-1 گواهی امضا (شناسهٔ Web application با Credential Manager کار نمی‌کند).
+2. افزودن `GOOGLE_ANDROID_CLIENT_ID=<the id>` به `.env` و جای خالی‌اش در `.env.example`؛ پروژه `.env` را به `BuildConfig` نگاشت می‌کند (`app/build.gradle.kts:66-70`) و همان `BuildConfig.GOOGLE_ANDROID_CLIENT_ID` باید به سازندهٔ این کلاس داده شود.
+3. اعلام سه وابستگی در `app/build.gradle.kts`: `implementation(libs.androidx.credentials)`، `implementation(libs.androidx.credentials.play.services)`، `implementation(libs.googleid)` — همگی در کاتالوگ هستند (`gradle/libs.versions.toml:98-100`) و عمداً هنوز اعلام نشده‌اند.
+4. افزودن `<meta-data android:name="com.google.android.gms.version" …>` به `AndroidManifest.xml`.
+5. پیادهٔ `requestIdentity` با `CredentialManager` → `BeginSignInRequest.GoogleIdTokenRequest` → خواندن `GoogleIdTokenCredential` → **اعتبارسنجی توکن با `GoogleIdTokenVerifier`** و فقط آنگاه `SignedIn`.
+
+`LoginScreen` هم این را به کاربر می‌گوید: پیش از اولین لمس، پیام `NotConfigured` را نمایش می‌دهد (`LoginScreen.kt:114-116, 171-181`) و هیچ فیلد ایمیلی در صفحه نیست (`:69-78`). نکتهٔ مهم: هویتِ تأییدشده یعنی ID token؛ با پشتیبان‌گیری Drive یکی نیست و هرگز نباید «درایو فعال» خوانده شود (`GoogleIdentityLauncher.kt:117-125`).
+
+### ۳.۴. حالت مهمان در برابر گوگل
+`GET_ACCOUNTS` و `AccountManager` برای فهرست حساب و توکن درایو به کار می‌روند (`auth/GoogleAuthManager.kt:33-37, 47-60`)؛ توکن `drive.appdata` از پلتفرم خواسته می‌شود و اگر اندروید نداد، خروجی `TokenUnavailable` است با همین توضیح که از مسیر محلی پشتیبان بگیرید (`:72-78, 89`). `signOut()` عملاً هیچ چیز را نگه نمی‌دارد، چون توکن فقط عمر یک فراخوان sync را دارد (`:83-85`).
+
+### ۳.۵. پشتیبان محلی و ابری (واقعیتِ سیم و مهر)
+- **بسته‌رمزنگاری:** `AES/GCM/NoPadding` با سرآغاز `RKB` نسخهٔ ۱، IV دوازده‌بایتی جلوی بدنه و `updateAAD(MAGIC)`؛ فایل پسوند `.rkb` دارد (`auth/GoogleDriveSyncManager.kt:222-253`). هیچ‌گاه JSON بی‌رمز روی دیسک نمی‌نشیند.
+- **کلید دستگاه‌بند:** کلید AES در `AndroidKeyStore` با نام `rialkhan_backup_key` ساخته می‌شود و غیرقابل‌استخراج است (`:276-298`). **پیامد صریح: نسخهٔ Drive روی گوشی دیگر باز نمی‌شود** — هیچ باز‌مهرِای بین دو دستگاه انجام نمی‌شود و بازیابی بین‌دستگاهی با `BackupSealMismatchException` و پیام «این فایل با کلید دستگاه دیگری رمزنگاری شده است» تمام می‌شود (`:271-274, 456-458, 545-547`). اگر Keystore کلید ندهد، پشتیبان ساخته نمی‌شود تا فایل بی‌رمز ساخته نشود (`:541-543`).
+- **سیم Drive:** آپلود `multipart/related` است که **قسمت نخستش JSON ابرداده** است و ابرداده `"parents": ["appDataFolder"]` را می‌برد؛ `multipart/form-data` رد می‌شود (`:70-74, 140-145, 95-101`). فهرست‌گیری باید `spaces=appDataFolder` را بفرستد، وگرنه پاسخ ریشهٔ عادی Drive است و «پشتیبان پیدا شد» دروغ می‌شود (`:107-117`). بارگذاری دوم `PATCH` روی شناسهٔ موجود است نه `POST` تازه (`:129-133`). پاسخ ۲xx که شناسهٔ فایل نداشته باشد هم شکست است (`:164-172`). نبود توکن `Skipped` است، نه موفق و نه خطا (`:174-178`).
+- **مسیر محلی:** همیشه کار می‌کند و نتیجه‌اش `LocalFileWritten` با مسیر است و هرگز واژهٔ ابری نمی‌گیرد (`:328-340`, `:57`). بازیابی در یک تراکنش Room جایگزین می‌کند تا تاریخچهٔ نیمه‌کاره نماند (`:517-534`).
 
 ---
 
-## ۷. نیازمندی‌های بیلد و وابستگی‌های Gradle (`build.gradle.kts`)
-- `androidx.compose.material3:material3`
-- `androidx.room:room-runtime`, `room-ktx`, `room-compiler` (KSP)
-- `com.google.mlkit:text-recognition:16.0.1`
-- `com.squareup.okhttp3:okhttp:4.12.0`
-- `androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7`
-- `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1`
-- ابزار فونت: `font-util` جهت درج مستقیم فونت‌های گوگل در `app/src/main/res/font/`.
+## ۴. معماری واکنش‌گرا و سازگاری با تبلت و فولدبل
+
+### ۴.۱. سقف‌های عرض و هدف لمسی (همگی در کد)
+- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:336` و `:148-154`, `:116`). دروازهٔ ورود هم همین سقف را دارد (`LoginScreen.kt:231`).
+- **نوار ناوبری پایین:** `private val BottomBarMaxWidth = 640.dp` با `widthIn(max = …)` روی خود `NavigationBar` و وسط‌چین در جعبهٔ تمام‌عرض (`MainActivity.kt:337`, `:127-138`, `:190-195`).
+- **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و در ۶۳ نقطه به کار رفته؛ نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth/minHeight = MinTouchTarget)` (`MainActivity.kt:254-257`)، دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`:307, 320`)، چیپ‌های کاندیدا (`ScanScreen.kt:709`) و چیپ‌های انتخاب (`UiKit.kt:147`).
+
+### ۴.۲. ناوبری واقعی
+`AppScreen` هفت مقدار دارد: `LOGIN`، `SCAN`، `MANUAL`، `ASSISTANT`، `HISTORY`، `NETWORK`، `SETTINGS`. `LOGIN` و `NETWORK` در نوار پایین نیستند (`ui/navigation/AppScreen.kt:22-28`) و `bottomBarEntries` همان پنج مقصد را می‌دهد (`:31`). `setScreen` انتخاب `LOGIN` را رد می‌کند؛ دروازه قفل است نه تب (`MainViewModel.kt:309-312`).
+
+### ۴.۳. مقیاس قلم
+`fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و پله‌ها `۰٫۸۸ / ۱٫۰۰ / ۱٫۱۵ / ۱٫۳۰` با پنجرهٔ کلی `0.85 – 1.30` هستند (`:89-101`). هیچ چیدمانی در این برنامه ارتفاع ثابت زیر ۴۸dp برای متن بلند ندارد؛ به‌جایش `heightIn(min = …)` و `lineHeight` به کار رفته تا در ۱۳۰٪ بریده نشود (`ScanScreen.kt:484-491`).
+
+---
+
+## ۵. هستهٔ ضدتحریم: دی‌ان‌اس، پروکسی و داوری صادقِ اتصال
+
+### ۵.۱. ریزش دایره‌ای resolver
+برای هر سرور انتخابی، به ترتیب **UDP پورت ۵۳** و سپس **TCP پورت ۵۳ روی همان سرور** آزموده می‌شود؛ اگر یکی پاسخ داد، همان کش می‌شود و بس (`data/network/AntiSanctionDns.kt:49-70`, توابع `queryUdpDns:83`، `queryTcpDns:111`، قاب TCP با پیشوند طول دو بایتی در `:151-159` طبق RFC 1035 بند 4.2.2). دلیلش صریح در کد نوشته شده: فایروالی که UDP را می‌اندازد معمولاً TCP همان resolver را باز می‌گذارد (`:50-51`).
+
+**و تسلیم شدن به resolver اپراتور رد شده است:** وقتی هیچ سروری جواب نداد، `lookup` به `Dns.SYSTEM` بازنمی‌گردد — چون آن کار lookup را به resolver مسموم‌شدهٔ ISP برمی‌گرداند و کل ماژول ضدتحریم را بی‌اثر می‌کند — بلکه `IOException` با پیام فارسی «هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳)» پرتاب می‌شود (`:73-78`). تنها حالتی که عمداً به سیستم می‌روید حالت `SYSTEM` است (`:42-47`). کش درون‌حافظه‌ای ده دقیقه زنده است (`:148`).
+
+### ۵.۲. دَه حالت DNS
+`DnsMode` این ده حالت را با نشانی‌های IP ثابتِ خودشان دارد: پیش‌فرض سیستم، شکن، الکترو، ۴۰۳ آنلاین، رادار، هاست‌ایران، بگذر، کلادفلر (که صریحاً «تحریم را دور نمی‌زند» نوشته شده)، گوگل، و دی‌ان‌اس سفارشی (`data/network/DnsConfig.kt:9-68`). تنها `CUSTOM` می‌تواند IP کاربر را بگیرد (`:83-91`). سنجهٔ تأخیر، پروب **UDP** به `generativelanguage…` را برای هر سرور می‌آزماید و `SYSTEM` را با resolver سیستم مقایسه می‌کند (`AppNetworkManager.kt:285-325`)؛ فهرست شش‌تایی که خودکار سنجیده می‌شود در `MainViewModel.kt:512-519` است.
+
+### ۵.۳. پروب اتصال: سیزده داوری، سه رنگ
+`GeminiProbeVerdict` **سیزده** وضعیت دارد: `ModelsListed`، سه وضعیت «مسیر باز» (`RouteOpenMissingArgument`، `RouteOpenUnknownPath`، `RouteOpenKeyRefused`)، `GeoSanctioned`، `ServerRefusal`، `RequestRejected`، `UnexpectedStatus`، و پنج شکست انتقال (`TimedOut`، `ConnectionFailed`، `DnsResolutionFailed`، `TlsFailed`، `TransportError`) (`AppNetworkManager.kt:71-85`). سبز فقط به چهار موردِ آن فهرست داده می‌شود — یعنی `ModelsListed` و سه وضعیت مسیرِ باز — و بقیه چیزی را اثبات‌شده نمی‌دانند (`:66-69, 134-189`):
+- `200` یعنی فهرست مدل‌ها آمد؛ `400` یعنی درخواست به خود سرویس رسید ولی آرگومان کلید نداشت؛ `404` یعنی مسیر و DNS باز است؛ `403` **بدون** نام‌بردن از منطقه یعنی مسیر باز و کلید رد شده. هیچ‌کدام تحریم نیستند (`:143-167`).
+- `403` تنها آنگاه تحریم است که بدنه جای فراخوان را نام برده باشد؛ `PERMISSION_DENIED` به‌تنهایی مبهم است و `403` کلید نامعتبر را به سرخ کشیدن یعنی نشان دادن باکس خطا روی اتصال سالم (`:26-34, 35-63`).
+- `5xx` و `4xx` دیگر و هر کد غیرمنتظره `Error`اند با همین جمله که «اتصال به گوگل اثبات نشده است» (`:169-188`).
+- شکست سوکت هم هرگز داوری «متصل» نمی‌گیرد: نوع خطا از زنجیرهٔ cause خوانده می‌شود (`classifyProbeFailure:192-213`) و پیام، برچسب فارسی همان دلیل + تأخیر اندازه‌گیری‌شده + «اتصال به گوگل اثبات نشده است» است (`classifyGeminiProbeFailure:216-226`). هیچ وضعیت ثابت «فعال» در هیچ جای این مسیر وجود ندارد.
+
+### ۵.۴. پروکسی
+HTTP و SOCKS5 با هاست و پورت دلخواه پشتیبانی می‌شوند (`:259-266`) و این با کلاینت‌های V2Ray/Clash روی پورت لوکال سازگار است. **محدودیت ثبت‌شده:** احراز هویت پروکسی فقط برای HTTP انجام می‌شود؛ تونل SOCKS5 جایی برای گذاشتن نام‌کاربری/گذرواژه ندارد و `proxyAuthenticator` عمداً تنظیم نمی‌شود تا دست‌دادن موفق جا نزده شود (`:267-275`). تابع `proxyCredentialsUnsupported()` همان حالت را خبر می‌دهد (`:281-283`) و `NetworkSettingsScreen` آن را به کاربر می‌گوید (`ui/screens/NetworkSettingsScreen.kt:148`).
+
+---
+
+## ۶. دایرهٔ کلید API و پیکربندی
+- دو قالب کلید پذیرفته می‌شود: `AIza` + ۳۵ نویسه (کلاً ۳۹) و کلید نوینِ هوش مصنوعی گوگل با پیشوند `AQ`، بدنهٔ نقطه‌دار و طول ۴۰ تا ۵۳؛ چون گوگل قالب را چرخانده، رد کردن دومی کلیدهای واقعی را قفل می‌کند (`util/UserApiKeyManager.kt:30-59`).
+- کلید کاربر با کلید غیرقابل‌استخراج Keystore مهر می‌شود؛ دستگاهی که Keystore ندارد به SharedPreferences خصوصی می‌افتد ولی همین را در `isPlaintextFallback` ثبت می‌کند و UI آن را می‌داند (`:89-124`, `MainViewModel.kt:205`).
+- اگر کاربر هیچ کلیدی نگذاشته باشد، `readKey()` به کلید بسته‌بندی‌شده از `.env` از راه `BuildConfig` برمی‌گردد، و مقادیر نمونه‌ای مثل `YOUR_API_KEY` عمداً بی‌اثرند (`:159-165`). «پاک کردن کلید» یک opt-out صریح است و نباید در راه‌اندازی بعدی کلید بسته‌بندی را زنده کند (`:137-147`).
+
+---
+
+## ۷. شکاف‌های باز این سند
+1. **سنجش روی دستگاه:** هیچ بند از بند ۲ تا ۶ با رابط کاربری واقعی روی گوشی اجرا و اندازه‌گیری نشده است؛ آزمون‌های موجود روی JVM اجرا می‌شوند (بند ۵ `TEST_PLAN.md`).
+2. **دستیابی مدل پین‌شده:** آیا `gemini-2.5-flash` با یک کلید تازه واقعاً صدا زده می‌شود، در این مخزن اثبات نشده است؛ `GeminiClient.listAvailableModels` دقیقاً برای پاسخ این پرسش ساخته شده و در `GeminiModelDiscoveryTest` پارسِ آن پوشش داده شده، ولی نتیجهٔ زنده ثبت نشده است.
+3. **درِ گوگل:** تا پنج گام بند ۳.۳ انجام نشود، `SignedIn` ساختنی نیست.
+4. **پشتیبان بین‌دستگاهی:** باز‌مهر با کلید گوشی مقصد پیاده نشده است (بند ۳.۵).

@@ -1,0 +1,502 @@
+package com.rialkhan.app.domain.vision
+
+import android.graphics.Bitmap
+import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.annotations.SerializedName
+import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.data.network.GeminiClient
+import com.rialkhan.app.data.network.GeminiProbeVerdict
+import com.rialkhan.app.data.network.GeminiResult
+import com.rialkhan.app.data.network.probeFailureLabelFa
+import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
+import com.rialkhan.app.util.ImageEncoder
+
+/**
+ * موتور بینایی ماشین رسید (SPEC.md §2.1، PRD.md §4.1، TEST_PLAN.md §2).
+ *
+ * تصویر رسید را به Gemini Vision می‌فرستد و همان «یک مبلغ مقتدر» را می‌خواهد که سند محصول
+ * تعریف کرده است: تنها مبلغ اصلی تراکنش، به‌همراه متن کامل و خط‌به‌خط فارسی رسید. هیچ فهرست
+ * کاندیدای مبهمی به کاربر نشان داده نمی‌شود؛ جریان چندکاندیداییِ قدیم فقط به‌عنوان فال‌بک محلی
+ * و با برچسب صریح «محدود» باقی مانده است.
+ *
+ * محدودیت شناخته‌شده‌ای که این کلاس صادقانه در خودِ داده می‌نویسد: recognizer بومی ML Kit روی
+ * دستگاه خط لاتین را می‌خواند. پس مسیر آفلاین هرگز «OCR دقیق فارسی» نیست؛ حداکثر گروه‌های رقم
+ * ASCII را از تصویر بیرون می‌کشد و خطوط فارسی رسید را از دست می‌دهد. این جمله در
+ * [LOCAL_ENGINE_LIMITATIONS_FA] می‌آید و UI موظف است همان را نمایش دهد، نه ادعای دقت.
+ *
+ * پارس و اعتبارسنجی از تصویر جدا نگه داشته شده‌اند ([parseModelJson]، [localReadingFrom]،
+ * [classifyVisionFailure]) تا روی JVM خالص، بدون Bitmap و بدون شبکه، تست شوند.
+ */
+class ReceiptVisionScanner(
+    private val geminiClient: GeminiClient,
+    private val ocrProcessor: ReceiptOcrProcessor = ReceiptOcrProcessor(),
+    private val gson: Gson = Gson(),
+    private val defaultModel: String = GeminiClient.DEFAULT_MODEL,
+) : AutoCloseable {
+
+    /**
+     * خط لوله کامل SPEC.md §2.1 از تصویر دوربین: فشرده‌سازی ۱۲۰۰ پیکسلی، پرسش از مدل،
+     * اعتبارسنجی پاسخ، و در نبودِ کلید/اینترنت/پاسخ خوش‌ساخت — فال‌بک محلی.
+     */
+    suspend fun scan(
+        apiKey: String,
+        bitmap: Bitmap,
+        rotationDegrees: Int = 0,
+        allowLocalFallback: Boolean = true,
+        model: String = defaultModel,
+    ): VisionScanResult {
+        val encoded = ImageEncoder.bitmapToBase64(bitmap)
+        if (encoded.isNullOrBlank()) {
+            return VisionScanResult.VisionUnavailable(
+                reason = VisionUnavailableReason.ImageUnavailable,
+                detailFa = "تصویر رسید به Base64 تبدیل نشد (سقف مجاز $VISION_MAX_EDGE پیکسل).",
+                localFallback = localFallbackOrNull(bitmap, rotationDegrees, allowLocalFallback),
+            )
+        }
+        return scanEncoded(
+            apiKey = apiKey,
+            imageBase64 = encoded,
+            fallbackBitmap = bitmap,
+            rotationDegrees = rotationDegrees,
+            allowLocalFallback = allowLocalFallback,
+            model = model,
+        )
+    }
+
+    /**
+     * همان خط لوله برای تصویری که از پیش رمزگذاری شده (مثلاً از گالری با [ImageEncoder.uriToBase64]).
+     *
+     * GeminiClient متن خام مدل را پس می‌دهد و هیچ `generationConfig.responseMimeType` باز نمی‌کند،
+     * پس قید قالب تنها در پرامپت خواسته می‌شود و این تابع پیش از پارس، هر قفس کد را محتاطانه می‌زاید.
+     */
+    suspend fun scanEncoded(
+        apiKey: String,
+        imageBase64: String?,
+        imageMimeType: String = "image/jpeg",
+        fallbackBitmap: Bitmap? = null,
+        rotationDegrees: Int = 0,
+        allowLocalFallback: Boolean = true,
+        model: String = defaultModel,
+    ): VisionScanResult {
+        if (apiKey.isBlank()) {
+            return VisionScanResult.VisionUnavailable(
+                reason = VisionUnavailableReason.NoApiKey,
+                detailFa = "کلید API جِمینای معتبری ذخیره نشده است؛ بینایی ماشین اصلاً درخواست نفرستاد.",
+                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
+            )
+        }
+        if (imageBase64.isNullOrBlank()) {
+            return VisionScanResult.VisionUnavailable(
+                reason = VisionUnavailableReason.ImageUnavailable,
+                detailFa = "هیچ تصویری برای بینایی ماشین در دسترس نبود.",
+                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
+            )
+        }
+
+        return when (val answer = geminiClient.generateResponse(
+            apiKey = apiKey,
+            prompt = RECEIPT_VISION_PROMPT_FA,
+            imageBase64 = imageBase64,
+            imageMimeType = imageMimeType,
+            model = model,
+        )) {
+            is GeminiResult.Success -> onModelText(answer)
+
+            // یک خطا هرگز به مبلغ صفر یا ساختگی تبدیل نمی‌شود؛ دلیلش همان‌جا می‌ماند.
+            is GeminiResult.Error -> VisionScanResult.VisionUnavailable(
+                reason = classifyVisionFailure(answer.errorMessage, answer.isSanctionBlocked),
+                detailFa = answer.errorMessage,
+                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
+            )
+        }
+    }
+
+    /**
+     * مسیر فال‌بک (SPEC.md §2.1.5): موتور محلی ML Kit. نتیجه با [ReadingEngine.LocalMlKit] و
+     * محدودیت صریح [LOCAL_ENGINE_LIMITATIONS_FA] برچسب می‌خورد تا هیچ‌گاه «خوانش دقیق فارسی» جا بزند.
+     */
+    suspend fun fallbackToLocal(bitmap: Bitmap, rotationDegrees: Int = 0): VisionScanResult =
+        try {
+            localReadingFrom(ocrProcessor.processBitmap(bitmap, rotationDegrees))
+        } catch (error: Exception) {
+            VisionScanResult.NoAmountFound(
+                engine = ReadingEngine.LocalMlKit,
+                detailFa = "موتور محلی هم به نتیجه نرسید: ${error.localizedMessage ?: error.message ?: "بدون جزئیات"}",
+            )
+        }
+
+    override fun close() {
+        ocrProcessor.close()
+    }
+
+    private fun onModelText(answer: GeminiResult.Success): VisionScanResult {
+        val parsed = parseModelJson(answer.text, gson)
+        return if (parsed is VisionScanResult.Recognised) {
+            VisionScanResult.Recognised(
+                parsed.reading.copy(modelUsed = answer.modelUsed, usageTokens = answer.usageTokens)
+            )
+        } else {
+            parsed
+        }
+    }
+
+    private suspend fun localFallbackOrNull(
+        bitmap: Bitmap?,
+        rotationDegrees: Int,
+        allowLocalFallback: Boolean,
+    ): VisionScanResult? = when {
+        !allowLocalFallback || bitmap == null -> null
+        else -> fallbackToLocal(bitmap, rotationDegrees)
+    }
+
+    companion object {
+
+        /** سقف پیکسل خط لولهٔ بینایی (SPEC.md §2.1 بند ۱)؛ [ImageEncoder] همان را پیاده می‌کند. */
+        const val VISION_MAX_EDGE = ImageEncoder.VISION_MAX_EDGE
+
+        /**
+         * آستانه‌های واقع‌گرایی مبلغ. سقف ۱۰^۱۵ ریال (اسناد کلان تجاری در TEST_PLAN.md §۱) عمداً
+         * پایین‌تر از شمارهٔ کارت ۱۶ رقمی است، پس اگر مدل کارت را به‌جای مبلغ بفرستد همین‌جا رد
+         * می‌شود. کدهای پیگیری ۱۰ رقمی از این غربال رد می‌شوند؛ آن‌جا که پرامپت باید کار را تمام
+         * کند، نه اعتبارسنجی.
+         */
+        const val MIN_ACCEPTED_RIAL = 1L
+        const val MAX_ACCEPTED_RIAL = 1_000_000_000_000_000L
+
+        /**
+         * پرامپت فارسیِ یک‌پارچه (SPEC.md §2.1 بند ۲ و ۳). چون GeminiClient قالب پاسخ را در
+         * `generationConfig` باز نمی‌کند، «فقط JSON» و «بدون قفس کد» باید همین‌جا فریاد زده شوند.
+         */
+        val RECEIPT_VISION_PROMPT_FA = """
+تو موتور بینایی ماشین اپلیکیشن «ریال‌خوان» هستی. تصویر پیوست یک رسید ایرانی است: پایانهٔ فروشگاهی (کارتخوان)، عابربانک، فیش پایا یا ساتنا، یا فاکتور فروشگاهی.
+
+کار تو دو چیز است: یک مبلغ قطعی، و متن کامل رسید.
+
+۱) «raw_text»: تمام متن خوانای رسید را خط‌به‌خط و به همان زبانی که روی رسید نوشته شده استخراج کن (فارسی را با املای صحیح و نیم‌فاصله). چیزی را حذف یا خلاصه نکن و خطوط را به هم نریس.
+
+۲) «amount_rial»: فقط و فقط مبلغ اصلی تراکنش، یعنی مبلغی که مشتری باید بپردازد، به عدد و بر حسب ریال. یک عدد خالی؛ بدون کاما، بدون نقطه، بدون واحد، بدون متن.
+
+۳) این‌ها هرگز مبلغ نیستند و نباید در amount_rial بیایند:
+   - شمارهٔ کارت ۱۶ رقمی و هر بخشی از آن
+   - شمارهٔ پیگیری، شمارهٔ مرجع، شمارهٔ ارجاع، RRN، STAN، Trace، Ref
+   - شمارهٔ پایانه یا ترمینال، شمارهٔ پذیرنده (Merchant)، شمارهٔ تراکنش، شمارهٔ رسید
+   - تاریخ و ساعت (مثل ۱۴۰۳/۰۷/۱۲ یا ۱۴۰۳۰۷۱۲)، موجودی حساب (Balance)، بدهی یا ماندهٔ حساب، کد ملی، شمارهٔ شبا
+   - شمارهٔ تلفن، آدرس شعبه، کد پستی
+
+۴) اگر روی رسید چند عدد هست (مبلغ کل، تخفیف، مالیات بر ارزش افزوده، عوارض)، مقتدرانه همان «مبلغ نهایی قابل پرداخت» را انتخاب کن و بقیه را نادیده بگیر.
+
+۵) اگر رسید خودش مبلغ را صریحاً به تومان نوشته، آن را به ریال تبدیل نکن و تقسیم هم نکن؛ همان عدد را در amount_rial بگذار و یک کلید اختیاری «amount_unit» با مقدار «تومان» به همان شیء JSON اضافه کن. اگر واحد ریال بود یا شک داشتی، این کلید اختیاری را اصلاً ننویس.
+
+۶) «store_name» نام پذیرنده یا فروشگاه، «tracking_code» شمارهٔ پیگیری تراکنش، و «date_time» تاریخ و ساعت تراکنش است. هر کدام که در تصویر نبود را با مقدار null بنویس، نه با حدس.
+
+قالب خروجی: فقط و فقط یک شیء JSON با همین پنج کلید.
+هیچ توضیحی پیش یا پس از آن ننویس، هیچ جملهٔ مقدماتی نداشته باش، و خودِ شیء را داخل قفس کد (``` یا برچسب json) نپیچ.
+
+نمونهٔ قالب (این اعداد فقط مثال‌اند؛ کپی‌شان نکن):
+{"raw_text":"سوپرمارکت باران\nتاریخ: ۱۴۰۳/۰۷/۱۲\nمبلغ قابل پرداخت: ۱,۵۰۰,۰۰۰ ریال","amount_rial":1500000,"store_name":"سوپرمارکت باران","tracking_code":"1234567890","date_time":"۱۴۰۳/۰۷/۱۲ ۱۴:۳۰"}
+""".trimIndent()
+
+        /** برچسب‌هایی که UI باید کنار نتیجهٔ محلی نشان دهد؛ هیچ‌کدام ادعای دقت نمی‌کند. */
+        val LOCAL_ENGINE_LIMITATIONS_FA: List<String> = listOf(
+            "موتور محلی ML Kit روی این دستگاه خط لاتین را می‌خواند؛ متن فارسی و عربی رسید به‌طور قابل‌اتکایی خوانده نمی‌شود.",
+            "موتور محلی تنها گروه‌های رقم ASCII را از تصویر برمی‌دارد، پس مبلغ ممکن است شمارهٔ پیگیری یا عدد دیگری باشد نه مبلغ تراکنش.",
+            "این خروجی باید با برچسب «دادهٔ محدود — موتور آفلاین» نمایش یابد، نه به‌عنوان OCR دقیق فارسی.",
+        )
+
+        /** دلیل هر رد شدنِ بینایی ماشین، به فارسی؛ تا هیچ شکستی به موفقیت خالی بدل نشود. */
+        val UNAVAILABLE_MESSAGES_FA: Map<VisionUnavailableReason, String> = mapOf(
+            VisionUnavailableReason.NoApiKey to
+                "کلید API جِمینا ذخیره نشده است؛ برای خوانش دقیق رسید آن را در تنظیمات وارد کنید.",
+            VisionUnavailableReason.NoConnectivity to
+                "اینترنت یا مسیر اتصال به گوگل در دسترس نیست؛ بینایی ماشین پاسخ نداد.",
+            VisionUnavailableReason.SanctionBlocked to
+                "گوگل موقعیت جغرافیایی این اتصال را مسدود کرد (تحریم). دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
+            VisionUnavailableReason.RequestRejected to
+                "گوگل درخواست بینایی ماشین را رد کرد و مبلغی از مدل گرفته نشد.",
+            VisionUnavailableReason.ImageUnavailable to
+                "تصویر رسید آمادهٔ ارسال نشد؛ ممکن است کیفیت یا فرمت فایل مشکل داشته باشد.",
+        )
+
+        private val FENCE_HEAD = Regex("""^\s*(?:```|~~~)[^\n]*\n?""")
+        private val FENCE_TAIL = Regex("""\n?\s*(?:```|~~~)\s*$""")
+
+        // برچسب‌های خطای انتقالی که GeminiClient در پیام می‌گذارد؛ از همان تابع رسمی می‌آیند تا
+        // هیچ‌گاه با متن دست‌نویسِ دیگری هم‌خوانی نیفتد.
+        private val CONNECTIVITY_MARKERS: List<String> = listOf(
+            GeminiProbeVerdict.TimedOut,
+            GeminiProbeVerdict.ConnectionFailed,
+            GeminiProbeVerdict.DnsResolutionFailed,
+            GeminiProbeVerdict.TlsFailed,
+            GeminiProbeVerdict.TransportError,
+        ).map { probeFailureLabelFa(it) } + listOf(
+            "unable to resolve host",
+            "failed to connect",
+            "connection refused",
+            "network is unreachable",
+            "enetunreach",
+            "connection reset",
+            "no route to host",
+            "read timed out",
+            "socket",
+            "ssl",
+            "tls",
+        )
+
+        // ---- توابع خالص: بدون تصویر، بدون شبکه، تست‌شدنی روی JVM خالی -------------------------
+
+        /**
+         * هر قفس کد و هر جملهٔ افزودهٔ مدل را کنار می‌گذارد و خودِ شیء JSON را برمی‌دارد.
+         * درخواست «فقط JSON» در پرامپت کافی نیست؛ مدل‌ها گاه توضیح هم می‌چسبانند.
+         */
+        fun stripJsonFences(text: String): String {
+            val trimmed = text.trim()
+            val unfenced = if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                trimmed.replace(FENCE_HEAD, "").replace(FENCE_TAIL, "").trim()
+            } else {
+                trimmed
+            }
+            val firstBrace = unfenced.indexOf('{')
+            val lastBrace = unfenced.lastIndexOf('}')
+            return if (firstBrace in 0 until lastBrace) {
+                unfenced.substring(firstBrace, lastBrace + 1)
+            } else {
+                unfenced
+            }
+        }
+
+        /**
+         * متن پاسخ مدل را می‌خواند و اعتبارسنجی می‌کند، نه اینکه به آن اعتماد کند. نقضِ قالب و
+         * مبلغ نامعتبر هر دو به [VisionScanResult.MalformedModelOutput] می‌روند، با متن خام مدل در
+         * دسترس — و هرگز به یک مبلغ صفر یا ساختگی.
+         */
+        fun parseModelJson(text: String, gson: Gson = Gson()): VisionScanResult {
+            val payload = try {
+                gson.fromJson(stripJsonFences(text), GeminiReceiptPayload::class.java)
+            } catch (error: Exception) {
+                null
+            } ?: return malformed(text, "پاسخ مدل یک شیء JSON خوانا نبود.")
+
+            val amountText = jsonTextOf(payload.amountRial)
+            if (amountText.isNullOrBlank()) {
+                val missing = payload.amountRial == null || payload.amountRial.isJsonNull
+                return malformed(
+                    text,
+                    if (missing) "کلید «amount_rial» در پاسخ مدل نبود."
+                    else "کلید «amount_rial» عدد یا رشتهٔ خوانا نبود.",
+                )
+            }
+
+            val amount = PersianNumberUtil.parseAmount(amountText)
+            if (amount == null) {
+                return malformed(text, "مبلغ «$amountText» به عدد صحیح تبدیل نشد.")
+            }
+            val amountProblem = when {
+                amount < MIN_ACCEPTED_RIAL -> "مبلغ مدل غیرمثبت است ($amount ریال)؛ این خوانش موفق نیست."
+                amount > MAX_ACCEPTED_RIAL ->
+                    "مبلغ مدل از سقف $MAX_ACCEPTED_RIAL ریال بزرگ‌تر است؛ به‌احتمال زیاد یک شماره است نه مبلغ."
+
+                else -> null
+            }
+            if (amountProblem != null) return malformed(text, amountProblem)
+
+            val rawText = payload.rawText.orEmpty().trim()
+            if (rawText.isEmpty()) {
+                return malformed(
+                    text,
+                    "مدل مبلغی گزارش کرد ولی «raw_text» رسید خالی بود؛ ادعای خوانش موفق پذیرفته نمی‌شود.",
+                )
+            }
+
+            val reportedUnit = listOf(payload.amountUnit, payload.unit, payload.currency)
+                .firstOrNull { !it.isNullOrBlank() }
+                ?.trim()
+            val unitIsToman = reportedUnit?.contains("تومان") == true ||
+                reportedUnit?.contains("toman", ignoreCase = true) == true ||
+                reportedUnit?.contains("tmn", ignoreCase = true) == true ||
+                amountText.contains("تومان") ||
+                amountText.contains("toman", ignoreCase = true)
+
+            // تبدیل واحد عمداً همین‌جا انجام نمی‌شود: واحدِ گزارش‌شده بیرون داده می‌شود تا تصمیم با
+            // فراخوان بماند و صفرها یک‌بار و دیدنی جابه‌جا شوند.
+            return VisionScanResult.Recognised(
+                ReceiptReading(
+                    amountRial = amount,
+                    rawText = rawText,
+                    storeName = payload.storeName?.trim()?.takeIf { it.isNotEmpty() },
+                    trackingCode = payload.trackingCode?.trim()?.takeIf { it.isNotEmpty() },
+                    dateTime = payload.dateTime?.trim()?.takeIf { it.isNotEmpty() },
+                    engine = ReadingEngine.GeminiVision,
+                    modelUsed = null,
+                    usageTokens = 0,
+                    reportedUnitFa = if (unitIsToman) "تومان" else "ریال",
+                    amountMayBeToman = unitIsToman,
+                    limitationsFa = emptyList(),
+                    alternativeNumberCount = 0,
+                )
+            )
+        }
+
+        /**
+         * نتیجهٔ موتور محلی را برچسب می‌زند. فراخوان باید بداند این خوانش «موتور محدود آفلاین» است،
+         * نه دقت بینایی ماشین: recognizer لاتین است و متن فارسی رسید را از دست می‌دهد.
+         */
+        fun localReadingFrom(ocrResult: OcrResult): VisionScanResult {
+            val primary = ocrResult.primaryCandidate
+                ?: return VisionScanResult.NoAmountFound(
+                    engine = ReadingEngine.LocalMlKit,
+                    detailFa = "موتور آفلاین محلی هم هیچ مبلغی در تصویر پیدا نکرد.",
+                    rawText = ocrResult.rawText,
+                )
+
+            val rivals = ocrResult.alternatives.size
+            val limitations = LOCAL_ENGINE_LIMITATIONS_FA.toMutableList()
+            if (rivals > 0) {
+                limitations += "موتور محلی علاوه بر مبلغ منتخب به $rivals عدد دیگر هم رسید؛ انتخاب یکی از آن‌ها قطعی نیست."
+            }
+
+            val unitFa = primary.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
+            return VisionScanResult.Recognised(
+                ReceiptReading(
+                    amountRial = primary.amount,
+                    rawText = ocrResult.rawText,
+                    storeName = null,
+                    trackingCode = ocrResult.filteredTrackingCodes.firstOrNull(),
+                    dateTime = ocrResult.filteredDates.firstOrNull(),
+                    engine = ReadingEngine.LocalMlKit,
+                    modelUsed = null,
+                    usageTokens = 0,
+                    reportedUnitFa = unitFa,
+                    amountMayBeToman = unitFa?.contains("تومان") == true,
+                    limitationsFa = limitations,
+                    alternativeNumberCount = rivals,
+                )
+            )
+        }
+
+        /**
+         * پیام خطای GeminiClient را به دلیل دسته‌بندی می‌کند. تحریم همیشه اول است و هرگز به
+         * «مدل جواب نداد» تبدیل نمی‌شود؛ نبودِ کلید هم پیش از فراخوانی، جدا بررسی می‌شود.
+         */
+        fun classifyVisionFailure(messageFa: String?, isSanctionBlocked: Boolean): VisionUnavailableReason {
+            if (isSanctionBlocked) return VisionUnavailableReason.SanctionBlocked
+            val message = messageFa?.lowercase()?.trim().orEmpty()
+            if (message.isEmpty()) return VisionUnavailableReason.RequestRejected
+            val isConnectivity = CONNECTIVITY_MARKERS.any { marker -> message.contains(marker.lowercase()) }
+            return if (isConnectivity) {
+                VisionUnavailableReason.NoConnectivity
+            } else {
+                VisionUnavailableReason.RequestRejected
+            }
+        }
+
+        private fun malformed(raw: String, problemFa: String): VisionScanResult =
+            VisionScanResult.MalformedModelOutput(raw = raw, problemFa = problemFa)
+
+        /**
+         * متنِ فیلد مبلغ را بیرون می‌دهد. یک شیء یا آرایه عمداً null می‌شود: از دل `{"rial":1500000}`
+         * رقم درآوردن، اعتماد کردن است نه اعتبارسنجی.
+         */
+        private fun jsonTextOf(element: JsonElement?): String? = when {
+            element == null || !element.isJsonPrimitive -> null
+            element.asJsonPrimitive.isString -> element.asString
+            else -> element.toString()
+        }
+    }
+}
+
+/** از کدام موتور آمده است — همان برچسبی که UI باید صادقانه نمایش دهد. */
+enum class ReadingEngine {
+    GeminiVision,
+    LocalMlKit;
+
+    val labelFa: String
+        get() = when (this) {
+            GeminiVision -> "بینایی ماشین گوگل"
+            LocalMlKit -> "موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)"
+        }
+}
+
+/** چرا بینایی ماشین اصلاً جواب قطعی نداد. */
+enum class VisionUnavailableReason {
+    NoApiKey,
+    NoConnectivity,
+    SanctionBlocked,
+    RequestRejected,
+    ImageUnavailable,
+}
+
+/**
+ * یک خوانشِ رسیدِ تصمیم‌گرفته‌شده. [amountRial] همان عددی است که موتور گزارش کرده و هیچ‌جا واحد آن
+ * ضرب یا تقسیم نشده است؛ اگر واحدِ گزارش‌شده تومان باشد [amountMayBeToman] برقرار می‌ماند و
+ * [reportedUnitFa] همان را می‌گوید تا تصمیم با فراخوان بماند.
+ */
+data class ReceiptReading(
+    val amountRial: Long,
+    val rawText: String,
+    val storeName: String?,
+    val trackingCode: String?,
+    val dateTime: String?,
+    val engine: ReadingEngine,
+    val modelUsed: String?,
+    val usageTokens: Int,
+    val reportedUnitFa: String?,
+    val amountMayBeToman: Boolean,
+    val limitationsFa: List<String>,
+    val alternativeNumberCount: Int,
+)
+
+/**
+ * هر نتیجه‌ای که این موتور واقعاً می‌تواند بدهد. هیچ شکستی به موفقیت خالی تبدیل نمی‌شود: نبودِ
+ * کلید، نبودِ شبکه، تحریم، پاسخ بی‌قالب و نبودِ مبلغ، هر کدام شاخهٔ خودشان را دارند.
+ *
+ * [VisionScanResult.VisionUnavailable] و [VisionScanResult.MalformedModelOutput] وقتی موتور محلی
+ * مبلغی یافت، همان نتیجه را در [localFallback] نگه می‌دارند — ولی شاخهٔ بیرونی همان شکستِ بینایی
+ * ماشین می‌ماند تا UI دروغ «خوانش هوشمند گوگل» را نگویید.
+ */
+sealed class VisionScanResult {
+
+    /** مدل (یا موتور محلی وقتی مستقیم صدا زده شود) یک مبلغ را قطعی گزارش کرد. */
+    data class Recognised(val reading: ReceiptReading) : VisionScanResult()
+
+    /** بینایی ماشین قابل مشاوره نبود: کلید نبود، شبکه نبود، یا گوگل تحریم کرد. */
+    data class VisionUnavailable(
+        val reason: VisionUnavailableReason,
+        val detailFa: String,
+        val localFallback: VisionScanResult? = null,
+    ) : VisionScanResult() {
+        /** پیام کوتاه و ثابت همان دلیل؛ [detailFa] حرفِ خودِ گوگل است. */
+        val messageFa: String get() = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA[reason] ?: detailFa
+    }
+
+    /** مدل پاسخ داد ولی قالب SPEC.md §2.1 بند ۳ را نقض کرد؛ متن خام برای عیب‌یابی می‌ماند. */
+    data class MalformedModelOutput(
+        val raw: String,
+        val problemFa: String? = null,
+        val localFallback: VisionScanResult? = null,
+    ) : VisionScanResult()
+
+    /** هیچ مبلغی گرفته نشد. پایانِ صادقانهٔ مسیر، نه مبلغ صفر. */
+    data class NoAmountFound(
+        val engine: ReadingEngine,
+        val detailFa: String,
+        val rawText: String = "",
+    ) : VisionScanResult()
+}
+
+/**
+ * بدنهٔ JSON پاسخ مدل (SPEC.md §2.1 بند ۳). `amount_rial` عمداً [JsonElement] است: مدل عدد را گاه
+ * `1500000`، گاه `"۱,۵۰۰,۰۰۰ ریال"` و گاه `"1500000.0"` می‌نویسد و هیچ‌کدام نباید پیش از
+ * اعتبارسنجی به Double تبدیل شود. سه کلیدِ واحد بیرون از سندند و فقط خوانده می‌شوند.
+ */
+data class GeminiReceiptPayload(
+    @SerializedName("raw_text") val rawText: String? = null,
+    @SerializedName("amount_rial") val amountRial: JsonElement? = null,
+    @SerializedName("store_name") val storeName: String? = null,
+    @SerializedName("tracking_code") val trackingCode: String? = null,
+    @SerializedName("date_time") val dateTime: String? = null,
+    @SerializedName("amount_unit") val amountUnit: String? = null,
+    @SerializedName("unit") val unit: String? = null,
+    @SerializedName("currency") val currency: String? = null,
+)

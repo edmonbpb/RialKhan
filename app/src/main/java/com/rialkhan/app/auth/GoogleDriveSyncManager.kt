@@ -2,8 +2,13 @@ package com.rialkhan.app.auth
 
 import android.content.Context
 import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import androidx.room.withTransaction
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
 import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
@@ -15,10 +20,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /** The document format written by both the local and the cloud backup. */
 data class BackupPayload(
@@ -33,6 +42,18 @@ data class BackupPayload(
     }
 }
 
+/**
+ * PRD.md §4.6 — every result a backup or restore can produce.
+ *
+ * The cloud and the local routes are deliberately separate types: a file written to internal
+ * storage is not "backed up", and only [Uploaded] may read as a cloud success because it is the
+ * only case the Drive HTTP response can build. [Skipped] is what a missing token produces, which
+ * is neither success nor crash.
+ *
+ * Case names are the ones the settings screen's exhaustive `when` already binds
+ * (`Uploaded` = the cloud upload, `Failed` = the cloud/local failure, `LocalFileWritten` = local
+ * only), so they are kept rather than renamed to `CloudUploaded`/`CloudFailed`.
+ */
 sealed class SyncOutcome {
     data class Uploaded(val fileName: String, val bytes: Long) : SyncOutcome()
     data class Restored(val historyCount: Int, val chatCount: Int) : SyncOutcome()
@@ -42,12 +63,251 @@ sealed class SyncOutcome {
 }
 
 /**
+ * The Drive app-data wire format, free of Android types so a plain JVM unit test can assert it.
+ *
+ * Three rules from Google's own reference drive the shapes here, and breaking any one of them is
+ * what made the earlier implementation a lie rather than a backup:
+ *  1. a hidden-app-data upload is `multipart/related` whose FIRST part is the JSON metadata and
+ *     whose metadata declares `"parents": ["appDataFolder"]` — `multipart/form-data` is rejected;
+ *  2. a listing that does not send `spaces=appDataFolder` searches the ordinary Drive root, so a
+ *     match found there is not this app's backup;
+ *  3. a second upload of the same snapshot is a `PATCH` on the id already held, not a fresh
+ *     `POST` that leaves a duplicate behind on every press of the button.
+ */
+object DriveBackupProtocol {
+
+    const val UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3/files"
+    const val FILES_BASE = "https://www.googleapis.com/drive/v3/files"
+    const val APP_DATA_FOLDER = "appDataFolder"
+
+    /** The sealed envelope this app owns; the legacy name is reused so old copies are replaced. */
+    const val BACKUP_FILE_NAME = "rialkhan_backup.rkb"
+    const val LEGACY_BACKUP_FILE_NAME = "rialkhan_backup.json"
+
+    const val METADATA_MEDIA_TYPE = "application/json; charset=UTF-8"
+    const val CONTENT_MEDIA_TYPE = "application/octet-stream"
+
+    private const val RELATED = "multipart/related"
+    private const val UPLOAD_FIELDS = "id,name,modifiedTime"
+    private const val LIST_FIELDS = "files(id,name,modifiedTime,size)"
+
+    /** Metadata for one hidden-app-data file. `parents` is what keeps it out of the normal Drive. */
+    fun metadataJson(name: String = BACKUP_FILE_NAME, gson: Gson = Gson()): String = gson.toJson(
+        linkedMapOf(
+            "name" to name,
+            "mimeType" to CONTENT_MEDIA_TYPE,
+            "parents" to listOf(APP_DATA_FOLDER),
+        ),
+    )
+
+    /**
+     * The only listing this app may trust: `spaces=appDataFolder` is mandatory, otherwise the
+     * response describes the user's My Drive and a "backup found" there is a fiction.
+     */
+    fun listFilesUrl(
+        name: String = BACKUP_FILE_NAME,
+        legacyName: String = LEGACY_BACKUP_FILE_NAME,
+    ): String {
+        val query = "(name = '$name' or name = '$legacyName') and trashed = false"
+        return FILES_BASE +
+            "?spaces=" + APP_DATA_FOLDER +
+            "&q=" + percentEncode(query) +
+            "&orderBy=" + percentEncode("modifiedTime desc") +
+            "&fields=" + percentEncode(LIST_FIELDS)
+    }
+
+    fun createUploadUrl(): String = UPLOAD_BASE + "?uploadType=multipart&fields=" + percentEncode(UPLOAD_FIELDS)
+
+    fun updateUploadUrl(fileId: String): String =
+        UPLOAD_BASE + "/" + percentEncode(fileId) + "?uploadType=multipart&fields=" + percentEncode(UPLOAD_FIELDS)
+
+    fun downloadUrl(fileId: String): String = FILES_BASE + "/" + percentEncode(fileId) + "?alt=media"
+
+    /** Which HTTP call the upsert becomes: create only when the appData space holds no backup. */
+    data class UploadPlan(val url: String, val method: String, val createsNewFile: Boolean)
+
+    fun uploadPlan(existingFileId: String?): UploadPlan = if (existingFileId.isNullOrBlank()) {
+        UploadPlan(url = createUploadUrl(), method = "POST", createsNewFile = true)
+    } else {
+        UploadPlan(url = updateUploadUrl(existingFileId), method = "PATCH", createsNewFile = false)
+    }
+
+    /**
+     * `multipart/related` with the metadata part first. OkHttp adds each part's `Content-Type`
+     * from the body, and — unlike `MultipartBody.Builder().setType(MultipartBody.FORM)` — emits no
+     * `form-data` disposition, which is the only shape Drive's `uploadType=multipart` accepts.
+     */
+    fun relatedMultipartBody(metadataJson: String, payload: ByteArray): MultipartBody =
+        MultipartBody.Builder()
+            .setType(RELATED.toMediaType())
+            .addPart(metadataJson.toRequestBody(METADATA_MEDIA_TYPE.toMediaType()))
+            .addPart(payload.toRequestBody(CONTENT_MEDIA_TYPE.toMediaType()))
+            .build()
+
+    /** Newest exact-name match wins, then a legacy-named file, so an old copy is patched not doubled. */
+    fun findBackupFileId(
+        listResponseBody: String?,
+        name: String = BACKUP_FILE_NAME,
+        legacyName: String = LEGACY_BACKUP_FILE_NAME,
+    ): String? {
+        val root = runCatching { JsonParser.parseString(listResponseBody.orEmpty()).asJsonObject }.getOrNull()
+        val files = root?.get("files") as? JsonArray ?: return null
+        val pairs = files.mapNotNull { it as? JsonObject }.map { (it.optString("id")) to (it.optString("name")) }
+        return pairs.firstOrNull { (_, found) -> found == name }?.first
+            ?: pairs.firstOrNull { (_, found) -> found == legacyName }?.first
+    }
+
+    /**
+     * The single place a cloud success is decided. A 2xx that did not name the file it stored is
+     * still a failure, because a backup nobody can point at cannot be restored or replaced.
+     */
+    fun classifyUploadResponse(code: Int, responseBody: String?, fileName: String, bytes: Long): SyncOutcome =
+        if (code !in 200..299) {
+            SyncOutcome.Failed(uploadRefusedFa(code))
+        } else {
+            val storedId = runCatching {
+                JsonParser.parseString(responseBody.orEmpty()).asJsonObject.optString("id")
+            }.getOrNull()
+            if (storedId.isNullOrBlank()) SyncOutcome.Failed(noFileIdFa()) else SyncOutcome.Uploaded(fileName, bytes)
+        }
+
+    /**
+     * No token is a state of the world, not an error the user caused, and never a success: this is
+     * the outcome [GoogleAuthManager] reports as `DriveAuthState.TokenUnavailable` must translate to.
+     */
+    fun noTokenOutcome(): SyncOutcome = SyncOutcome.Skipped(NO_DRIVE_TOKEN_FA)
+
+    fun percentEncode(value: String): String {
+        val out = StringBuilder()
+        for (byte in value.toByteArray(Charsets.UTF_8)) {
+            val code = byte.toInt() and 0xFF
+            val safe = code in 'a'.code..'z'.code || code in 'A'.code..'Z'.code || code in '0'.code..'9'.code ||
+                code == '-'.code || code == '.'.code || code == '_'.code || code == '~'.code
+            if (safe) {
+                out.append(code.toChar())
+            } else {
+                out.append('%').append(code.toString(16).uppercase().padStart(2, '0'))
+            }
+        }
+        return out.toString()
+    }
+
+    fun uploadRefusedFa(code: Int): String = when (code) {
+        401, 403 -> "توکن دسترسی Drive این درخواست را نپذیرفت (کد $code). توکن باید دامنهٔ " +
+            "drive.appdata داشته باشد؛ هیچ فایلی در ابر ساخته یا عوض نشد."
+
+        else -> "آپلود در Drive با کد $code رد شد و هیچ فایلی ساخته نشد. " +
+            "در صورت تحریم منطقه‌ای، سامانهٔ دی‌ان‌اس را در تنظیمات شبکه فعال کنید."
+    }
+
+    fun listRefusedFa(code: Int): String = "دریافت فهرست فایل‌ها با کد $code رد شد."
+
+    fun contentRefusedFa(code: Int): String = "دریافت محتوا با کد $code رد شد."
+
+    private fun noFileIdFa(): String =
+        "Drive پاسخ مثبت داد اما شناسهٔ فایل را برنگرداند؛ بارگذاری تأیید نشده است."
+
+    private const val NO_DRIVE_TOKEN_FA =
+        "توکن دسترسی Drive برای این حساب صادر نشد؛ از پشتیبان‌گیری محلی استفاده کنید."
+}
+
+/**
+ * The envelope every backup — local file or Drive copy — travels in.
+ *
+ * AES-GCM with the IV in front and the header as authenticated data, mirroring
+ * [com.rialkhan.app.util.SealedApiKeyStore] but kept independent of it and of `android.*` so the
+ * round trip is testable off-device. The bytes themselves are what both routes store, so no
+ * plaintext JSON is ever written to disk, not even as a temporary upload snapshot.
+ */
+object BackupEnvelopeCodec {
+
+    /** "RKB" plus the envelope format number. */
+    val MAGIC: ByteArray = byteArrayOf('R'.code.toByte(), 'K'.code.toByte(), 'B'.code.toByte(), 1)
+
+    const val IV_LENGTH = 12
+    const val TAG_LENGTH_BITS = 128
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    fun isSealed(bytes: ByteArray): Boolean =
+        bytes.size > MAGIC.size + IV_LENGTH && MAGIC.indices.all { bytes[it] == MAGIC[it] }
+
+    /** Files written before sealing existed were bare JSON; they still restore, just unencrypted. */
+    fun looksLikeLegacyJson(bytes: ByteArray): Boolean = bytes.firstOrNull() == '{'.code.toByte()
+
+    fun seal(key: SecretKey, plainJson: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        cipher.updateAAD(MAGIC)
+        return MAGIC + cipher.iv + cipher.doFinal(plainJson)
+    }
+
+    fun open(key: SecretKey, envelope: ByteArray): ByteArray {
+        if (!isSealed(envelope)) throw IOException("ساختار فایل پشتیبان قابل خواندن نیست.")
+        val iv = envelope.copyOfRange(MAGIC.size, MAGIC.size + IV_LENGTH)
+        val body = envelope.copyOfRange(MAGIC.size + IV_LENGTH, envelope.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_LENGTH_BITS, iv))
+        cipher.updateAAD(MAGIC)
+        return cipher.doFinal(body)
+    }
+}
+
+/** Raised when a sealed backup exists but this device's Keystore key cannot open it. */
+class BackupSealMismatchException(cause: Throwable?) : IOException(
+    "the backup is sealed with another device's key",
+    cause,
+)
+
+/** Raised when this device has no usable Keystore key at all, so nothing may be sealed or opened. */
+class BackupKeyUnavailableException(cause: Throwable?) : IOException(
+    "this device has no backup key in the Keystore",
+    cause,
+)
+
+/**
+ * The device-bound AES key for backups.
+ *
+ * Deliberately a different Keystore alias from the Gemini key: rotating or clearing one must not
+ * silently destroy the other. The key is non-exportable and never leaves this handset, which is
+ * why a Drive copy made on device A cannot be opened on device B — restoring there needs the
+ * payload re-sealed with device B's own key. Nothing in this app does that re-sealing yet, so a
+ * cross-device restore honestly reports [BackupSealMismatchException].
+ */
+object BackupDeviceKey {
+
+    private const val ANDROID_KEY_STORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "rialkhan_backup_key"
+
+    fun obtain(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+}
+
+/**
  * PRD.md §4.6 / TASKS.md §5.5 tab 4 — backup and restore of the financial history.
  *
- * Two routes are offered because they fail differently. The local file route always works and is
- * the one the user can hand to any storage app. The Drive route uploads to the appDataFolder over
- * the same OkHttp client the anti-sanction engine configures, and it refuses to claim success when
- * the platform did not grant a token.
+ * Two routes are offered because they fail differently. The local route always works and is the
+ * one the user can hand to any storage app; its result is [SyncOutcome.LocalFileWritten] and never
+ * borrows cloud wording. The Drive route talks to the hidden app-data space through the same
+ * OkHttp client the anti-sanction DNS/proxy engine configures, and it refuses to claim success
+ * when the platform did not grant a `drive.appdata` token or when Drive did not answer 2xx.
+ *
+ * Both routes carry the same sealed envelope, so the PRD's "encrypted backup" is a property of the
+ * bytes and not of the label on the button.
  */
 class GoogleDriveSyncManager(
     context: Context,
@@ -60,14 +320,19 @@ class GoogleDriveSyncManager(
     private val appContext = context.applicationContext
     private val backupDir = File(appContext.filesDir, "backups").apply { mkdirs() }
     private val latestLocalFile = File(backupDir, LATEST_FILE_NAME)
+    private val legacyLocalFile = File(backupDir, LEGACY_FILE_NAME)
 
     fun accounts(): List<GoogleAccount> = authManager.availableAccounts()
 
-    /** Serialises the whole database to a JSON document on internal storage. */
+    /** Serialises the database and writes the sealed envelope to internal storage. */
     suspend fun exportToLocalFile(): SyncOutcome = withContext(Dispatchers.IO) {
+        val envelope = try {
+            sealedEnvelope()
+        } catch (error: Exception) {
+            return@withContext SyncOutcome.Failed(sealFailureFa(error))
+        }
         try {
-            val payload = readPayload()
-            latestLocalFile.writeText(gson.toJson(payload))
+            latestLocalFile.writeBytes(envelope)
             SyncOutcome.LocalFileWritten(latestLocalFile.absolutePath)
         } catch (error: Exception) {
             SyncOutcome.Failed(" نوشتن فایل پشتیبان محلی ممکن نشد: ${error.localizedMessage}")
@@ -75,59 +340,59 @@ class GoogleDriveSyncManager(
     }
 
     /** A `file://` Uri suitable for the system share sheet. */
-    fun latestLocalBackupUri(): Uri? =
-        if (latestLocalFile.isFile) Uri.fromFile(latestLocalFile) else null
-
-    suspend fun restoreFromLocalFile(): SyncOutcome = withContext(Dispatchers.IO) {
-        if (!latestLocalFile.isFile) {
-            return@withContext SyncOutcome.Skipped("هیچ فایل پشتیبان محلی وجود ندارد.")
-        }
-        importPayload(readJson(latestLocalFile.readText()))
+    fun latestLocalBackupUri(): Uri? = when {
+        latestLocalFile.isFile -> Uri.fromFile(latestLocalFile)
+        legacyLocalFile.isFile -> Uri.fromFile(legacyLocalFile)
+        else -> null
     }
 
-    /** Uploads the current snapshot into the caller's Drive appDataFolder. */
+    suspend fun restoreFromLocalFile(): SyncOutcome = withContext(Dispatchers.IO) {
+        val file = listOf(latestLocalFile, legacyLocalFile).firstOrNull { it.isFile }
+            ?: return@withContext SyncOutcome.Skipped("هیچ فایل پشتیبان محلی وجود ندارد.")
+        importBytes(runCatching { file.readBytes() }.getOrNull() ?: ByteArray(0))
+    }
+
+    /**
+     * Upserts the snapshot into the caller's appDataFolder: find this app's file id in that space,
+     * then `PATCH` it, so pressing the button twice replaces one file instead of filling Drive.
+     */
     suspend fun uploadToDrive(accountName: String): SyncOutcome {
         val token = authManager.accessToken(accountName)
-        if (token.isNullOrBlank()) {
-            return SyncOutcome.Skipped(
-                "توکن دسترسی Drive برای این حساب صادر نشد؛ از پشتیبان‌گیری محلی استفاده کنید."
-            )
+        if (token.isNullOrBlank()) return DriveBackupProtocol.noTokenOutcome()
+
+        val envelope = try {
+            sealedEnvelope()
+        } catch (error: Exception) {
+            return SyncOutcome.Failed(sealFailureFa(error))
         }
         return withContext(Dispatchers.IO) {
-            val file = File(backupDir, "drive_snapshot.json")
             try {
-                file.writeText(gson.toJson(readPayload()))
-                val body = MultipartBody.Builder()
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart(
-                        "metadata",
-                        null,
-                        gson.toJson(mapOf("name" to DRIVE_FILE_NAME))
-                            .toRequestBody("application/json; charset=UTF-8".toMediaType()),
-                    )
-                    .addFormDataPart("file", DRIVE_FILE_NAME, file.asRequestBody("application/json".toMediaType()))
-                    .build()
-
+                val existingId = when (val lookup = lookupBackupFile(token)) {
+                    is BackupLookup.Found -> lookup.fileId
+                    BackupLookup.Absent -> null
+                    is BackupLookup.Refused -> return@withContext lookup.outcome
+                }
+                val plan = DriveBackupProtocol.uploadPlan(existingId)
                 val request = Request.Builder()
-                    .url(UPLOAD_ENDPOINT)
+                    .url(plan.url)
                     .header("Authorization", "Bearer $token")
-                    .post(body)
+                    .method(plan.method, DriveBackupProtocol.relatedMultipartBody(
+                        DriveBackupProtocol.metadataJson(gson = gson),
+                        envelope,
+                    ))
                     .build()
 
                 networkManager.getClient().newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        SyncOutcome.Uploaded(DRIVE_FILE_NAME, file.length())
-                    } else {
-                        SyncOutcome.Failed(
-                            "آپلود در Drive با کد ${response.code} رد شد. " +
-                                "در صورت تحریم منطقه‌ای، سامانه دی‌ان‌اس را در تنظیمات شبکه فعال کنید."
-                        )
-                    }
+                    val body = runCatching { response.body?.string() }.getOrNull()
+                    DriveBackupProtocol.classifyUploadResponse(
+                        code = response.code,
+                        responseBody = body,
+                        fileName = DriveBackupProtocol.BACKUP_FILE_NAME,
+                        bytes = envelope.size.toLong(),
+                    )
                 }
             } catch (error: IOException) {
                 SyncOutcome.Failed("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
-            } finally {
-                file.delete()
             }
         }
     }
@@ -137,34 +402,99 @@ class GoogleDriveSyncManager(
             ?: return SyncOutcome.Skipped("توکن دسترسی Drive در دسترس نیست.")
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder()
-                    .url("$LIST_ENDPOINT?q=name%3D%27$DRIVE_FILE_NAME%27&fields=files(id,name)")
-                    .header("Authorization", "Bearer $token")
-                    .build()
-                networkManager.getClient().newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@use SyncOutcome.Failed("دریافت فهرست فایل‌ها با کد ${response.code} رد شد.")
-                    }
-                    val json = gson.fromJson(response.body?.string(), DriveListResponse::class.java)
-                    val id = json?.files?.firstOrNull()?.id
-                        ?: return@use SyncOutcome.Skipped("فایل پشتیبانی در Drive این حساب پیدا نشد.")
+                when (val lookup = lookupBackupFile(token)) {
+                    is BackupLookup.Found -> fetchContent(token, lookup.fileId)
+                    BackupLookup.Absent ->
+                        SyncOutcome.Skipped("فایل پشتیبانی در Drive این حساب پیدا نشد.")
 
-                    val fileRequest = Request.Builder()
-                        .url("$FILES_ENDPOINT/$id?alt=media")
-                        .header("Authorization", "Bearer $token")
-                        .build()
-                    networkManager.getClient().newCall(fileRequest).execute().use { fileResponse ->
-                        if (!fileResponse.isSuccessful) {
-                            return@use SyncOutcome.Failed("دریافت محتوا با کد ${fileResponse.code} رد شد.")
-                        }
-                        val text = fileResponse.body?.string().orEmpty()
-                        importPayload(readJson(text))
-                    }
+                    is BackupLookup.Refused -> lookup.outcome
                 }
             } catch (error: IOException) {
                 SyncOutcome.Failed("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
             }
         }
+    }
+
+    private sealed class BackupLookup {
+        data class Found(val fileId: String) : BackupLookup()
+        object Absent : BackupLookup()
+        data class Refused(val outcome: SyncOutcome) : BackupLookup()
+    }
+
+    /** A scoped appDataFolder listing; a refusal is never folded into "no backup exists". */
+    private fun lookupBackupFile(token: String): BackupLookup {
+        val request = Request.Builder()
+            .url(DriveBackupProtocol.listFilesUrl())
+            .header("Authorization", "Bearer $token")
+            .build()
+        networkManager.getClient().newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                return BackupLookup.Refused(
+                    SyncOutcome.Failed(DriveBackupProtocol.listRefusedFa(response.code)),
+                )
+            }
+            val fileId = DriveBackupProtocol.findBackupFileId(response.body?.string())
+            return if (fileId.isNullOrBlank()) BackupLookup.Absent else BackupLookup.Found(fileId)
+        }
+    }
+
+    private suspend fun fetchContent(token: String, fileId: String): SyncOutcome {
+        val request = Request.Builder()
+            .url(DriveBackupProtocol.downloadUrl(fileId))
+            .header("Authorization", "Bearer $token")
+            .build()
+        networkManager.getClient().newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                return SyncOutcome.Failed(DriveBackupProtocol.contentRefusedFa(response.code))
+            }
+            return importBytes(response.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    private suspend fun importBytes(bytes: ByteArray): SyncOutcome = withContext(Dispatchers.IO) {
+        val payload = try {
+            payloadFromBytes(bytes)
+        } catch (error: BackupSealMismatchException) {
+            return@withContext SyncOutcome.Failed(KEY_MISMATCH_FA)
+        } catch (error: BackupKeyUnavailableException) {
+            return@withContext SyncOutcome.Failed(NO_KEYSTORE_FA)
+        } catch (error: Exception) {
+            return@withContext SyncOutcome.Failed(
+                "فایل پشتیبان خوانده نشد: ${error.localizedMessage}",
+            )
+        }
+        importPayload(payload)
+    }
+
+    /** The live rows, sealed with this device's key. Throws when either step refused to work. */
+    private suspend fun sealedEnvelope(): ByteArray = withContext(Dispatchers.IO) {
+        val json = gson.toJson(readPayload()).toByteArray(Charsets.UTF_8)
+        val key = runCatching { BackupDeviceKey.obtain() }
+            .getOrElse { throw BackupKeyUnavailableException(it) }
+        runCatching { BackupEnvelopeCodec.seal(key, json) }
+            .getOrElse { throw BackupKeyUnavailableException(it) }
+    }
+
+    /** A missing Keystore key and a failing database are different truths; say the one that holds. */
+    private fun sealFailureFa(error: Exception): String = when (error) {
+        is BackupKeyUnavailableException -> NO_KEYSTORE_FA
+        else -> "پشتیبان ساخته نشد: ${error.localizedMessage}"
+    }
+
+    private fun payloadFromBytes(bytes: ByteArray): BackupPayload = when {
+        BackupEnvelopeCodec.isSealed(bytes) -> {
+            val key = runCatching { BackupDeviceKey.obtain() }
+                .getOrElse { throw BackupKeyUnavailableException(it) }
+            val plain = try {
+                BackupEnvelopeCodec.open(key, bytes)
+            } catch (error: Exception) {
+                throw BackupSealMismatchException(error)
+            }
+            readJson(String(plain, Charsets.UTF_8))
+        }
+
+        BackupEnvelopeCodec.looksLikeLegacyJson(bytes) -> readJson(String(bytes, Charsets.UTF_8))
+        else -> throw IOException("فایل پشتیبان خالی است.")
     }
 
     private suspend fun readPayload(): BackupPayload = withContext(Dispatchers.IO) {
@@ -203,15 +533,20 @@ class GoogleDriveSyncManager(
         }
     }
 
-    private data class DriveListResponse(@SerializedName("files") val files: List<DriveFile>?)
-    private data class DriveFile(@SerializedName("id") val id: String?, @SerializedName("name") val name: String?)
-
     companion object {
-        private const val LATEST_FILE_NAME = "rialkhan_latest.json"
-        private const val DRIVE_FILE_NAME = "rialkhan_backup.json"
-        private const val UPLOAD_ENDPOINT =
-            "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
-        private const val LIST_ENDPOINT = "https://www.googleapis.com/drive/v3/files"
-        private const val FILES_ENDPOINT = "https://www.googleapis.com/drive/v3/files"
+        private const val LATEST_FILE_NAME = "rialkhan_latest.rkb"
+        private const val LEGACY_FILE_NAME = "rialkhan_latest.json"
+
+        /** Writing plaintext rows would contradict the settings screen's claim of an encrypted file. */
+        private const val NO_KEYSTORE_FA =
+            "کلید رمزنگاری این دستگاه در Keystore در دسترس نیست؛ برای جلوگیری از ساخته‌شدن فایل " +
+                "رمزنگاری‌نشده، پشتیبان ساخته نشد."
+
+        private const val KEY_MISMATCH_FA =
+            "این فایل پشتیبان با کلید دستگاه دیگری رمزنگاری شده است و روی این دستگاه باز نمی‌شود؛ " +
+                "کلید از Keystore همین گوشی می‌آید و از آن بیرون نمی‌رود."
     }
 }
+
+private fun JsonObject.optString(key: String): String? =
+    if (has(key) && !get(key).isJsonNull) get(key).asString else null

@@ -1,0 +1,396 @@
+package com.rialkhan.app.domain.vision
+
+import com.rialkhan.app.data.model.OcrCandidate
+import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.data.network.GeminiClient
+import com.rialkhan.app.data.network.GeminiProbeVerdict
+import com.rialkhan.app.data.network.GeminiResult
+import com.rialkhan.app.data.network.probeFailureLabelFa
+import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * آزمون‌های واحد موتور بینایی رسید (TEST_PLAN.md §2، SPEC.md §2.1).
+ *
+ * فقط بخش‌های خالص پوشش داده می‌شوند: قفس‌زدن JSON، پارس، اعتبارسنجی مبلغ، شاخهٔ پاسخ بی‌قالب و
+ * برچسب فال‌بک محلی. هیچ شبکه، هیچ Bitmap و هیچ Mockito در کار نیست — همین‌ها روی JVM خالی می‌روند.
+ */
+class ReceiptVisionScannerTest {
+
+    private val specShapedJson = """
+        {
+          "raw_text": "سوپرمارکت باران\nتاریخ: ۱۴۰۳/۰۷/۱۲\nمبلغ قابل پرداخت: ۱,۵۰۰,۰۰۰ ریال",
+          "amount_rial": 1500000,
+          "store_name": "سوپرمارکت باران",
+          "tracking_code": "1234567890",
+          "date_time": "۱۴۰۳/۰۷/۱۲ ۱۴:۳۰"
+        }
+    """.trimIndent()
+
+    // ---- ۱: قفس‌زدنِ محتاطانهٔ JSON ------------------------------------------------------------
+
+    @Test
+    fun removesTheJsonFenceTheModelInsistedOnAdding() {
+        val fenced = "```json\n$specShapedJson\n```"
+        assertEquals(ReceiptVisionScanner.stripJsonFences(fenced), ReceiptVisionScanner.stripJsonFences(specShapedJson))
+    }
+
+    @Test
+    fun removesBareFencesAndAnIntroductorySentenceToo() {
+        val noisy = "پاسخ رسید:\n```\n$specShapedJson\n```\nموفق باشید"
+        val cleaned = ReceiptVisionScanner.stripJsonFences(noisy)
+        assertTrue(cleaned.startsWith("{"))
+        assertTrue(cleaned.endsWith("}"))
+        assertFalse(cleaned.contains("```"))
+        assertFalse(cleaned.contains("موفق باشید"))
+    }
+
+    @Test
+    fun leavesAPlainObjectExactlyAsItIs() {
+        assertEquals(specShapedJson.trim(), ReceiptVisionScanner.stripJsonFences(specShapedJson))
+    }
+
+    @Test
+    fun aFencedResponseStillParsesToTheOneDecisiveAmount() {
+        val result = ReceiptVisionScanner.parseModelJson("```json\n$specShapedJson\n```")
+        val reading = assertRecognised(result)
+        assertEquals(1500000L, reading.amountRial)
+    }
+
+    // ---- ۲: پارسِ خوش‌ساخت و تک‌مبلغی (SPEC §2.1 بند ۳ و ۴) ----------------------------------
+
+    @Test
+    fun parsesTheDocumentedShapeIntoOneDecisiveReading() {
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(specShapedJson))
+        assertEquals(1500000L, reading.amountRial)
+        assertEquals(ReadingEngine.GeminiVision, reading.engine)
+        assertEquals("سوپرمارکت باران", reading.storeName)
+        assertEquals("1234567890", reading.trackingCode)
+        assertEquals("۱۴۰۳/۰۷/۱۲ ۱۴:۳۰", reading.dateTime)
+        assertTrue(reading.rawText.contains("مبلغ قابل پرداخت"))
+        assertTrue("متن خام خط‌به‌خط می‌ماند", reading.rawText.lines().size >= 3)
+        assertEquals("بینایی ماشین هیچ کاندیدای مبهمی تحویل نمی‌دهد", 0, reading.alternativeNumberCount)
+        assertEquals(emptyList<String>(), reading.limitationsFa)
+    }
+
+    @Test
+    fun acceptsAnAmountTheModelWroteAsAPersianGroupedString() {
+        val json = """{"raw_text":"فروشگاه","amount_rial":"۱,۵۰۰,۰۰۰ ریال"}"""
+        assertEquals(1500000L, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial)
+    }
+
+    @Test
+    fun acceptsAnAmountWrittenWithATrailingDecimalPoint() {
+        val json = """{"raw_text":"فروشگاه","amount_rial":"1500000.0"}"""
+        assertEquals(1500000L, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial)
+    }
+
+    @Test
+    fun unknownOptionalFieldsAreIgnoredInsteadOfBreakingTheParse() {
+        val json = """
+            {"raw_text":"فروشگاه","amount_rial":250000,"confidence":"high","items":["a","b"]}
+        """.trimIndent()
+        assertEquals(250000L, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial)
+    }
+
+    // ---- ۳: رد کردن مبلغ‌های بی‌اعتبار، نه تبدیل آن‌ها به صفر --------------------------------
+
+    @Test
+    fun rejectsANegativeAmount() {
+        val json = """{"raw_text":"فروشگاه","amount_rial":-1500000}"""
+        assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
+    @Test
+    fun rejectsAZeroAmountInsteadOfReportingItAsAFreeReceipt() {
+        val json = """{"raw_text":"فروشگاه","amount_rial":0}"""
+        assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
+    @Test
+    fun rejectsAMissingAmountKeyEvenWhenTheTextLooksPerfect() {
+        val json = """{"raw_text":"سوپرمارکت باران\nمبلغ نامشخص"}"""
+        val malformed = assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+        assertTrue(malformed.problemFa.orEmpty().contains("amount_rial"))
+    }
+
+    @Test
+    fun rejectsAnAmountThatIsNotNumberOrTextAtAll() {
+        val json = """{"raw_text":"فروشگاه","amount_rial":{"rial":1500000}}"""
+        assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
+    @Test
+    fun rejectsACardNumberSmuggledInTheAmountField() {
+        val json = """{"raw_text":"کارت: 6037-9918-1234-5678","amount_rial":6037991812345678}"""
+        val malformed = assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+        assertTrue(
+            "سقف واقع‌گرایی باید شماره ۱۶ رقمی را بگیرد",
+            malformed.problemFa.orEmpty().contains(ReceiptVisionScanner.MAX_ACCEPTED_RIAL.toString()),
+        )
+    }
+
+    @Test
+    fun rejectsAnAbsurdlyLargeAmountBeyondTheMoneyRange() {
+        val json = """{"raw_text":"فروشگاه","amount_rial":999999999999999999}"""
+        assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
+    @Test
+    fun keepsTheLargestAmountTheRangeStillAllows() {
+        val json = """{"raw_text":"اسناد کلان تجاری","amount_rial":${ReceiptVisionScanner.MAX_ACCEPTED_RIAL}}"""
+        assertEquals(
+            ReceiptVisionScanner.MAX_ACCEPTED_RIAL,
+            assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial,
+        )
+    }
+
+    // ---- ۴: متن خامِ خالی، خوانش موفق نیست ---------------------------------------------------
+
+    @Test
+    fun rejectsAnEmptyRawTextThatClaimsASuccessfulRead() {
+        val json = """{"raw_text":"","amount_rial":1500000,"store_name":"سوپرمارکت باران"}"""
+        val malformed = assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+        assertTrue(malformed.problemFa.orEmpty().contains("raw_text"))
+    }
+
+    @Test
+    fun rejectsARawTextThatIsOnlyWhitespace() {
+        val json = """{"raw_text":"   \n  ","amount_rial":1500000}"""
+        assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
+    // ---- ۵: مدل بی‌قالب = MalformedModelOutput، با متن خام قابل بازیابی -----------------------
+
+    @Test
+    fun keepsTheRawModelTextWhenItAnsweredWithHtmlInsteadOfJson() {
+        val garbage = "<html><body>خطای ۵۰۳</body></html>"
+        val malformed = assertMalformed(ReceiptVisionScanner.parseModelJson(garbage), garbage)
+        assertEquals("متن خام باید عیناً برای عیب‌یابی بماند", garbage, malformed.raw)
+    }
+
+    @Test
+    fun rejectsAnEmptyModelResponseWithoutInventingAnAmount() {
+        assertMalformed(ReceiptVisionScanner.parseModelJson(""), "")
+        assertMalformed(ReceiptVisionScanner.parseModelJson("null"), "null")
+        assertMalformed(ReceiptVisionScanner.parseModelJson("{}"), "{}")
+    }
+
+    // ---- ۶: واحد تومان هیچ‌گاه بی‌صدا تقسیم نمی‌شود -------------------------------------------
+
+    @Test
+    fun exposesTheTomanUnitAndNeverDividesTheAmount() {
+        val json = """{"raw_text":"قیمت: ۱۵۰,۰۰۰ تومان","amount_rial":150000,"amount_unit":"تومان"}"""
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals("همان عدد خام مدل، بدون تقسیم", 150000L, reading.amountRial)
+        assertEquals("تومان", reading.reportedUnitFa)
+        assertTrue(reading.amountMayBeToman)
+    }
+
+    @Test
+    fun treatsTheTomanWordInsideTheAmountFieldAsAUnitClaim() {
+        val json = """{"raw_text":"جمع: ۱۵۰,۰۰۰","amount_rial":"۱۵۰,۰۰۰ تومان"}"""
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(150000L, reading.amountRial)
+        assertTrue(reading.amountMayBeToman)
+    }
+
+    @Test
+    fun defaultsToRialWhenTheModelNamedNoUnit() {
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(specShapedJson))
+        assertEquals("ریال", reading.reportedUnitFa)
+        assertFalse(reading.amountMayBeToman)
+    }
+
+    // ---- ۷: خطای بالادستی هرگز به مبلغ بدل نمی‌شود -------------------------------------------
+
+    @Test
+    fun aSanctionBlockedUpstreamResultIsVisionUnavailableAndNotAFakeAmount() {
+        val sanction = GeminiResult.Error(
+            errorMessage = "تحریم جغرافیایی گوگل (کد 403): User location is not supported. " +
+                "مدل‌های آزموده‌شده: ${GeminiClient.DEFAULT_MODEL}",
+            isSanctionBlocked = true,
+        )
+        val reason = ReceiptVisionScanner.classifyVisionFailure(sanction.errorMessage, sanction.isSanctionBlocked)
+        assertEquals(VisionUnavailableReason.SanctionBlocked, reason)
+
+        // همان پیام اگر به‌عنوان متن مدل وارد پارس شود هم هیچ مبلغی نمی‌سازد.
+        assertMalformed(ReceiptVisionScanner.parseModelJson(sanction.errorMessage), sanction.errorMessage)
+    }
+
+    @Test
+    fun aSanctionFlagSurvivesEvenWhenTheWordingLooksLikeATransportError() {
+        val message = "${probeFailureLabelFa(GeminiProbeVerdict.ConnectionFailed)} — مدل‌های آزموده‌شده: gemini-2.5-flash"
+        assertEquals(VisionUnavailableReason.SanctionBlocked, ReceiptVisionScanner.classifyVisionFailure(message, true))
+    }
+
+    @Test
+    fun transportAndDnsFailuresMapToNoConnectivity() {
+        for (verdict in listOf(
+            GeminiProbeVerdict.TimedOut,
+            GeminiProbeVerdict.ConnectionFailed,
+            GeminiProbeVerdict.DnsResolutionFailed,
+            GeminiProbeVerdict.TlsFailed,
+            GeminiProbeVerdict.TransportError,
+        )) {
+            val message = "${probeFailureLabelFa(verdict)} (java.net.SocketTimeoutException) — مدل‌ها"
+            assertEquals(
+                "خطای $verdict باید نبودِ اتصال باشد",
+                VisionUnavailableReason.NoConnectivity,
+                ReceiptVisionScanner.classifyVisionFailure(message, false),
+            )
+        }
+    }
+
+    @Test
+    fun aRefusalOrASilentModelIsRequestRejectedAndNeverAnAmount() {
+        assertEquals(
+            VisionUnavailableReason.RequestRejected,
+            ReceiptVisionScanner.classifyVisionFailure("گوگل کد 429 پس داد: quota exceeded", false),
+        )
+        assertEquals(
+            VisionUnavailableReason.RequestRejected,
+            ReceiptVisionScanner.classifyVisionFailure("مدل بدون هیچ متن پاسخ داد (finishReason=MAX_TOKENS)", false),
+        )
+        assertEquals(
+            VisionUnavailableReason.RequestRejected,
+            ReceiptVisionScanner.classifyVisionFailure(null, false),
+        )
+    }
+
+    @Test
+    fun everyUnavailableReasonHasItsOwnHonestPersianMessage() {
+        val messages = VisionUnavailableReason.entries.map { reason ->
+            val text = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA[reason]
+            assertTrue("دلیل ${reason.name} بدون پیام نماند", !text.isNullOrBlank())
+            text!!
+        }
+        assertEquals(messages.size, messages.distinct().size)
+    }
+
+    // ---- ۸: فال‌بک محلی با برچسب محدودیتِ خطِ لاتین -------------------------------------------
+
+    @Test
+    fun localEngineAmountIsLabelledLimitedNotHighAccuracy() {
+        val receipt = """
+            فروشنده: Shop 7
+            Card: 6037-9918-1234-5678
+            Amount: 2,500,000 Rials
+            Date: 1403/07/12
+        """.trimIndent()
+
+        val result = ReceiptVisionScanner.localReadingFrom(ReceiptOcrProcessor().processText(receipt))
+        val reading = assertRecognised(result)
+
+        assertEquals(ReadingEngine.LocalMlKit, reading.engine)
+        assertEquals(2500000L, reading.amountRial)
+        assertTrue("موتور آفلاین باید محدودیت خود را در داده بگوید", reading.limitationsFa.isNotEmpty())
+        assertTrue(
+            "صراحت: recognizer بومی خط لاتین است",
+            reading.limitationsFa.any { it.contains("لاتین") && it.contains("فارسی") },
+        )
+        assertTrue(
+            "محدودیت‌های ثابت موتور محلی حذف نمی‌شوند",
+            reading.limitationsFa.containsAll(ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA),
+        )
+        assertTrue(ReadingEngine.LocalMlKit.labelFa.contains("لاتین"))
+        assertFalse(ReadingEngine.GeminiVision.labelFa.contains("محدود"))
+    }
+
+    @Test
+    fun localEngineReportsAmbiguityInsteadOfHidingIt() {
+        val invoice = """
+            فروشگاه شهروند
+            مبلغ خرید: 15,000,000 ریال
+            تخفیف: 2,000,000 ریال
+            مالیات: 1,170,000 ریال
+            مبلغ قابل پرداخت: 14,170,000 ریال
+        """.trimIndent()
+
+        val reading = assertRecognised(
+            ReceiptVisionScanner.localReadingFrom(ReceiptOcrProcessor().processText(invoice))
+        )
+        assertEquals(14170000L, reading.amountRial)
+        assertTrue("اگر چند عدد هست، باید در داده باشد", reading.alternativeNumberCount > 0)
+        assertTrue(
+            "برچسب ابهام هم کنار محدودیت بیاید",
+            reading.limitationsFa.any { it.contains("قطعی نیست") },
+        )
+    }
+
+    @Test
+    fun localEngineWithNoNumberAtAllIsNoAmountFoundNotAnEmptySuccess() {
+        val emptyScan = OcrResult(primaryCandidate = null, rawText = "فروشگاه بدون هیچ رقمی")
+        val result = ReceiptVisionScanner.localReadingFrom(emptyScan)
+
+        val deadEnd = result as? VisionScanResult.NoAmountFound
+        assertNotNull("نباید هیچ مبلغی ساخته می‌شد", deadEnd)
+        assertEquals(ReadingEngine.LocalMlKit, deadEnd!!.engine)
+        assertEquals("فروشگاه بدون هیچ رقمی", deadEnd.rawText)
+        assertTrue(deadEnd.detailFa.isNotBlank())
+    }
+
+    @Test
+    fun localEngineNeverSilentlyDividesATomanAmount() {
+        val candidate = OcrCandidate(amount = 150000L, formattedText = "150,000", confidence = 90, currencyUnit = "تومان")
+        val reading = assertRecognised(
+            ReceiptVisionScanner.localReadingFrom(OcrResult(primaryCandidate = candidate, rawText = "فاکتور"))
+        )
+        assertEquals(150000L, reading.amountRial)
+        assertEquals("تومان", reading.reportedUnitFa)
+        assertTrue(reading.amountMayBeToman)
+    }
+
+    // ---- ۹: پرامپت، قرارداد SPEC §2.1 بند ۲ و ۳ را می‌برد ------------------------------------
+
+    @Test
+    fun promptAsksForExactlyTheDocumentedJsonObject() {
+        val prompt = ReceiptVisionScanner.RECEIPT_VISION_PROMPT_FA
+        listOf("raw_text", "amount_rial", "store_name", "tracking_code", "date_time").forEach { key ->
+            assertTrue("پرامپت باید کلید $key را بخواهد", prompt.contains(key))
+        }
+        assertTrue(prompt.contains("فقط و فقط یک شیء JSON"))
+    }
+
+    @Test
+    fun promptForbidsTheDecoyNumbersAndDemandsPlainJson() {
+        val prompt = ReceiptVisionScanner.RECEIPT_VISION_PROMPT_FA
+        listOf("کارت ۱۶ رقمی", "پیگیری", "ترمینال", "تاریخ", "موجودی", "Balance", "قابل پرداخت").forEach { word ->
+            assertTrue("پرامپت باید $word را از مبلغ منع کند", prompt.contains(word))
+        }
+        assertTrue("درخواستِ بدون قفس کد", prompt.contains("قفس کد"))
+        assertTrue("تک‌مبلغی مقتدر", prompt.contains("مقتدرانه"))
+        assertFalse("پرامپت هیچ کاندیدای مبهمی به مدل پیشنهاد نمی‌دهد", prompt.contains("candidates"))
+    }
+
+    @Test
+    fun promptForbidsUnitConversionInsideTheModel() {
+        assertTrue(ReceiptVisionScanner.RECEIPT_VISION_PROMPT_FA.contains("تقسیم هم نکن"))
+    }
+
+    @Test
+    fun visionImageCapFollowsSpecTwoPointOne() {
+        assertEquals(1200, ReceiptVisionScanner.VISION_MAX_EDGE)
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------
+
+    private fun assertRecognised(result: VisionScanResult): ReceiptReading {
+        assertTrue("انتظار Recognised بود، دریافت: $result", result is VisionScanResult.Recognised)
+        return (result as VisionScanResult.Recognised).reading
+    }
+
+    private fun assertMalformed(result: VisionScanResult, raw: String): VisionScanResult.MalformedModelOutput {
+        assertTrue("انتظار MalformedModelOutput بود، دریافت: $result", result is VisionScanResult.MalformedModelOutput)
+        val malformed = result as VisionScanResult.MalformedModelOutput
+        assertEquals("متن خام مدل باید همان ورودی بماند", raw, malformed.raw)
+        assertTrue("رد شدن باید دلیل داشته باشد", !malformed.problemFa.isNullOrBlank())
+        assertNull("هیچ مبلغی در شاخهٔ ردشده ساخته نمی‌شود", malformed.localFallback)
+        return malformed
+    }
+}

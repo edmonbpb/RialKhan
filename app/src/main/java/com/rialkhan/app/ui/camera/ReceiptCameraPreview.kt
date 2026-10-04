@@ -3,8 +3,11 @@ package com.rialkhan.app.ui.camera
 import android.Manifest
 import androidx.lifecycle.LifecycleOwner
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import android.view.Surface
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -55,8 +58,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * TASKS.md §5.1 — live viewfinder with the framing guide, the torch switch, and a still capture
- * that hands a bitmap straight to the local ML Kit pipeline.
+ * TASKS.md §5.1 — live viewfinder with the framing guide, the torch switch, and a still capture.
+ *
+ * The frame handed to [onCaptured] is upright: `takePicture` to a file writes an EXIF orientation
+ * tag that `BitmapFactory` ignores, and `ImageCapture` keeps its own `targetRotation` at
+ * `ROTATION_0` until a view says otherwise, so a straight decode reaches the vision engine with the
+ * receipt lying on its side. Both halves are done here — the target rotation is read from the view
+ * at shutter time and the EXIF rotation is applied to the decoded bitmap — because
+ * `ReceiptVisionScanner` encodes the bitmap it is given for Gemini and only uses a rotation figure
+ * for its local fallback. The screen therefore passes `rotationDegrees = 0` on and both engines see
+ * the same picture the user saw in the viewfinder.
  *
  * The camera is bound only while [active] and while the CAMERA permission is granted, so the
  * sensor is never held open behind another tab.
@@ -109,7 +120,9 @@ fun ReceiptCameraPreview(
                 imageCapture,
             )
         } catch (error: Exception) {
-            statusMessage = "دوربین باز نشد: ${error.localizedMessage}"
+            // The viewfinder failing to bind must still be said out loud, never left as a black box.
+            statusMessage = "دوربین باز نشد: " +
+                (error.localizedMessage ?: error.message ?: "بدون جزئیات")
         }
     }
 
@@ -167,25 +180,36 @@ fun ReceiptCameraPreview(
                 onClick = {
                     capturing = true
                     statusMessage = null
-                    val target = File.createTempFile("receipt_", ".jpg", context.cacheDir)
-                    imageCapture.takePicture(
-                        ImageCapture.OutputFileOptions.Builder(target).build(),
-                        ContextCompat.getMainExecutor(context),
-                        object : ImageCapture.OnImageSavedCallback {
-                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                capturing = false
-                                val bitmap = BitmapFactory.decodeFile(target.absolutePath)
-                                target.delete()
-                                if (bitmap != null) onCaptured(bitmap) else statusMessage = "تصویر ثبت نشد"
-                            }
+                    // Without this the shot comes back in sensor orientation whenever the phone is
+                    // held sideways; `previewView` is the only view here with a live display.
+                    imageCapture.targetRotation =
+                        previewView.display?.rotation ?: Surface.ROTATION_0
+                    val target = runCatching {
+                        File.createTempFile("receipt_", ".jpg", context.cacheDir)
+                    }.getOrNull()
+                    if (target == null) {
+                        capturing = false
+                        statusMessage = "جای ذخیرهٔ موقت برای عکس آماده نشد"
+                    } else {
+                        imageCapture.takePicture(
+                            ImageCapture.OutputFileOptions.Builder(target).build(),
+                            ContextCompat.getMainExecutor(context),
+                            object : ImageCapture.OnImageSavedCallback {
+                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                    capturing = false
+                                    val bitmap = decodeUprightReceipt(target.absolutePath)
+                                    target.delete()
+                                    if (bitmap != null) onCaptured(bitmap) else statusMessage = "تصویر ثبت‌شده خوانده نشد"
+                                }
 
-                            override fun onError(exception: ImageCaptureException) {
-                                capturing = false
-                                target.delete()
-                                statusMessage = "خطای دوربین: ${exception.message}"
-                            }
-                        },
-                    )
+                                override fun onError(exception: ImageCaptureException) {
+                                    capturing = false
+                                    target.delete()
+                                    statusMessage = "خطای دوربین: ${exception.message ?: exception.localizedMessage ?: "بدون جزئیات"}"
+                                }
+                            },
+                        )
+                    }
                 },
             ) {
                 if (capturing) {
@@ -223,7 +247,47 @@ private fun CameraNotice(text: String, color: Color, modifier: Modifier = Modifi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Warning, null, tint = color, modifier = Modifier.size(16.dp))
-            Text(text = text, fontSize = fs(12), color = color)
+            Text(
+                text = text,
+                fontSize = fs(12),
+                color = color,
+                lineHeight = fs(18),
+                modifier = Modifier.weight(1f),
+            )
         }
     }
+}
+
+/** Decodes the shutter's JPEG and turns it upright, or returns null when the file is unreadable. */
+private fun decodeUprightReceipt(path: String): Bitmap? {
+    val decoded = BitmapFactory.decodeFile(path) ?: return null
+    val orientation = runCatching {
+        ExifInterface(path).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    return decoded.uprightedBy(orientation)
+}
+
+/**
+ * The rotation that puts a bitmap whose EXIF tag is [orientation] back upright. Mirrored tags are
+ * left alone on purpose: the framing here is the back camera and receipt photos from the gallery,
+ * and guessing at a mirror would rotate the digits the engines have to read.
+ */
+internal fun exifRotationDegrees(orientation: Int): Int = when (orientation) {
+    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+    else -> 0
+}
+
+/** [this], rotated upright. The original is recycled when a new bitmap actually had to be made. */
+internal fun Bitmap.uprightedBy(orientation: Int): Bitmap {
+    val degrees = exifRotationDegrees(orientation)
+    if (degrees == 0) return this
+    val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+    val rotated = Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
+    if (rotated !== this) recycle()
+    return rotated
 }

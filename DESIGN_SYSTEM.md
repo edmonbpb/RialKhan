@@ -1,99 +1,232 @@
 # دیزاین سیستم و الگوهای طراحی رابط کاربری (DESIGN_SYSTEM.md)
-## راهنمای استانداردهای بصری، کامپوننت‌ها و توکن‌های طراحی (Material 3 + Glassmorphism)
+## راهنمای جامع استانداردهای بصری، کامپوننت‌ها، واکنش‌گرایی و توکن‌های طراحی (Material 3 + Glassmorphism)
 **پروژه:** ریال‌خوان (RialKhan)  
+**نسخه سند:** ۲.۱.۰  
 **جهت‌گیری زبانی:** راست‌به‌چپ بومی (RTL) | زبان فارسی
+
+**وضعیت انطباق با کد:** هر توکن، هر امضا و هر عدد این سند از فایل‌های `app/src/main/java/com/rialkhan/app/ui/` خوانده شده و شمارهٔ سطر دارد. سه تغییر اساسی نسبت به نسخهٔ پیشین: (۱) دو کامپوننت `CurrencyHighlightCard` و `VoiceCustomizationBottomSheet` در کد **وجود ندارند** و از این سند حذف شدند؛ جای آن‌ها `PersianAmountCard` و `VoiceCustomizationSheet` با امضای واقعی آمده‌اند. (۲) نام توکن‌های فاصله به شکل واقعی (`Space.Micro` …) اصلاح شد و `CornerPill = 26.dp` که در کد نیست حذف شد. (۳) رده‌های اندازهٔ پنجره با اعداد واقعی کد جایگزین شدند. **شکاف باز:** هیچ‌یک از این قراردادها با تست خودکارِ رابط روی دستگاه سنجیده نشده‌اند؛ بند ۶ و بخش «بدهی» در `TASKS.md` را ببینید.
 
 ---
 
 ## ۱. مقیاس فواصل و چیدمان شبکه‌ای (Spacing & 8dp Grid)
 
-تمامی فاصله‌گذاری‌ها، حاشیه‌ها (Padding) و انحناها (Radius) بر پایه گرید استاندارد ۸ پیکسلی اندروید تنظیم می‌شوند:
+تنها منبع این اشیاء `ui/theme/Dimens.kt` است و در سراسر رابط از همین نام‌ها استفاده می‌شود:
 
-| نام توکن | مقدار Dp | کاربرد اصلی |
+| نام توکن (واقعی) | مقدار | کاربرد اصلی |
 | :--- | :--- | :--- |
-| `SpaceMicro` | `4.dp` | فاصله بین آیکون و متن داخل بج‌ها |
-| `SpaceSmall` | `8.dp` | فاصله درونی چیپ‌ها و دکمه‌های فشرده |
-| `SpaceMedium` | `12.dp` | فاصله افقی بین اجزای ردیف‌ها و حاشیه کادرها |
-| `SpaceLarge` | `16.dp` | حاشیه اصلی صفحات از لبه‌های صفحه‌نمایش (Screen Padding) |
-| `SpaceXL` | `20.dp` | فاصله بین بخش‌ها و سکشن‌های اصلی فرم‌ها |
-| `Space2XL` | `24.dp` | فاصله قبل و بعد از بنرهای اصلی و جزیره مالی |
-| `CornerSmall` | `8.dp` | شعاع گوشه چیپ‌ها و اینپوت‌های کوچک |
-| `CornerMedium` | `12.dp` | شعاع گوشه فیلدهای متنی و دکمه‌های اصلی |
-| `CornerLarge` | `16.dp` | شعاع گوشه سطوح شیشه‌ای و BottomSheet |
-| `CornerCard` | `20.dp` / `22.dp` | شعاع انحنای استاندارد کارت‌های GlassCard |
+| `Space.Micro` | `4.dp` | فاصلهٔ ریز میان آیکون و متن؛ جداکنندهٔ تیتر تا زیرعنوان (`ScanScreen.kt:226`) |
+| `Space.Small` | `8.dp` | شکاف ردیف‌ها، چیپ‌ها و فاصلهٔ آیکون تا برچسب (`ScanScreen.kt:210`) |
+| `Space.Medium` | `12.dp` | حاشیهٔ داخلی چیپ‌ها و شکاف ستون‌های کارت (`ScanScreen.kt:524, 720`) |
+| `Space.Large` | `16.dp` | پدینگ اصلی ردیف‌ها و جداسازی بلوک‌ها (`LoginScreen.kt:108`) |
+| `Space.XL` | `20.dp` | پدینگ افقی صفحات و فاصلهٔ بخش‌ها (`ScanScreen.kt:205`) |
+| `Space.X2L` | `24.dp` | پدینگ عمودی صفحه و فاصلهٔ پیش از پنل نتیجه (`ScanScreen.kt:205, 287`) |
+| `Radius.Small` | `8.dp` | گوشهٔ بج‌ها و چیپ‌های کوچک (`ScanScreen.kt:522`) |
+| `Radius.Medium` | `12.dp` | دکمه‌های متنی و درهای صفحهٔ ورود (`LoginScreen.kt:139, 189`) |
+| `Radius.Large` | `16.dp` | سطوح شیشه‌ای، گوشهٔ بالای نوار ناوبری و `SectionCard` (`MainActivity.kt:195`; `UiKit.kt:57`) |
+| `Radius.Card` | `22.dp` | انحنای پیش‌فرض `GlassCard` و دیالوگ خروج (`GlassComponents.kt:104`; `MainActivity.kt:285`) |
+| `Radius.CardCompact` | `20.dp` | انحنای پیش‌فرض `GlassSurface` (`GlassComponents.kt:73`) |
+| `MinTouchTarget` | `48.dp` | حداقل بُعد لمسی (`Dimens.kt:25`) |
+
+هیچ شعاع `26.dp` و هیچ توکن `CornerPill` در کد وجود ندارد؛ نوار ناوبری با `Radius.Large` (`16.dp`) بریده می‌شود (`MainActivity.kt:195`).
 
 ---
 
-## ۲. توکن‌های رنگی و پالت‌های سه‌گانه روز و شب (Color Tokens)
+## ۲. توکن‌های واکنش‌گرایی و ابعاد نمایشگر (Responsive Breakpoints)
 
-### ۲.۱. رنگ‌های حالت روز ارگونومیک (Standard Ergonomic Light Mode)
-هدف: حذف سفیدی خیره‌کننده و خسته‌کننده چشم با حفظ کنتراست بالای مطالعه زیر نور خورشید.
-- **پس‌زمینه اصلی صفحه (`Background`):** `#F1F5F9` (خاکستری روشن اَبری و نرم)
-- **سطح کارت‌ها (`Card Surface`):** `#FFFFFF` (سفید خالص با حاشیه تفکیک‌کننده)
-- **رنگ حاشیه کارت‌ها (`Border Stroke`):** `#E2E8F0` با شفافیت کامل و ضخامت `1.dp`
-- **متن اصلی (`OnSurface`):** `#0F172A` (سرمه‌ای تیره نزدیک به مشکی با خوانایی حداکثری)
-- **متن ثانویه (`OnSurfaceVariant`):** `#334155` (دودی تیره، بدون محوشدگی)
-- **رنگ تأکیدی اصلی (`Primary Brand`):** `#0F766E` (سبز زمردی بانکی فاخر)
+برنامه «ردهٔ اندازهٔ پنجره» نمی‌سنجد؛ دو سقف ثابت روی محتوای وسط‌چین می‌نشاند و یک بازپخش محلی در داشبورد دارد. اعداد، عینِ کد:
 
-### ۲.۲. رنگ‌های حالت شب عمیق (Dark OLED Mode)
-- **پس‌زمینه اصلی صفحه (`Background`):** `#0A0F1D` (مشکی عمیق با ته‌رنگ سرمه‌ای تیره)
-- **سطح کارت‌ها (`Card Surface`):** گرادینت عمودی شیشه‌ای از `#1E293B` (شفافیت ۶۰٪) به `#0F172A` (شفافیت ۷۰٪)
-- **رنگ حاشیه کارت‌ها (`Border Stroke`):** گرادینت خطی لبه نوری شیشه‌ای با شفافیت ۲۵٪ تا ۳۵٪
-- **متن اصلی (`OnSurface`):** `#F8FAFC` (سفید شیری ملایم)
-- **متن ثانویه (`OnSurfaceVariant`):** `#94A3B8` (خاکستری روشن با وضوح بالا)
-- **رنگ تأکیدی اصلی (`Primary Brand`):** `#2DD4BF` (فیروزه‌ای درخشان نئونی)
+| وضعیت | بازهٔ عرض | رفتار واقعی در کد |
+| :--- | :--- | :--- |
+| **Compact (گوشی)** | تا `600.dp` (مثلاً ۴۱۲dp) | زیر هر دو سقف است، پس چیدمان دست‌نخورده می‌ماند (`MainActivity.kt:148-149, 336-337`) |
+| **Medium / تاشو** | `480.dp` تا `720.dp` | داشبورد از `480.dp` سه‌ستونه و از `720.dp` چهارستونه می‌شود (`BentoGridDashboard.kt:60-62, 100-106`) |
+| **Expanded (تبلت/دسکتاپ)** | بیش از سقف‌ها | بدنه در `760.dp` و نوار پایین در `640.dp` محدود و وسط‌چین می‌ماند (`MainActivity.kt:150-154, 130-138, 336-337`) |
+
+- دروازهٔ ورود هم همان سقف `760.dp` را دارد تا روی تبلت کشیده نشود (`LoginScreen.kt:103-111, 231`).
+- ارتفاع نوار پایین `76.dp` است و با `height(76.dp)` ثابت شده (`MainActivity.kt:194`).
+- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt:86`)، خودِ دروازه (`LoginScreen.kt:96`)، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`ScanScreen.kt:198`, `GlassComponents.kt:252`, `BentoGridDashboard.kt:79`).
 
 ---
 
-## ۳. سیستم ۸ پوسته گرافیکی (Themes Architecture)
+## ۳. توکن‌های رنگی و پالت‌های سه‌گانه روز و شب (Color Tokens)
 
-1. **گلس‌مورفیسم شفاف (`GLASSMORPHISM`):** شیشه مات با هاله‌های شناور، مناسب برای زیبایی مدرن روزمره (پوسته پیش‌فرض).
-2. **نئومورفیسم لمسی (`NEUMORPHISM`):** دکمه‌ها و کارت‌های نرم با سایه‌های دوگانه فیزیکی برجسته و فرورفته.
-3. **سایبرپانک نئونی (`CYBERPUNK`):** تاریکی مطلق با درخشش خطوط نئون فیروزه‌ای و بنفش سایبری.
-4. **لوکس آبنوس و طلا (`OBSIDIAN_GOLD`):** تم VIP با مشکی سوپرامولد و خطوط درخشان طلای عیار بالا.
-5. **نئوبروتالیسم (`NEO_BRUTALISM`):** خطوط مشکی ضخیم `2.dp`، سایه‌های بدون بلور آفست ۵ پیکسلی و سبک جوان‌پسند.
-6. **مینیمال سوئیسی (`SWISS_MINIMAL`):** سادگی مطلق سیاه و سفید، حذف سایه‌ها، تمرکز صددرصدی روی ارقام و متن.
-7. **میراث کهن ایران (`PERSIAN_HERITAGE`):** الهام‌گرفته از کاشی‌کاری‌های فیروزه اصفهان، لاجورد و ترنج‌های اصیل.
-8. **آئورورا کیهانی (`COSMIC_AURORA`):** گرادینت‌های ارغوانی، کهکشانی و امواج شفق قطبی.
+منبع: `ui/theme/Color.kt`. رنگ‌های زیر همان مقدار‌های `hex` داخل کدند.
+
+### ۳.۱. حالت روز ارگونومیک (`dayTheme`)
+- **پس‌زمینهٔ اصلی:** `#F1F5F9` (`Color.kt:10`)
+- **سطح کارت‌ها:** `#FFFFFF` (`Color.kt:11`)
+- **حاشیهٔ کارت‌ها:** `#E2E8F0` (`Color.kt:12`) با ضخامت پیش‌فرض `1.dp` (`GlassComponents.kt:76, 107`)
+- **متن اصلی:** `#0F172A` (`Color.kt:13`)
+- **متن ثانویه:** `#334155` (`Color.kt:14`)
+- **تأکیدی اصلی:** `#0F766E` (`Color.kt:15, 45`)
+- **روشن شیشه‌ای:** `Color.White` با شفافیت `0.55f` (`Color.kt:184`) و سایه با شفافیت `0.10f` (`Color.kt:185`)
+
+### ۳.۲. حالت شب OLED (`nightTheme`)
+- **پس‌زمینهٔ اصلی:** `#0A0F1D` (`Color.kt:19`)
+- **سطح کارت‌ها:** گرادینت عمودی از `#1E293B` به `#0F172A` (`Color.kt:20-21`) و `backgroundGradient` چهارایستگاهه (`Color.kt:149-151`)
+- **حاشیهٔ شیشه‌ای:** `#40FFFFFF` (سفید با شفافیت `0x40`) (`Color.kt:22`)، حاشیهٔ گلس از رنگ ثالث با شفافیت `0.30f` (`Color.kt:146`)
+- **متن اصلی:** `#F8FAFC` (`Color.kt:23`)
+- **متن ثانویه:** `#94A3B8` (`Color.kt:24`)
+- **تأکیدی اصلی:** `#2DD4BF` (`Color.kt:25, 44`)
+- **روشن شیشه‌ای:** `Color.White` با شفافیت `0.14f` (`Color.kt:147`)
+
+### ۳.۳. رنگ‌های معنایی بازخورد
+`SanctionAlertRed = #EF4444`، `ConnectionSuccessGreen = #10B981`، `WarningAmber = #F59E0B`، `CandidateHighlightViolet = #8B5CF6` (`Color.kt:31-36`). این‌ها در `NoticeBanner` به کار می‌روند که چهار لحن دارد: `Ok`، `Blocked`، `Warn`، `Idle` (`UiKit.kt:40, 98-110`).
 
 ---
 
-## ۴. قرارداد کامپوننت‌های اختصاصی (Component Contracts)
+## ۴. سیستم هشت پوسته گرافیکی (Themes Architecture)
 
-### ۴.۱. کامپوننت `GlassCard`
-کارت هوشمند و تطبیق‌پذیر با تم‌های ۸گانه:
+`AppThemeMode` هشت عضو دارد و هر عضو **دو طرح مستقل** (روز و شب) با یک `ThemeSurfaceStyle` (`ui/theme/ThemeMode.kt:12-196`). سبک، ویژگی پوسته است نه ویژگی نقطهٔ فراخوان، پس با عوض‌کردن پوسته همهٔ کارت‌ها یک‌جا عوض می‌شوند (`Color.kt:63-84`: شش سبک سطح). عنوان‌های فارسی زیر، عین رشته‌های داخل کدند:
+
+1. **`GLASSMORPHISM` — «شیشه‌ای مات»:** پنل‌های سرمه‌ای با هاله‌های نوری شناور؛ پوستهٔ پیش‌فرض (`ThemeMode.kt:17-33`, `ThemePreferencesManager.kt:26`). سبک `GLASS`.
+2. **`NEUMORPHISM` — «نرم‌برجسته لمسی»:** کلیدهای فیزیکی با سایهٔ دوگانهٔ روشن و تیره (`ThemeMode.kt:34-55`). سبک `NEO_SOFT`.
+3. **`CYBERPUNK` — «سایبرپانک نئونی»:** تاریکی مطلق با نئون فیروزه‌ای و صورتی سایبری؛ `#00E5FF` و `#FF2D95` (`ThemeMode.kt:56-77`; `Color.kt:48-49`). سبک `NEON`.
+4. **`OBSIDIAN_GOLD` — «لوکس آبنوس و طلا»:** مشکی فاخر با رگه‌های طلا؛ `#FFD166` و `#A16207` (`ThemeMode.kt:78-100`; `Color.kt:50-51`). سبک `GLASS`.
+5. **`NEO_BRUTALISM` — «نئوبروتالیسم»:** سایهٔ هندسیِ تیزِ آفست‌دار با `BrutalistShadowOffset = 5.dp` بدون بلور و بردر ضخیم (`ThemeMode.kt:101-124`; `GlassComponents.kt:155-162, 235`). سبک `BRUTAL`.
+6. **`SWISS_MINIMAL` — «مینیمال سوئیسی»:** حذف کامل سایه‌ها؛ ارقام و تایپوگرافی همه‌چیزند (`ThemeMode.kt:125-147`). سبک `FLAT`.
+7. **`PERSIAN_HERITAGE` — «میراث کهن ایران»:** فیروزهٔ نیشابور، لاجورد و طلای کاشی‌کاری اصفهان؛ `#17BEBB`، `#1E3A8A`، `#C8A227` (`ThemeMode.kt:148-169`; `Color.kt:56-58`). سبک `AURORA`.
+8. **`COSMIC_AURORA` — «آئورورا کیهانی»:** شفق قطبی ارغوانی و فیروزه‌ای؛ `#A855F7`، `#22D3EE` (`ThemeMode.kt:170-196`; `Color.kt:59-60`). سبک `AURORA`.
+
+حالت روز/شب: `DayNightMode` سه گزینه دارد — `AUTO` (پیروی از سیستم)، `DARK`، `LIGHT` (`ThemeMode.kt:198-200`).
+
+---
+
+## ۵. قرارداد کامپوننت‌های اختصاصی (Component Contracts)
+
+امضاها عین کدند؛ پارامترهای پیش‌فرض‌دار در همان ترتیب فایل آمده‌اند.
+
+### ۵.۱. `GlassSurface` — سطح شفاف بدون سایهٔ تودرتو
 ```kotlin
-@Composable
-fun GlassCard(
+// ui/components/GlassComponents.kt:71-78
+@Composable fun GlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(Radius.CardCompact),
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
+    borderWidth: Dp = 1.dp,
+    content: @Composable BoxScope.() -> Unit,
+)
+```
+
+### ۵.۲. `GlassCard` — کارت تطبیق‌پذیر با هشت پوسته
+```kotlin
+// ui/components/GlassComponents.kt:102-114
+@Composable fun GlassCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(Radius.Card),
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
     borderWidth: Dp = 1.dp,
     elevation: Dp = 6.dp,
     tintColor: Color? = null,
     accentBorderColor: Color? = null,
     subtle: Boolean = false,
-    content: @Composable BoxScope.() -> Unit
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
 )
 ```
-- در حالت نئوبروتالیسم: سایه آفست تخت `Offset(5.dp, 5.dp)` بدون بلور با بردر ۲ پیکسلی مشکی اعمال می‌کند.
-- در حالت نئومورفیسم: سایه دوگانه روشن در بالا-چپ و تیره در پایین-راست ایجاد می‌کند.
-- در حالت گلس‌مورفیسم: سایه ملایم و بردر نوری گرادیانی منطبق بر دارک/لایت مود می‌سازد.
+سبک از `LocalSurfaceStyle` خوانده می‌شود و `Modifier.skin(...)` همان را به بردر، سایه و slab تبدیل می‌کند (`GlassComponents.kt:81-83, 146-166`).
 
-### ۴.۲. کامپوننت `GlassSurface`
-سطح شناور شفاف جهت استفاده در تاپ‌بار، باتم‌بار و جزیره مالی شناور بدون ایجاد سایه‌های سنگین تودرتو.
+### ۵.۳. `PersianAmountCard` — کارت مبلغ (جایگزین `CurrencyHighlightCard` که در کد نیست)
+```kotlin
+// ui/components/GlassComponents.kt:241-247
+@Composable fun PersianAmountCard(
+    result: ConversionResult,
+    palette: ThemeColors,
+    modifier: Modifier = Modifier,
+    warning: String? = null,
+    onSpeak: ((String) -> Unit)? = null,
+)
+```
+`palette` عمداً پارامتر است، نه خواندن از محیط، تا در پیش‌نمایش بدون تم ساخت‌یافته رندر شود. این کارت در `ScanScreen` و `ManualInputScreen` به کار می‌رود و اگر واحد گزارش‌شده تومان باشد، همان هشدارِ ضرب‌در‌ده را در `warning` می‌گیرد (`ScanScreen.kt:478-483`).
 
-### ۴.۳. جزیره مالی معلق (Floating Financial Island)
-المان اختصاصی ریال‌خوان که مبلغ تبدیل‌شده به تومان را با فونت درشت، انیمیشن شمارشگر، نگارش حروفی و کلیدهای عملگر (کپی سریع، اشتراک‌گذاری و تلفظ صوتی) به صورت معلق در پایین صفحه نمایش می‌دهد.
+### ۵.۴. `FloatingFinancialIsland` — جزیرهٔ مالی شناور
+```kotlin
+// ui/components/FloatingFinancialIsland.kt:57-62
+@Composable fun FloatingFinancialIsland(
+    result: ConversionResult?,
+    modifier: Modifier = Modifier,
+    onSpeak: ((String) -> Unit)? = null,
+    onShare: ((String) -> Unit)? = null,
+)
+```
+متن اشتراک از همان `ConversionResult` ساخته می‌شود: تومان، ریال و «به حروف» (`:65-67`) و شمارنده با `Animatable(0f)` راه می‌رود (`:69`). `QuickAmountRow` هم همین فایل است و هر چیپ آن لااقل `MinTouchTarget` ارتفاع دارد (`:216-226`).
+
+### ۵.۵. `UiKit` — پنل‌های مشترک تنظیمات
+```kotlin
+// ui/components/UiKit.kt:47-53, 92-96, 139-144, 169-173
+@Composable fun SectionCard(title: String, modifier: Modifier = Modifier,
+    subtitle: String? = null, action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit)
+@Composable fun NoticeBanner(text: String, tone: NoticeTone, modifier: Modifier = Modifier)
+@Composable fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier)
+@Composable fun RadioDot(selected: Boolean, modifier: Modifier = Modifier, color: Color = …)
+```
+`NoticeTone` چهار مقدار دارد (`UiKit.kt:40`) و `SelectChip` لااقل ۴۸dp ارتفاع می‌گیرد (`:147`).
+
+### ۵.۶. `BentoGridDashboard` — داشبورد مقادیر سریع
+```kotlin
+// ui/components/BentoGridDashboard.kt:72-76
+@Composable fun BentoGridDashboard(
+    onAmountSelected: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    amounts: List<BentoQuickAmount> = BentoQuickAmounts,
+)
+```
+`BentoQuickAmounts` چهار مقدار است: ۵۰ هزار، ۱۰۰ هزار، ۱ میلیون، ۱۰ میلیون **تومان** که به‌صورت **ریال** به فراخوان برمی‌گردند، و همین قرارداد روی کارت نوشته شده است (`:53-58, 92-96`).
+
+### ۵.۷. `AdvancedInvoiceCard` — کارت پیش‌فاکتور
+```kotlin
+// ui/components/AdvancedInvoiceCard.kt:89-94
+@Composable fun AdvancedInvoiceCard(
+    baseRial: Long,
+    modifier: Modifier = Modifier,
+    expenseCategories: List<String> = InvoiceExpenseCategories,
+    onShare: ((String) -> Unit)? = null,
+)
+```
+شش دستهٔ هزینهٔ پیش‌فرض دارد: سوپرمارکت، رستوران و کافه، پوشاک، پزشکی و دارو، قبض و خدمات، سایر (`:68-75`). وضعیت داخلی (درصد تخفیف، کلید ارزش افزوده) در خودِ کارت نگه داشته می‌شود (`:99-103`) و حساب، بیرون از UI و به‌صورت عدد صحیح در `InvoiceMath` انجام می‌شود.
+
+### ۵.۸. `VoiceCustomizationSheet` — جایگزین `VoiceCustomizationBottomSheet`
+```kotlin
+// ui/components/VoiceCustomizationSheet.kt:60-70
+@Composable fun VoiceCustomizationSheet(
+    pitch: Float, rate: Float,
+    onPitchChange: (Float) -> Unit, onRateChange: (Float) -> Unit,
+    onPlayChime: () -> Unit, onSpeakSample: (String) -> Unit,
+    onDismiss: () -> Unit, modifier: Modifier = Modifier,
+    sampleText: String = VoiceSampleSentence,
+)
+```
+`ModalBottomSheet` واقعی است با `skipPartiallyExpanded = true`، چون پنج کنترل باید بدون کشیدن شیت دسترس‌پذیر بمانند (`:71-73`). جملهٔ نمونه: «یک میلیارد و پانصد و بیست میلیون تومان» (`:44`). میزبان، `SettingsScreen` است و باز/بسته بودنش وضعیت مدل‌نمای است نه حالت composable (`MainViewModel.kt:217-243`; `SettingsScreen.kt:138, 149`).
+
+### ۵.۹. `VoiceWaveform` و `LiveVoicePanel`
+```kotlin
+// ui/components/VoiceWaveform.kt:49-54, 95-102
+@Composable fun VoiceWaveform(level: Float, active: Boolean,
+    modifier: Modifier = Modifier, bars: Int = 18)
+@Composable fun LiveVoicePanel(phase: LiveVoicePhase, level: Float,
+    lastTranscript: String?, errorMessage: String?, onToggle: () -> Unit,
+    modifier: Modifier = Modifier)
+```
+
+### ۵.۱۰. `StatusBadge` — تعریف‌شده، ولی به‌کارنرفته
+`GlassComponents.kt:411-417` یک `StatusBadge(title, isActive, activeColor, inactiveColor, modifier)` دارد. در کل منبع دقیقاً **یک** بار فراخوانی می‌شود: بج نمایش تأخیر DNS با شرط `ms < 900` (`NetworkSettingsScreen.kt:204`). **این کامپوننت هیچ «ضدتحریم / فعال» ثابتی را نشان نمی‌دهد** و هیچ مسیر کد، وضعیت تحریم را از آن نمی‌سازد؛ وضعیت اتصال از سیزده داوری `AppNetworkManager.kt:71-85` می‌آید.
 
 ---
 
-## ۵. تایپوگرافی و استاندارد خوانایی (Typography Tokens)
+## ۶. دسترس‌پذیری لمسی و بازخورد صوتی (Accessibility & Sound Design)
 
-- **فونت پیش‌فرض:** وزیرمتن (`Vazirmatn`) برای تناسب کامل فواصل کاراکترهای فارسی و هماهنگی اعداد و حروف.
-- **فونت‌های جایگزین تعبیه‌شده:** مرکزی متن (`Markazi Text`) و روبیک (`Rubik`).
-- **مقیاس داینامیک:**
-  - کوچک (۸۸٪): نمایش اطلاعات مالی فشرده در فاکتورهای عریض.
-  - استاندارد (۱۰۰٪): خوانایی بهینه برای عموم کاربران.
-  - بزرگ (۱۱۵٪): استفاده آسان هنگام خرید یا رانندگی.
-  - خیلی بزرگ (۱۳۰٪): استفاده بدون دردسر برای سالمندان و افراد با ضعف بینایی.
-- **ابعاد لمسی (Touch Targets):** تمام دکمه‌ها، آیکون‌ها و سطوح تعاملی دارای حداقل ابعاد **48dp × 48dp** بر اساس استانداردهای رسمی دسترسی‌پذیری گوگل هستند.
+- **استاندارد ابعاد لمسی:** `MinTouchTarget = 48.dp` (`ui/theme/Dimens.kt:25`) و ۶۳ استفاده در رابط؛ از آن‌ها `heightIn(min = …)` در درهای ورود (`LoginScreen.kt:136-138, 186-188`)، چیپ‌های کاندیدا (`ScanScreen.kt:709`)، ردیف مبالغ میانبر (`FloatingFinancialIsland.kt:225`)، و `sizeIn(minWidth/minHeight = …)` روی دکمهٔ خروج (`MainActivity.kt:254-257`). متن‌ها ارتفاع ثابت ندارند؛ `lineHeight` همراه `fs()` تنظیم شده تا در ۱۳۰٪ قلم بریده نشوند (`ScanScreen.kt:484-491`).
+- **بازخورد زنگ (Persian Chime):** پیاده‌سازی واقعی در `util/ChimePlayer.kt` است و دقیقاً همان چیزی است که این بند می‌گفت: دو فرکانس **`LowHz = 800f`** و **`HighHz = 1050f`** با بهرهٔ `0.40` و `0.30` (`:21-22, 41-42, 77`)، میرایی زنگوله‌ای با `DecayCycles = 2.5f` (`:46`)، و **هالهٔ اکو** از دو تأخیر `EchoTap(55f, 0.30f)` و `EchoTap(110f, 0.12f)` که نسخهٔ *مخشک*ِ سیگنال را تکرار می‌کنند تا بازخورد (feedback) نسازد (`:50, 81-83`). پنجرهٔ ورود و خروج هر دو سر را به صفر دقیق می‌رساند تا «کلیک» نشود (`:85-92`) و قله در `۰٫۸۵` تمام‌مقیاس نرمال می‌شود (`:47, 94-98`). نرخ نمونه `48000` و در صورت رد شدن `44100`؛ طول `320ms` (`:24-25`; `:224`).
+- **زنگ هرگز مانع خوانش نیست:** در تک‌تک مسیرهای شکست، callback پایان بازمی‌گردد، چون دستگاهی که نمی‌تواند زنگ بزند باید مبلغ را بشنود (`ChimePlayer.kt:120-144`; `SpeechHelper.kt:118-129`).
+- **صوت از حروف است نه رقم:** `SpeechHelper` پیش از تلفظ، عدد را به حروف فارسی تبدیل می‌کند، چون موتور `fa` ارقام لاتین را به ترتیب انگلیسی می‌خواند و مبلغ غلط از دهان بیرون می‌آید (`SpeechHelper.kt:23-29, 97-102`).
+
+---
+
+## ۷. تایپوگرافی (Typography Tokens)
+
+- **فونت پیش‌فرض:** وزیرمتن؛ گزینه‌های دیگر مرکزی‌تکست و روبیک، هر چهار وزن از `res/font` بارگذاری می‌شوند (`AppTypographyConfig.kt:23-53`, `ThemePreferencesManager.kt:28`).
+- **پله‌های اندازه:** فشرده `۸۸٪`، استاندارد `۱۰۰٪`، بزرگ `۱۱۵٪`، خیلی‌بزرگ `۱۳۰٪`؛ اسلایدر به `0.85 – 1.30` محدود می‌شود و به نزدیک‌ترین پله گرد می‌شود (`AppTypographyConfig.kt:89-101`).
+- **پنج پالت رنگ متن:** پیش‌فرض پوسته، کنتراست حداکثری، دودی ملایم، سبز زمردی، طلایی کهربایی؛ overrides برای روز و شب جدا حساب می‌شوند تا متن نامرئی نشود (`AppTypographyConfig.kt:104-141`).
+- **توابع اندازه:** `fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و تم، مقیاس را publish می‌کند (`Theme.kt:29-34`).

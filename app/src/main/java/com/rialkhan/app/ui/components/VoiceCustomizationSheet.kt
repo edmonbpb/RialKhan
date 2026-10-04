@@ -1,0 +1,254 @@
+package com.rialkhan.app.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.rialkhan.app.ui.theme.LocalThemeColors
+import com.rialkhan.app.ui.theme.MinTouchTarget
+import com.rialkhan.app.ui.theme.Radius
+import com.rialkhan.app.ui.theme.Space
+import com.rialkhan.app.ui.theme.fs
+import com.rialkhan.app.util.SpeechHelper
+import java.util.Locale
+
+/** PRD.md §4.4 — the amount the «خوانش نمونه» button speaks when the caller supplies no text. */
+const val VoiceSampleSentence = "یک میلیارد و پانصد و بیست میلیون تومان"
+
+private val VoicePitchRange = SpeechHelper.MinPitch..SpeechHelper.MaxPitch
+private val VoiceRateRange = SpeechHelper.MinRate..SpeechHelper.MaxRate
+
+/**
+ * PRD.md §4.4 / DESIGN_SYSTEM.md §5.4 — the voice customisation sheet: pitch, rate, a chime test
+ * and a spoken sample.
+ *
+ * Deliberately stateless about *where* the values come from: it takes the current numbers and the
+ * callbacks, so the ViewModel can persist them, apply them to [SpeechHelper] and fire the chime
+ * without this composable knowing any of that exists. Local `remember` state only tracks the drag,
+ * committing on release, which is how the existing rate slider behaves.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceCustomizationSheet(
+    pitch: Float,
+    rate: Float,
+    onPitchChange: (Float) -> Unit,
+    onRateChange: (Float) -> Unit,
+    onPlayChime: () -> Unit,
+    onSpeakSample: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    sampleText: String = VoiceSampleSentence,
+) {
+    val palette = LocalThemeColors.current
+    // No partial stop: five controls must all be reachable without the user dragging the sheet.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+        containerColor = palette.surface,
+        contentColor = palette.onSurface,
+    ) {
+        var pitchValue by remember(pitch) { mutableStateOf(pitch) }
+        var rateValue by remember(rate) { mutableStateOf(rate) }
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Space.Large)
+                    .padding(bottom = Space.X2L),
+                verticalArrangement = Arrangement.spacedBy(Space.Large),
+            ) {
+                Text(
+                    text = "تنظیم صدای خوانش",
+                    fontSize = fs(18),
+                    fontWeight = FontWeight.Bold,
+                    color = palette.onSurface,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                NoticeBanner(
+                    text = "پیش از هر خوانش، زنگ ملایم دو فرکانسی ۸۰۰ و ۱۰۵۰ هرتز با هاله اکو پخش می‌شود.",
+                    tone = NoticeTone.Idle,
+                )
+
+                SheetSlider(
+                    label = "زیروبمی صدا",
+                    value = pitchValue,
+                    range = VoicePitchRange,
+                    onDrag = { pitchValue = it },
+                    onCommit = {
+                        val safe = clampTo(it, VoicePitchRange)
+                        pitchValue = safe
+                        onPitchChange(safe)
+                    },
+                )
+
+                SheetSlider(
+                    label = "سرعت خوانش",
+                    value = rateValue,
+                    range = VoiceRateRange,
+                    onDrag = { rateValue = it },
+                    onCommit = {
+                        val safe = clampTo(it, VoiceRateRange)
+                        rateValue = safe
+                        onRateChange(safe)
+                    },
+                )
+
+                Button(
+                    onClick = onPlayChime,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTarget),
+                    shape = RoundedCornerShape(Radius.Medium),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
+                ) {
+                    Text(
+                        text = "پخش زنگ آزمایش",
+                        fontSize = fs(14),
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Space.Micro),
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { onSpeakSample(sampleText) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTarget),
+                    shape = RoundedCornerShape(Radius.Medium),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
+                    border = BorderStroke(1.dp, palette.outline),
+                ) {
+                    Text(
+                        text = "خوانش نمونه",
+                        fontSize = fs(14),
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Space.Micro),
+                    )
+                }
+
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTarget),
+                    shape = RoundedCornerShape(Radius.Medium),
+                    backgroundColor = palette.surfaceVariant.copy(alpha = 0.55f),
+                ) {
+                    Text(
+                        text = "پیش‌نمایش: مبلغ با زیروبمی ${formatVoiceValue(pitchValue)} و سرعت " +
+                            "${formatVoiceValue(rateValue)} برابر خوانده می‌شود.",
+                        fontSize = fs(13),
+                        color = palette.onSurface,
+                        lineHeight = fs(20),
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Space.Medium),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Label, live value and the slider on a [MinTouchTarget] row: the Material slider track is far
+ * thinner than 48dp, so the height floor goes on the row, not on the slider itself.
+ */
+@Composable
+private fun SheetSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onDrag: (Float) -> Unit,
+    onCommit: (Float) -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                fontSize = fs(13),
+                fontWeight = FontWeight.SemiBold,
+                color = palette.onSurface,
+                textAlign = TextAlign.Start,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = Space.Small),
+            )
+            Text(
+                text = formatVoiceValue(value),
+                fontSize = fs(13),
+                fontWeight = FontWeight.Bold,
+                color = palette.primary,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinTouchTarget),
+            contentAlignment = Alignment.Center,
+        ) {
+            Slider(
+                value = clampTo(value, range),
+                onValueChange = onDrag,
+                valueRange = range,
+                onValueChangeFinished = { onCommit(value) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Latin digits and a dot, so the readout matches the rest of the UI instead of the OS locale. */
+private fun formatVoiceValue(value: Float): String = String.format(Locale.US, "%.2f", value)
+
+private fun clampTo(value: Float, range: ClosedFloatingPointRange<Float>): Float =
+    if (value < range.start) range.start else if (value > range.endInclusive) range.endInclusive else value

@@ -42,7 +42,13 @@ object HistoryMapper {
         receiptType: String = HistoryItemEntity.RECEIPT_TYPE_RECEIPT,
         notes: String? = null
     ): HistoryItemEntity {
-        val conversion = PersianNumberUtil.convertRialToToman(candidate.amount)
+        // `amount` is the number printed on the receipt, not a Rial figure: a Toman receipt has to
+        // be widened by ten first, exactly as MainViewModel.selectCandidate does, or the stored
+        // history row keeps the same ten-times-too-small amount the user was shown.
+        val printedInToman = candidate.currencyUnit?.contains("تومان") == true
+        val conversion = PersianNumberUtil.convertRialToToman(
+            if (printedInToman) candidate.amount * 10L else candidate.amount
+        )
         return HistoryItemEntity(
             id = 0L,
             rawAmount = candidate.formattedText,
