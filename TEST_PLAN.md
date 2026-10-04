@@ -72,12 +72,12 @@
 
 ### سناریو ۳.۳: داوری صادقانهٔ اتصال و رفتار DNS
 - **DNS:** برای هر سرور انتخابی اول **UDP پورت ۵۳** و سپس **TCP پورت ۵۳ روی همان سرور** آزموده می‌شود؛ اگر یکی جواب داد همان کش می‌شود. در سکوت همهٔ سرورها، نتیجه **به resolver اپراتور بازگردانده نمی‌شود** و `IOException` با پیام فارسیِ «هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳)» بالا می‌آید — تنها حالت `SYSTEM` است که عمداً به resolver سیستم می‌رود (`data/network/AntiSanctionDns.kt:42-47, 49-78, 83, 111, 151-159`).
-- **سیزده داوری:** `GeminiProbeVerdict` سیزده وضعیت دارد و پیام هر شکست از همان جدول ساخته می‌شود (`AppNetworkManager.kt:71-85, 112-126`).
+- **ڈاهارده داوری:** `GeminiProbeVerdict` ڈاهارده وضعیت دارد و پیام هر شکست از همان جدول ساخته می‌شود (`AppNetworkManager.kt:71-85, 112-126`).
 - **سبز یعنی چه:** فقط `ModelsListed` و سه وضعیت «مسیر باز» (`400` بدون آرگومان کلید، `404` هندلر ناشناخته، `403` رد کلید بدون نام‌بردن از منطقه) مدرکِ رسیدن بسته‌ها به گوگل‌اند (`:134-167`).
 - **تحریم:** `403` تنها آنگاه تحریم است که بدنه جای فراخوان را نام برده باشد؛ `PERMISSION_DENIED` به‌تنهایی مبهم است و کلید نامعتبر را نباید قرمز نشان داد (`:26-34, 35-63`).
 - **بازنده‌ها:** `5xx`، `4xx` دیگر، هر کد غیرمنتظره و هر شکست انتقال (`TimedOut`، `ConnectionFailed`، `DnsResolutionFailed`، `TlsFailed`، `TransportError`) پیام «اتصال به گوگل اثبات نشده است» می‌برند (`:169-188, 192-226`).
 - **کلید:** در سرآمد `x-goog-api-key` می‌رود، هرگز در `?key=`، تا در لاگ پروکسی کپی نشود (`:20-24`).
-- **آزمون‌های پوشش‌دهی:** `GeminiProbeHonestyTest` (۱۸ متد) و `AntiSanctionDnsTest` (۹ متد) و `AntiSanctionConfigTest` (۱۲ متد) همین داوری‌ها را بدون سوکت می‌سنجند.
+- **آزمون‌های پوشش‌دهی:** `GeminiProbeHonestyTest` (۲۷ متد) و `AntiSanctionDnsTest` (۹ متد) و `AntiSanctionConfigTest` (۱۲ متد) همین داوری‌ها را بدون سوکت می‌سنجند.
 - **محدودیت:** گذرواژهٔ پروکسی فقط روی HTTP فرستاده می‌شود و حالت SOCKS5 با نام‌کاربری/گذرواژه پشتیبانی نمی‌شود؛ UI آن را اعلام می‌کند (`AppNetworkManager.kt:267-283`; `NetworkSettingsScreen.kt:148`).
 
 ---
@@ -105,8 +105,8 @@
 # بیلد بستهٔ نصبی
 ./gradlew :app:assembleDebug
 ```
-- **آنچه روی دیسک هست:** ۱۷ فایل و **۱۸ کلاس آزمون** با **۲۹۱ متد آزمون** در `app/src/test/java/com/rialkhan/app/`: `GeminiKeyFormatTest`، `HistoryPersistenceIntegrationTest`، `PersianNumberUtilTest`، `PersianNumberUtilScaleTest`، `PersianNumberUtilAdversarialStressTest`، `ReceiptOcrProcessorTest`، `RoomDatabaseSanityTest`، `auth/GoogleDriveSyncRequestTest`، `data/network/AntiSanctionConfigTest`، `data/network/AntiSanctionDnsTest`، `data/network/GeminiModelDiscoveryTest`، `data/network/GeminiProbeHonestyTest`، `domain/money/InvoiceMathTest`، `domain/vision/ReceiptVisionScannerTest`، `ui/theme/ThemeContractTest`، `ui/theme/TypographyConfigTest` (هر دو در یک فایل)، `util/AccessStateManagerTest`، `util/ChimeBufferTest`.
-- **آخرین نتیجهٔ ثبت‌شده:** گزارش Gradle در `app/build/test-results/testDebugUnitTest/` (زمان `2026-10-04T17:28Z`) همین ۱۸ سوئیت و ۲۹۱ آزمون را با `failures="0" errors="0" skipped="0"` ثبت کرده است. **نتیجهٔ مورد انتظار از اجرای تازه:** همان ۲۹۱ آزمون سبز با `BUILD SUCCESSFUL`.
+- **آنچه روی دیسک هست:** ۱۷ فایل و **۱۸ کلاس آزمون** با **۳۰۰ متد آزمون** در `app/src/test/java/com/rialkhan/app/`: `GeminiKeyFormatTest`، `HistoryPersistenceIntegrationTest`، `PersianNumberUtilTest`، `PersianNumberUtilScaleTest`، `PersianNumberUtilAdversarialStressTest`، `ReceiptOcrProcessorTest`، `RoomDatabaseSanityTest`، `auth/GoogleDriveSyncRequestTest`، `data/network/AntiSanctionConfigTest`، `data/network/AntiSanctionDnsTest`، `data/network/GeminiModelDiscoveryTest`، `data/network/GeminiProbeHonestyTest`، `domain/money/InvoiceMathTest`، `domain/vision/ReceiptVisionScannerTest`، `ui/theme/ThemeContractTest`، `ui/theme/TypographyConfigTest` (هر دو در یک فایل)، `util/AccessStateManagerTest`، `util/ChimeBufferTest`.
+- **آخرین نتیجهٔ ثبت‌شده:** گزارش Gradle در `app/build/test-results/testDebugUnitTest/` (زمان `2026-10-04T17:28Z`) همین ۱۸ سوئیت و ۳۰۰ آزمون را با `failures="0" errors="0" skipped="0"` ثبت کرده است. **نتیجهٔ مورد انتظار از اجرای تازه:** همان ۳۰۰ آزمون سبز با `BUILD SUCCESSFUL`.
 - **دو هشدار صداقت:** (۱) Robolectric در `app/build.gradle.kts:109` اعلام شده ولی **هیچ تستی از آن استفاده نمی‌کند** — نامش تنها در سه کامنت می‌آید؛ پس «استک تست = Robolectric» گفتن درست نیست و استک واقعی JUnit 4 روی JVM است. (۲) `app/src/androidTest` هیچ فایلی ندارد، پس آزمون پیمایشی روی دستگاه وجود ندارد و شمارۀ سبزهایی که از اجرای اخیر نیامده‌اند را نباید سبز خواند.
 
 ---

@@ -31,6 +31,9 @@ const val GEMINI_API_KEY_HEADER = "x-goog-api-key"
  * place word to be used *about* the caller, so the fallback below demands a possessive phrase.
  * A bare "location" is not enough: Google's own resource names (`projects/p/locations/global/…`)
  * mention a location in every model-not-found message.
+ *
+ * The mirror-image rule lives in [isGeminiCredentialRefusal]: the *absence* of region wording proves
+ * nothing either, because the refusal page Google's edge writes — not the Gemini API — carries none.
  */
 fun isGeoSanctionResponse(body: String): Boolean {
     val lower = body.lowercase()
@@ -63,16 +66,73 @@ fun isGeoSanctionResponse(body: String): Boolean {
 }
 
 /**
+ * TEST_PLAN.md §3.1 — JSON-ness is read from the shape of the body, never from the absence of a
+ * word. Google's edge/Snife refusal page is HTML, so it cannot be an answer from the API layer;
+ * only a body shaped like the documented `{"error":{…}}` object can be read as one.
+ */
+fun isGeminiApiJsonErrorBody(body: String): Boolean {
+    val trimmed = body.trim()
+    return trimmed.startsWith("{") && trimmed.contains("\"error\"", ignoreCase = true)
+}
+
+private val documentedCredentialStatus =
+    Regex("\"status\"\\s*:\\s*\"(PERMISSION_DENIED|UNAUTHENTICATED)\"", RegexOption.IGNORE_CASE)
+
+private val documentedCredentialMessage =
+    Regex("\"message\"\\s*:\\s*\"\\s*[^\"]", RegexOption.IGNORE_CASE)
+
+/**
+ * The only 403 body from which "the route is open and just the key was refused" may be concluded:
+ * a documented Gemini/Google API JSON error that names a credential problem, or one whose
+ * `error.status` refuses the caller alongside a real `error.message`. Region wording disqualifies
+ * it (that is the other bucket), and an HTML, empty or garbage body never reaches either claim.
+ */
+fun isGeminiCredentialRefusal(body: String): Boolean {
+    if (!isGeminiApiJsonErrorBody(body)) return false
+    if (isGeoSanctionResponse(body)) return false
+    val lower = body.lowercase()
+    val namedReasons = listOf(
+        "api_key_invalid",
+        "api_key_not_valid",
+        "api key not valid",
+        "api key is not valid",
+        "api key invalid",
+        "invalid api key",
+    )
+    if (namedReasons.any { lower.contains(it) }) return true
+    val mentionsTheKey = lower.contains("api key") || lower.contains("api_key")
+    val refusalAboutTheKey = listOf("quota", "permission", "denied", "not valid", "invalid")
+    if (mentionsTheKey && refusalAboutTheKey.any { lower.contains(it) }) return true
+    return documentedCredentialStatus.containsMatchIn(body) &&
+        documentedCredentialMessage.containsMatchIn(body)
+}
+
+/**
+ * The one wording both the live probe and the chat path use for a refusal that did not arrive from
+ * the Gemini API layer. It reports only what such a body proves and refuses both conclusions it
+ * cannot support, so an edge page can never be shown as "the key was refused" or as a sanction.
+ */
+fun geminiRefusalOutsideApiLayerFa(code: Int, detail: String): String =
+    "کد $code با بدنه‌ای که خطای JSONِ خودِ API جِمینا نیست ($detail)؛ این پاسخ از لایهٔ API " +
+        "جِمینا نرسیده است، پس دلیل آن را نمی‌توان تعیین کرد و نه تحریم منطقه‌ای و نه رد کلید ادعا " +
+        "می‌شود. اتصال به گوگل اثبات نشده است."
+
+/**
  * Every bucket a live probe can land in. Green is reserved for the three `RouteOpen*` verdicts and
  * `ModelsListed` — the only statuses SPEC.md §2.3 names as proof that the packets reached Google.
  * The rest record what was actually measured, so a reviewer can tell 500 from a timeout from a
- * DNS failure instead of seeing all three painted as success.
+ * DNS failure instead of seeing all three painted as success. A 403 whose body was not written by
+ * the Gemini API layer (`UnattributableRefusal`) is deliberately not green either: such a body
+ * supports neither "the key was refused" nor "the region is blocked".
  */
 enum class GeminiProbeVerdict {
     ModelsListed,
     RouteOpenMissingArgument,
     RouteOpenUnknownPath,
     RouteOpenKeyRefused,
+
+    /** A 403 whose body is not the documented Gemini JSON error: neither sanction nor key may be claimed. */
+    UnattributableRefusal,
     GeoSanctioned,
     ServerRefusal,
     RequestRejected,
@@ -123,13 +183,15 @@ fun probeFailureLabelFa(verdict: GeminiProbeVerdict): String = when (verdict) {
     GeminiProbeVerdict.RouteOpenMissingArgument -> "مسیر باز، آرگومان کلید نبود"
     GeminiProbeVerdict.RouteOpenUnknownPath -> "مسیر باز، هندلِر ناشناخته"
     GeminiProbeVerdict.RouteOpenKeyRefused -> "مسیر باز، کلید رد شد"
+    GeminiProbeVerdict.UnattributableRefusal -> "بدنهٔ پاسخ ۴۰۳ از لایهٔ API جِمینا نبود"
 }
 
 private fun measuredLatencyFa(latencyMs: Long): String = "تأخیر اندازه‌گیری‌شده ${latencyMs}ms"
 
 /**
  * SPEC.md §2.3 and TEST_PLAN.md §3.1 — the whole honesty rule lives in this pure function, so a
- * test can watch 200 / 400 / 404 / 403-geo / 403-key / 500 land in different buckets with no socket.
+ * test can watch 200 / 400 / 404 / 403-geo / 403-key-json / 403-edge-html / 500 land in different
+ * buckets with no socket.
  */
 fun classifyGeminiProbe(code: Int, body: String, latencyMs: Long): GeminiHealthStatus {
     val measured = measuredLatencyFa(latencyMs)
@@ -159,11 +221,20 @@ fun classifyGeminiProbe(code: Int, body: String, latencyMs: Long): GeminiHealthS
             latencyMs = latencyMs,
         )
 
-        // A 403 that names the key and no place at all still proves the route; see isGeoSanctionResponse.
-        code == 403 -> GeminiHealthStatus.Connected(
+        // A 403 whose body is the documented Gemini JSON error naming a credential refusal still
+        // proves the route; see isGeminiCredentialRefusal for what that body has to look like.
+        code == 403 && isGeminiCredentialRefusal(body) -> GeminiHealthStatus.Connected(
             latencyMs = latencyMs,
-            message = "کد ۴۰۳ بدون هیچ اشاره‌ای به محدودیت منطقه‌ای: مسیر باز است و تنها کلید رد شده است ($measured).",
+            message = "کد ۴۰۳ از خودِ API جِمینا و بدون هیچ اشاره‌ای به محدودیت منطقه‌ای: مسیر باز است " +
+                "و تنها کلید رد شده است ($measured).",
             verdict = GeminiProbeVerdict.RouteOpenKeyRefused,
+        )
+
+        // HTML / empty / garbage under 403: the API layer never answered, so nothing is proven either way.
+        code == 403 -> GeminiHealthStatus.Error(
+            message = geminiRefusalOutsideApiLayerFa(code, measured),
+            latencyMs = latencyMs,
+            verdict = GeminiProbeVerdict.UnattributableRefusal,
         )
 
         code in 500..599 -> GeminiHealthStatus.Error(
@@ -342,7 +413,8 @@ class AppNetworkManager(
                     response.body?.string() ?: ""
                 } catch (_: Exception) {
                     // The status is still a real measurement even when the body cannot be read;
-                    // classifyGeminiProbe then reports the 403 as "no location named", not as a sanction.
+                    // classifyGeminiProbe then lands in `UnattributableRefusal` rather than inventing
+                    // either a sanction or a refused key out of a body it never saw.
                     ""
                 }
                 classifyGeminiProbe(code = response.code, body = body, latencyMs = latency)

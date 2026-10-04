@@ -148,6 +148,9 @@ fun isModelUnavailableResponse(code: Int, body: String, model: String): Boolean 
     if (isGeoSanctionResponse(body)) return false
     if (code == 404) return true
     if (code != 400 && code != 403) return false
+    // Same structural rule as the probe: only a body the Gemini API layer wrote can name a model,
+    // so an HTML edge page never gets a refusal laundered into "let's try another model id".
+    if (!isGeminiApiJsonErrorBody(body)) return false
     val lower = body.lowercase()
     if (!lower.contains(model.lowercase()) && !lower.contains("publisher model")) return false
     return listOf(
@@ -318,6 +321,12 @@ class GeminiClient(
                     "دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
                 isSanctionBlocked = true
             )
+        }
+
+        // A 403 whose body is not the documented API JSON error: neither "the key was refused" nor a
+        // sanction may be claimed, so the shared wording from the probe path is used verbatim.
+        if (code == 403 && !isGeminiApiJsonErrorBody(body)) {
+            return GeminiResult.Error(geminiRefusalOutsideApiLayerFa(code, attempts))
         }
 
         if (code !in 200..299) {

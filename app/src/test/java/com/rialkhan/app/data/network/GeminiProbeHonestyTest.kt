@@ -12,7 +12,8 @@ import javax.net.ssl.SSLException
 /**
  * TEST_PLAN.md §3.1 and SPEC.md §2.3 — the rule the product lives by: a green box is only allowed
  * when the measured answer really proves the route to Google. These assert the whole table with no
- * socket, so 200 / 400 / 404 / 403-geo / 403-key / 500 / timeout cannot be folded together again.
+ * socket, so 200 / 400 / 404 / 403-geo / 403-key-json / 403-edge-html / 500 / timeout cannot be
+ * folded together again.
  */
 class GeminiProbeHonestyTest {
 
@@ -22,7 +23,63 @@ class GeminiProbeHonestyTest {
     private val keyBody =
         """{"error":{"code":403,"message":"API key not valid. Please pass a valid API key.","status":"PERMISSION_DENIED"}}"""
 
+    /** The documented refusal shape: `ErrorInfo.reason` names the key itself, exactly as the API writes it. */
+    private val apiKeyInvalidJsonBody =
+        """{"error":{"code":403,"message":"API key not valid. Please pass a valid API key.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}"""
+
+    private val geoJsonWithReasonBody =
+        """{"error":{"code":403,"message":"User location is not supported for the API use.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"PERMISSION_DENIED","domain":"googleapis.com"}]}}"""
+
+    /**
+     * The body actually measured on a Samsung SM-A155F in Iran with Shecan selected: 403 answered by
+     * `Content-Type: text/html; charset=UTF-8` with Google's edge refusal page. The Gemini API layer
+     * never wrote this, so it carries no credential information at all.
+     */
+    private val edgeHtmlBody = """
+        <!DOCTYPE html>
+        <html lang=en>
+        <head>
+        <meta charset=utf-8>
+        <meta name=viewport content="initial-scale=1, minimum-scale=1, width=device-width">
+        <title>Error 403 (Forbidden)!!1</title>
+        <style>
+        *{margin:0;padding:0}html,code{font:15px/22px arial,sans-serif}
+        html{background:#fff;color:#222;padding:15px}
+        body{margin:7% auto 0;max-width:390px;min-height:180px;padding:30px 0 15px}
+        </style>
+        <link rel="shortcut icon" href="//www.google.com/favicon.ico">
+        </head>
+        <body>
+        <p><b>403.</b> <ins>That's an error.</ins></p>
+        <p>Your client does not have permission to get URL <code>/v1beta/models</code> from this
+        server.  <ins>That's all we know.</ins></p>
+        </body>
+        </html>
+        """.trimIndent()
+
     private val measured = 873L
+
+    // ---- guard needles, written as escapes ------------------------------------------------------
+    // Write/Edit can restyle Persian silently, and a hand-typed needle certifies its own misspelling,
+    // so these codepoints were read off AppNetworkManager.kt on disk instead of being retyped here.
+
+    /** The sanction claim, allowed only in the red sanction bucket. */
+    private val activeSanctionClaimFa = "\u062a\u062d\u0631\u06cc\u0645 \u0641\u0639\u0627\u0644"
+
+    /** The route-open claim. */
+    private val routeOpenClaimFa = "\u0645\u0633\u06cc\u0631 \u0628\u0627\u0632"
+
+    /** The refused-key claim. */
+    private val keyRefusedClaimFa = "\u06a9\u0644\u06cc\u062f \u0631\u062f \u0634\u062f\u0647 \u0627\u0633\u062a"
+
+    /** The sentence's statement that the API layer never answered. */
+    private val notFromApiLayerFa = "\u0646\u0631\u0633\u06cc\u062f\u0647 \u0627\u0633\u062a"
+
+    /** The cause is undetermined. */
+    private val causeUndeterminedFa = "\u0646\u0645\u06cc\u200c\u062a\u0648\u0627\u0646 \u062a\u0639\u06cc\u06cc\u0646 \u06a9\u0631\u062f"
+
+    /** Connectivity is not proven. */
+    private val connectivityNotProvenFa = "\u0627\u062b\u0628\u0627\u062a \u0646\u0634\u062f\u0647"
 
     // ---- the four statuses the spec allows to be green ------------------------------------
 
@@ -71,10 +128,12 @@ class GeminiProbeHonestyTest {
         assertTrue("the banner only prints the message, so the latency has to be inside it", status.message.contains("${measured}ms"))
     }
 
-    /** An unreadable 403 body may not be *invented* as a sanction either — it stays what was seen. */
+    /** An unreadable 403 body may not be *invented* as a sanction — nor as a refused key. */
     @Test
     fun emptyFourHundredAndThreeBodyIsNotGuessedAsASanction() {
-        assertTrue(classifyGeminiProbe(403, "", measured) is GeminiHealthStatus.Connected)
+        val status = classifyGeminiProbe(403, "", measured)
+        assertTrue("an empty body proves no sanction", status !is GeminiHealthStatus.SanctionBlocked)
+        assertTrue("an empty body proves no refused key either", status !is GeminiHealthStatus.Connected)
     }
 
     /**
@@ -96,6 +155,108 @@ class GeminiProbeHonestyTest {
         val body = """{"error":{"message":"This method is not available from your country.","status":"PERMISSION_DENIED"}}"""
         assertTrue(isGeoSanctionResponse(body))
         assertTrue(classifyGeminiProbe(403, body, measured) is GeminiHealthStatus.SanctionBlocked)
+    }
+
+    // ---- a 403 written by Google's edge instead of the Gemini API layer -------------------------
+
+    /** The measured SM-A155F body: 403 + `text/html`. Neither "the key was refused" nor a sanction. */
+    @Test
+    fun aGoogleEdgeHtmlPageUnder403IsNeitherKeyRefusedNorASanction() {
+        val status = classifyGeminiProbe(403, edgeHtmlBody, measured)
+        assertTrue("an edge page must never be shown as connected", status !is GeminiHealthStatus.Connected)
+        assertTrue("an edge page may not be invented as a sanction either", status !is GeminiHealthStatus.SanctionBlocked)
+        status as GeminiHealthStatus.Error
+        assertEquals(GeminiProbeVerdict.UnattributableRefusal, status.verdict)
+        assertEquals(measured, status.latencyMs)
+        assertFalse(isGeoSanctionResponse(edgeHtmlBody))
+        assertFalse(isGeminiCredentialRefusal(edgeHtmlBody))
+    }
+
+    /** An empty 403 body says nothing at all, so it is its own non-green outcome. */
+    @Test
+    fun anEmptyBodyUnder403IsIndeterminateAndNotRouteEvidence() {
+        val status = classifyGeminiProbe(403, "", measured) as GeminiHealthStatus.Error
+        assertEquals(GeminiProbeVerdict.UnattributableRefusal, status.verdict)
+    }
+
+    @Test
+    fun aGarbageBodyUnder403IsIndeterminateToo() {
+        listOf(
+            "403 Forbidden",
+            "<html><body>blocked</body></html>",
+            """{"models":[]}""",
+            "   ",
+            """{"error":null}""",
+        )
+            .forEach { body ->
+                val status = classifyGeminiProbe(403, body, measured)
+                assertTrue("[$body] must not be green", status !is GeminiHealthStatus.Connected)
+                assertEquals(GeminiProbeVerdict.UnattributableRefusal, (status as GeminiHealthStatus.Error).verdict)
+            }
+    }
+
+    /** A documented `API_KEY_INVALID` error is still the API speaking, so the route stays proven. */
+    @Test
+    fun aDocumentedApiKeyInvalidJsonErrorUnder403StaysRouteEvidence() {
+        assertTrue(isGeminiApiJsonErrorBody(apiKeyInvalidJsonBody))
+        assertTrue(isGeminiCredentialRefusal(apiKeyInvalidJsonBody))
+        val status = classifyGeminiProbe(403, apiKeyInvalidJsonBody, measured)
+        assertTrue(status is GeminiHealthStatus.Connected)
+        assertEquals(GeminiProbeVerdict.RouteOpenKeyRefused, (status as GeminiHealthStatus.Connected).verdict)
+        assertFalse(status.message.contains(activeSanctionClaimFa))
+    }
+
+    /** The same `details` array carrying a region message stays red, sanction bucket unchanged. */
+    @Test
+    fun aDocumentedUserLocationJsonErrorUnder403StaysSanctioned() {
+        val status = classifyGeminiProbe(403, geoJsonWithReasonBody, measured)
+        assertTrue("a region named by the API is still a block", status is GeminiHealthStatus.SanctionBlocked)
+        assertEquals(GeminiProbeVerdict.GeoSanctioned, (status as GeminiHealthStatus.SanctionBlocked).verdict)
+        assertFalse(isGeminiCredentialRefusal(geoJsonWithReasonBody))
+    }
+
+    /** Only a body the API layer wrote can be read as a credential refusal — shape, not vocabulary. */
+    @Test
+    fun onlyADocumentedJsonErrorBodyCanEverLookLikeACredentialRefusal() {
+        assertTrue(isGeminiApiJsonErrorBody(keyBody))
+        assertTrue(isGeminiApiJsonErrorBody(apiKeyInvalidJsonBody))
+        assertFalse(isGeminiApiJsonErrorBody(edgeHtmlBody))
+        assertFalse(isGeminiApiJsonErrorBody(""))
+        assertFalse(isGeminiApiJsonErrorBody("403 Forbidden"))
+        assertFalse(isGeminiCredentialRefusal(""))
+        assertFalse(isGeminiCredentialRefusal(edgeHtmlBody))
+        assertFalse(isGeminiCredentialRefusal(geoBody))
+    }
+
+    /**
+     * The indeterminate sentence has to hold its line: it names the missing API layer and refuses
+     * both claims. Needles are escapes read off AppNetworkManager.kt, never retyped here.
+     */
+    @Test
+    fun theIndeterminateWordingRefusesBothClaims() {
+        val message = (classifyGeminiProbe(403, edgeHtmlBody, measured) as GeminiHealthStatus.Error).message
+        assertTrue("must say the API layer never answered", message.contains(notFromApiLayerFa))
+        assertTrue("must say the cause cannot be determined", message.contains(causeUndeterminedFa))
+        assertTrue("must keep the connectivity disclaimer", message.contains(connectivityNotProvenFa))
+        assertFalse("must not claim an open route", message.contains(routeOpenClaimFa))
+        assertFalse("must not claim a refused key", message.contains(keyRefusedClaimFa))
+        assertFalse("must not claim an active sanction", message.contains(activeSanctionClaimFa))
+    }
+
+    /** One sentence, two call sites: the probe must use the shared helper verbatim. */
+    @Test
+    fun theProbeWordingIsTheSharedSentenceVerbatim() {
+        val message = (classifyGeminiProbe(403, edgeHtmlBody, measured) as GeminiHealthStatus.Error).message
+        val bare = geminiRefusalOutsideApiLayerFa(403, "")
+        assertTrue(message.startsWith(bare.substringBefore("(")))
+        assertTrue(message.endsWith(bare.substringAfter(")")))
+    }
+
+    /** The chat path shares the structural gate, so an edge page cannot be laundered into a model swap. */
+    @Test
+    fun theChatPathRefusesToReadAnEdgePageAsAModelProblem() {
+        assertFalse(isModelUnavailableResponse(403, edgeHtmlBody, "gemini-2.5-flash"))
+        assertFalse(isModelUnavailableResponse(400, edgeHtmlBody, "gemini-2.5-flash"))
     }
 
     // ---- everything else says connectivity is NOT proven -----------------------------------
@@ -130,17 +291,28 @@ class GeminiProbeHonestyTest {
         }
     }
 
-    /** The one-line honesty gate: green exists only for the four statuses SPEC.md names. */
+    /**
+     * The one-line honesty gate: green exists only for the four statuses SPEC.md names — and the 403
+     * of them only when its body is the JSON error the Gemini API layer itself writes. Measured
+     * against both bodies, because a 403 from Google's edge is no longer route evidence.
+     */
     @Test
     fun onlyTheDocumentedStatusesCanEverBeGreen() {
-        val allowedGreen = setOf(200, 400, 403, 404)
+        val greenWithApiErrorBody = setOf(200, 400, 403, 404)
+        val greenWithEdgePageBody = setOf(200, 400, 404)
         for (code in 100..599) {
-            val green = classifyGeminiProbe(code, "", measured) is GeminiHealthStatus.Connected
-            if (code in allowedGreen) {
-                assertTrue("$code should prove the route", green)
-            } else {
-                assertFalse("$code must never be shown as connected", green)
-            }
+            val fromApiError = classifyGeminiProbe(code, keyBody, measured) is GeminiHealthStatus.Connected
+            val fromEdgePage = classifyGeminiProbe(code, edgeHtmlBody, measured) is GeminiHealthStatus.Connected
+            assertEquals(
+                "$code with a documented JSON error body",
+                code in greenWithApiErrorBody,
+                fromApiError,
+            )
+            assertEquals(
+                "$code with a Google edge HTML page body",
+                code in greenWithEdgePageBody,
+                fromEdgePage,
+            )
         }
     }
 
