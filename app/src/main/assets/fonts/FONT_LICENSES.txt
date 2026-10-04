@@ -1,0 +1,17 @@
+Local font assets - RialKhan (SIL Open Font License 1.1)
+
+Vazirmatn v33.003  https://github.com/rastikerdar/vazirmatn  (c) 2015 Vazirmatn Project Authors
+Markazi Text       https://github.com/google/fonts/tree/main/ofl/markazitext  (c) Borna Izadpanah / Dharma Type
+Rubik              https://github.com/googlefonts/rubik  (c) Hubert and Martin Rubik / Meir Sadan
+
+sha256:
+5eb5cf2ebe813a83ddf31242c89475e78c048ec0c53d691e51e7c4da34736dbf *markazi_text_bold.ttf
+8e10da6ef5c94eb2c96902c6b9fa518d5ec1a0d9b69bf5175ec11e8e4fac490e *markazi_text_medium.ttf
+f8660ab599ddfc3a92234895e2f4c54af458058eb54b7cbe4e703014a9f13e2e *markazi_text_regular.ttf
+db0ce402034905495abfff304f1b9ff02b2c702f9700160deb16f80f3bee75f9 *markazi_text_semi_bold.ttf
+2fb105e3a66c3540e2308321e7c5bd786ce98a232930cd31c62e20d47747ad20 *rubik_bold.ttf
+f8a3689e56c32d880491b0e11c0a1c16ab51f6bd010cfbf7ffe6da52ae6737bd *rubik_medium.ttf
+6b94e23adedab4522e1b65d21158e83c75f377fc99f916c58f8ec40ecc7dd035 *rubik_regular.ttf
+f635fdbea28f265de395ba83b4b1570dcf2f58d13c65469e61903b1c2d2ae723 *vazirmatn_bold.ttf
+b986623e4ddef10755e04be39f8ea7bcb1dc08bfe8dd0aa6af395736f256ad4a *vazirmatn_medium.ttf
+b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56 *vazirmatn_regular.ttf

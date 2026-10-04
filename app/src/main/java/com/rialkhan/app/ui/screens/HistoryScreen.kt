@@ -1,0 +1,578 @@
+package com.rialkhan.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rialkhan.app.data.local.entity.HistoryItemEntity
+import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.ui.components.GlassCard
+import com.rialkhan.app.ui.components.GlassSurface
+import com.rialkhan.app.ui.theme.LocalThemeColors
+import com.rialkhan.app.ui.viewmodel.MainViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.rialkhan.app.ui.theme.fs
+import android.content.Intent
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.ui.platform.LocalContext
+
+/**
+ * صفحه «تاریخچه» (History Screen).
+ *
+ * چیدمان کاملاً راست‌چین (RTL) شامل:
+ * ۱. نوار جستجو (SearchBar) متصل به [MainViewModel.historySearchQuery].
+ * ۲. چیپ‌های فیلتر نوع: همه (All)، اسکن (SCAN)، دستی (MANUAL).
+ * ۳. دکمه «پاک کردن همه» همراه با دیالوگ تایید (Clear-All Confirmation Dialog).
+ * ۴. لیست [LazyColumn] آیتم‌ها با [GlassCard] شامل مبلغ تومان/ریال فرمت‌شده،
+ *    دکمه کپی مبلغ و دکمه حذف تکی.
+ * ۵. حالت خالی (Empty State) هنگام نبود آیتم.
+ */
+@Composable
+fun HistoryScreen(
+    viewModel: MainViewModel,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalThemeColors.current
+
+    val historyList by viewModel.historyList.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.historySearchQuery.collectAsStateWithLifecycle()
+    val typeFilter by viewModel.historyTypeFilter.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var showClearAllDialog by remember { mutableStateOf(false) }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.backgroundGradient)
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+        ) {
+            // Header + Clear-All action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "تاریخچه",
+                        fontSize = fs(22),
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (historyList.isEmpty()) "هنوز چیزی ذخیره نشده است"
+                        else "${PersianNumberUtil.toPersianDigits(historyList.size.toString())} مورد ذخیره شده",
+                        fontSize = fs(13),
+                        color = palette.onSurfaceVariant
+                    )
+                }
+                if (historyList.isNotEmpty()) {
+                    // TASKS.md §5.4 — the documented text export of the visible list.
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(viewModel.buildHistoryExport(historyList)))
+                            android.widget.Toast.makeText(context, "متن تاریخچه در کلیپ‌بورد کپی شد", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Article,
+                            contentDescription = "خروجی متنی و کپی",
+                            tint = palette.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, viewModel.buildHistoryExport(historyList))
+                            }
+                            context.startActivity(Intent.createChooser(send, "خروجی تاریخچه"))
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.IosShare,
+                            contentDescription = "اشتراک‌گذاری متن تاریخچه",
+                            tint = palette.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(onClick = { showClearAllDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteSweep,
+                            contentDescription = "پاک کردن همه تاریخچه",
+                            tint = palette.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Search bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { viewModel.setHistorySearchQuery(it) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        text = "جستجو در مبلغ، حروف یا یادداشت…",
+                        fontSize = fs(14),
+                        color = palette.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "جستجو",
+                        tint = palette.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.setHistorySearchQuery("") }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Clear,
+                                contentDescription = "پاک کردن جستجو",
+                                tint = palette.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.onSurface,
+                    unfocusedTextColor = palette.onSurface,
+                    focusedBorderColor = palette.primary.copy(alpha = 0.6f),
+                    unfocusedBorderColor = palette.outline.copy(alpha = 0.35f),
+                    focusedContainerColor = palette.glassBackground,
+                    unfocusedContainerColor = palette.glassBackground,
+                    cursorColor = palette.primary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Filter chips: All / Scan / Manual
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HistoryFilterChip(
+                    label = "همه",
+                    selected = typeFilter == null,
+                    onClick = { viewModel.setHistoryTypeFilter(null) },
+                    modifier = Modifier.weight(1f)
+                )
+                HistoryFilterChip(
+                    label = "اسکن",
+                    selected = typeFilter == HistoryItemEntity.TYPE_SCAN,
+                    onClick = { viewModel.setHistoryTypeFilter(HistoryItemEntity.TYPE_SCAN) },
+                    modifier = Modifier.weight(1f)
+                )
+                HistoryFilterChip(
+                    label = "دستی",
+                    selected = typeFilter == HistoryItemEntity.TYPE_MANUAL,
+                    onClick = { viewModel.setHistoryTypeFilter(HistoryItemEntity.TYPE_MANUAL) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // List or Empty state
+            if (historyList.isEmpty()) {
+                HistoryEmptyState(modifier = Modifier.fillMaxWidth())
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = historyList,
+                        key = { it.id }
+                    ) { item ->
+                        HistoryItemCard(
+                            item = item,
+                            onDelete = { viewModel.deleteHistoryItem(item) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Clear-All confirmation dialog
+        if (showClearAllDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearAllDialog = false },
+                title = {
+                    Text(
+                        text = "پاک کردن همه تاریخچه؟",
+                        fontSize = fs(17),
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onSurface,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                text = {
+                    Text(
+                        text = "همه موارد ذخیره‌شده برای همیشه حذف می‌شوند. این عمل قابل بازگشت نیست.",
+                        fontSize = fs(14),
+                        color = palette.onSurfaceVariant,
+                        lineHeight = fs(22),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.clearAllHistory()
+                            showClearAllDialog = false
+                        }
+                    ) {
+                        Text(
+                            text = "بله، پاک کن",
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primary
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearAllDialog = false }) {
+                        Text(
+                            text = "انصراف",
+                            color = palette.onSurfaceVariant
+                        )
+                    }
+                },
+                containerColor = palette.surface,
+                shape = RoundedCornerShape(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalThemeColors.current
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                fontSize = fs(13),
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = palette.primary,
+            selectedLabelColor = palette.onPrimary,
+            containerColor = palette.glassBackground,
+            labelColor = palette.onSurfaceVariant
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = if (selected) palette.primary else palette.glassBorder,
+            selectedBorderColor = palette.primary,
+            borderWidth = 1.dp,
+            selectedBorderWidth = 1.dp
+        )
+    )
+}
+
+@Composable
+private fun HistoryItemCard(
+    item: HistoryItemEntity,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalThemeColors.current
+    val clipboardManager = LocalClipboardManager.current
+
+    val isScan = item.type == HistoryItemEntity.TYPE_SCAN
+    val formattedTomanFa = PersianNumberUtil.toPersianDigits(
+        PersianNumberUtil.formatWithCommas(item.tomanAmount)
+    )
+    val formattedRialFa = PersianNumberUtil.toPersianDigits(
+        PersianNumberUtil.formatWithCommas(item.rialAmount)
+    )
+    val dateFa = remember(item.timestamp) {
+        PersianNumberUtil.toPersianDigits(formatTimestamp(item.timestamp))
+    }
+
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        backgroundColor = palette.glassBackground,
+        borderColor = palette.glassBorder,
+        borderWidth = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            // Top row: type badge + date + actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.primary.copy(alpha = 0.15f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (isScan) Icons.Rounded.PhotoCamera else Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isScan) "اسکن" else "دستی",
+                            fontSize = fs(11),
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Text(
+                    text = dateFa,
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Toman amount (hero)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = formattedTomanFa,
+                    fontSize = fs(24),
+                    fontWeight = FontWeight.Black,
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "تومان",
+                    fontSize = fs(14),
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "$formattedRialFa ریال",
+                fontSize = fs(13),
+                fontWeight = FontWeight.Medium,
+                color = palette.onSurfaceVariant
+            )
+
+            if (item.tomanWords.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = item.tomanWords,
+                    fontSize = fs(12),
+                    color = palette.onSurface.copy(alpha = 0.8f),
+                    lineHeight = fs(19),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!item.notes.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "یادداشت: ${item.notes}",
+                    fontSize = fs(12),
+                    color = palette.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Bottom actions: copy amount + delete
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Copy Toman
+                TextButton(
+                    onClick = {
+                        clipboardManager.setText(
+                            AnnotatedString("$formattedTomanFa تومان ($formattedRialFa ریال)")
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "کپی مبلغ",
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "کپی مبلغ",
+                        fontSize = fs(13),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = "حذف این مورد",
+                        tint = palette.onSurfaceVariant.copy(alpha = 0.85f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryEmptyState(modifier: Modifier = Modifier) {
+    val palette = LocalThemeColors.current
+    GlassSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        backgroundColor = palette.surface.copy(alpha = 0.35f),
+        borderColor = palette.outline.copy(alpha = 0.2f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(palette.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "تاریخچه خالی است",
+                fontSize = fs(17),
+                fontWeight = FontWeight.Bold,
+                color = palette.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "مبالغ تبدیل‌شده را ذخیره کنید تا اینجا نمایش داده شوند. می‌توانید جستجو کنید یا بر اساس اسکن و دستی فیلتر کنید.",
+                fontSize = fs(13),
+                color = palette.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = fs(21)
+            )
+        }
+    }
+}
+
+private fun formatTimestamp(timestamp: Long): String {
+    return try {
+        val sdf = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+        sdf.format(Date(timestamp))
+    } catch (_: Exception) {
+        ""
+    }
+}
