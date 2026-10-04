@@ -2,20 +2,23 @@ package com.rialkhan.app.data.network
 
 import okhttp3.Dns
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
-class AntiSanctionDns(
+open class AntiSanctionDns(
     private var config: DnsConfig = DnsConfig()
 ) : Dns {
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
-    private val cacheTtlMs = 300_000L // 5 minutes
 
     data class CacheEntry(
         val addresses: List<InetAddress>,
@@ -32,7 +35,7 @@ class AntiSanctionDns(
     override fun lookup(hostname: String): List<InetAddress> {
         val now = System.currentTimeMillis()
         val cached = cache[hostname]
-        if (cached != null && (now - cached.timestamp) < cacheTtlMs) {
+        if (cached != null && (now - cached.timestamp) < CACHE_TTL_MS) {
             return cached.addresses
         }
 
@@ -44,27 +47,40 @@ class AntiSanctionDns(
         }
 
         for (dnsIp in dnsIps) {
-            try {
-                val resolved = queryUdpDns(hostname, dnsIp, timeoutMs = 2500)
-                if (resolved.isNotEmpty()) {
-                    cache[hostname] = CacheEntry(resolved, now)
-                    return resolved
-                }
+            // UDP first, then TCP on the SAME server: an operator firewall that drops UDP port 53
+            // almost always still allows TCP port 53 to the very same resolver.
+            val viaUdp = try {
+                queryUdpDns(hostname, dnsIp, timeoutMs = 2500)
             } catch (_: Exception) {
-                // Try next DNS IP
+                emptyList()
+            }
+            if (viaUdp.isNotEmpty()) {
+                cache[hostname] = CacheEntry(viaUdp, now)
+                return viaUdp
+            }
+
+            val viaTcp = try {
+                queryTcpDns(hostname, dnsIp, timeoutMs = 2500)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (viaTcp.isNotEmpty()) {
+                cache[hostname] = CacheEntry(viaTcp, now)
+                return viaTcp
             }
         }
 
-        // Fallback to system DNS if custom anti-sanction servers failed
-        val fallback = Dns.SYSTEM.lookup(hostname)
-        cache[hostname] = CacheEntry(fallback, now)
-        return fallback
+        // Returning Dns.SYSTEM here would hand the lookup back to the poisoned ISP resolver and
+        // silently undo the whole anti-sanction module, so the resolution fails honestly instead.
+        throw IOException(
+            "هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳): " + dnsIps.joinToString(", ")
+        )
     }
 
     /**
      * Resolves IPv4 A records via standard RFC 1035 UDP DNS query on port 53.
      */
-    fun queryUdpDns(hostname: String, dnsServerIp: String, timeoutMs: Int = 2500): List<InetAddress> {
+    open fun queryUdpDns(hostname: String, dnsServerIp: String, timeoutMs: Int = 2500): List<InetAddress> {
         val socket = DatagramSocket()
         socket.soTimeout = timeoutMs
 
@@ -88,7 +104,65 @@ class AntiSanctionDns(
         }
     }
 
+    /**
+     * DNS over TCP port 53 (RFC 1035 4.2.2). Same query message and same parser as the UDP path;
+     * only the wire framing differs. Used when the carrier blocks UDP.
+     */
+    open fun queryTcpDns(hostname: String, dnsServerIp: String, timeoutMs: Int = 2500): List<InetAddress> {
+        val socket = Socket()
+        val queryId = Random.nextInt(1, 0xFFFF)
+        val queryBytes = buildDnsQuery(hostname, queryId)
+
+        try {
+            socket.soTimeout = timeoutMs
+            socket.connect(InetSocketAddress(dnsServerIp, 53), timeoutMs)
+
+            // TCP has no message boundaries, so the 2-byte length prefix tells the server one
+            // complete DNS message follows; the query bytes themselves are unchanged.
+            socket.outputStream.write(buildTcpFrame(queryBytes))
+            socket.outputStream.flush()
+
+            val input = DataInputStream(socket.inputStream)
+            val prefix = ByteArray(2)
+            input.readFully(prefix)
+
+            val payloadLength = tcpPayloadLength(prefix)
+            if (payloadLength < 12) {
+                return emptyList()
+            }
+
+            val response = ByteArray(payloadLength)
+            input.readFully(response)
+
+            return parseDnsResponse(response, payloadLength, queryId, hostname)
+        } finally {
+            try {
+                socket.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     companion object {
+        /** SPEC.md §5 — the in-memory resolver cache expires after ten minutes. */
+        const val CACHE_TTL_MS = 600_000L
+
+        /** RFC 1035 4.2.2: a DNS-over-TCP message is its own payload behind a 2-byte length. */
+        fun buildTcpFrame(queryBytes: ByteArray): ByteArray {
+            val baos = ByteArrayOutputStream()
+            val dos = DataOutputStream(baos)
+
+            dos.writeShort(queryBytes.size)
+            dos.write(queryBytes)
+            dos.flush()
+            return baos.toByteArray()
+        }
+
+        fun tcpPayloadLength(prefix: ByteArray): Int {
+            if (prefix.size < 2) return 0
+            return ((prefix[0].toInt() and 0xFF) shl 8) or (prefix[1].toInt() and 0xFF)
+        }
+
         fun buildDnsQuery(hostname: String, queryId: Int): ByteArray {
             val baos = ByteArrayOutputStream()
             val dos = DataOutputStream(baos)

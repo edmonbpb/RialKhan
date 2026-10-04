@@ -9,19 +9,33 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 sealed class GeminiResult {
-    data class Success(val text: String, val usageTokens: Int = 0) : GeminiResult()
+    /** [modelUsed] is the id that actually answered, so a discovered fallback is never silent. */
+    data class Success(
+        val text: String,
+        val usageTokens: Int = 0,
+        val modelUsed: String? = null
+    ) : GeminiResult()
+
     data class Error(val errorMessage: String, val isSanctionBlocked: Boolean = false) : GeminiResult()
 }
 
 // Request Models
 data class GeminiRequestBody(
     @SerializedName("contents") val contents: List<GeminiContent>,
-    @SerializedName("system_instruction") val systemInstruction: GeminiContent? = null,
+    @SerializedName("system_instruction") val systemInstruction: GeminiSystemInstruction? = null,
     @SerializedName("generationConfig") val generationConfig: GenerationConfig? = null
 )
 
 data class GeminiContent(
     @SerializedName("role") val role: String = "user",
+    @SerializedName("parts") val parts: List<GeminiPart>
+)
+
+/**
+ * `system_instruction` is not a Content: the Generative Language API has no "system" role and
+ * refuses a request that invents one, so this structure carries parts only.
+ */
+data class GeminiSystemInstruction(
     @SerializedName("parts") val parts: List<GeminiPart>
 )
 
@@ -49,11 +63,18 @@ data class GenerationConfig(
 data class GeminiResponseBody(
     @SerializedName("candidates") val candidates: List<GeminiCandidate>?,
     @SerializedName("usageMetadata") val usageMetadata: UsageMetadata?,
-    @SerializedName("error") val error: GeminiApiError?
+    @SerializedName("promptFeedback") val promptFeedback: GeminiPromptFeedback? = null,
+    @SerializedName("error") val error: GeminiApiError? = null
 )
 
 data class GeminiCandidate(
-    @SerializedName("content") val content: GeminiCandidateContent?
+    @SerializedName("content") val content: GeminiCandidateContent?,
+    @SerializedName("finishReason") val finishReason: String? = null
+)
+
+/** Google's own word for answering with no text; a blank reply is never reported as a mystery. */
+data class GeminiPromptFeedback(
+    @SerializedName("blockReason") val blockReason: String? = null
 )
 
 data class GeminiCandidateContent(
@@ -77,13 +98,87 @@ data class GeminiApiError(
     @SerializedName("status") val status: String?
 )
 
+/** One entry of the documented `GET /v1beta/models` answer, as far as this app cares. */
+data class GeminiModelInfo(
+    @SerializedName("name") val name: String?,
+    @SerializedName("supportedGenerationMethods") val supportedGenerationMethods: List<String>? = null
+)
+
+data class GeminiModelListResponse(
+    @SerializedName("models") val models: List<GeminiModelInfo>? = null
+)
+
+/** The method a model must advertise to be usable from [GeminiClient.generateResponse]. */
+const val GEMINI_GENERATE_CONTENT_METHOD = "generateContent"
+
+/** `models/gemini-2.5-flash` is a resource name; the generateContent URL wants the bare id. */
+fun modelIdOf(resourceName: String?): String? =
+    resourceName?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Pure: discovery is parsed apart from the fetch so a captured body can be handed to a test. */
+fun parseGeminiModelList(json: String, gson: Gson = Gson()): List<GeminiModelInfo> = try {
+    gson.fromJson(json, GeminiModelListResponse::class.java)?.models.orEmpty()
+} catch (_: Exception) {
+    emptyList()
+}
+
+/**
+ * The ids usable for [requiredMethod], still in Google's own order. A model whose capability list is
+ * absent stays out of the result: an unverified capability is exactly how the old hardcoded
+ * `FALLBACK_MODEL` turned a refused key into a "no text returned" message.
+ */
+fun List<GeminiModelInfo>.modelIds(requiredMethod: String? = GEMINI_GENERATE_CONTENT_METHOD): List<String> =
+    mapNotNull { info ->
+        val id = modelIdOf(info.name) ?: return@mapNotNull null
+        val methods = info.supportedGenerationMethods
+        if (requiredMethod != null &&
+            methods.orEmpty().none { it.equals(requiredMethod, ignoreCase = true) }
+        ) {
+            return@mapNotNull null
+        }
+        id
+    }
+
+/**
+ * A 404, or a 400/403 whose body names this model id, means the id is wrong for this key. Nothing
+ * else may be dressed up as a model problem — above all not a geographic block, which would let a
+ * sanction hide behind a model swap.
+ */
+fun isModelUnavailableResponse(code: Int, body: String, model: String): Boolean {
+    if (isGeoSanctionResponse(body)) return false
+    if (code == 404) return true
+    if (code != 400 && code != 403) return false
+    val lower = body.lowercase()
+    if (!lower.contains(model.lowercase()) && !lower.contains("publisher model")) return false
+    return listOf(
+        "was not found",
+        "not found",
+        "does not exist",
+        "no such model",
+        "is not available",
+        "not available",
+        "access denied",
+        "permission_denied",
+        "not supported for this",
+    ).any { lower.contains(it) }
+}
+
+/** The generateContent URL. No `?key=`: see [GEMINI_API_KEY_HEADER]. */
+fun geminiGenerateContentUrl(model: String): String = "$GEMINI_PROBE_ENDPOINT/$model:generateContent"
+
+private val GEMINI_JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
 class GeminiClient(
     private val networkManager: AppNetworkManager,
     private val gson: Gson = Gson()
 ) {
     companion object {
+        /**
+         * SPEC.md pins this as the documented default. There is deliberately no hardcoded second id:
+         * when Google refuses this one the client discovers what the key really sees, instead of
+         * inventing a model name and reporting the resulting silence as "no text returned".
+         */
         const val DEFAULT_MODEL = "gemini-2.5-flash"
-        const val FALLBACK_MODEL = "gemini-1.5-flash"
 
         val FINANCIAL_SYSTEM_INSTRUCTION = """
 شما دستیار هوشمند و تحلیل‌گر ارشد مالی در اپلیکیشن تخصصی «ریال‌خوان» هستید.
@@ -98,6 +193,16 @@ class GeminiClient(
 """.trimIndent()
     }
 
+    /** The ids this key can actually see, straight from the documented model-list endpoint. */
+    suspend fun listAvailableModels(apiKey: String): List<String> = withContext(Dispatchers.IO) {
+        fetchModels(apiKey).models.modelIds(requiredMethod = null)
+    }
+
+    /** Of those ids, only the ones advertising `generateContent`. */
+    suspend fun listModelsForGeneration(apiKey: String): List<String> = withContext(Dispatchers.IO) {
+        fetchModels(apiKey).models.modelIds(GEMINI_GENERATE_CONTENT_METHOD)
+    }
+
     suspend fun generateResponse(
         apiKey: String,
         prompt: String,
@@ -109,74 +214,186 @@ class GeminiClient(
             return@withContext GeminiResult.Error("کلید API جِمینای تعریف نشده است. لطفاً در بخش تنظیمات کلید معتبر وارد کنید.")
         }
 
+        val json = gson.toJson(buildFinancialRequest(prompt, imageBase64, imageMimeType))
+        val tried = mutableListOf(model)
+        val first = postGenerate(apiKey, model, json)
+
+        if (first.transport == null && isModelUnavailableResponse(first.code ?: 0, first.body, model)) {
+            // Google itself says this id is unusable for this key. Ask the key which ids it has
+            // rather than inventing one, and name every id touched in whatever gets reported.
+            val discovery = fetchModels(apiKey)
+            val replacement = discovery.models
+                .modelIds(GEMINI_GENERATE_CONTENT_METHOD)
+                .firstOrNull { it != model }
+            if (replacement == null) {
+                return@withContext GeminiResult.Error(modelProblemMessage(model, tried, discovery, first))
+            }
+            tried += replacement
+            return@withContext interpret(postGenerate(apiKey, replacement, json), tried, replacement)
+        }
+
+        interpret(first, tried, model)
+    }
+
+    private fun buildFinancialRequest(
+        prompt: String,
+        imageBase64: String?,
+        imageMimeType: String
+    ): GeminiRequestBody {
         val parts = mutableListOf<GeminiPart>()
         if (!imageBase64.isNullOrBlank()) {
             parts.add(GeminiPart.InlineDataPart(InlineData(imageMimeType, imageBase64)))
         }
         parts.add(GeminiPart.TextPart(prompt))
 
-        val requestBody = GeminiRequestBody(
-            contents = listOf(
-                GeminiContent(role = "user", parts = parts)
-            ),
-            systemInstruction = GeminiContent(
-                role = "system",
+        return GeminiRequestBody(
+            contents = listOf(GeminiContent(role = "user", parts = parts)),
+            systemInstruction = GeminiSystemInstruction(
                 parts = listOf(GeminiPart.TextPart(FINANCIAL_SYSTEM_INSTRUCTION))
             ),
             generationConfig = GenerationConfig(temperature = 0.3, maxOutputTokens = 2048)
         )
-
-        val json = gson.toJson(requestBody)
-        val mediaType = "application/json; charset=utf-8".toMediaType()
-        val body = json.toRequestBody(mediaType)
-
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-        val request = Request.Builder()
-            .url(url)
-            .post(body)
-            .header("Content-Type", "application/json")
-            .build()
-
-        try {
-            val response = networkManager.getClient().newCall(request).execute()
-            val responseStr = response.body?.string() ?: ""
-            val code = response.code
-
-            if (code == 403) {
-                val isSanction = responseStr.contains("User location is not supported", ignoreCase = true) ||
-                        responseStr.contains("country", ignoreCase = true)
-                return@withContext GeminiResult.Error(
-                    errorMessage = if (isSanction) {
-                        "خطای دسترسی جغرافیایی گوگل (تحریم ۴۰۳). لطفاً تنظیمات دی‌ان‌اس ضدتحریم (شکن یا الکترو) را فعال کنید."
-                    } else {
-                        "خطای مجوز ۴۰۳: کلید API نامعتبر است یا دسترسی به جِمینای محدود شده است."
-                    },
-                    isSanctionBlocked = isSanction
-                )
-            }
-
-            if (!response.isSuccessful) {
-                val errorParsed = try {
-                    gson.fromJson(responseStr, GeminiResponseBody::class.java)?.error?.message
-                } catch (_: Exception) {
-                    null
-                }
-                return@withContext GeminiResult.Error(
-                    errorMessage = errorParsed ?: "خطای سرور گوگل جِمینای (کد $code): $responseStr"
-                )
-            }
-
-            val parsed = gson.fromJson(responseStr, GeminiResponseBody::class.java)
-            val candidateText = parsed?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-
-            if (candidateText != null) {
-                val totalTokens = parsed.usageMetadata?.totalTokenCount ?: 0
-                GeminiResult.Success(text = candidateText, usageTokens = totalTokens)
-            } else {
-                GeminiResult.Error("پاسخ متنی از مدل دریافت نشد.")
-            }
-        } catch (e: Exception) {
-            GeminiResult.Error("خطا در ارتباط با جِمینای: ${e.localizedMessage ?: e.message}")
-        }
     }
+
+    private suspend fun postGenerate(apiKey: String, model: String, json: String): RawCall =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(geminiGenerateContentUrl(model))
+                .post(json.toRequestBody(GEMINI_JSON_MEDIA_TYPE))
+                .header("Content-Type", "application/json")
+                .header("User-Agent", "RialKhan-Android/1.0")
+                .apply { if (apiKey.isNotBlank()) header(GEMINI_API_KEY_HEADER, apiKey) }
+                .build()
+            executeCall(request)
+        }
+
+    private suspend fun fetchModels(apiKey: String): ModelDiscovery = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(GEMINI_PROBE_ENDPOINT)
+            .header("User-Agent", "RialKhan-Android/1.0")
+            .apply { if (apiKey.isNotBlank()) header(GEMINI_API_KEY_HEADER, apiKey) }
+            .build()
+        val call = executeCall(request)
+        val code = call.code
+        ModelDiscovery(
+            models = if (code != null && code in 200..299) parseGeminiModelList(call.body, gson) else emptyList(),
+            httpCode = code,
+            transport = call.transport,
+        )
+    }
+
+    private fun executeCall(request: Request): RawCall = try {
+        networkManager.getClient().newCall(request).execute().use { response ->
+            RawCall(code = response.code, body = response.body?.string().orEmpty())
+        }
+    } catch (e: Exception) {
+        RawCall(code = null, body = "", transport = e)
+    }
+
+    /** Turns one raw call into the truth: the API's own words, never a generic sentence. */
+    private fun interpret(call: RawCall, tried: List<String>, model: String): GeminiResult {
+        val attempts = "مدل‌های آزموده‌شده: ${tried.joinToString(" → ")}"
+        val transport = call.transport
+        if (transport != null) {
+            val detail = transport.localizedMessage ?: transport.message ?: "بدون جزئیات"
+            return GeminiResult.Error(
+                "${probeFailureLabelFa(classifyProbeFailure(transport))} ($detail) — $attempts"
+            )
+        }
+
+        val code = call.code ?: 0
+        val body = call.body
+        val parsed = try {
+            gson.fromJson(body, GeminiResponseBody::class.java)
+        } catch (_: Exception) {
+            null
+        }
+        // Whatever Google itself wrote; a generic sentence is only used when the body held none.
+        val apiMessage = parsed?.error?.message ?: body.take(240)
+
+        // A geographic block stays a block whatever the status line claimed, with the reason Google wrote.
+        if (isGeoSanctionResponse(body)) {
+            return GeminiResult.Error(
+                errorMessage = "تحریم جغرافیایی گوگل (کد $code): $apiMessage " +
+                    "دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
+                isSanctionBlocked = true
+            )
+        }
+
+        if (code !in 200..299) {
+            return GeminiResult.Error("گوگل کد $code پس داد ($attempts): $apiMessage")
+        }
+
+        if (parsed == null) {
+            return GeminiResult.Error("پاسخ ۲۰۰ گوگل JSON خوانا نبود ($attempts): ${body.take(200)}")
+        }
+
+        // A 200 can still carry an error object; the body wins over the status line.
+        val error = parsed.error
+        if (error != null) {
+            return GeminiResult.Error("گوگل در پاسخ ۲۰۰ خطا داد ($attempts): ${error.message ?: error.status ?: "بدون جزئیات"}")
+        }
+
+        val candidates = parsed.candidates
+        val text = candidates?.firstOrNull()?.content?.parts
+            ?.mapNotNull { it.text }
+            ?.joinToString(separator = "")
+            ?.takeIf { it.isNotBlank() }
+
+        if (text != null) {
+            return GeminiResult.Success(
+                text = text,
+                usageTokens = parsed.usageMetadata?.totalTokenCount ?: 0,
+                modelUsed = model
+            )
+        }
+
+        // "no text returned" is only honest next to the reason the API gave for returning none.
+        val blockReason = parsed.promptFeedback?.blockReason
+        val finishReason = candidates?.firstOrNull()?.finishReason
+        val reason = when {
+            blockReason != null -> "سامانهٔ ایمنی گوگل ورودی را مسدود کرد (blockReason=$blockReason)"
+            finishReason != null -> "مدل بدون هیچ متن پاسخ داد (finishReason=$finishReason)"
+            candidates.isNullOrEmpty() -> "گوگل هیچ کاندیدایی پس نداد"
+            else -> "هیچ بخشی از پاسخ گوگل متن نداشت"
+        }
+        return GeminiResult.Error("$reason ($attempts)")
+    }
+
+    private fun apiErrorOf(body: String): GeminiApiError? = try {
+        gson.fromJson(body, GeminiResponseBody::class.java)?.error
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Names the ids tried and says what discovery returned, so a refusal is never a mystery. */
+    private fun modelProblemMessage(
+        model: String,
+        tried: List<String>,
+        discovery: ModelDiscovery,
+        call: RawCall
+    ): String {
+        val apiMessage = apiErrorOf(call.body)?.message ?: call.body.take(200)
+        val transport = discovery.transport
+        val discoveryCode = discovery.httpCode
+        val usable = discovery.models.modelIds(GEMINI_GENERATE_CONTENT_METHOD)
+        val discoveryWords = when {
+            transport != null -> "فهرست مدل‌های این کلید هم گرفته نشد (${transport.localizedMessage ?: transport.message ?: "بدون جزئیات"})"
+            discoveryCode == null -> "فهرست مدل‌ها درخواست نشد"
+            discoveryCode !in 200..299 -> "اندپوینت فهرست مدل‌ها کد $discoveryCode پس داد"
+            usable.isEmpty() -> "این کلید در فهرست رسمی هیچ مدلی با توانایی generateContent ندارد"
+            else -> "در فهرست این کلید جایگزینِ قابل‌استفادهٔ دیگری نبود"
+        }
+        return "گوگل مدل «$model» را برای این کلید نپذیرفت (کد ${call.code}): $apiMessage — $discoveryWords. " +
+            "مدل‌های آزموده‌شده: ${tried.joinToString(" → ")}"
+    }
+
+    /** code == null means no HTTP status ever arrived; the reason is in [transport]. */
+    private data class RawCall(val code: Int?, val body: String, val transport: Throwable? = null)
+
+    private data class ModelDiscovery(
+        val models: List<GeminiModelInfo>,
+        val httpCode: Int?,
+        val transport: Throwable?
+    )
 }
