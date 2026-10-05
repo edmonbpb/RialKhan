@@ -363,7 +363,11 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = message.messageText,
+                    // T-31 — measured on the SM-A155F: the model's own reply reached the bubble with
+                    // six literal `&#10;` sequences and `**bold**` markers, because Gemini answers with
+                    // HTML-escaped newlines and markdown. Only the presentation is cleaned here; the
+                    // stored row keeps what the model said, and no digit is ever touched.
+                    text = assistantDisplayText(message.messageText),
                     fontSize = fs(14),
                     lineHeight = fs(20),
                     color = palette.onSurface
@@ -645,6 +649,29 @@ internal fun chatErrorToShow(
     currentError == null || isSending -> null
     else -> currentError
 }
+
+/**
+ * T-31 — what the bubble shows for a stored message.
+ *
+ * Numeric character references for whitespace are decoded (a literal `&#10;` in a Persian answer is
+ * noise, not content), a couple of common named ones follow, and `**emphasis**` markers are dropped
+ * because Compose renders them as asterisks. Deliberately absent: any change to a digit, a separator
+ * or a unit word — this function exists to make the reply readable, never to rewrite the money in it.
+ */
+internal fun assistantDisplayText(raw: String): String {
+    val decoded = raw
+        .replace("&#10;", "\n")
+        .replace("&#13;", "")
+        .replace("&#9;", "\t")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+    return BOLD_MARKERS.replace(decoded, "$1")
+}
+
+private val BOLD_MARKERS = Regex("""\*\*(.+?)\*\*""")
 
 /**
  * T-23 — every phase but IDLE still owns the microphone.

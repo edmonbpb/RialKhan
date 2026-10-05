@@ -112,7 +112,7 @@ class ReceiptVisionScanner(
 
             // یک خطا هرگز به مبلغ صفر یا ساختگی تبدیل نمی‌شود؛ دلیلش همان‌جا می‌ماند.
             is GeminiResult.Error -> VisionScanResult.VisionUnavailable(
-                reason = classifyVisionFailure(answer.errorMessage, answer.isSanctionBlocked),
+                reason = classifyVisionFailure(answer.errorMessage, answer.isSanctionBlocked, answer.httpCode),
                 detailFa = answer.errorMessage,
                 localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
             )
@@ -242,6 +242,9 @@ class ReceiptVisionScanner(
                 "گوگل موقعیت جغرافیایی این اتصال را مسدود کرد (تحریم). دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
             VisionUnavailableReason.RequestRejected to
                 "گوگل درخواست بینایی ماشین را رد کرد و مبلغی از مدل گرفته نشد.",
+            VisionUnavailableReason.ServerUnavailable to
+                "گوگل اعلام کرد این مدل فعلاً در دسترس نیست (خطای سمتِ سرویس). این حالت معمولاً " +
+                "موقتی است؛ کمی بعد دوباره امتحان کنید — هیچ مبلغی از مدل گرفته نشد.",
             VisionUnavailableReason.ImageUnavailable to
                 "تصویر رسید آمادهٔ ارسال نشد؛ ممکن است کیفیت یا فرمت فایل مشکل داشته باشد.",
         )
@@ -520,8 +523,19 @@ class ReceiptVisionScanner(
          * پیام خطای GeminiClient را به دلیل دسته‌بندی می‌کند. تحریم همیشه اول است و هرگز به
          * «مدل جواب نداد» تبدیل نمی‌شود؛ نبودِ کلید هم پیش از فراخوانی، جدا بررسی می‌شود.
          */
-        fun classifyVisionFailure(messageFa: String?, isSanctionBlocked: Boolean): VisionUnavailableReason {
+        /**
+         * T-30 — the status Google answered with decides the bucket before any keyword does. A 503
+         * measured on the SM-A155F («This model is currently experiencing high demand») used to be
+         * announced as «Google refused the request», which blames the user's key for Google's
+         * capacity; and a timeout with no status at all is still reported as a route problem.
+         */
+        fun classifyVisionFailure(
+            messageFa: String?,
+            isSanctionBlocked: Boolean,
+            httpCode: Int? = null,
+        ): VisionUnavailableReason {
             if (isSanctionBlocked) return VisionUnavailableReason.SanctionBlocked
+            if (httpCode != null && httpCode in 500..599) return VisionUnavailableReason.ServerUnavailable
             val message = messageFa?.lowercase()?.trim().orEmpty()
             if (message.isEmpty()) return VisionUnavailableReason.RequestRejected
             val isConnectivity = CONNECTIVITY_MARKERS.any { marker -> message.contains(marker.lowercase()) }
@@ -565,6 +579,9 @@ enum class VisionUnavailableReason {
     NoConnectivity,
     SanctionBlocked,
     RequestRejected,
+
+    /** T-30 — Google itself said it cannot serve this right now (a 5xx). */
+    ServerUnavailable,
     ImageUnavailable,
 }
 

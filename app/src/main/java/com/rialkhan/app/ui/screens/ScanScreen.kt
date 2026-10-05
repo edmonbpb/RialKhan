@@ -1136,6 +1136,7 @@ private fun VisionUnavailableReason.remedy(): Pair<AppScreen, String>? = when (t
     VisionUnavailableReason.SanctionBlocked -> AppScreen.NETWORK to OpenNetworkFa
     VisionUnavailableReason.NoConnectivity -> AppScreen.NETWORK to OpenNetworkFa
     VisionUnavailableReason.RequestRejected -> null
+    VisionUnavailableReason.ServerUnavailable -> null
     VisionUnavailableReason.ImageUnavailable -> null
 }
 

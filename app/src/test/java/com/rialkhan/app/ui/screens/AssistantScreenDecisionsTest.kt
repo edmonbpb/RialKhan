@@ -54,6 +54,46 @@ class AssistantScreenDecisionsTest {
     }
 
     // ================================================================
+    // T-31 — what the bubble is allowed to show for a stored reply.
+    // The fixtures are built from escapes so a mangled codepoint cannot quietly change the claim.
+    // ================================================================
+    @Test
+    fun numericNewlinesBecomeRealLineBreaks() {
+        val modelSaid = "first&#10;&#10;second"
+        assertEquals("first\n\nsecond", assistantDisplayText(modelSaid))
+    }
+
+    @Test
+    fun markdownEmphasisMarkersAreDroppedAndTheWordsStay() {
+        val modelSaid = "**14,850,000** \u0631\u06CC\u0627\u0644"
+        assertEquals("14,850,000 \u0631\u06CC\u0627\u0644", assistantDisplayText(modelSaid))
+    }
+
+    @Test
+    fun everyDigitAndSeparatorSurvivesTheCleanup() {
+        // The whole point of the defect was readability; a function that changed a figure while
+        // prettifying the reply would be worse than the literal `&#10;` it removes.
+        val money = "\u06F1,\u06F4\u06F8\u06F5\u060C\u06F0\u06F0\u06F0"
+        val modelSaid = "&#10;**" + money + "**&#10;"
+        val cleaned = assistantDisplayText(modelSaid)
+        assertTrue("money must pass through untouched: $cleaned", cleaned.contains(money))
+        assertFalse(cleaned.contains('*'))
+        assertFalse(cleaned.contains("&#10;"))
+    }
+
+    @Test
+    fun ampersandEntitiesAreDecodedLastSoAmpersandLtStaysLiteral() {
+        assertEquals("<b>", assistantDisplayText("&lt;b&gt;"))
+        assertEquals("&lt;b&gt;", assistantDisplayText("&amp;lt;b&amp;gt;"))
+    }
+
+    @Test
+    fun plainTextIsReturnedByteForByte() {
+        val plain = "\u0628\u0627 \u06A9\u0645\u0627\u0644 \u0645\u06CC\u0644"
+        assertEquals(plain, assistantDisplayText(plain))
+    }
+
+    // ================================================================
     // T-23 — which phases still own the microphone.
     // ================================================================
     @Test

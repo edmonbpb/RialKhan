@@ -9,6 +9,7 @@ import com.rialkhan.app.data.network.probeFailureLabelFa
 import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -541,6 +542,45 @@ class ReceiptVisionScannerTest {
     }
 
     // ---- helpers ---------------------------------------------------------------------------
+
+    // ================================================================
+    // T-30 — which bucket a real Google answer falls into, measured on the SM-A155F.
+    // Persians are written as escapes here on purpose: this file's fixtures are Latin so a mangled
+    // codepoint cannot quietly change what the assertion claims.
+    // ================================================================
+    @Test
+    fun aServerSideOverloadIsNotReportedAsARefusalOfTheRequest() {
+        // What Google actually answered on 2026-10-05 for the camera shot. The screen used to call
+        // this "Google refused the request", blaming the key for Google's own capacity.
+        val reason = ReceiptVisionScanner.classifyVisionFailure(
+            messageFa = "503: This model is currently experiencing high demand. " +
+                "Spikes in demand are usually temporary. Please try again later.",
+            isSanctionBlocked = false,
+            httpCode = 503,
+        )
+        assertEquals(VisionUnavailableReason.ServerUnavailable, reason)
+        assertNotEquals(VisionUnavailableReason.RequestRejected, reason)
+    }
+
+    @Test
+    fun aTimeoutWithNoStatusAtAllIsStillARouteProblem() {
+        val reason = ReceiptVisionScanner.classifyVisionFailure(
+            messageFa = probeFailureLabelFa(GeminiProbeVerdict.TimedOut) + " (timeout)",
+            isSanctionBlocked = false,
+            httpCode = null,
+        )
+        assertEquals(VisionUnavailableReason.NoConnectivity, reason)
+    }
+
+    @Test
+    fun aRefusalFromTheApiLayerDoesNotBecomeTheServerBucket() {
+        val reason = ReceiptVisionScanner.classifyVisionFailure(
+            messageFa = "an edge page that is not the Gemini API's own JSON",
+            isSanctionBlocked = false,
+            httpCode = 403,
+        )
+        assertEquals(VisionUnavailableReason.RequestRejected, reason)
+    }
 
     private fun assertRecognised(result: VisionScanResult): ReceiptReading {
         assertTrue("انتظار Recognised بود، دریافت: $result", result is VisionScanResult.Recognised)

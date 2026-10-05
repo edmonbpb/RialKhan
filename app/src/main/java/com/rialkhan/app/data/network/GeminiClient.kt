@@ -16,7 +16,12 @@ sealed class GeminiResult {
         val modelUsed: String? = null
     ) : GeminiResult()
 
-    data class Error(val errorMessage: String, val isSanctionBlocked: Boolean = false) : GeminiResult()
+    /** [httpCode] is the status Google answered with, or null when no status was ever received. */
+    data class Error(
+        val errorMessage: String,
+        val isSanctionBlocked: Boolean = false,
+        val httpCode: Int? = null,
+    ) : GeminiResult()
 }
 
 // Request Models
@@ -275,6 +280,10 @@ class GeminiClient(
          */
         const val DEFAULT_MODEL = "gemini-2.5-flash"
 
+        /** T-30 — the budget for a request that carries a receipt photo, in seconds. */
+        const val VISION_READ_TIMEOUT_SECONDS = 120L
+        const val VISION_WRITE_TIMEOUT_SECONDS = 120L
+
         val FINANCIAL_SYSTEM_INSTRUCTION = """
 شما دستیار هوشمند و تحلیل‌گر ارشد مالی در اپلیکیشن تخصصی «ریال‌خوان» هستید.
 وظیفه اصلی شما:
@@ -312,7 +321,7 @@ class GeminiClient(
 
         val json = gson.toJson(buildFinancialRequest(prompt, imageBase64, imageMimeType, history))
         val tried = mutableListOf(model)
-        val first = postGenerate(apiKey, model, json)
+        val first = postGenerate(apiKey, model, json, carriesImage = imageBase64 != null)
 
         if (first.transport == null && isModelUnavailableResponse(first.code ?: 0, first.body, model)) {
             // Google itself says this id is unusable for this key. Ask the key which ids it has
@@ -325,7 +334,11 @@ class GeminiClient(
                 return@withContext GeminiResult.Error(modelProblemMessage(model, tried, discovery, first))
             }
             tried += replacement
-            return@withContext interpret(postGenerate(apiKey, replacement, json), tried, replacement)
+            return@withContext interpret(
+                postGenerate(apiKey, replacement, json, carriesImage = imageBase64 != null),
+                tried,
+                replacement,
+            )
         }
 
         interpret(first, tried, model)
@@ -349,17 +362,21 @@ class GeminiClient(
         )
     }
 
-    private suspend fun postGenerate(apiKey: String, model: String, json: String): RawCall =
-        withContext(Dispatchers.IO) {
-            val request = Request.Builder()
-                .url(geminiGenerateContentUrl(model))
-                .post(json.toRequestBody(GEMINI_JSON_MEDIA_TYPE))
-                .header("Content-Type", "application/json")
-                .header("User-Agent", "RialKhan-Android/1.0")
-                .apply { if (apiKey.isNotBlank()) header(GEMINI_API_KEY_HEADER, apiKey) }
-                .build()
-            executeCall(request)
-        }
+    private suspend fun postGenerate(
+        apiKey: String,
+        model: String,
+        json: String,
+        carriesImage: Boolean = false,
+    ): RawCall = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(geminiGenerateContentUrl(model))
+            .post(json.toRequestBody(GEMINI_JSON_MEDIA_TYPE))
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "RialKhan-Android/1.0")
+            .apply { if (apiKey.isNotBlank()) header(GEMINI_API_KEY_HEADER, apiKey) }
+            .build()
+        executeCall(request, carriesImage)
+    }
 
     private suspend fun fetchModels(apiKey: String): ModelDiscovery = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -385,8 +402,20 @@ class GeminiClient(
      * the tokens were spent and the answer had nowhere to go. The call is held so a dispose path can
      * cancel it, and cleared in a `finally` so a failure cannot leave a dead call registered.
      */
-    private fun executeCall(request: Request): RawCall = try {
-        val call = networkManager.getClient().newCall(request)
+    private fun executeCall(request: Request, carriesImage: Boolean = false): RawCall = try {
+        // T-30 — measured on the SM-A155F: a receipt photo was answered in ~40s, so the shared 30s
+        // read timeout killed the gallery scan while the same model answered the camera shot. Only a
+        // request carrying a picture gets the longer budget; a text chat must not hang for minutes.
+        val base = networkManager.getClient()
+        val client = if (carriesImage) {
+            base.newBuilder()
+                .readTimeout(VISION_READ_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(VISION_WRITE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+        } else {
+            base
+        }
+        val call = client.newCall(request)
         inFlight = call
         try {
             call.execute().use { response ->
@@ -438,11 +467,14 @@ class GeminiClient(
         // A 403 whose body is not the documented API JSON error: neither "the key was refused" nor a
         // sanction may be claimed, so the shared wording from the probe path is used verbatim.
         if (code == 403 && !isGeminiApiJsonErrorBody(body)) {
-            return GeminiResult.Error(geminiRefusalOutsideApiLayerFa(code, attempts))
+            return GeminiResult.Error(geminiRefusalOutsideApiLayerFa(code, attempts), httpCode = code)
         }
 
         if (code !in 200..299) {
-            return GeminiResult.Error("گوگل کد $code پس داد ($attempts): $apiMessage")
+            return GeminiResult.Error(
+                "گوگل کد $code پس داد ($attempts): $apiMessage",
+                httpCode = code,
+            )
         }
 
         if (parsed == null) {
