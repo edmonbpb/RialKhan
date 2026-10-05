@@ -30,7 +30,6 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -665,8 +664,10 @@ private fun BackupTab(viewModel: MainViewModel) {
     val palette = LocalThemeColors.current
     val outcome by viewModel.backupOutcome.collectAsStateWithLifecycle()
     val busy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
-    val accounts = viewModel.googleAccounts
-    var chosen by remember { mutableStateOf(accounts.firstOrNull()?.name) }
+    // The address the live Google session holds, or null. Read rather than picked: the platform
+    // account list this card used to show is not what a backup goes to any more, and choosing an
+    // address the app holds no token for would only send one sync to the wrong place.
+    val driveAccount = viewModel.driveAccountName
     var confirmRestore by remember { mutableStateOf(false) }
 
     SectionCard(
@@ -695,30 +696,22 @@ private fun BackupTab(viewModel: MainViewModel) {
             "سقفِ عکس‌ها ۶۰ مگابایت یا ۸۰۰ فیش است؛ وقتی پر شود عکسِ فیش‌های قدیمی‌تر پاک می‌شود و " +
             "خودِ مبلغ و متن در تاریخچه می‌ماند.",
     ) {
-        if (accounts.isEmpty()) {
-            NoticeBanner(
-                "هیچ حساب گوگلی روی این دستگاه ثبت نشده است؛ برای همگام‌سازی ابری یک حساب در " +
-                    "تنظیمات اندروید اضافه کنید.",
-                NoticeTone.Warn,
-            )
-        } else {
-            accounts.forEach { account ->
-                FontOptionRow(
-                    title = account.name,
-                    subtitle = account.type,
-                    selected = chosen == account.name,
-                    onClick = {
-                        chosen = account.name
-                        viewModel.chooseDriveAccount(account.name)
-                    },
-                )
-            }
-            chosen?.let { name ->
-                LaunchedEffect(name) { viewModel.chooseDriveAccount(name) }
-                BackupButton("ارسال به Drive", busy) { viewModel.pushBackupToDrive() }
-                BackupButton("بازیابی از Drive", busy) { confirmRestore = true }
-            }
-        }
+        NoticeBanner(
+            text = driveAccountLabelFa(driveAccount),
+            // Idle and not Ok: a live address says who a backup belongs to, it does not say a
+            // `drive.appdata` token was granted, and this card must not pre-announce a green result.
+            tone = if (driveBackupEnabled(driveAccount)) NoticeTone.Idle else NoticeTone.Warn,
+        )
+        BackupButton(
+            label = "ارسال به Drive",
+            busy = busy,
+            enabled = driveBackupEnabled(driveAccount),
+        ) { viewModel.pushBackupToDrive() }
+        BackupButton(
+            label = "بازیابی از Drive",
+            busy = busy,
+            enabled = driveBackupEnabled(driveAccount),
+        ) { confirmRestore = true }
     }
 
     if (confirmRestore) {
@@ -768,12 +761,22 @@ private fun BackupTab(viewModel: MainViewModel) {
     }
 }
 
+/**
+ * `busy` is the spinner and [enabled] is the caller's own gate, kept apart because a Drive row can
+ * be idle and still not be usable: without a session there is nothing to push to, and a press that
+ * could only end in a skip should not be offered as if it could work.
+ */
 @Composable
-private fun BackupButton(label: String, busy: Boolean, onClick: () -> Unit) {
+private fun BackupButton(
+    label: String,
+    busy: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val palette = LocalThemeColors.current
     TextButton(
         modifier = Modifier.heightIn(min = MinTouchTarget),
-        enabled = !busy,
+        enabled = enabled && !busy,
         onClick = onClick,
     ) {
         if (busy) {
@@ -783,6 +786,32 @@ private fun BackupButton(label: String, busy: Boolean, onClick: () -> Unit) {
         Text(label, color = palette.primary, fontSize = fs(13))
     }
 }
+
+/**
+ * The Drive half of the backup card, as one pure decision with no Android in it.
+ *
+ * The account list this replaced could name a Google account the device happened to hold while the
+ * app signed in to none of it, which is how a settings screen once promised «درایو فعال» to somebody
+ * with no session at all. What a backup genuinely belongs to is the address the live session holds,
+ * so that single fact is what both the sentence and the buttons are derived from here.
+ */
+internal fun driveAccountLabelFa(accountEmail: String?): String =
+    if (accountEmail.isNullOrBlank()) DriveNoSessionFa
+    else "نشست گوگل با نشانی $accountEmail باز است؛ فرستادن و بازیابی تنها در پوشهٔ پنهانِ همین " +
+        "حساب انجام می‌شود. توکنِ این پوشه پرسشِ جدایی است و تا آن گرفته نشود «ارسال به Drive» " +
+        "دلیلش را خودش می‌گوید."
+
+/** Whether the two Drive rows can honestly do anything: a session must exist to belong to. */
+internal fun driveBackupEnabled(accountEmail: String?): Boolean = !accountEmail.isNullOrBlank()
+
+/**
+ * The not-signed-in line. Deliberately no instruction to go hunting in the Android accounts
+ * settings — the door that buys a session is in the app, and naming it is the whole fix.
+ */
+private const val DriveNoSessionFa =
+    "هنوز با هیچ حساب گوگلی وارد نشده‌اید؛ تا «ورود با حساب گوگل» انجام نشود پشتیبان ابری باز " +
+        "نمی‌شود و هیچ فایلی به درایو فرستاده یا از آن خوانده نمی‌شود. پشتیبان محلی در همین " +
+        "بخش کار می‌کند."
 
 private fun SyncOutcome.tone(): NoticeTone = when (this) {
     is SyncOutcome.Uploaded -> NoticeTone.Ok

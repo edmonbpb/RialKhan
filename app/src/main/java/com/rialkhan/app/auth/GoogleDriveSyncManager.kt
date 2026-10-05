@@ -114,7 +114,7 @@ object DriveBackupProtocol {
 
     /**
      * The OAuth scope every call here needs. Owned by the protocol, not by the identity layer, so
-     * [GoogleAuthManager] asks for exactly the scope this object's URLs are valid for.
+     * whatever hands out a token asks for exactly the scope this object's URLs are valid for.
      */
     const val APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 
@@ -241,7 +241,7 @@ object DriveBackupProtocol {
 
     /**
      * No token is a state of the world, not an error the user caused, and never a success: this is
-     * the outcome [GoogleAuthManager] reports as `DriveAuthState.TokenUnavailable` must translate to.
+     * what a [DriveTokenSource] with no session or no granted scope must be allowed to produce.
      */
     fun noTokenOutcome(): SyncOutcome = SyncOutcome.Skipped(NO_DRIVE_TOKEN_FA)
 

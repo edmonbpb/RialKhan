@@ -3,6 +3,10 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
+  // Reads `app/google-services.json` and generates the OAuth/string resources the Google sign-in
+  // classes ask for (`R.string.default_web_client_id` among them). Without it the Firebase route
+  // cannot be configured at all, and the debug variant fails when its applicationId has no client.
+  alias(libs.plugins.google.services)
 }
 
 android {
@@ -128,6 +132,13 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
   implementation(libs.okhttp)
+
+  // Sign-in and the `drive.appdata` bearer token. Firebase's BoM keeps the auth library aligned
+  // with whatever `google-services.json` describes; Play Services carries the account picker and the
+  // Authorization API, which is the only supported way to get an app-folder token on device.
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.auth)
+  implementation(libs.play.services.auth)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

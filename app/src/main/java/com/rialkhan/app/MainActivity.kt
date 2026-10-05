@@ -109,7 +109,7 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
             contentAlignment = Alignment.TopCenter,
         ) {
             LoginScreen(
-                launcher = viewModel.googleIdentityLauncher,
+                viewModel = viewModel,
                 onSignedIn = { email -> viewModel.onGoogleSignedIn(email) },
                 onGuestContinued = { viewModel.continueAsGuest() },
                 modifier = Modifier

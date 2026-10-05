@@ -1,17 +1,16 @@
 package com.rialkhan.app.ui.viewmodel
 
-import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rialkhan.app.auth.CloudBackupEngine
-import com.rialkhan.app.auth.GoogleAuthManager
 import com.rialkhan.app.auth.GoogleDriveSyncManager
-import com.rialkhan.app.auth.GoogleIdentityLauncher
+import com.rialkhan.app.auth.GoogleDriveTokenSource
 import com.rialkhan.app.auth.GoogleIdentityOutcome
+import com.rialkhan.app.auth.GoogleSignInLauncher
 import com.rialkhan.app.auth.SyncOutcome
-import com.rialkhan.app.auth.UnconfiguredGoogleIdentityLauncher
 import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
@@ -86,16 +85,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val speechHelper = SpeechHelper(application)
 
     private val accessManager = AccessStateManager(application)
-    private val googleAuthManager = GoogleAuthManager(application)
 
     /**
-     * PRD.md §4.5 — the Google door as the gate sees it. It is `Unconfigured` in this build because
-     * no OAuth client id exists yet, and the launcher says so rather than faking a session.
-     * `LoginScreen` calls [GoogleIdentityLauncher.requestIdentity] itself; [requestGoogleIdentity]
-     * is the same call with the bookkeeping attached, for any caller that would rather not handle
-     * the outcome.
+     * PRD.md §4.5 — the real Google door. It is configured whenever the `google-services` plugin
+     * produced a web client id, and [GoogleSignInLauncher.isConfigured] is what the login screen
+     * reads; nothing here claims a session the picker did not hand back.
+     *
+     * Identity and permission are two separate questions, and this type is deliberately the concrete
+     * launcher rather than the [com.rialkhan.app.auth.GoogleIdentityLauncher] interface: the two-step
+     * path ([googleSignInIntent] then [finishGoogleSignIn]) and [logoutUser]'s real sign-out both
+     * live outside that interface.
+     *
+     * What a successful sign-in buys is an address, and an address is what unlocks the app
+     * ([AccessStateManager.signInWith]). It buys no backup: the `drive.appdata` bearer token is a
+     * second question, asked by [GoogleDriveTokenSource] at the moment a sync spends it, and a
+     * refused answer reaches the user as [SyncOutcome.Skipped] rather than as a green box.
      */
-    val googleIdentityLauncher: GoogleIdentityLauncher = UnconfiguredGoogleIdentityLauncher()
+    val googleIdentityLauncher: GoogleSignInLauncher = GoogleSignInLauncher(application)
 
     /**
      * SPEC.md §3.1 — the only thing that decides whether the app is readable. `MainActivity`
@@ -270,16 +276,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     /**
-     * The v2 cloud route. Its token comes from [googleAuthManager] today, which is the AccountManager
-     * path that hands this app nothing on most handsets — the engine then reports [SyncOutcome.Skipped]
-     * with the reason instead of a green box. Swapping in Firebase sign-in replaces the source and
-     * changes nothing here.
+     * The `drive.appdata` token source, asked at the moment a sync spends it and never cached.
+     *
+     * This replaced the old AccountManager route, which on most handsets hands a third-party app no
+     * app-folder token at all; the engine could only ever answer [SyncOutcome.Skipped] through it.
+     * The swap is one constructor argument — the engine, the protocol and the seal did not change,
+     * which is what the [com.rialkhan.app.auth.DriveTokenSource] seam exists for.
+     */
+    private val driveTokenSource = GoogleDriveTokenSource(application)
+
+    /**
+     * The v2 cloud route. A token is only one of its preconditions: with no live session, or with the
+     * scope not yet granted, [driveTokenSource] answers `null` and the engine reports
+     * [SyncOutcome.Skipped] with the reason instead of claiming an upload.
      */
     private val cloudBackup = CloudBackupEngine(
         context = application,
         database = db,
         networkManager = networkManager,
-        tokenSource = googleAuthManager,
+        tokenSource = driveTokenSource,
         mediaStore = receiptMediaStore,
     )
 
@@ -289,8 +304,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
 
-    val googleAccounts: List<com.rialkhan.app.auth.GoogleAccount>
-        get() = googleAuthManager.availableAccounts()
+    /**
+     * The address the live session actually holds, or null when it holds none.
+     *
+     * Read off the session rather than off the gate flag, so a guest who never signed in cannot be
+     * shown an address, and a session that ended elsewhere is not remembered here. This names the
+     * account a Drive backup would belong to; it is display data, and it is not a promise that a
+     * token exists — the token is still a separate question the engine asks when it pushes.
+     */
+    val driveAccountName: String? get() = driveTokenSource.currentAccountName
 
     private val liveVoice = LiveVoiceManager(
         speech = speechHelper,
@@ -308,16 +330,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- access gate ------------------------------------------------------
 
     /**
-     * SPEC.md §3.2 step 2, in the order the spec lists it: the Google session is dropped, both
-     * gate flags go down (`is_guest_mode` included — [AccessStateManager.lockOut] writes all three
-     * keys in one commit), and the active tab becomes LOGIN. The flags are what locks the UI; the
-     * tab only records where the user was, so TEST_PLAN.md §3.2 step 4 holds even if a screen ever
-     * asks for `currentScreen` while locked.
+     * SPEC.md §3.2 step 2: the Google session is dropped, both gate flags go down
+     * (`is_guest_mode` included — [AccessStateManager.lockOut] writes all three keys in one commit),
+     * and the active tab becomes LOGIN. The flags are what locks the UI; the tab only records where
+     * the user was, so TEST_PLAN.md §3.2 step 4 holds even if a screen ever asks for `currentScreen`
+     * while locked.
+     *
+     * The two halves run in that order but not in the same place: the gate drops first and
+     * synchronously, because a logout must never be held up by a socket, and the real sessions —
+     * Firebase, plus the picker's local record of the account — end right behind it in one bounded
+     * coroutine. [GoogleSignInLauncher.signOut] wraps both of its own steps in `runCatching`, so a
+     * failure there cannot leave this half-applied. The call that used to sit here was the
+     * AccountManager manager's `signOut`, whose body was only a comment, so «خروج» cleared a flag and
+     * left a live Google session on the device; that gap is what the line below closes.
      */
     fun logoutUser() {
-        googleAuthManager.signOut()
         accessManager.lockOut()
         _currentScreen.value = AppScreen.LOGIN
+        viewModelScope.launch { googleIdentityLauncher.signOut() }
     }
 
     /**
@@ -339,16 +369,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Runs the account picker and books whatever it honestly reports. [LoginScreen] drives the
-     * launcher itself and only this VM may write the gate, so a caller that uses this does not have
-     * to remember to. Nothing unlocks unless the outcome is
-     * [GoogleIdentityOutcome.SignedIn], which today no launcher can produce.
+     * The account-picker [Intent], or null when this build cannot open the door at all (no web
+     * client id) or Google's client refused to construct one.
+     *
+     * Two steps rather than one because the picker answers through an Activity result and a
+     * coroutine must not sit waiting on one: [com.rialkhan.app.auth.GoogleIdentityLauncher.requestIdentity]
+     * starts the same page but needs the host to route `onActivityResult` back into it, which nothing
+     * in this app does, so from a Compose screen it could only ever time out. That path is gone from
+     * here rather than kept as a door that always closes on the person walking through it; the screen
+     * launches this intent and returns the data to [finishGoogleSignIn].
      */
-    suspend fun requestGoogleIdentity(activity: Activity?): GoogleIdentityOutcome {
-        val outcome = googleIdentityLauncher.requestIdentity(activity)
-        if (outcome is GoogleIdentityOutcome.SignedIn) onGoogleSignedIn(outcome.email)
-        return outcome
-    }
+    fun googleSignInIntent(): Intent? = googleIdentityLauncher.signInIntent()
+
+    /**
+     * What the picker really produced, passed through unchanged: a cancellation stays
+     * [GoogleIdentityOutcome.Cancelled], a refusal stays [GoogleIdentityOutcome.Failed], and only a
+     * verified address reaches [GoogleIdentityOutcome.SignedIn].
+     *
+     * This deliberately does not unlock anything. [onGoogleSignedIn] is the one writer of the gate,
+     * so the caller that shows the result is also the caller that decides — and a result this function
+     * did not actually earn can never reach it by accident.
+     */
+    suspend fun finishGoogleSignIn(data: Intent?): GoogleIdentityOutcome =
+        googleIdentityLauncher.finishSignIn(data)
 
     private fun landOnFirstScreenAfterUnlock() {
         if (_currentScreen.value == AppScreen.LOGIN) _currentScreen.value = AppScreen.MANUAL
@@ -807,15 +850,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreBackupLocally() = runBackup { driveSync.restoreFromLocalFile() }
 
     /**
-     * Remembers which account the picker chose, because the platform token is account-scoped: asking
-     * for a token without a name to ask it for is how a backup ends up in somebody else's Drive.
+     * Sends what this device holds to the account the live session names — which is the only account
+     * it can send to. The old `chooseDriveAccount` picker is gone with the AccountManager route:
+     * picking an address this app cannot get a token for would have written a backup into a Drive
+     * nobody authorised, and the engine no longer has a slot to remember such a choice in.
      */
-    fun chooseDriveAccount(accountName: String?) {
-        accountName ?: return
-        if (googleAccounts.none { it.name == accountName }) return
-        googleAuthManager.signedInAccountName = accountName
-    }
-
     fun pushBackupToDrive() = runBackup { cloudBackup.push() }
 
     /** Replaces the local tables with the account's copy. The screen owns the confirmation; this is the yes. */
