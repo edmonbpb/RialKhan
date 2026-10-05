@@ -678,26 +678,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 history = remembered,
             )
             _isChatLoading.value = false
-            when (result) {
-                is GeminiResult.Success -> chatRepository.insertMessage(
-                    ChatMessageEntity(
-                        role = ChatMessageEntity.ROLE_ASSISTANT,
-                        messageText = result.text,
-                    ),
-                )
-
-                is GeminiResult.Error -> {
-                    _chatError.value = result.errorMessage
-                    chatRepository.insertMessage(
-                        ChatMessageEntity(
-                            role = ChatMessageEntity.ROLE_ASSISTANT,
-                            // T-19 — still stored under the assistant role (that is the open defect);
-                            // this at least makes the row recognisable, so [chatTurnsOf] can refuse
-                            // to replay it as something the model said.
-                            messageText = CHAT_ERROR_PREFIX_FA + result.errorMessage,
-                        ),
-                    )
-                }
+            // T-19 — a failure is a banner, never a chat row. It goes to `_chatError`, which
+            // `AssistantScreen` renders as the red `ErrorBanner` and «بستن» (`dismissChatError`)
+            // ends, while [chatRowsToPersistFor] hands the table nothing about it. Storing one under
+            // `ROLE_ASSISTANT` was the defect: conversation memory (T-12) replayed our own error
+            // wording to Google as a turn the model had already said.
+            if (result is GeminiResult.Error) {
+                _chatError.value = result.errorMessage
+            }
+            for (row in chatRowsToPersistFor(result)) {
+                chatRepository.insertMessage(row)
             }
         }
     }
@@ -920,15 +910,18 @@ internal fun readManualInput(text: String, isInputRial: Boolean): ManualInputRea
 }
 
 /**
- * T-19 — the marker [MainViewModel.sendChatMessage] writes on a failed reply, kept as one constant so
- * the row that gets stored and the row the conversation must never replay cannot drift apart.
+ * T-19 — the marker older builds wrote on a failed reply. Nothing is written with it any more (a
+ * failure is a banner now, see [chatRowsToPersistFor]); it survives only because [chatTurnsOf] has
+ * to keep recognising the rows those builds left in the database and refuse to replay them. Keeping
+ * it as one constant means the marker the old rows carry and the marker the filter looks for cannot
+ * drift apart.
  */
 internal const val CHAT_ERROR_PREFIX_FA = "⚠️ خطا: "
 
 /**
- * T-12 — more rows than the cap, because [chatTurnsOf] is allowed to drop some of them (a failed
- * reply, a blank row, an unknown role). Reading exactly ten rows would hand the model fewer than the
- * ten messages the assistant screen promises whenever one of them was an error.
+ * T-12 — more rows than the cap, because [chatTurnsOf] is allowed to drop some of them (a legacy
+ * error row, a blank row, an unknown role). Reading exactly ten rows would hand the model fewer than
+ * the ten messages the assistant screen promises whenever one of them has to be dropped.
  */
 private const val CHAT_HISTORY_QUERY_ROWS = CHAT_HISTORY_MESSAGE_CAP * 2
 
@@ -936,9 +929,12 @@ private const val CHAT_HISTORY_QUERY_ROWS = CHAT_HISTORY_MESSAGE_CAP * 2
  * T-12 — stored chat rows turned into the roles Gemini itself accepts, oldest first, for
  * [com.rialkhan.app.data.network.assembleConversationContents]. Pure and Android-free so a plain JVM
  * test can pin it down. A row whose role is neither USER nor ASSISTANT is skipped, and so is an
- * assistant row that really holds our own error banner (T-19): this app does not put its network
- * failures into the model's mouth. A user row is never skipped for that marker, even if it carried
- * one — those words are the user's, not a fabricated reply.
+ * assistant row that really holds our own error banner: this app does not put its network failures
+ * into the model's mouth. Since T-19 that rule is for legacy data only — a failure is no longer
+ * written to the table at all, so no new row can carry the marker, while installs an older build
+ * already filled still hold such rows and they must still never be replayed. A user row is never
+ * skipped for that marker, even if it carried one — those words are the user's, not a fabricated
+ * reply.
  */
 internal fun chatTurnsOf(rows: List<ChatMessageEntity>): List<GeminiHistoryTurn> = rows.mapNotNull { row ->
     val role = when (row.role) {
@@ -951,6 +947,29 @@ internal fun chatTurnsOf(rows: List<ChatMessageEntity>): List<GeminiHistoryTurn>
         return@mapNotNull null
     }
     GeminiHistoryTurn(role = role, text = row.messageText)
+}
+
+/**
+ * T-19 — the rows the chat table receives for one Gemini reply: the model's text when it answered,
+ * and nothing at all when it failed.
+ *
+ * A failure used to be stored as a `ROLE_ASSISTANT` row carrying [CHAT_ERROR_PREFIX_FA], which made
+ * our own error wording part of the permanent conversation: it would be replayed to Google as a turn
+ * the model had said, and the chat list would keep showing a complaint the user cannot tell apart
+ * from an answer. A failure now lives only in [MainViewModel.chatError] — the banner
+ * `AssistantScreen` renders and [MainViewModel.dismissChatError] ends — so the table stays exactly
+ * what it promises to be: what the user asked, and what Google answered. Pure and Android-free so a
+ * plain JVM test can pin it down.
+ */
+internal fun chatRowsToPersistFor(result: GeminiResult): List<ChatMessageEntity> = when (result) {
+    is GeminiResult.Success -> listOf(
+        ChatMessageEntity(
+            role = ChatMessageEntity.ROLE_ASSISTANT,
+            messageText = result.text,
+        ),
+    )
+
+    is GeminiResult.Error -> emptyList()
 }
 
 /**
