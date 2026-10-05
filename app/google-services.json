@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1044281816491",
+    "project_id": "gen-lang-client-0707994583",
+    "storage_bucket": "gen-lang-client-0707994583.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1044281816491:android:b32cddb999b391c89cceee",
+        "android_client_info": {
+          "package_name": "com.rialkhan.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1044281816491-khjm91vf23ppttc9rrqpe2dou52e06qi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB3id5U1o8tWc0xZeoibjEW_XL92PmUFrU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1044281816491-khjm91vf23ppttc9rrqpe2dou52e06qi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
