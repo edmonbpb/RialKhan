@@ -188,7 +188,11 @@ dependencies {
 com.example/
 ├── MainActivity.kt
 ├── auth/
-│   └── GoogleAuthManager.kt
+│   ├── GoogleSignInLauncher.kt
+│   ├── GoogleDriveTokenSource.kt
+│   ├── DriveTokenSource.kt
+│   ├── CloudBackupEngine.kt
+│   └── GoogleDriveSyncManager.kt
 ├── data/
 │   ├── AppDatabase.kt
 │   ├── HistoryEntity.kt

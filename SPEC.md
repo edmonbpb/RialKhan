@@ -17,11 +17,14 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 ├── RialKhanApp.kt                       # Application؛ ساخت دیتابیس تکین
 ├── MainActivity.kt                      # launchMode="singleTask" (Manifest:27)، دروازهٔ دسترسی، بدنهٔ ۷۶۰dp
 ├── auth/
-│   ├── GoogleAuthManager.kt             # درخواست توکن drive.appdata از AccountManager پلتفرم
-│   ├── GoogleDriveSyncManager.kt        # پشتیبان محلی و ابری، پوشهٔ AppData، بسته‌مهرشدهٔ rkb
-│   └── GoogleIdentityLauncher.kt        # دروازهٔ هویت گوگل؛ در این ساخت فقط نمونهٔ پیکربندی‌نشده هست
+│   ├── GoogleSignInLauncher.kt          # دروازهٔ هویت گوگل؛ پنجرهٔ حساب اندروید، سپس نشست فایربیس
+│   ├── GoogleDriveTokenSource.kt        # توکن drive.appdata از Play Services، در لحظهٔ مصرف
+│   ├── DriveTokenSource.kt              # درزِ منبع توکل (همان را فایربیس می‌دهد، هم تست)
+│   ├── CloudBackupEngine.kt             # مسیر ابری نسخهٔ ۲: کلیدِ حساب، فهرست تصویرها، یک فایل به‌ازای فیش
+│   ├── GoogleDriveSyncManager.kt        # پشتیبان محلی، بسته‌مهرشدهٔ rkb با کلیدِ دستگاه
+│   └── GoogleIdentityLauncher.kt        # قرارداد نتیجه‌های دروازه (SignedIn / Cancelled / Failed)
 ├── data/
-│   ├── local/AppDatabase.kt             # Room نسخهٔ ۱ با fallbackToDestructiveMigration
+│   ├── local/AppDatabase.kt             # Room نسخهٔ ۲ با Migration(1,2) دست‌نویس
 │   ├── local/dao/{HistoryDao,ChatDao}.kt
 │   ├── local/entity/{HistoryItemEntity,ChatMessageEntity}.kt
 │   ├── mapper/HistoryMapper.kt
@@ -109,22 +112,21 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 ### ۳.۲. دروازه و چرخهٔ خروج
 1. تا `accessState.isLocked` برقرار است، کل ترکیبِ صفحه فقط `LoginScreen` است: بدون `Scaffold`، بدون نوارها و بدون مقصد ناوبری (`MainActivity.kt:101-121`).
 2. دکمهٔ خروج در نوار بالا با رنگ خطای تم و لااقل ۴۸dp است (`MainActivity.kt:252-264`) و یک لمس کافی نیست: دیالوگ تأیید می‌آید و متنش صریحاً می‌گوید تاریخچهٔ محلی دست‌نخورده می‌ماند (`MainActivity.kt:276-330`).
-3. `logoutUser()` به همان ترتیب سند: `googleAuthManager.signOut()`، سپس `lockOut()` که هر سه کلید را در یک commit پایین می‌آورد، و در آخر مقصد روی `LOGIN` (`MainViewModel.kt:263-267`, `AccessStateManager.kt:113-134`).
+3. `logoutUser()` اول هر سه کلید دروازه را در یک commit پایین می‌آورد (`lockOut()`) و بعد در یک کروتینِ کران‌دار نشستِ واقعی را تمام می‌کند — فایربیس و رکوردِ محلیِ حساب در پنجرهٔ انتخاب (`MainViewModel.kt`، `GoogleSignInLauncher.signOut()`؛ `AccessStateManager.kt`). نسخهٔ پیشین فقط پرچم را پایین می‌آورد و نشستی زنده روی دستگاه می‌گذاشت.
 4. حالت مهمان یک لمس است و هیچ بخشی را نمی‌بندد (`LoginScreen.kt:185-221`, `MainViewModel.kt:273-276`).
 
-### ۳.۳. درِ گوگل: پیکربندی‌نشده، و دقیقاً چه لازم دارد
-در این ساخت تنها پیاده‌سازی موجود `UnconfiguredGoogleIdentityLauncher` است و **هیچ مسیری ندارد که `SignedIn` برگرداند** (`auth/GoogleIdentityLauncher.kt:133-143`): بدون Activity → `Failed`، بدون شناسهٔ client → `NotConfigured`، با شناسه ولی بدون کتابخانه → `Failed`. به بیان دیگر «ورود با حساب گوگل» تا انجام کارهای زیر **باز نمی‌شود**؛ `MainActivity` نیز همان نمونهٔ پیکربندی‌نشده را می‌سازد (`MainViewModel.kt:84`):
+### ۳.۳. درِ گوگل: باز شده، و آنچه هنوز بیرون از کد مانده
+درِ هویت حالا پیاده‌سازیِ واقعی دارد: `auth/GoogleSignInLauncher.kt` پنجرهٔ حسابِ اندروید را باز می‌کند و `SignedIn` تنها وقتی برمی‌گردد که گوگل نشانی را پس داده **و** فایربیس با توکنِ شناسایی نشست ساخته باشد؛ نشانی خالی، نبودِ توکن شناسایی، ردِ فایربیس و نتیجه‌ای که هرگز نمی‌رسد همه `Failed` یا `Cancelled`اند (`auth/GoogleSignInLauncher.kt`). مسیرِ تک‌فراخوانیِ قدیمی (`requestIdentity`) حذف شد، چون میزبانِ Compose هیچ‌وقت نتیجه را به آن برنمی‌گرداند و از آن صفحه فقط اسپینری درمی‌آمد که به پیامِ شکست ختم می‌شد.
 
-1. ساخت **OAuth client از نوع Android** در Google Cloud Console با بستهٔ `com.rialkhan.app` و SHA-1 گواهی امضا (شناسهٔ Web application با Credential Manager کار نمی‌کند).
-2. افزودن `GOOGLE_ANDROID_CLIENT_ID=<the id>` به `.env` و جای خالی‌اش در `.env.example`؛ پروژه `.env` را به `BuildConfig` نگاشت می‌کند (`app/build.gradle.kts:66-70`) و همان `BuildConfig.GOOGLE_ANDROID_CLIENT_ID` باید به سازندهٔ این کلاس داده شود.
-3. اعلام سه وابستگی در `app/build.gradle.kts`: `implementation(libs.androidx.credentials)`، `implementation(libs.androidx.credentials.play.services)`، `implementation(libs.googleid)` — همگی در کاتالوگ هستند (`gradle/libs.versions.toml:98-100`) و عمداً هنوز اعلام نشده‌اند.
-4. افزودن `<meta-data android:name="com.google.android.gms.version" …>` به `AndroidManifest.xml`.
+پشت درِ توکن، `auth/GoogleDriveTokenSource.kt` نشسته: `drive.appdata` در لحظهٔ مصرف خواسته می‌شود، هیچ‌جا کش نمی‌شود، و هر دامنهٔ دیگری **پیش از ساختنِ درخواست** رد می‌شود. `MainActivity` دیگر نمونهٔ پیکربندی‌نشده نمی‌سازد؛ `LoginScreen` هم دو قدمی شد (`googleSignInIntent` → `finishGoogleSignIn`).
+
+کارهای باقی‌مانده بیرون از کد است، نه داخل آن: (۱) SHA-1 گواهی debug روی اپِ `com.rialkhan.app.rkdev` در کنسول فایربیس — تا نباشد ورودِ واقعی روی گوشیِ آزمایشی کار نمی‌کند؛ (۲) روشن‌کردنِ Authentication → Sign-in method → **Google**؛ (۳) برای کاربرِ عمومی، تأییدِ صفحهٔ اجازهٔ OAuth چون `drive.appdata` در گوگل «حساس» است؛ (۴) SHA-1ِ بیلدِ release، که کلیدِ release هنوز ساخته نشده.
 5. پیادهٔ `requestIdentity` با `CredentialManager` → `BeginSignInRequest.GoogleIdTokenRequest` → خواندن `GoogleIdTokenCredential` → **اعتبارسنجی توکن با `GoogleIdTokenVerifier`** و فقط آنگاه `SignedIn`.
 
 `LoginScreen` هم این را به کاربر می‌گوید: پیش از اولین لمس، پیام `NotConfigured` را نمایش می‌دهد (`LoginScreen.kt:114-116, 171-181`) و هیچ فیلد ایمیلی در صفحه نیست (`:69-78`). نکتهٔ مهم: هویتِ تأییدشده یعنی ID token؛ با پشتیبان‌گیری Drive یکی نیست و هرگز نباید «درایو فعال» خوانده شود (`GoogleIdentityLauncher.kt:117-125`).
 
 ### ۳.۴. حالت مهمان در برابر گوگل
-`GET_ACCOUNTS` و `AccountManager` برای فهرست حساب و توکن درایو به کار می‌روند (`auth/GoogleAuthManager.kt:33-37, 47-60`)؛ توکن `drive.appdata` از پلتفرم خواسته می‌شود و اگر اندروید نداد، خروجی `TokenUnavailable` است با همین توضیح که از مسیر محلی پشتیبان بگیرید (`:72-78, 89`). `signOut()` عملاً هیچ چیز را نگه نمی‌دارد، چون توکن فقط عمر یک فراخوان sync را دارد (`:83-85`).
+هویت و اجازه دو پرسشِ جدااند. `auth/GoogleSignInLauncher.kt` پنجرهٔ حسابِ خودِ اندروید را باز می‌کند و تنها وقتی نشستی می‌سازد که گوگل نشانی را پس بدهد **و** فایربیس آن را پذیرفته باشد؛ نشانی خالی، بی‌توکنِ شناسایی، یا نتیجه‌ای که هرگز برنگشت هیچ‌کدام `SignedIn` نمی‌شوند. `auth/GoogleDriveTokenSource.kt` توکن `drive.appdata` را در همان لحظه‌ای که همگام‌سازی خرجش می‌کند می‌خواهد و هیچ‌گاه نگهش نمی‌دارد، و هر دامنه‌ای جز پوشهٔ پنهانِ اپ را پیش از ساختنِ درخواست رد می‌کند. نبودِ توکن، نبودِ نشست، یا نبودِ اجازه همه به `SyncOutcome.Skipped` با دلیلِ فارسی می‌رسند — هرگز باکسِ سبز. خروج هم پرچم دروازه را پایین می‌آورد و هم نشستی که روی دستگاه مانده تمام می‌کند.
 
 ### ۳.۵. پشتیبان محلی و ابری (واقعیتِ سیم و مهر)
 - **بسته‌رمزنگاری:** `AES/GCM/NoPadding` با سرآغاز `RKB` نسخهٔ ۱، IV دوازده‌بایتی جلوی بدنه و `updateAAD(MAGIC)`؛ فایل پسوند `.rkb` دارد (`auth/GoogleDriveSyncManager.kt:222-253`). هیچ‌گاه JSON بی‌رمز روی دیسک نمی‌نشیند.

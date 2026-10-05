@@ -33,6 +33,35 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1044281816491:android:8f7888e965bbccd59cceee",
+        "android_client_info": {
+          "package_name": "com.rialkhan.app.rkdev"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1044281816491-khjm91vf23ppttc9rrqpe2dou52e06qi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB3id5U1o8tWc0xZeoibjEW_XL92PmUFrU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1044281816491-khjm91vf23ppttc9rrqpe2dou52e06qi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

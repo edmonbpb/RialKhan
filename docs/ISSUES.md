@@ -29,14 +29,15 @@
   - **کاری که از همین‌جا انجام شد:** گام ۲ پیاده شد — `probeWitnessFa` در `AppNetworkManager.kt` حالا «شاهد» را کنار رأی نشان می‌دهد: کد، `content-type`، اینکه بدنه JSON است یا نه، و ۱۲۰ نویسهٔ اول بدنه. در شاخهٔ `UnattributableRefusal` (همان ۴۰۳ بی‌نسبت) این رشته به پیام اضافه می‌شود، و بنر سلامت به تب هوش مصنوعی هم رسید (B-4). با چهار آزمون واحد در `GeminiProbeHonestyTest.kt`.
 - **تخمین:** ۱ و ۲ نیم‌ساعت؛ ۳ و ۴ یک ساعت.
 
-### A-2 — ورود با جیمیل و پشتیبان‌گیری ابری عملاً غیرفعال است
-- **نشانهٔ دیده‌شده:** صفحهٔ ورود با پیام صادقانه: «ورود با حساب گوگل در این نسخه از برنامه پیکربندی نشده است».
-- **شاهد کد:** `auth/GoogleIdentityLauncher.kt` هیچ مسیر بازگشت `SignedIn` ندارد؛ `auth/GoogleAuthManager.kt:47-60` از `AccountManager.getAuthToken("com.google", …)` استفاده می‌کند که به اپ شخص ثالث توکن نمی‌دهد.
+### A-2 — ورود با جیمیل و پشتیبان‌گیری ابری عملاً غیرفعال است (کدِ درِ ورود ساخته شد؛ کنسول دو قدم مانده)
+- **نشانهٔ دیده‌شده (پیش از این نشست):** صفحهٔ ورود با پیام صادقانه: «ورود با حساب گوگل در این نسخه از برنامه پیکربندی نشده است».
+- **شاهد کد (تاریخی):** `auth/GoogleIdentityLauncher.kt` هیچ مسیر بازگشت `SignedIn` نداشت و `auth/GoogleAuthManager.kt` از `AccountManager.getAuthToken("com.google", …)` استفاده می‌کرد که به اپ شخص ثالث توکن نمی‌دهد؛ هر دو کلاس در این نشست عوض/حذف شدند و `auth/GoogleSignInLauncher.kt` و `auth/GoogleDriveTokenSource.kt` جایشان را گرفتند.
 - **ریشه:** نبودِ شناسهٔ OAuth برای این اپ در Google Cloud، و نبودِ `google-services.json`.
 - **راه‌حل:** دو بخش، هر دو در KDoc همان فایل مستند شده‌اند: (۱) برای *هویت*، پنج گامِ Credential Manager (ساخت Android OAuth client با SHA-1 همان `rk-debug.keystore`، افزودن `GOOGLE_ANDROID_CLIENT_ID` به `.env`، سه خط `implementation`، `<meta-data>` نسخهٔ Play، و تأییدِ id-token با `GoogleIdTokenVerifier`). (۲) برای *توکلِ Drive*، فایربیس: همین `google-services.json` + `firebase-auth` و یک پیاده‌سازیِ `DriveTokenSource` روی کاربرِ فایربیس.
 - **تصمیم مالک (این نشست):** مسیر فایربیس انتخاب شد و کاربر گفت «ساختن را شروع کن». طراحی در `docs/superpowers/specs/2026-10-05-google-drive-sync-design.md`.
 - **آنچه در کد ساخته شد:** درزِ `DriveTokenSource` (`auth/DriveTokenSource.kt`) که منبعِ توکل را از مصرف‌کننده جدا می‌کند؛ `CloudBackupEngine` (`auth/CloudBackupEngine.kt`) که payload نسخهٔ ۲ را با **کلیدِ حساب** می‌بندد نه کلیدِ دستگاه، و هر تصویر را فایلِ جدا در `appDataFolder` می‌گذارد؛ جدول `receipt_media` و `ReceiptMediaStore` با بودجهٔ ۶۰ مگابایت/۸۰۰ فیش؛ کارتِ «حساب گوگل و Drive» در تنظیمات با متنِ صریحِ حریمِ خصوصی.
-- **آنچه بیرون از کد مانده:** پروژهٔ فایربیس + `google-services.json` در `app/` + هر دو SHA-1 + بازکردنِ Sign-in method → Google. تا این پنج نباشند، `push()` همان `SyncOutcome.Skipped` را می‌دهد (این رفتار آزموده شده، نه حدس).
+- **آنچه بیرون از کد مانده (به‌روز شده ۱۴۰۵/۰۷/۱۴):** پروژه دیگر لازم نبود — سقفِ ساختِ پروژه روی این حساب پر است و حذفِ پروژه تا ۳۰ روز جایی آزاد نمی‌کند، پس اپ به پروژهٔ موجود `gen-lang-client-0707994583` چسبید. دو اپ اندروید ثبت شد (`com.rialkhan.app` و `com.rialkhan.app.rkdev`) و `google-services.json` هر دو client را دارد. **سه چیز مانده:** (۱) SHA-1 کلیدِ debug روی اپِ `.rkdev` (کلیکش در کنسول به‌خاطر پنهان‌شدنِ پنل مرورگر نشست؛ تا نباشد ورودِ واقعی روی گوشیِ آزمایشی کار نمی‌کند)، (۲) روشن‌کردنِ Authentication → Sign-in method → **Google**، (۳) SHA-1ِ بیلدِ release که کلیدِ release هم هنوز ساخته نشده.
+- **دیواری که پول ندارد:** scopeِ `drive.appdata` در گوگل «حساس» است؛ تا صفحهٔ اجازهٔ OAuth تأییدِ گوگل را نبیند، کاربرِ آزمایشی محدود است و بقیه هشدارِ «اپ تأییدنشده» می‌بینند — با فایربیس و بدون آن یکسان.
 - **معیار پذیرش:** توکلِ واقعی از فایربیس، دیده‌شدنِ سه خانوادهٔ فایل در `appDataFolder`، و باز شدنِ پشتیبان روی گوشیِ دوم بدون هیچ رمزِ جدا.
 
 ---
