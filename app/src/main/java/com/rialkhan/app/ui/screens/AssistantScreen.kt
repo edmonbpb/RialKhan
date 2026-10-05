@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +25,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -34,6 +37,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,10 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
+import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
+import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.ui.theme.fs
 import android.Manifest
@@ -104,11 +110,55 @@ fun AssistantScreen(
     val scope = rememberCoroutineScope()
     var micDenied by remember { mutableStateOf(false) }
 
+    // T-23 — the hands-free loop re-arms the microphone at the end of every turn
+    // (`LiveVoiceManager.scheduleTurn`) and the ViewModel outlives this screen, so leaving the
+    // assistant tab used to leave a live ear behind for the rest of the process; the screen is the
+    // only thing that knows it is going away.
+    DisposableEffect(viewModel) {
+        onDispose {
+            if (viewModel.isLiveVoiceActive) viewModel.stopLiveVoice()
+            // T-24 — the same reasoning as the microphone: the ViewModel outlives this screen, so a
+            // chat request started here would keep running after the answer had nowhere to be shown,
+            // spending the key's quota on a reply nobody will read.
+            viewModel.cancelPendingChatRequest()
+        }
+    }
+
+    // T-20 — the banner is closed at its source now (`MainViewModel.dismissChatError`), so there is no
+    // screen-local mark to forget when the tab is left and re-entered. What is left here is the one
+    // rule the screen still owns: while a request is in flight, the older failure is not the news.
+    val bannerError = chatErrorToShow(currentError = chatError, isSending = isLoading)
+
+    // T-23 — one remembered start and one remembered stop for the whole screen. `startLiveVoice()`
+    // attaches the ViewModel's three mirror collectors on every call, so the screen refuses a start
+    // for a session that is already running instead of stacking three more behind each tap; the
+    // remembered instances also keep the panel's lambdas from being rebuilt per recomposition.
+    val startVoice: () -> Unit = remember(viewModel) {
+        {
+            if (!viewModel.isLiveVoiceActive) viewModel.startLiveVoice()
+        }
+    }
+    val stopVoice: () -> Unit = remember(viewModel) {
+        { viewModel.stopLiveVoice() }
+    }
+
     val recordAudioPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         micDenied = !granted
-        if (granted) viewModel.startLiveVoice()
+        if (granted) startVoice()
+    }
+
+    val openMicrophone: () -> Unit = remember(context, startVoice, recordAudioPermission) {
+        {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED
+            ) {
+                startVoice()
+            } else {
+                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
     }
 
     // PRD.md §4.3 — attach a receipt photo for deep invoice analysis.
@@ -142,13 +192,13 @@ fun AssistantScreen(
             )
 
             AnimatedVisibility(
-                visible = chatError != null,
+                visible = bannerError != null,
                 enter = fadeIn(),
                 exit = fadeOut()
             ) {
                 ErrorBanner(
-                    message = chatError ?: "",
-                    onDismiss = { viewModel.onChatInputChanged(chatInput) }
+                    message = bannerError ?: "",
+                    onDismiss = { viewModel.dismissChatError() }
                 )
             }
 
@@ -180,20 +230,17 @@ fun AssistantScreen(
                 lastTranscript = null,
                 errorMessage = if (micDenied) "اجازهٔ دسترسی به میکروفون داده نشد." else voiceError,
                 onToggle = {
-                    if (voicePhase == LiveVoicePhase.IDLE) {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                                == PackageManager.PERMISSION_GRANTED
-                        ) {
-                            viewModel.startLiveVoice()
-                        } else {
-                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    } else {
-                        viewModel.stopLiveVoice()
-                    }
+                    if (microphoneIsOpen(voicePhase)) stopVoice() else openMicrophone()
                 },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+
+            if (microphoneIsOpen(voicePhase)) {
+                StopListeningButton(
+                    onClick = stopVoice,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
 
             ChatInputBar(
                 input = chatInput,
@@ -233,19 +280,35 @@ private fun ChatHeader(
                 fontSize = fs(12),
                 color = palette.onSurfaceVariant
             )
+            // T-12 — the memory cap is a promise the user reads, not an internal detail: this number
+            // is the same constant `assembleConversationContents` trims to, so the sentence cannot
+            // outlive the behaviour it describes.
+            Text(
+                text = "دستیار ${persianDigits(CHAT_HISTORY_MESSAGE_CAP.toString())} پیام اخیر را به خاطر می‌سپارد",
+                fontSize = fs(11),
+                color = palette.onSurfaceVariant
+            )
         }
 
+        // T-20 — this was a painted `Text`: it looked like a control, `onClearChat` was already wired
+        // to `viewModel.clearChat()` by the caller, and the user still had no way to empty the
+        // conversation. Now it is a real button on the same 48dp target the rest of the app promises.
         if (messageCount > 0) {
-            Text(
-                text = "پاک‌سازی",
-                fontSize = fs(13),
-                fontWeight = FontWeight.Medium,
-                color = palette.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(palette.primary.copy(alpha = 0.12f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            )
+            TextButton(
+                onClick = onClearChat,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = palette.primary.copy(alpha = 0.12f),
+                    contentColor = palette.primary,
+                ),
+            ) {
+                Text(
+                    text = "پاک‌سازی",
+                    fontSize = fs(13),
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
     }
 }
@@ -375,8 +438,6 @@ private fun ErrorBanner(
     message: String,
     onDismiss: () -> Unit
 ) {
-    val palette = LocalThemeColors.current
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -400,16 +461,25 @@ private fun ErrorBanner(
                     color = Color(0xFFFF5252)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "بستن",
-                    fontSize = fs(12),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFF5252),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFE53935).copy(alpha = 0.15f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                // T-20 — the same defect as «پاک‌سازی»: a look-alike label that swallowed the tap.
+                // `onDismiss` now clears the error in the ViewModel, so putting the complaint away
+                // survives leaving the tab and coming back.
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                    shape = RoundedCornerShape(6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = Color(0xFFE53935).copy(alpha = 0.15f),
+                        contentColor = Color(0xFFFF5252),
+                    ),
+                ) {
+                    Text(
+                        text = "بستن",
+                        fontSize = fs(12),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
@@ -513,7 +583,7 @@ private fun ChatInputBar(
             )
         ) {
             Icon(
-                imageVector = Icons.Rounded.Send,
+                imageVector = Icons.AutoMirrored.Rounded.Send,
                 contentDescription = "ارسال پیام",
                 modifier = Modifier.size(22.dp)
             )
@@ -521,3 +591,67 @@ private fun ChatInputBar(
         }
     }
 }
+
+/**
+ * T-23 — the stop control the register asked for, in words.
+ *
+ * [LiveVoicePanel] already carries a microphone/stop icon, but an icon with no label is what let the
+ * defect read as "no way out": the user had to work out which half of a toggle a small glyph was
+ * while the recognizer kept re-arming itself. Shown for every non-idle phase, because during
+ * THINKING and SPEAKING the ear is still scheduled to open again, so stopping is what the user needs
+ * there too.
+ */
+@Composable
+private fun StopListeningButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalThemeColors.current
+
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = MinTouchTarget),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = palette.errorColor.copy(alpha = 0.14f),
+            contentColor = palette.errorColor,
+        ),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Stop,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "توقف مکالمهٔ صوتی",
+            fontSize = fs(13),
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * T-20 — which complaint the banner shows, kept apart from Compose so a unit test can hold it.
+ *
+ * Closing the banner is the ViewModel's job (`dismissChatError`); this function holds only the rule
+ * the screen still owns: while a request is in flight the older failure is not the news anymore, so
+ * [isSending] wins over [currentError] and the newest attempt is never silenced by an older tap.
+ */
+internal fun chatErrorToShow(
+    currentError: String?,
+    isSending: Boolean,
+): String? = when {
+    currentError == null || isSending -> null
+    else -> currentError
+}
+
+/**
+ * T-23 — every phase but IDLE still owns the microphone.
+ *
+ * THINKING and SPEAKING are the easy ones to get wrong: the recognizer is quiet during them, while
+ * `LiveVoiceManager.scheduleTurn` has already promised it a next turn, which is exactly the window a
+ * user leaving the screen must be able to close. Both the panel's toggle and [StopListeningButton]
+ * read this, so the two controls can never disagree about when the session is still open.
+ */
+internal fun microphoneIsOpen(phase: LiveVoicePhase): Boolean = phase != LiveVoicePhase.IDLE

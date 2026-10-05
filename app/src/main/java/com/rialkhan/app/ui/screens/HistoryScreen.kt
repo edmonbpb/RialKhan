@@ -54,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
+import com.rialkhan.app.data.mapper.toConversionResult
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GlassSurface
+import com.rialkhan.app.ui.components.persianDecimalDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
@@ -64,7 +66,7 @@ import java.util.Date
 import java.util.Locale
 import com.rialkhan.app.ui.theme.fs
 import android.content.Intent
-import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.ui.platform.LocalContext
 
@@ -130,7 +132,7 @@ fun HistoryScreen(
                         },
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Article,
+                            imageVector = Icons.AutoMirrored.Rounded.Article,
                             contentDescription = "خروجی متنی و کپی",
                             tint = palette.onSurfaceVariant,
                             modifier = Modifier.size(24.dp),
@@ -359,9 +361,20 @@ private fun HistoryItemCard(
     val clipboardManager = LocalClipboardManager.current
 
     val isScan = item.type == HistoryItemEntity.TYPE_SCAN
-    val formattedTomanFa = PersianNumberUtil.toPersianDigits(
-        PersianNumberUtil.formatWithCommas(item.tomanAmount)
-    )
+    // T-6 — the hero used to be `formatWithCommas(item.tomanAmount)`, the whole-Toman part on its
+    // own, so a five Rial row read «۰ تومان»: the residue was dropped on screen even though the
+    // engine carries it. The row now prints the very string the converter card prints, from the same
+    // engine call («۰٫۵» for five Rial), and the words line under it still spells out
+    // «نیم تومان (پنج ریال)». A stored figure the engine will not convert (a negative Rial amount)
+    // keeps the old grouped digits rather than throwing inside the list.
+    val conversion = remember(item.rialAmount) {
+        if (item.rialAmount >= 0L) item.toConversionResult() else null
+    }
+    val formattedTomanFa = if (conversion != null) {
+        persianDecimalDigits(conversion.formattedToman)
+    } else {
+        PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(item.tomanAmount))
+    }
     val formattedRialFa = PersianNumberUtil.toPersianDigits(
         PersianNumberUtil.formatWithCommas(item.rialAmount)
     )

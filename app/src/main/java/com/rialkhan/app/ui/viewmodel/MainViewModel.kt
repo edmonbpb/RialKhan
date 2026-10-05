@@ -19,11 +19,15 @@ import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.data.model.OcrResult
 import com.rialkhan.app.data.network.AppNetworkManager
+import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.data.network.DnsConfig
 import com.rialkhan.app.data.network.DnsLatencyResult
 import com.rialkhan.app.data.network.DnsMode
+import com.rialkhan.app.data.network.GEMINI_ROLE_MODEL
+import com.rialkhan.app.data.network.GEMINI_ROLE_USER
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiHealthStatus
+import com.rialkhan.app.data.network.GeminiHistoryTurn
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.ProxyType
 import com.rialkhan.app.data.repository.ChatRepository
@@ -48,6 +52,7 @@ import com.rialkhan.app.util.LiveVoicePhase
 import com.rialkhan.app.util.SpeechHelper
 import com.rialkhan.app.util.ThemePreferencesManager
 import com.rialkhan.app.util.UserApiKeyManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -117,6 +122,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _manualConversionResult = MutableStateFlow<ConversionResult?>(null)
     val manualConversionResult: StateFlow<ConversionResult?> = _manualConversionResult.asStateFlow()
+
+    /**
+     * T-5 — why the converter refused what is in the field, in Persian, or `null` when it accepted
+     * it.
+     *
+     * The refusal used to be invisible: `parseAmount(raw) ?: 0L` turned un-readable text into a real
+     * zero, and the screen then printed «صفر تومان تمام» — a plausible amount for input that carries
+     * no amount at all. An answer the app is not sure of is worse than no answer here, so the result
+     * stays `null` (the island, the words card and the save button all go quiet with it) and the
+     * reason is shown next to the digits instead.
+     */
+    private val _manualInputError = MutableStateFlow<String?>(null)
+    val manualInputError: StateFlow<String?> = _manualInputError.asStateFlow()
 
     // OCR scan state
     private val _isOcrScanning = MutableStateFlow(false)
@@ -203,6 +221,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val apiKeyValidation: StateFlow<ApiKeyValidation> = _apiKeyValidation.asStateFlow()
 
     val apiKeyStoredInPlaintext: Boolean get() = apiKeyManager.isPlaintextFallback
+
+    /**
+     * B-2 — whether the text the key field shows is the text the key store holds. A rejected edit
+     * lives in memory only, so the two can legitimately disagree, and a caller printing
+     * `GeminiKeyFormat.mask(apiKey)` must not present an unsaved half-key as the stored one. The
+     * field starts equal to `readKey()`, which is the stored key only when a user key exists; on a
+     * build that ships a packaged default the field shows a key this device never stored.
+     */
+    private val _isGeminiApiKeyFieldStored = MutableStateFlow(
+        apiKeyManager.hasUserStoredKey() || _geminiApiKey.value.isEmpty(),
+    )
+
+    val isGeminiApiKeyFieldStored: StateFlow<Boolean> = _isGeminiApiKeyFieldStored.asStateFlow()
 
     // Live voice
     private val _liveVoicePhase = MutableStateFlow(LiveVoicePhase.IDLE)
@@ -362,9 +393,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applyQuickAmount(deltaRial: Long) {
-        val raw = PersianNumberUtil.parseAmount(_manualInputText.value) ?: 0L
-        val current = if (_isInputRial.value) raw else raw * 10L
-        val next = (current + deltaRial).coerceAtLeast(0L)
+        val current = when (val reading = readManualInput(_manualInputText.value, _isInputRial.value)) {
+            is ManualInputReading.Accepted -> reading.rial
+            // An empty field is a genuine starting point: the chip sets the amount.
+            ManualInputReading.Empty -> 0L
+            // T-5 — this line used to be `parseAmount(raw) ?: 0L`, so a chip pressed on text the
+            // engine could not read produced an amount out of nothing. The field is left alone and
+            // the refusal is re-surfaced instead.
+            else -> {
+                recalculateManualConversion()
+                return
+            }
+        }
+        if (current > Long.MAX_VALUE - deltaRial) {
+            _manualConversionResult.value = null
+            _manualInputError.value = ManualInputOutOfRangeFa
+            return
+        }
+        val next = current + deltaRial
         _manualInputText.value = if (_isInputRial.value) next.toString() else (next / 10L).toString()
         recalculateManualConversion()
     }
@@ -384,17 +430,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearManualInput() {
         _manualInputText.value = ""
         _manualConversionResult.value = null
+        _manualInputError.value = null
     }
 
     private fun recalculateManualConversion() {
-        val raw = _manualInputText.value
-        if (raw.isBlank()) {
-            _manualConversionResult.value = null
-            return
+        when (val reading = readManualInput(_manualInputText.value, _isInputRial.value)) {
+            ManualInputReading.Empty -> {
+                // Kept exactly as it was: a blank field is nobody waiting for an answer, not a
+                // broken one, and it must not read «صفر تومان» either.
+                _manualConversionResult.value = null
+                _manualInputError.value = null
+            }
+
+            ManualInputReading.Unreadable -> {
+                _manualConversionResult.value = null
+                _manualInputError.value = ManualInputUnreadableFa
+            }
+
+            ManualInputReading.OutOfRange -> {
+                _manualConversionResult.value = null
+                _manualInputError.value = ManualInputOutOfRangeFa
+            }
+
+            is ManualInputReading.Accepted -> {
+                _manualInputError.value = null
+                _manualConversionResult.value = PersianNumberUtil.convertRialToToman(reading.rial)
+            }
         }
-        val parsedAmount = PersianNumberUtil.parseAmount(raw) ?: 0L
-        val rial = if (_isInputRial.value) parsedAmount else parsedAmount * 10L
-        _manualConversionResult.value = PersianNumberUtil.convertRialToToman(rial)
     }
 
     fun speakCurrentAmount() {
@@ -444,19 +506,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { historyRepository.clearAll() }
     }
 
-    /** A single tab-separated block, ready for the system share sheet or the clipboard. */
+    /**
+     * A single tab-separated block, ready for the system share sheet or the clipboard.
+     *
+     * T-6 — the تومان column is the whole-Toman part only, so a 5 Rial row exported as `0` with no
+     * trace of the residue. It gets its own column now.
+     *
+     * B-3 — the three money columns used to be `Long.toString()`, the one place in the app that
+     * printed an amount the user reads in Latin digits while every card beside it printed Persian
+     * ones. They now go through [persianMoneyFa], and only the money columns change glyph: the
+     * timestamp, the source and the notes are looked up rather than read as amounts, so they keep
+     * the characters that made them searchable.
+     */
     fun buildHistoryExport(items: List<HistoryItemEntity>): String {
         if (items.isEmpty()) return "هیچ تراکنشی برای خروجی گرفتن وجود ندارد."
-        val header = "زمان\tریال\tتومان\tبه حروف\tمنبع\tیادداشت"
+        val header = "زمان\tریال\tتومان\tباقی‌مانده ریال\tبه حروف\tمنبع\tیادداشت"
         val rows = items.joinToString("\n") { item ->
-            listOf(
-                exportDateFormat.format(java.util.Date(item.timestamp)),
-                item.rialAmount.toString(),
-                item.tomanAmount.toString(),
-                item.tomanWords,
-                item.type,
-                item.notes.orEmpty(),
-            ).joinToString("\t")
+            historyExportRowFa(exportDateFormat.format(java.util.Date(item.timestamp)), item)
         }
         return "گزارش تراکنش‌های ریال‌خوان\n$header\n$rows"
     }
@@ -537,13 +603,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val trimmed = key.filter { !it.isWhitespace() }
         _geminiApiKey.value = trimmed
         _apiKeyValidation.value = GeminiKeyFormat.validate(trimmed)
-        apiKeyManager.saveKey(trimmed)
+        // B-2 — `saveKey` used to run on every keystroke, so typing a key out wrote 39 partial
+        // values to the store and left the last half of them as the app's "saved key". Storage now
+        // advances only on what [apiKeyStoreDecision] accepts; a rejected edit stays in memory,
+        // where the field can still echo it.
+        when (apiKeyStoreDecision(trimmed)) {
+            ApiKeyStoreDecision.STORE -> {
+                apiKeyManager.saveKey(trimmed)
+                _isGeminiApiKeyFieldStored.value = true
+            }
+            // A deliberately blanked field is the user saying "no key", so nothing may survive it —
+            // the one write that is honest even though the value is not a key.
+            ApiKeyStoreDecision.CLEAR -> {
+                apiKeyManager.clear()
+                _isGeminiApiKeyFieldStored.value = true
+            }
+            // Half-typed or malformed: no write. The store keeps the last key it accepted, and the
+            // field knowingly differs from it — [isGeminiApiKeyFieldStored] says so instead of
+            // letting a caller mask the unsaved text as if it were stored.
+            ApiKeyStoreDecision.KEEP_STORED -> _isGeminiApiKeyFieldStored.value = false
+        }
     }
 
     fun clearGeminiApiKey() {
         apiKeyManager.clear()
         _geminiApiKey.value = ""
         _apiKeyValidation.value = ApiKeyValidation.Empty
+        _isGeminiApiKeyFieldStored.value = true
     }
 
     // ---- assistant --------------------------------------------------------
@@ -567,6 +653,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isChatLoading.value = true
 
         viewModelScope.launch {
+            // T-12 — read what the assistant may remember *before* this message is stored, so the
+            // prompt being sent cannot reach the model twice (once as a remembered turn, once as the
+            // new one). The DAO answers newest-first; a conversation is read oldest-first.
+            val remembered = chatTurnsOf(
+                chatRepository
+                    .getRecentMessages(CHAT_HISTORY_QUERY_ROWS)
+                    .first()
+                    .asReversed(),
+            )
             chatRepository.insertMessage(
                 ChatMessageEntity(
                     role = ChatMessageEntity.ROLE_USER,
@@ -580,6 +675,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "لطفاً تصویر این فیش یا چک را تحلیل و مبالغ ریال و تومان آن را استخراج کنید."
                 },
                 imageBase64 = image,
+                history = remembered,
             )
             _isChatLoading.value = false
             when (result) {
@@ -595,7 +691,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     chatRepository.insertMessage(
                         ChatMessageEntity(
                             role = ChatMessageEntity.ROLE_ASSISTANT,
-                            messageText = "⚠️ خطا: ${result.errorMessage}",
+                            // T-19 — still stored under the assistant role (that is the open defect);
+                            // this at least makes the row recognisable, so [chatTurnsOf] can refuse
+                            // to replay it as something the model said.
+                            messageText = CHAT_ERROR_PREFIX_FA + result.errorMessage,
                         ),
                     )
                 }
@@ -624,15 +723,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun startLiveVoice() {
         _liveVoiceError.value = null
         liveVoice.start()
-        viewModelScope.launch { liveVoice.phase.collect { _liveVoicePhase.value = it } }
-        viewModelScope.launch { liveVoice.level.collect { _liveVoiceLevel.value = it } }
-        viewModelScope.launch { liveVoice.error.collect { _liveVoiceError.value = it } }
+        liveVoiceCollectors.forEach { it.cancel() }
+        liveVoiceCollectors = listOf(
+            viewModelScope.launch { liveVoice.phase.collect { _liveVoicePhase.value = it } },
+            viewModelScope.launch { liveVoice.level.collect { _liveVoiceLevel.value = it } },
+            viewModelScope.launch { liveVoice.error.collect { _liveVoiceError.value = it } },
+        )
     }
 
     fun stopLiveVoice() {
         liveVoice.stop()
+        // T-23 — the three mirror collectors used to be launched on every `startLiveVoice()` and never
+        // cancelled, so a stop→restart stacked three more coroutines writing the same StateFlows for
+        // the life of the process. They are held and cancelled here instead.
+        liveVoiceCollectors.forEach { it.cancel() }
+        liveVoiceCollectors = emptyList()
         _liveVoicePhase.value = LiveVoicePhase.IDLE
         _liveVoiceLevel.value = 0f
+    }
+
+    private var liveVoiceCollectors: List<Job> = emptyList()
+
+    /**
+     * T-20 — «بستن» on the error banner closes the thing it names. Without this the dismissal could
+     * only be remembered by the screen, and the banner came back on its own the next time the tab was
+     * opened, which is not what a button called «close» promises.
+     */
+    fun dismissChatError() {
+        _chatError.value = null
     }
 
     val isLiveVoiceActive: Boolean get() = liveVoice.isActive
@@ -664,6 +782,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectCandidate(candidate: OcrCandidate) {
         _selectedCandidate.value = candidate
+        if (candidate.currencyUnit.isNullOrBlank()) {
+            // A missing unit is not a Rial unit. The engines now answer `null` when nothing on the
+            // receipt names one, and converting anyway would show the printed figure as if it were
+            // Rial — a silent ten-times error on a Toman receipt. Refuse and say why instead.
+            _manualConversionResult.value = null
+            _manualInputError.value = CANDIDATE_UNIT_UNKNOWN_FA
+            return
+        }
+        _manualInputError.value = null
         _manualConversionResult.value =
             PersianNumberUtil.convertRialToToman(candidate.amountInRial())
     }
@@ -723,8 +850,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _visionResult.value = null
     }
 
+    /**
+     * T-24 — the screen calls this when the assistant leaves the composition, and [onCleared] calls it
+     * on teardown. A request that nobody is waiting for still costs the key's quota.
+     */
+    fun cancelPendingChatRequest() {
+        geminiClient.cancelInFlight()
+        _isChatLoading.value = false
+    }
+
     override fun onCleared() {
         liveVoice.stop()
+        geminiClient.cancelInFlight()
         speechHelper.shutdown()
         super.onCleared()
     }
@@ -732,3 +869,142 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 /** The unit word `ReceiptOcrProcessor` and the vision model both report for a Toman figure. */
 private const val TomanUnitFa = "تومان"
+
+/** T-2 / T-4 — a candidate whose receipt never named a unit; the figure cannot be scaled. */
+internal const val CANDIDATE_UNIT_UNKNOWN_FA =
+    "واحد این مبلغ روی رسید نوشته نشده بود؛ مشخص کنید رسید ریال بود یا تومان."
+
+/** T-5 — the field holds something that does not read as an amount at all. */
+internal const val ManualInputUnreadableFa = "مبلغ قابل خواندن نیست"
+
+/** T-5 — the amount reads, but it is negative or too large for the engine to convert. */
+internal const val ManualInputOutOfRangeFa = "مبلغ خارج از محدوده است"
+
+/** What [readManualInput] made of the converter field. */
+internal sealed interface ManualInputReading {
+
+    /** Nothing typed: no answer, and no complaint either. */
+    data object Empty : ManualInputReading
+
+    /** The typed figure, in Rial, whatever unit the toggle is on. */
+    data class Accepted(val rial: Long) : ManualInputReading
+
+    /** Digits are present but the engine cannot read an amount out of them. */
+    data object Unreadable : ManualInputReading
+
+    /** Readable digits, but negative or past the range the converter can express. */
+    data object OutOfRange : ManualInputReading
+}
+
+/**
+ * T-5 — the one decision the manual converter makes about its input, kept Android-free and
+ * top-level so a plain JVM test can pin it down; [MainViewModel] only moves the answer into its
+ * state flows.
+ *
+ * `null` from [PersianNumberUtil.parseAmount] used to be folded into `?: 0L` at both call sites,
+ * which made un-readable text answer with «صفر تومان تمام» — indistinguishable from a real zero.
+ * A figure the app is not sure of is the one thing this screen may not print, so the failure is
+ * returned as a failure and the caller withholds the answer.
+ *
+ * The two other refusals are the ones that used to crash or wrap: a negative amount reaches
+ * `convertRialToToman`'s own `require`, and a Toman figure above Long.MAX_VALUE / 10 overflows the
+ * `* 10L` that the unit toggle puts in front of it.
+ */
+internal fun readManualInput(text: String, isInputRial: Boolean): ManualInputReading {
+    if (text.isBlank()) return ManualInputReading.Empty
+    val parsed = PersianNumberUtil.parseAmount(text) ?: return ManualInputReading.Unreadable
+    if (parsed < 0L) return ManualInputReading.OutOfRange
+    if (isInputRial) return ManualInputReading.Accepted(parsed)
+    if (parsed > Long.MAX_VALUE / 10L) return ManualInputReading.OutOfRange
+    return ManualInputReading.Accepted(parsed * 10L)
+}
+
+/**
+ * T-19 — the marker [MainViewModel.sendChatMessage] writes on a failed reply, kept as one constant so
+ * the row that gets stored and the row the conversation must never replay cannot drift apart.
+ */
+internal const val CHAT_ERROR_PREFIX_FA = "⚠️ خطا: "
+
+/**
+ * T-12 — more rows than the cap, because [chatTurnsOf] is allowed to drop some of them (a failed
+ * reply, a blank row, an unknown role). Reading exactly ten rows would hand the model fewer than the
+ * ten messages the assistant screen promises whenever one of them was an error.
+ */
+private const val CHAT_HISTORY_QUERY_ROWS = CHAT_HISTORY_MESSAGE_CAP * 2
+
+/**
+ * T-12 — stored chat rows turned into the roles Gemini itself accepts, oldest first, for
+ * [com.rialkhan.app.data.network.assembleConversationContents]. Pure and Android-free so a plain JVM
+ * test can pin it down. A row whose role is neither USER nor ASSISTANT is skipped, and so is an
+ * assistant row that really holds our own error banner (T-19): this app does not put its network
+ * failures into the model's mouth. A user row is never skipped for that marker, even if it carried
+ * one — those words are the user's, not a fabricated reply.
+ */
+internal fun chatTurnsOf(rows: List<ChatMessageEntity>): List<GeminiHistoryTurn> = rows.mapNotNull { row ->
+    val role = when (row.role) {
+        ChatMessageEntity.ROLE_USER -> GEMINI_ROLE_USER
+        ChatMessageEntity.ROLE_ASSISTANT -> GEMINI_ROLE_MODEL
+        else -> null
+    } ?: return@mapNotNull null
+    if (row.messageText.isBlank()) return@mapNotNull null
+    if (role == GEMINI_ROLE_MODEL && row.messageText.startsWith(CHAT_ERROR_PREFIX_FA)) {
+        return@mapNotNull null
+    }
+    GeminiHistoryTurn(role = role, text = row.messageText)
+}
+
+/**
+ * B-3 — the money rendering of an exported row: grouped by the engine, then given Persian glyphs.
+ *
+ * Exactly the pair `UiKit.persianAmount` wraps, taken from the engine side so the ViewModel gains no
+ * view dependency; the grouping and the glyph map themselves stay owned by [PersianNumberUtil]
+ * rather than being restated here.
+ */
+internal fun persianMoneyFa(value: Long): String =
+    PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(value))
+
+/**
+ * B-3 — one exported history row, pure and Android-free so a plain JVM test can pin *which* columns
+ * were allowed to change glyph. The three money figures follow the cards; the [timestamp] the caller
+ * formats, the words, the source and the notes are passed through untouched, because those are
+ * looked up rather than read as amounts.
+ */
+internal fun historyExportRowFa(timestamp: String, item: HistoryItemEntity): String = listOf(
+    timestamp,
+    persianMoneyFa(item.rialAmount),
+    persianMoneyFa(item.tomanAmount),
+    persianMoneyFa(item.rialAmount % 10L),
+    item.tomanWords,
+    item.type,
+    item.notes.orEmpty(),
+).joinToString("\t")
+
+/** What [MainViewModel.setGeminiApiKey] may do to the durable key store about one field value. */
+internal enum class ApiKeyStoreDecision {
+    /** A complete key in an accepted format: this is what becomes the stored value. */
+    STORE,
+
+    /** The field was blanked on purpose; «no key» must not be contradicted by a stored key. */
+    CLEAR,
+
+    /** Half-typed or malformed: nothing is written, and the last accepted key stays stored. */
+    KEEP_STORED,
+}
+
+/**
+ * B-2 — the single rule behind the key field: only a value [GeminiKeyFormat] calls complete may
+ * reach `SharedPreferences`.
+ *
+ * `saveKey` used to run on every keystroke, so typing a key out stored all 39 prefixes along the way
+ * and a user who gave up halfway left the app holding a key that cannot work, masked as if it could.
+ * A rejected edit is deliberately *not* treated as a deletion — deleting is the field going blank,
+ * or the «حذف کلید» button — because an unfinished edit must not destroy the key that still works;
+ * it simply never gets stored, and [MainViewModel.isGeminiApiKeyFieldStored] reports the resulting
+ * disagreement instead of hiding it. Kept free of Android so the register's acceptance criterion — a
+ * keystroke-by-keystroke typing run produces no write until the last character — is testable.
+ */
+internal fun apiKeyStoreDecision(value: String): ApiKeyStoreDecision = when {
+    value.isBlank() -> ApiKeyStoreDecision.CLEAR
+    GeminiKeyFormat.validate(value) is ApiKeyValidation.Valid -> ApiKeyStoreDecision.STORE
+    else -> ApiKeyStoreDecision.KEEP_STORED
+}

@@ -97,7 +97,11 @@ fun AdvancedInvoiceCard(
     val scope = rememberCoroutineScope()
 
     var discountText by remember { mutableStateOf("") }
-    var vatEnabled by remember { mutableStateOf(true) }
+    // T-10 — VAT used to default to *on*, so the «مبلغ قابل پرداخت» line read ten per cent above
+    // the amount the user had just typed, without anyone asking for tax. A pre-invoice that is
+    // silently ten per cent high is the same class of error this app exists to prevent, so the
+    // switch starts off and the customer decides.
+    var vatEnabled by remember { mutableStateOf(false) }
     var category by remember(expenseCategories) {
         mutableStateOf(expenseCategories.firstOrNull().orEmpty())
     }
@@ -110,11 +114,13 @@ fun AdvancedInvoiceCard(
     // glyphs as Latin numbers would fail and the discount would silently read back as zero.
     val percent = PersianNumberUtil.toEnglishDigits(discountText).toIntOrNull() ?: 0
     val percentInRange = percent in InvoiceMath.MinPercent..InvoiceMath.MaxPercent
-    val totals: InvoiceTotals? = if (percentInRange && baseRial >= 0L) {
-        InvoiceMath.calculate(baseRial = baseRial, discountPercent = percent, applyVat = vatEnabled)
-    } else {
-        null
-    }
+    // T-8 — the ceiling belongs in this guard as much as the sign does, and the whole guard now
+    // lives in [invoiceTotalsOrNull] where a plain JVM test can reach it: see the reason there.
+    val totals: InvoiceTotals? = invoiceTotalsOrNull(
+        baseRial = baseRial,
+        discountPercent = percent,
+        applyVat = vatEnabled,
+    )
     val invoiceText = totals?.let { buildInvoiceSummary(it, category) }.orEmpty()
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -166,6 +172,15 @@ fun AdvancedInvoiceCard(
                 if (baseRial < 0L) {
                     NoticeBanner(
                         text = "مبلغ پایهٔ فاکتور نمی‌تواند منفی باشد",
+                        tone = NoticeTone.Blocked,
+                    )
+                } else if (baseRial > InvoiceMath.MaxSupportedBaseRial) {
+                    // T-8 — the same notice component, with the engine's own wording for a figure it
+                    // cannot express (PersianNumberUtil.UNSUPPORTED_SCALE_MARKER). The totals are
+                    // withheld rather than estimated: a payable amount past the ceiling is a number
+                    // the app would have to invent.
+                    NoticeBanner(
+                        text = "مبلغ پایهٔ فاکتور خارج از محدوده است",
                         tone = NoticeTone.Blocked,
                     )
                 }
@@ -412,6 +427,36 @@ fun AdvancedInvoiceCard(
     }
 }
 
+/**
+ * T-8 — the invoice card's entire validity guard, as a pure function: the totals, or `null` when an
+ * input is outside what [InvoiceMath] accepts.
+ *
+ * The card used to write `if (percentInRange && baseRial >= 0L) InvoiceMath.calculate(...)` and
+ * [InvoiceMath.calculate] also `require`s `baseRial <= MaxSupportedBaseRial` (10^18 Rial) — it
+ * throws rather than clamp. Two presses of a zero-shortcut key carry the typed field past that
+ * ceiling, so the `IllegalArgumentException` landed inside composition and took the app down.
+ *
+ * Rejecting here instead means the card never asks the engine for a figure it would refuse: the
+ * totals block is withheld and the notice above it says so. Nothing is estimated, because a payable
+ * amount beyond the ceiling is a number the app would have to invent.
+ */
+internal fun invoiceTotalsOrNull(
+    baseRial: Long,
+    discountPercent: Int,
+    applyVat: Boolean,
+    vatRatePercent: Int = InvoiceMath.DefaultVatRatePercent,
+): InvoiceTotals? {
+    if (baseRial < 0L || baseRial > InvoiceMath.MaxSupportedBaseRial) return null
+    if (discountPercent !in InvoiceMath.MinPercent..InvoiceMath.MaxPercent) return null
+    if (vatRatePercent !in InvoiceMath.MinPercent..InvoiceMath.MaxPercent) return null
+    return InvoiceMath.calculate(
+        baseRial = baseRial,
+        discountPercent = discountPercent,
+        applyVat = applyVat,
+        vatRatePercent = vatRatePercent,
+    )
+}
+
 /** The discount shortcuts of the invoice card, kept next to the field they write into. */
 private val DiscountPercentPresets = listOf(0, 5, 10, 15, 20)
 
@@ -463,11 +508,14 @@ private fun rialText(rial: Long): String =
     "${PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rial))} ریال"
 
 /**
- * The Toman line of a Rial amount. `convertRialToToman` keeps an odd Rial as «.۵» instead of
- * dropping it, so a half-Toman invoice never shows as a whole one.
+ * The Toman line of a Rial amount. `convertRialToToman` keeps an odd Rial as a half-Toman decimal
+ * instead of dropping it, so a half-Toman invoice never shows as a whole one.
+ *
+ * T-27 — the decimal goes through [persianDecimalDigits]: the engine's machine string is `0.5` with
+ * an ASCII full stop, and Persian digits around a Latin separator read as a thousands mark.
  */
 private fun tomanText(rial: Long): String =
-    "${PersianNumberUtil.toPersianDigits(PersianNumberUtil.convertRialToToman(rial).formattedToman)} تومان"
+    "${persianDecimalDigits(PersianNumberUtil.convertRialToToman(rial).formattedToman)} تومان"
 
 private fun percentSuffix(percent: Int): String =
     "${PersianNumberUtil.toPersianDigits(percent.toString())}٪"

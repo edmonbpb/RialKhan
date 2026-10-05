@@ -59,6 +59,98 @@ data class GenerationConfig(
     @SerializedName("maxOutputTokens") val maxOutputTokens: Int = 2048
 )
 
+/**
+ * T-12 — PRD §4.3 promised «چت متنی عمیق» while every send was `contents = listOf(one message)` and
+ * `ChatDao.getRecentMessages` was never called. One remembered turn, already in the API's own role
+ * vocabulary so the network layer never has to know what Room stores; the ViewModel does that mapping
+ * and these two functions turn the result into `contents` without touching a socket.
+ */
+data class GeminiHistoryTurn(
+    val role: String,
+    val text: String
+)
+
+/** The only two roles `generateContent` accepts in `contents`; a turn with any other role is dropped. */
+const val GEMINI_ROLE_USER = "user"
+
+/** Gemini's own word for an assistant turn; "assistant" is not a role this endpoint recognises. */
+const val GEMINI_ROLE_MODEL = "model"
+
+/** T-12 — the cap the assistant screen prints: the last ten stored messages, i.e. five pairs. */
+const val CHAT_HISTORY_MESSAGE_CAP = 10
+
+/**
+ * T-12 — roughly how much remembered text may ride along in one request. A long chat of pasted
+ * receipts would otherwise grow every send forever (T-18 is about the money side of that). Going
+ * over it sheds the oldest remembered turns, and never fails the request.
+ */
+const val CHAT_HISTORY_CHAR_BUDGET = 8_000
+
+/**
+ * Pure: keeps the newest remembered turns and nothing else. Unknown roles and blank text go first,
+ * then everything past [maxTurns] from the end, then the oldest turns again while the payload is over
+ * [maxChars]. The newest turn survives even if it alone busts the budget — dropping the one thing the
+ * model still had would turn a long chat into a request with no context at all.
+ */
+fun trimConversationHistory(
+    history: List<GeminiHistoryTurn>,
+    maxTurns: Int = CHAT_HISTORY_MESSAGE_CAP,
+    maxChars: Int = CHAT_HISTORY_CHAR_BUDGET
+): List<GeminiHistoryTurn> {
+    val usable = history
+        .filter { it.role == GEMINI_ROLE_USER || it.role == GEMINI_ROLE_MODEL }
+        .filter { it.text.isNotBlank() }
+        .takeLast(maxTurns.coerceAtLeast(0))
+
+    val kept = ArrayList<GeminiHistoryTurn>()
+    var used = 0
+    for (turn in usable.asReversed()) {
+        if (kept.isNotEmpty() && used + turn.text.length > maxChars) break
+        kept.add(turn)
+        used += turn.text.length
+    }
+    return kept.asReversed()
+}
+
+/**
+ * Pure: the whole `contents` array of one chat send — remembered turns in chronological order, then
+ * the message being sent now. Turns that end up beside another of the same role (an error row dropped
+ * out of the middle leaves two user turns in a row) are merged into that content as extra parts
+ * instead of producing two consecutive `user` contents, because an alternating transcript is what the
+ * documented shape asks for.
+ */
+fun assembleConversationContents(
+    history: List<GeminiHistoryTurn>,
+    prompt: String,
+    imageBase64: String? = null,
+    imageMimeType: String = "image/jpeg"
+): List<GeminiContent> {
+    val contents = mutableListOf<GeminiContent>()
+    for (turn in trimConversationHistory(history)) {
+        contents.appendTurnContent(turn.role, listOf(GeminiPart.TextPart(turn.text)))
+    }
+
+    val currentParts = mutableListOf<GeminiPart>()
+    if (!imageBase64.isNullOrBlank()) {
+        currentParts.add(GeminiPart.InlineDataPart(InlineData(imageMimeType, imageBase64)))
+    }
+    currentParts.add(GeminiPart.TextPart(prompt))
+    contents.appendTurnContent(GEMINI_ROLE_USER, currentParts)
+
+    return contents
+}
+
+/** Appends one turn, folding it into the trailing content when the roles already match. */
+private fun MutableList<GeminiContent>.appendTurnContent(role: String, parts: List<GeminiPart>) {
+    val previous = lastOrNull()
+    if (previous != null && previous.role == role) {
+        removeAt(lastIndex)
+        add(previous.copy(parts = previous.parts + parts))
+    } else {
+        add(GeminiContent(role = role, parts = parts))
+    }
+}
+
 // Response Models
 data class GeminiResponseBody(
     @SerializedName("candidates") val candidates: List<GeminiCandidate>?,
@@ -211,13 +303,14 @@ class GeminiClient(
         prompt: String,
         imageBase64: String? = null,
         imageMimeType: String = "image/jpeg",
-        model: String = DEFAULT_MODEL
+        model: String = DEFAULT_MODEL,
+        history: List<GeminiHistoryTurn> = emptyList()
     ): GeminiResult = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext GeminiResult.Error("کلید API جِمینای تعریف نشده است. لطفاً در بخش تنظیمات کلید معتبر وارد کنید.")
         }
 
-        val json = gson.toJson(buildFinancialRequest(prompt, imageBase64, imageMimeType))
+        val json = gson.toJson(buildFinancialRequest(prompt, imageBase64, imageMimeType, history))
         val tried = mutableListOf(model)
         val first = postGenerate(apiKey, model, json)
 
@@ -241,16 +334,14 @@ class GeminiClient(
     private fun buildFinancialRequest(
         prompt: String,
         imageBase64: String?,
-        imageMimeType: String
+        imageMimeType: String,
+        history: List<GeminiHistoryTurn>
     ): GeminiRequestBody {
-        val parts = mutableListOf<GeminiPart>()
-        if (!imageBase64.isNullOrBlank()) {
-            parts.add(GeminiPart.InlineDataPart(InlineData(imageMimeType, imageBase64)))
-        }
-        parts.add(GeminiPart.TextPart(prompt))
-
+        // T-12 — this is where the statelessness lived: a hand-built single `user` content, whatever
+        // the conversation already held. The remembered turns now ride in front of the new message,
+        // and a receipt scan (which passes no history) still produces exactly one content as before.
         return GeminiRequestBody(
-            contents = listOf(GeminiContent(role = "user", parts = parts)),
+            contents = assembleConversationContents(history, prompt, imageBase64, imageMimeType),
             systemInstruction = GeminiSystemInstruction(
                 parts = listOf(GeminiPart.TextPart(FINANCIAL_SYSTEM_INSTRUCTION))
             ),
@@ -285,12 +376,33 @@ class GeminiClient(
         )
     }
 
+    @Volatile
+    private var inFlight: okhttp3.Call? = null
+
+    /**
+     * T-24 — every request goes through here, so this is the one place a socket can be handed back.
+     * It used to be abandoned: leaving the assistant screen left `execute()` running to completion,
+     * the tokens were spent and the answer had nowhere to go. The call is held so a dispose path can
+     * cancel it, and cleared in a `finally` so a failure cannot leave a dead call registered.
+     */
     private fun executeCall(request: Request): RawCall = try {
-        networkManager.getClient().newCall(request).execute().use { response ->
-            RawCall(code = response.code, body = response.body?.string().orEmpty())
+        val call = networkManager.getClient().newCall(request)
+        inFlight = call
+        try {
+            call.execute().use { response ->
+                RawCall(code = response.code, body = response.body?.string().orEmpty())
+            }
+        } finally {
+            inFlight = null
         }
     } catch (e: Exception) {
         RawCall(code = null, body = "", transport = e)
+    }
+
+    /** Cancels the request this client is holding, if any. Safe to call when nothing is running. */
+    fun cancelInFlight() {
+        inFlight?.cancel()
+        inFlight = null
     }
 
     /** Turns one raw call into the truth: the API's own words, never a generic sentence. */

@@ -13,6 +13,7 @@ import com.rialkhan.app.domain.engine.PersianNumberUtil
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
 
 /**
  * موتور آفلاین پردازش OCR رسید بانکی و فاکتور فروشگاهی با Google ML Kit
@@ -67,8 +68,97 @@ class ReceiptOcrProcessor(
             "Payment"
         )
 
-        // واحدهای پول
-        private val CURRENCY_UNITS = listOf("ریال", "تومان", "Rial", "Rials", "RLS", "Toman", "Tomans", "TMN", "IRR")
+        // واحدهای پول، دو دستهٔ معنایی و جدا. تفکیک عمداً معنایی است نه الفبایی: «Toman» و «TMN»
+        // لاتین‌اند ولی تومان‌اند، و هم‌دسته کردنِ آن‌ها با «غیرتومان» یک مبلغِ لاتین‌برچسبِ تومان را
+        // ریال می‌کرد — یعنی همان عدد، ده‌برابر کوچک‌تر، با کاملِ اطمینان.
+        val TOMAN_UNIT_TOKENS = listOf("تومان", "Toman", "Tomans", "TMN")
+        val RIAL_UNIT_TOKENS = listOf("ریال", "Rial", "Rials", "RLS", "IRR")
+
+        /** همان دو واژه‌ای که [OcrCandidate.currencyUnit] می‌گیرد؛ سومین حالت `null` (نامشخص) است. */
+        const val TOMAN_UNIT_FA = "تومان"
+        const val RIAL_UNIT_FA = "ریال"
+
+        /**
+         * نزدیک‌ترین واژهٔ واحدِ پول به این رقم، و تنها همین را می‌گوید.
+         *
+         * قاعده، به همین سادگی و بی‌هیچ تقدمِ ساختگی:
+         *  ۱) خطی که رقم در آن است (`anchorLineIndex`) از همهٔ خطوط نزدیک‌تر است؛
+         *  ۲) در همان خط، واژه‌ای که به رقم نزدیک‌تر است برنده است؛
+         *  ۳) دو واژهٔ متفاوت در یک فاصله (مثلاً «ریال» در خط بالا و «تومان» در خط پایین) → `null`؛
+         *  ۴) هیچ واژه‌ای نبود → `null`.
+         *
+         * `null` یعنی واحد نامشخص، و مصرف‌کننده موظف است بپرسد؛ نبودِ شاهد هرگز «ریال» خوانده
+         * نمی‌شود. مسیر بینایی ماشین هم همین واژه‌نامه و همین قاعدۀ «نزدیک‌ترین» را از متنِ رسید
+         * می‌پرسد ([ReceiptVisionScanner.decideAmountUnit]) تا دو موتور یک‌جا حرف نزنند — این یک
+         * تابع خالصِ واژه‌ای است، نه باهوش‌تر کردنِ موتور آفلاین.
+         */
+        fun nearestUnitIn(amountText: String, lines: List<String>, anchorLineIndex: Int = 0): String? {
+            if (lines.isEmpty()) return null
+            val anchor = anchorLineIndex.coerceIn(0, lines.lastIndex)
+            val hits = mutableListOf<UnitHit>()
+            lines.forEachIndexed { index, line ->
+                // فاصلۀ خط: خودِ خطِ رقم صفر و هر خطِ دیگر به اندازۀ فاصلۀ خطی‌اش. فاصلۀ نویسه‌ای
+                // تنها در خطِ رقم معنا دارد، پس برای همسایه‌ها مقدارِ منفی می‌رود و بی‌اثر می‌ماند.
+                val isAnchorLine = index == anchor
+                val amountIndex = if (isAnchorLine) amountIndexIn(line, amountText) else -1
+                collectUnitHits(line, if (isAnchorLine) 0 else abs(index - anchor), amountIndex, hits)
+            }
+            if (hits.isEmpty()) return null
+            val best = hits.minWithOrNull(
+                compareBy<UnitHit> { it.lineDistance }.thenBy { it.charDistance }
+            ) ?: return null
+            val tied = hits.filter { it.lineDistance == best.lineDistance && it.charDistance == best.charDistance }
+                .map { it.unit }
+                .distinct()
+            return if (tied.size == 1) tied.first() else null
+        }
+
+        private fun amountIndexIn(line: String, amountText: String): Int {
+            val direct = line.indexOf(amountText)
+            if (direct >= 0) return direct
+            // رقم‌های رسید ممکن است فارسی باشند و `formattedText` لاتین؛ نرمال‌سازی نویسه‌به‌نویسه است،
+            // پس همان خانۀ رقم در رشتهٔ نرمال هم‌جاست. پیدا نشد → منفی، فاصلۀ نویسه‌ای بی‌اثر می‌شود.
+            return PersianNumberUtil.toEnglishDigits(line).indexOf(amountText)
+        }
+
+        private fun collectUnitHits(line: String, lineDistance: Int, amountIndex: Int, into: MutableList<UnitHit>) {
+            if (line.isEmpty()) return
+            for (unit in TOMAN_UNIT_TOKENS) collectUnitHitsOf(line, unit, TOMAN_UNIT_FA, lineDistance, amountIndex, into)
+            for (unit in RIAL_UNIT_TOKENS) collectUnitHitsOf(line, unit, RIAL_UNIT_FA, lineDistance, amountIndex, into)
+        }
+
+        private fun collectUnitHitsOf(
+            line: String,
+            token: String,
+            unit: String,
+            lineDistance: Int,
+            amountIndex: Int,
+            into: MutableList<UnitHit>,
+        ) {
+            var from = 0
+            while (true) {
+                val at = line.indexOf(token, from, ignoreCase = true)
+                if (at < 0) return
+                if (isWholeWord(line, at, token)) {
+                    into += UnitHit(lineDistance, if (amountIndex < 0) 0 else abs(at - amountIndex), unit)
+                }
+                from = at + token.length
+            }
+        }
+
+        /**
+         * واژهٔ لاتین باید واژهٔ کامل باشد: «MATERIAL» با «Rial» هم‌خوانی بی‌ربط می‌گیرد و واحدِ ساختگی
+         * به رقم می‌چسباند. واژه‌های فارسی این قید را نمی‌گیرند، چون مرزواژۀ `\b` روی خطِ فارسی در
+         * جاوا قابل‌اتکا نیست و «ریال» را هم می‌تواند رد کند.
+         */
+        private fun isWholeWord(line: String, at: Int, token: String): Boolean {
+            if (!token.all { it.code < 128 }) return true
+            val before = line.getOrNull(at - 1)
+            val after = line.getOrNull(at + token.length)
+            return !isLatinAlnum(before) && !isLatinAlnum(after)
+        }
+
+        private fun isLatinAlnum(c: Char?): Boolean = c != null && c.code < 128 && c.isLetterOrDigit()
 
         /**
          * بررسی ۱۶ رقمی بودن شماره کارت بانکی
@@ -335,13 +425,13 @@ class ReceiptOcrProcessor(
     ): OcrCandidate {
         var confidence = 10 // امتیاز پایه برای مبلغ معتبر
         var detectedLabel: String? = null
-        var detectedUnit: String? = "ریال"
 
         val currentLineText = sanitizedLines[lineIndex].originalLine.rawText
         val prevLineText = sanitizedLines.getOrNull(lineIndex - 1)?.originalLine?.rawText ?: ""
         val nextLineText = sanitizedLines.getOrNull(lineIndex + 1)?.originalLine?.rawText ?: ""
 
-        val neighborhood = listOf(currentLineText, prevLineText, nextLineText)
+        // پنجرۀ واحد: خطِ رقم در وسط، تا فاصلۀ خطیِ هر واژه درست شمرده شود.
+        val neighborhood = listOf(prevLineText, currentLineText, nextLineText)
 
         // ۱. بررسی مجاورت با کلیدواژه‌های مبلغ (اولویت اول: همان خط، اولویت دوم: همسایه)
         var kwFound = false
@@ -369,14 +459,14 @@ class ReceiptOcrProcessor(
             }
         }
 
-        // ۲. بررسی مجاورت با واحدهای پول (+۳۰ امتیاز)
-        for (unit in CURRENCY_UNITS) {
-            val foundUnit = neighborhood.any { it.contains(unit, ignoreCase = true) }
-            if (foundUnit) {
-                confidence += 30
-                detectedUnit = if (unit.contains("تومان", ignoreCase = true)) "تومان" else "ریال"
-                break
-            }
+        // ۲. واحدِ پول: نزدیک‌ترین واژه به رقم (+۳۰ امتیاز).
+        // پیش از این نخستین واژهٔ فهرست برنده بود و «ریال» اول فهرست بود، پس هر مجاورتی که هر دو
+        // واژه را داشت ریال می‌شد؛ و چون «Toman» لاتین «تومان» نداشت، مبلغِ لاتین‌برچسبِ تومان هم
+        // ریال خوانده می‌شد. حالا nearestUnitIn نزدیک‌ترین را می‌گیرد و در تساوی چیزی نمی‌گوید —
+        // یعنی null، که یعنی نامشخص، نه ریال.
+        val detectedUnit = nearestUnitIn(formattedText, neighborhood, anchorLineIndex = 1)
+        if (detectedUnit != null) {
+            confidence += 30
         }
 
         // ۳. بررسی بزرگی قلم یا مساحت کادر (+۲۰ امتیاز)
@@ -417,5 +507,12 @@ class ReceiptOcrProcessor(
     private data class SanitizedLine(
         val originalLine: ParsedLine,
         val sanitizedText: String
+    )
+
+    /** یک شاهدِ واحد: فاصلۀ خطی، فاصلۀ نویسه‌ای در خطِ رقم، و خودِ واحد. */
+    private data class UnitHit(
+        val lineDistance: Int,
+        val charDistance: Int,
+        val unit: String
     )
 }

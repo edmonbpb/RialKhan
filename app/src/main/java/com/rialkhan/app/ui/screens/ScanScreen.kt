@@ -1,8 +1,14 @@
 package com.rialkhan.app.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -26,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -59,12 +66,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.mapper.toHistoryItemEntity
 import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.vision.AmountUnit
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptReading
 import com.rialkhan.app.domain.vision.VisionScanResult
@@ -81,6 +90,7 @@ import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
+import com.rialkhan.app.ui.theme.ThemeColors
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ImageEncoder
@@ -128,6 +138,18 @@ fun ScanScreen(
     var isListingLocalNumbers by remember { mutableStateOf(false) }
 
     /**
+     * T-11 — PRD.md §4.1 promised camera scanning, but nothing in the app ever asked for CAMERA:
+     * [ReceiptCameraPreview] could only print its red "give the permission" banner above a shutter
+     * that the missing grant itself had disabled. The state is local on purpose, exactly like the
+     * microphone's in `AssistantScreen`, because a permission the screen owns is a permission the
+     * screen can re-read the moment the dialog or the settings page closes.
+     */
+    val activity = context as? Activity
+    var cameraGranted by remember { mutableStateOf(cameraIsGranted(context)) }
+    var cameraRationaleAvailable by remember { mutableStateOf<Boolean?>(null) }
+    val cameraAction = cameraPermissionActionOf(cameraGranted, cameraRationaleAvailable)
+
+    /**
      * The frame the last capture produced. The offline case needs it a second time: the vision
      * scanner returns the local *amount* but not the local *rival numbers*, and the candidate list
      * has to come from the same engine that produced the amount.
@@ -141,11 +163,20 @@ fun ScanScreen(
     // engine, which genuinely is not sure between the numbers it found.
     val showCandidates = reading?.engine == ReadingEngine.LocalMlKit && candidates.size > 1
 
-    val headline = remember(reading, selectedCandidate, conversionResult, showCandidates) {
+    /**
+     * T-4 — the unit the engines could not decide, and the user's answer to exactly that question.
+     * «نامشخص» is not «ریال»: nothing is multiplied, and nothing is stored, until someone says which
+     * unit this receipt was printed in. Reset with the reading (and with a new picked number), so an
+     * answer given for one receipt cannot leak into the next one.
+     */
+    var declaredUnitToman by remember(reading, selectedCandidate) { mutableStateOf<Boolean?>(null) }
+
+    val headline = remember(reading, selectedCandidate, conversionResult, showCandidates, declaredUnitToman) {
         buildScanHeadline(
             reading = reading,
             picked = if (showCandidates) selectedCandidate else null,
             pickedConversion = conversionResult,
+            declaredUnitToman = declaredUnitToman,
         )
     }
 
@@ -195,6 +226,43 @@ fun ScanScreen(
         }
     }
 
+    // T-11 — the same contract the microphone uses: ask through the system dialog, then believe the
+    // answer. A denial is read back from `shouldShowRequestPermissionRationale`, which is the only
+    // thing that tells this screen whether the OS is still willing to show the dialog at all.
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        cameraGranted = granted
+        cameraRationaleAvailable = if (granted) {
+            null
+        } else {
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        }
+        if (!granted) scope.launch { snackbarHostState.showSnackbar(CameraPermissionRefusedFa) }
+    }
+
+    // The settings page is launched for a result, not fire-and-forget: coming back from it is the
+    // one moment the grant can change with no dialog ever appearing, so it gets re-read.
+    val appSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        cameraGranted = cameraIsGranted(context)
+        if (cameraGranted) scope.launch { snackbarHostState.showSnackbar(CameraPermissionGrantedFa) }
+    }
+
+    fun openCameraAppSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        )
+        // A ROM that has no per-app page must take the screen down no more than a dead sensor may.
+        try {
+            appSettingsLauncher.launch(intent)
+        } catch (error: Exception) {
+            scope.launch { snackbarHostState.showSnackbar(AppSettingsPageFailedFa) }
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(modifier = modifier.fillMaxSize()) {
             Column(
@@ -237,6 +305,9 @@ fun ScanScreen(
 
                 ReceiptCameraPreview(
                     active = true,
+                    // Read here rather than inside the preview, so binding the sensor follows the same
+                    // answer the button below is acting on.
+                    granted = cameraGranted,
                     torchOn = torchOn,
                     onTorchChanged = { torchOn = it },
                     // The helper hands over an upright frame, so the residual rotation is zero and
@@ -248,6 +319,17 @@ fun ScanScreen(
                 )
 
                 Spacer(modifier = Modifier.height(Space.Large))
+
+                if (cameraAction != CameraPermissionAction.None) {
+                    CameraPermissionGate(
+                        action = cameraAction,
+                        onRequest = {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        onOpenSettings = { openCameraAppSettings() },
+                    )
+                    Spacer(modifier = Modifier.height(Space.Large))
+                }
 
                 GlassCard(
                     modifier = Modifier
@@ -297,8 +379,14 @@ fun ScanScreen(
                         showCandidates = showCandidates,
                         candidates = candidates,
                         selected = selectedCandidate,
+                        declaredUnitToman = declaredUnitToman,
+                        onUnitChosen = { declaredUnitToman = it },
                         onSelectCandidate = { viewModel.selectCandidate(it) },
-                        onSpeak = { text -> viewModel.speechHelper.speak(text) },
+                        // T-14 — PRD §4.4 says chime-first for every spoken reading, and the manual
+                        // screen already does exactly that. The scan path called the bare `speak()`, so
+                        // the two frequencies that tell a blind or distracted user «a reading is about to
+                        // start» were missing on the one screen where the amount arrives unexpectedly.
+                        onSpeak = { text -> viewModel.speechHelper.speakWithChime(text) },
                         onGoTo = { screen -> viewModel.setScreen(screen) },
                         onRescan = {
                             viewModel.clearVisionResult()
@@ -311,6 +399,10 @@ fun ScanScreen(
                     Button(
                         onClick = {
                             val amount = headline ?: return@Button
+                            // T-4 — an undecided unit is not a savable reading. The stored row would
+                            // carry a Rial figure the machine never earned, and history is where a
+                            // ten-times error keeps being read aloud.
+                            if (amount.unitNeedsAChoice) return@Button
                             scope.launch {
                                 viewModel.historyRepository.insertItem(
                                     amount.conversion.toHistoryItemEntity(
@@ -325,7 +417,7 @@ fun ScanScreen(
                                 snackbarHostState.showSnackbar(SavedToHistoryFa)
                             }
                         },
-                        enabled = headline != null,
+                        enabled = headline != null && !headline.unitNeedsAChoice,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
@@ -344,7 +436,7 @@ fun ScanScreen(
                         )
                         Spacer(modifier = Modifier.width(Space.Small))
                         Text(
-                            text = SaveFa,
+                            text = if (headline?.unitNeedsAChoice == true) SaveNeedsUnitFa else SaveFa,
                             fontSize = fs(16),
                             fontWeight = FontWeight.Bold,
                         )
@@ -409,6 +501,55 @@ private fun IdleScanCard() {
 }
 
 /**
+ * T-11 — the control the screen never had: one real, tappable button in front of the banner. It
+ * opens the system dialog while the OS is still willing to show it, and the app's own settings page
+ * once a denial has closed the dialog for good. Nothing is claimed here: with the grant missing the
+ * shutter stays disabled and the reason stays on screen.
+ */
+@Composable
+private fun CameraPermissionGate(
+    action: CameraPermissionAction,
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Space.Small),
+    ) {
+        NoticeBanner(text = cameraPermissionNoticeFa(action), tone = NoticeTone.Blocked)
+        Button(
+            onClick = {
+                if (action == CameraPermissionAction.OpenSettings) onOpenSettings() else onRequest()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinTouchTarget),
+            shape = RoundedCornerShape(Radius.Large),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.primary,
+                contentColor = palette.onPrimary,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CameraAlt,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(Space.Small))
+            Text(
+                text = cameraPermissionLabelFa(action),
+                fontSize = fs(15),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                lineHeight = fs(21),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
  * Everything the screen says about one finished scan. The failure wording comes from the scanner's
  * own maps, so a failure is reported as a failure and never folded into an empty success.
  */
@@ -420,6 +561,8 @@ private fun VisionOutcome(
     showCandidates: Boolean,
     candidates: List<OcrCandidate>,
     selected: OcrCandidate?,
+    declaredUnitToman: Boolean?,
+    onUnitChosen: (Boolean) -> Unit,
     onSelectCandidate: (OcrCandidate) -> Unit,
     onSpeak: (String) -> Unit,
     onGoTo: (AppScreen) -> Unit,
@@ -474,13 +617,19 @@ private fun VisionOutcome(
                 title = amount.labelFa,
                 subtitle = "$EngineLabelFa: ${amount.engineLabelFa}",
             ) {
-                BadgeRow(amount.reportedUnitFa?.let { "$ReportedUnitFa: $it" })
+                BadgeRow(amount.unitBadgeFa)
                 PersianAmountCard(
                     result = amount.conversion,
                     palette = palette,
                     warning = amount.reportedUnitNoticeFa,
                     onSpeak = onSpeak,
                 )
+                // T-4 — an undecided unit is asked, not assumed, and the answer stays changeable.
+                // Until it is answered the figure below is the printed number only, and the save
+                // control stays out of reach.
+                if (amount.unitIsUndecided) {
+                    UnitChoiceRow(declaredUnitToman = declaredUnitToman, onUnitChosen = onUnitChosen)
+                }
                 // The few fields the engine is allowed to name beside the amount; each one wraps, so
                 // none of them is a fixed-height row that clips at 130% font scale.
                 reading?.let { receipt ->
@@ -529,6 +678,72 @@ private fun BadgeRow(text: String?) {
             fontWeight = FontWeight.Medium,
             color = palette.primary,
             lineHeight = fs(18),
+        )
+    }
+}
+
+/**
+ * The one question the engines are not allowed to answer for the user: which unit this receipt was
+ * printed in. Both answers are on screen at once, each at least [MinTouchTarget] tall, and the one
+ * already chosen is filled so a wrong tap is visible and correctable. Nothing here is multiplied
+ * until a tap happens — see [buildScanHeadline].
+ */
+@Composable
+private fun UnitChoiceRow(
+    declaredUnitToman: Boolean?,
+    onUnitChosen: (Boolean) -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Space.Small),
+    ) {
+        NoticeBanner(text = UnitUndecidedQuestionFa, tone = NoticeTone.Warn)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.Small),
+        ) {
+            UnitChoiceButton(
+                label = UnitChoiceTomanFa,
+                chosen = declaredUnitToman == true,
+                onClick = { onUnitChosen(true) },
+                palette = palette,
+                modifier = Modifier.weight(1f),
+            )
+            UnitChoiceButton(
+                label = UnitChoiceRialFa,
+                chosen = declaredUnitToman == false,
+                onClick = { onUnitChosen(false) },
+                palette = palette,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnitChoiceButton(
+    label: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    palette: ThemeColors,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = MinTouchTarget),
+        shape = RoundedCornerShape(Radius.Medium),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (chosen) palette.primary else palette.surface.copy(alpha = 0.55f),
+            contentColor = if (chosen) palette.onPrimary else palette.onSurface,
+        ),
+    ) {
+        Text(
+            text = label,
+            fontSize = fs(13),
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            lineHeight = fs(19),
         )
     }
 }
@@ -741,47 +956,107 @@ private fun CandidateChips(
     }
 }
 
-/** The one amount the screen announces: the model's decision, or the number the user picked. */
+/**
+ * The one amount the screen announces: the model's decision, or the number the user picked.
+ *
+ * [unitIsUndecided] is the honest third state — the engine did not name the unit — and
+ * [unitNeedsAChoice] adds the user's silence to it. While that holds, [conversion] is only the
+ * printed figure read as Rial, the badge says «نامشخص», and the save control stays disabled.
+ */
 private data class ScanHeadline(
     val conversion: ConversionResult,
     val labelFa: String,
     val engineLabelFa: String,
-    val reportedUnitFa: String?,
+    val unitBadgeFa: String,
     val reportedUnitNoticeFa: String?,
     val notesFa: String,
+    val unitIsUndecided: Boolean,
+    val unitNeedsAChoice: Boolean,
 )
 
 private fun buildScanHeadline(
     reading: ReceiptReading?,
     picked: OcrCandidate?,
     pickedConversion: ConversionResult?,
-): ScanHeadline? {
-    val pickedUnitIsToman = picked?.currencyUnit?.contains(TomanUnitFa) == true
-    return if (picked != null && pickedConversion != null) {
+    declaredUnitToman: Boolean?,
+): ScanHeadline? = when {
+    picked != null && pickedConversion != null -> {
+        val reportedUnitFa = picked.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
+        val reportedIsToman = reportedUnitFa?.contains(TomanUnitFa) == true
+        val reportedIsRial = reportedUnitFa?.contains(RialUnitFa) == true
+        // A candidate with no unit word is an undecided candidate: [MainViewModel.selectCandidate]
+        // folds that null into Rial, so the Toman answer is applied to the printed number here and
+        // the stored row is the one the user actually confirmed.
+        val unitWasReported = reportedIsToman || reportedIsRial
+        val unitIsToman = if (unitWasReported) reportedIsToman else declaredUnitToman == true
+        val conversion = if (!unitWasReported && unitIsToman) {
+            PersianNumberUtil.convertRialToToman(picked.amount * 10L)
+        } else {
+            pickedConversion
+        }
         ScanHeadline(
-            conversion = pickedConversion,
+            conversion = conversion,
             labelFa = HeadlinePickedFa,
             engineLabelFa = ReadingEngine.LocalMlKit.labelFa,
-            reportedUnitFa = picked.currencyUnit,
-            reportedUnitNoticeFa = if (pickedUnitIsToman) TomanReportedNoticeFa else null,
-            notesFa = "$HistoryNotesPrefixFa$OfflineEngineLabelFa",
+            unitBadgeFa = unitBadgeFa(reportedUnitFa, if (unitWasReported) null else declaredUnitToman),
+            reportedUnitNoticeFa = when {
+                unitWasReported && unitIsToman -> TomanReportedNoticeFa
+                unitWasReported -> null
+                else -> chosenUnitNotice(declaredUnitToman)
+            },
+            notesFa = "$HistoryNotesPrefixFa$OfflineEngineLabelFa" +
+                declaredUnitNote(unitWasReported, declaredUnitToman),
+            unitIsUndecided = !unitWasReported,
+            unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
         )
-    } else if (reading != null) {
+    }
+
+    reading != null -> {
+        val unitWasReported = !reading.unitIsUnknown
+        val unitIsToman = if (unitWasReported) reading.amountMayBeToman else declaredUnitToman == true
         ScanHeadline(
-            conversion = PersianNumberUtil.convertRialToToman(reading.amountAsRial()),
+            conversion = PersianNumberUtil.convertRialToToman(reading.amountAsRial(unitIsToman)),
             labelFa = HeadlineMainFa,
             engineLabelFa = reading.engine.labelFa,
-            reportedUnitFa = reading.reportedUnitFa,
-            reportedUnitNoticeFa = if (reading.amountMayBeToman) TomanReportedNoticeFa else null,
+            unitBadgeFa = unitBadgeFa(reading.reportedUnitFa, if (unitWasReported) null else declaredUnitToman),
+            reportedUnitNoticeFa = when {
+                unitWasReported && unitIsToman -> TomanReportedNoticeFa
+                unitWasReported -> null
+                else -> chosenUnitNotice(declaredUnitToman)
+            },
             notesFa = buildString {
                 append(HistoryNotesPrefixFa)
                 append(reading.engine.labelFa)
                 reading.storeName?.let { append(" — $it") }
+                append(declaredUnitNote(unitWasReported, declaredUnitToman))
             },
+            unitIsUndecided = !unitWasReported,
+            unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
         )
-    } else {
-        null
     }
+
+    else -> null
+}
+
+/** The badge line. An unanswered unit is printed as unanswered, never as a silent «ریال». */
+private fun unitBadgeFa(reportedUnitFa: String?, declaredUnitToman: Boolean?): String = when {
+    declaredUnitToman == true -> "$ChosenUnitFa: $TomanUnitFa"
+    declaredUnitToman == false -> "$ChosenUnitFa: $RialUnitFa"
+    else -> "$ReportedUnitFa: ${reportedUnitFa ?: UnknownUnitFa}"
+}
+
+/** What the screen says about the unit once the user named it (and while they have not). */
+private fun chosenUnitNotice(declaredUnitToman: Boolean?): String = when (declaredUnitToman) {
+    true -> TomanChosenNoticeFa
+    false -> RialChosenNoticeFa
+    null -> UnitUndecidedNoticeFa
+}
+
+/** A history note that records a human answer; nothing is appended when the engine was sure. */
+private fun declaredUnitNote(unitWasReported: Boolean, declaredUnitToman: Boolean?): String = when {
+    unitWasReported || declaredUnitToman == null -> ""
+    declaredUnitToman -> "$UnitChosenNoteFa$TomanUnitFa"
+    else -> "$UnitChosenNoteFa$RialUnitFa"
 }
 
 /**
@@ -800,9 +1075,13 @@ private fun VisionScanResult.reportedReading(): ReceiptReading? = when (this) {
  * [ReceiptReading.amountRial] is the number the engine *reported*, deliberately un-converted. A
  * receipt written in Toman is ten times smaller in Rial figures, so the multiplication happens here
  * and is said out loud — the same 10x class of money error the candidate path fixed in the view model.
+ *
+ * The caller decides [unitIsToman] and only ever gets it from a unit the engine named or a unit the
+ * user chose. An undecided unit is never silently multiplied and never silently left alone: the
+ * screen asks (see [UnitChoiceRow]) and the raw figure is shown as what it is, a printed number.
  */
-private fun ReceiptReading.amountAsRial(): Long =
-    if (amountMayBeToman) amountRial * 10L else amountRial
+private fun ReceiptReading.amountAsRial(unitIsToman: Boolean): Long =
+    if (unitIsToman) amountRial * 10L else amountRial
 
 private data class ScanFailureFa(
     val headerFa: String,
@@ -906,7 +1185,48 @@ private fun sampleSizeFor(width: Int, height: Int): Int {
     return sample
 }
 
+/** Whether the OS has actually handed the camera over right now. */
+private fun cameraIsGranted(context: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+
+/** What the camera permission control does next: nothing, the system dialog, or the settings page. */
+internal enum class CameraPermissionAction { None, Request, OpenSettings }
+
+/**
+ * T-11 — the whole decision, kept apart from Compose so a unit test can hold it.
+ *
+ * [cameraRationaleAvailable] is `shouldShowRequestPermissionRationale`'s answer and is `null` while
+ * the dialog has never been answered in this visit, which is what keeps a first launch on the
+ * request path: before the first ask the OS reports "no rationale" for a brand-new permission too,
+ * and reading that as a permanent denial would send a fresh install straight to the settings page.
+ */
+internal fun cameraPermissionActionOf(
+    cameraGranted: Boolean,
+    cameraRationaleAvailable: Boolean?,
+): CameraPermissionAction = when {
+    cameraGranted -> CameraPermissionAction.None
+    cameraRationaleAvailable == false -> CameraPermissionAction.OpenSettings
+    else -> CameraPermissionAction.Request
+}
+
+/** The button's own words: what the tap opens, so the settings path says it is the settings path. */
+internal fun cameraPermissionLabelFa(action: CameraPermissionAction): String = when (action) {
+    CameraPermissionAction.None -> ""
+    CameraPermissionAction.Request -> RequestCameraPermissionFa
+    CameraPermissionAction.OpenSettings -> OpenCameraAppSettingsFa
+}
+
+/** Why the camera is idle, in the language the rest of this screen answers in. */
+internal fun cameraPermissionNoticeFa(action: CameraPermissionAction): String = when (action) {
+    CameraPermissionAction.None -> ""
+    CameraPermissionAction.Request -> CameraPermissionAskFa
+    CameraPermissionAction.OpenSettings -> CameraPermissionDialogClosedFa
+}
+
 private const val TomanUnitFa = "تومان"
+private val RialUnitFa = AmountUnit.Rial.labelFa
+private val UnknownUnitFa = AmountUnit.Unknown.labelFa
 private const val OfflineEngineLabelFa = "موتور آفلاین محدود دستگاه"
 private const val HistoryNotesPrefixFa = "خوانش رسید — "
 
@@ -918,6 +1238,19 @@ private const val GalleryDecodeFailedFa = "تصویر انتخاب‌شده با
 private const val LocalNumberListFailedFa = "فهرست اعدادِ موتور آفلاین هم گرفته نشد."
 private const val SavedToHistoryFa = "مبلغ در تاریخچه ذخیره شد"
 
+// T-11 — مجوز دوربین. سه حالت دارد: مجوز داده شده که دکمه‌ای نمی‌خواهد، حالتی که سیستم هنوز
+// درخواست را می‌پرسد، و حالتی که پنجرهٔ پرسش برای همیشه بسته شده و تنها تنظیماتِ برنامه راه است.
+private const val RequestCameraPermissionFa = "درخواست اجازه دوربین"
+private const val OpenCameraAppSettingsFa = "اجازهٔ دوربین را از تنظیمات برنامه روشن کنید"
+private const val CameraPermissionAskFa =
+    "بدون اجازهٔ دوربین، عکس گرفته نمی‌شود و دکمهٔ اسکن غیرفعال می‌ماند؛ دکمهٔ زیر پنجرهٔ اجازهٔ سیستم را باز می‌کند."
+private const val CameraPermissionDialogClosedFa =
+    "پنجرهٔ اجازهٔ دوربین دیگر باز نمی‌شود؛ برای روشن کردنش باید تنظیماتِ برنامه را باز کنید."
+private const val CameraPermissionRefusedFa =
+    "اجازهٔ دسترسی به دوربین داده نشد؛ اسکن با دوربین همچنان غیرفعال است."
+private const val CameraPermissionGrantedFa = "اجازهٔ دوربین داده شد؛ حالا می‌توان از رسید عکس گرفت."
+private const val AppSettingsPageFailedFa = "صفحهٔ تنظیماتِ برنامه روی این دستگاه باز نشد."
+
 private const val IdleHintFa =
     "پس از گرفتنِ عکس یا انتخابِ تصویر، مبلغ اصلی رسید همین‌جا اعلام می‌شود."
 
@@ -927,6 +1260,21 @@ private const val EngineLabelFa = "موتور خوانش"
 private const val ReportedUnitFa = "واحدِ گزارش‌شده"
 private const val TomanReportedNoticeFa =
     "رسید این مبلغ را به تومان نوشته است؛ معادل ریال با افزودن یک صفر ساخته می‌شود، نه با تقسیم."
+
+// T-4 — واحدِ نامشخص. سه حالت دارد: ریال، تومان، و «نامشخص» که هیچ‌کدام نیست و باید پرسیده شود.
+private const val UnitUndecidedQuestionFa = "واحدِ این مبلغ روشن نیست. رسید ریال بود یا تومان؟"
+private const val UnitUndecidedNoticeFa =
+    "نه پاسخ مدل و نه متنِ رسید واحد را قطع نکردند؛ عددِ چاپ‌شده دست‌نخورده مانده است و معادلِ " +
+        "ریالیِ آن تا شما واحد را مشخص نکنید قطعی نیست."
+private const val TomanChosenNoticeFa =
+    "واحد را تومان انتخاب کردید؛ معادل ریال با افزودن یک صفر ساخته می‌شود."
+private const val RialChosenNoticeFa =
+    "واحد را ریال انتخاب کردید؛ همان عدد می‌ماند و صفری افزوده نمی‌شود."
+private const val UnitChoiceTomanFa = "رسید تومان بود"
+private const val UnitChoiceRialFa = "رسید ریال بود"
+private const val ChosenUnitFa = "واحدِ انتخابیِ شما"
+private const val UnitChosenNoteFa = " — واحد با انتخاب شما: "
+private const val SaveNeedsUnitFa = "برای ذخیره، اول واحدِ رسید را مشخص کنید"
 
 private const val RawTextTitleFa = "متن خام رسید"
 private const val ModelRawTitleFa = "متن خام پاسخ مدل"

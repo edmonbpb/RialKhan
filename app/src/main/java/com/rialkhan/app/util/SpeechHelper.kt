@@ -37,8 +37,18 @@ class SpeechHelper(context: Context) {
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
-    private val _voiceAvailability = MutableStateFlow(VoiceAvailability.NotChecked)
-    val voiceAvailability: StateFlow<VoiceAvailability> = _voiceAvailability.asStateFlow()
+    /**
+     * T-22 — one source, two names. [currentVoiceAvailability] is a second read-only handle on this
+     * same flow and is what the voice sheet collects, because the sheet is mounted by the settings
+     * screen with neither a ViewModel nor a helper in scope; an instance reader and the sheet
+     * therefore cannot disagree about the engine. Writes go through [publish] only.
+     */
+    val voiceAvailability: StateFlow<VoiceAvailability> = _currentVoiceAvailability.asStateFlow()
+
+    /** Single writer for [voiceAvailability] / [currentVoiceAvailability]. */
+    private fun publish(availability: VoiceAvailability) {
+        _currentVoiceAvailability.value = availability
+    }
 
     private val chime = ChimePlayer()
 
@@ -54,27 +64,38 @@ class SpeechHelper(context: Context) {
     /** Pitch actually in force; readable before the engine exists, so the sheet never lies. */
     val pitch: Float get() = pitchValue
 
+    /**
+     * What the engine really reported, in the words the initialisation callback uses:
+     * `Unavailable` means no usable `TextToSpeech` engine at all, while `FallbackLanguage` means an
+     * engine initialised fine but it has no fa-IR voice, so [speak] still stays quiet. T-22 turned
+     * these two into different on-screen advice, so they must not be collapsed.
+     */
     enum class VoiceAvailability { NotChecked, Unavailable, PersianReady, FallbackLanguage }
 
     init {
+        // T-22 — a helper that has not heard back from the engine yet must not inherit the answer
+        // the previous one published.
+        publish(VoiceAvailability.NotChecked)
         engine = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 // fa-IR is not guaranteed on stock AOSP; fall back without crashing the screen.
                 val result = engine?.setLanguage(PersianLocale)
                 ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
-                _voiceAvailability.value = when {
-                    ttsReady -> VoiceAvailability.PersianReady
-                    else -> {
-                        engine?.setLanguage(Locale("ar"))
-                        VoiceAvailability.FallbackLanguage
+                publish(
+                    when {
+                        ttsReady -> VoiceAvailability.PersianReady
+                        else -> {
+                            engine?.setLanguage(Locale.forLanguageTag("ar"))
+                            VoiceAvailability.FallbackLanguage
+                        }
                     }
-                }
+                )
                 engine?.setOnUtteranceProgressListener(progressListener)
                 // The sheet can set a pitch before this callback runs; apply what was asked for.
                 engine?.setPitch(pitchValue)
             } else {
-                _voiceAvailability.value = VoiceAvailability.Unavailable
+                publish(VoiceAvailability.Unavailable)
             }
         }
     }
@@ -104,7 +125,13 @@ class SpeechHelper(context: Context) {
     fun speak(text: String, utteranceId: String = "speech") {
         if (text.isBlank()) return
         if (!ttsReady) {
-            _voiceAvailability.value = VoiceAvailability.Unavailable
+            // T-22 — this used to stamp `Unavailable` over whatever the callback already learned, so
+            // a device with a working engine but no Persian voice was told to go install an engine it
+            // had. A state that already explains itself is kept; only a genuinely missing engine is
+            // reported as missing.
+            val alreadyExplained = voiceAvailability.value == VoiceAvailability.FallbackLanguage ||
+                voiceAvailability.value == VoiceAvailability.NotChecked
+            if (!alreadyExplained) publish(VoiceAvailability.Unavailable)
             return
         }
         engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -198,10 +225,12 @@ class SpeechHelper(context: Context) {
         engine = null
         ttsReady = false
         chime.release()
+        // T-22 — after this there is no engine, so the sheet must stop promising a reading.
+        publish(VoiceAvailability.Unavailable)
     }
 
     companion object {
-        val PersianLocale = Locale("fa", "IR")
+        val PersianLocale = Locale.forLanguageTag("fa-IR")
         const val PersianTag = "fa-IR"
         const val RECOGNITION_TIMEOUT_SECONDS = 20L
 
@@ -211,8 +240,46 @@ class SpeechHelper(context: Context) {
         const val DefaultPitch = 1.0f
         const val MinRate = 0.5f
         const val MaxRate = 2.0f
+
+        /**
+         * T-22 — the handle for readers that have no helper in scope: the voice sheet is mounted by
+         * the settings screen without a ViewModel or a `SpeechHelper` reference, which is exactly how
+         * «خوانش نمونه» ended up answering the user with silence and no explanation. It wraps the same
+         * source as [voiceAvailability], so an instance reader and the sheet can never disagree about
+         * the engine. [MainViewModel][com.rialkhan.app.ui.viewmodel.MainViewModel] owns the only helper
+         * in the process, a new helper publishes `NotChecked` in its `init` and [shutdown] publishes
+         * `Unavailable`, so this cannot outlive the engine it describes.
+         */
+        private val _currentVoiceAvailability = MutableStateFlow(VoiceAvailability.NotChecked)
+        val currentVoiceAvailability: StateFlow<VoiceAvailability> = _currentVoiceAvailability.asStateFlow()
     }
 }
 
 class VoiceInputException(message: String) : Exception(message)
 class VoiceInputUnavailableException : Exception("تشخیص گفتار روی این دستگاه در دسترس نیست")
+
+/**
+ * T-22 — the single place that decides what the voice sheet says about the engine, kept free of
+ * Android and Compose so [VoiceAvailabilityHonestyTest] can pin it without a device; the sheet only
+ * renders the answer. A non-null string is something the user must read *before* pressing anything,
+ * `null` means the engine really can read aloud and nothing is claimed. `Unavailable` and
+ * `FallbackLanguage` stay two sentences because the two fixes are different: install an engine, or
+ * install the Persian voice onto the engine already there.
+ */
+fun voiceAvailabilityMessage(availability: SpeechHelper.VoiceAvailability): String? = when (availability) {
+    SpeechHelper.VoiceAvailability.PersianReady -> null
+    SpeechHelper.VoiceAvailability.NotChecked ->
+        "موتور صدا هنوز آماده نشده است؛ چند لحظه دیگر دوباره بزنید."
+    SpeechHelper.VoiceAvailability.Unavailable ->
+        "موتور تبدیل نوشته به گفتار روی این دستگاه در دسترس نیست؛ در تنظیمات سیستم یک موتور گفتار نصب یا فعال کنید."
+    SpeechHelper.VoiceAvailability.FallbackLanguage ->
+        "موتور گفتار روی این دستگاه هست، اما صدای فارسی آن نصب نیست؛ بستهٔ زبان فارسی را در تنظیمات موتور گفتار بارگیری کنید."
+}
+
+/**
+ * T-22 — the other half of the same decision, kept pure for the same test: «خوانش نمونه» may only
+ * look pressable when a press can actually produce sound, because a press that answers with silence
+ * is the defect as filed.
+ */
+fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean =
+    availability == SpeechHelper.VoiceAvailability.PersianReady

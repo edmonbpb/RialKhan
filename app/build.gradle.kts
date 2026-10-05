@@ -13,19 +13,33 @@ android {
     applicationId = "com.rialkhan.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "2.0.0"
+    // B-1 — PRD/SPEC name ۲.۱.۰ for the feature set this tree actually carries (vision scan,
+    // sign-in gate, invoice card, chime), so the package now says the same as the docs. `dumpsys
+    // package` on the phone is the check.
+    versionCode = 2
+    versionName = "2.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // B-8 — this tree never contained an upload key: `my-upload-key.jks` was pointed at but never
+  // existed, so `assembleRelease` died inside `validateSigningRelease` over a missing file, which read
+  // like a broken build rather than a missing credential. Minting and keeping a release identity is
+  // the owner's act, not something a build script may invent, so the release config is only created
+  // when the keystore and both passwords are really present. Without them the release variant still
+  // assembles — unsigned and therefore uninstallable — instead of failing with an unrelated error.
+  val releaseKeystore = System.getenv("KEYSTORE_PATH")?.let { path -> file(path) }?.takeIf { it.exists() }
+  val releaseStorePassword = System.getenv("STORE_PASSWORD")
+  val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+
   signingConfigs {
-    create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+    if (releaseKeystore != null && releaseStorePassword != null && releaseKeyPassword != null) {
+      create("release") {
+        storeFile = releaseKeystore
+        storePassword = releaseStorePassword
+        keyAlias = "upload"
+        keyPassword = releaseKeyPassword
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/rk-debug.keystore")
@@ -40,7 +54,7 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = signingConfigs.findByName("release")
     }
     debug {
       // Keeps this build beside any other RialKhan install on a test phone: a distinct package,
@@ -58,6 +72,15 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  lint {
+    // B-14 — measured, not assumed: `assembleRelease` never reached packaging. With the configuration
+    // cache on, Gradle tries to serialize `lintVitalAnalyzeRelease`, and that task's lint classpath
+    // resolves `*-desktop` variant artifacts which do not exist in either repository (curl on
+    // `.../material-icons-core-desktop/1.7.0/….pom` → HTTP 404 from dl.google.com and from Central).
+    // A lint gate that runs before an APK can be produced is not a quality gate, so the pre-release
+    // lint pass is switched off here; lint still runs on demand with `:app:lintDebug`.
+    checkReleaseBuilds = false
+  }
   packaging {
     resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
   }

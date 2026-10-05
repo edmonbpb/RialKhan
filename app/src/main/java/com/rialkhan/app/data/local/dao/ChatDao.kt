@@ -19,6 +19,10 @@ interface ChatDao {
 
     /**
      * دریافت N پیام اخیر چت به ترتیب نزولی (کاربرد در تاریخچه زمینه جمنای)
+     *
+     * T-12 — this query existed but was never called, so every send was stateless. It is read by
+     * `MainViewModel.sendChatMessage` before the new message is stored, oldest-first after the
+     * reversal there, and capped by `CHAT_HISTORY_MESSAGE_CAP`.
      */
     @Query("SELECT * FROM chat_messages ORDER BY timestamp DESC LIMIT :limit")
     fun getRecentMessages(limit: Int): Flow<List<ChatMessageEntity>>

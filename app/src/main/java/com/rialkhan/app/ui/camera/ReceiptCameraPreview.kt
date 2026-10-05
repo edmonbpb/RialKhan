@@ -1,10 +1,8 @@
 package com.rialkhan.app.ui.camera
 
-import android.Manifest
 import androidx.lifecycle.LifecycleOwner
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.view.Surface
@@ -69,12 +67,15 @@ import kotlinx.coroutines.withContext
  * for its local fallback. The screen therefore passes `rotationDegrees = 0` on and both engines see
  * the same picture the user saw in the viewfinder.
  *
- * The camera is bound only while [active] and while the CAMERA permission is granted, so the
- * sensor is never held open behind another tab.
+ * The camera is bound only while [active] and while [granted] is the CAMERA permission the OS has
+ * actually given, so the sensor is never held open behind another tab. T-11 — that answer comes from
+ * the screen, which owns the permission launcher; a preview that re-checked the grant on its own
+ * could sit out of step with the button that just asked for it.
  */
 @Composable
 fun ReceiptCameraPreview(
     active: Boolean,
+    granted: Boolean,
     torchOn: Boolean,
     onTorchChanged: (Boolean) -> Unit,
     onCaptured: (Bitmap) -> Unit,
@@ -82,8 +83,6 @@ fun ReceiptCameraPreview(
 ) {
     val context = LocalContext.current
     val palette = LocalThemeColors.current
-    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-        PackageManager.PERMISSION_GRANTED
 
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var capturing by remember { mutableStateOf(false) }

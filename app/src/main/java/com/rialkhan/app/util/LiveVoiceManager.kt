@@ -105,6 +105,9 @@ class LiveVoiceManager(
                 // Reopening the mic mid-answer makes the recognizer transcribe our own TTS.
                 waitForTtsToFinish()
             }
+            // T-23 — this re-arm is why the loop cannot be trusted to end by itself: nothing here
+            // knows a screen went away, so `AssistantScreen` calls `stop` from its `onDispose` and
+            // keeps a stop control visible in every non-idle phase.
             scheduleTurn()
         }
     }

@@ -26,8 +26,12 @@ import com.rialkhan.app.util.ImageEncoder
  * ASCII را از تصویر بیرون می‌کشد و خطوط فارسی رسید را از دست می‌دهد. این جمله در
  * [LOCAL_ENGINE_LIMITATIONS_FA] می‌آید و UI موظف است همان را نمایش دهد، نه ادعای دقت.
  *
- * پارس و اعتبارسنجی از تصویر جدا نگه داشته شده‌اند ([parseModelJson]، [localReadingFrom]،
- * [classifyVisionFailure]) تا روی JVM خالص، بدون Bitmap و بدون شبکه، تست شوند.
+ * پارس و اعتبارسنجی از تصویر جدا نگه داشته شده‌اند ([parseModelJson]، [decideAmountUnit]،
+ * [localReadingFrom]، [classifyVisionFailure]) تا روی JVM خالص، بدون Bitmap و بدون شبکه، تست شوند.
+ *
+ * واحدِ مبلغ صادقانه سه حالت دارد ([AmountUnit]): ریال، تومان، و نامشخص
+ * ([UNKNOWN_UNIT_FA]). هیچ شاخه‌ای «واحد نبود» را «ریال بود» گزارش نمی‌کند؛ آن را فراخوان باید
+ * از کاربر بپرسد.
  */
 class ReceiptVisionScanner(
     private val geminiClient: GeminiClient,
@@ -102,7 +106,9 @@ class ReceiptVisionScanner(
             imageMimeType = imageMimeType,
             model = model,
         )) {
-            is GeminiResult.Success -> onModelText(answer)
+            is GeminiResult.Success -> onModelText(
+                answer, fallbackBitmap, rotationDegrees, allowLocalFallback,
+            )
 
             // یک خطا هرگز به مبلغ صفر یا ساختگی تبدیل نمی‌شود؛ دلیلش همان‌جا می‌ماند.
             is GeminiResult.Error -> VisionScanResult.VisionUnavailable(
@@ -131,14 +137,28 @@ class ReceiptVisionScanner(
         ocrProcessor.close()
     }
 
-    private fun onModelText(answer: GeminiResult.Success): VisionScanResult {
+    private suspend fun onModelText(
+        answer: GeminiResult.Success,
+        fallbackBitmap: Bitmap?,
+        rotationDegrees: Int,
+        allowLocalFallback: Boolean,
+    ): VisionScanResult {
         val parsed = parseModelJson(answer.text, gson)
-        return if (parsed is VisionScanResult.Recognised) {
-            VisionScanResult.Recognised(
+        return when (parsed) {
+            is VisionScanResult.Recognised -> VisionScanResult.Recognised(
                 parsed.reading.copy(modelUsed = answer.modelUsed, usageTokens = answer.usageTokens)
             )
-        } else {
-            parsed
+
+            // T-21 — the model answered in a shape SPEC.md §2.1 بند ۳ forbids. The field for a local
+            // reading already existed and defaulted to null, so the UI branch that renders a fallback
+            // was dead code: the user got «parse failed» with the ML Kit engine never tried, even
+            // though the bitmap was still in hand. The offline path promised by this file's own KDoc
+            // now runs on exactly the branch where the cloud answer is unusable.
+            is VisionScanResult.MalformedModelOutput -> parsed.copy(
+                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
+            )
+
+            else -> parsed
         }
     }
 
@@ -164,6 +184,13 @@ class ReceiptVisionScanner(
          */
         const val MIN_ACCEPTED_RIAL = 1L
         const val MAX_ACCEPTED_RIAL = 1_000_000_000_000_000L
+
+        /**
+         * واژهٔ سومِ واحد. جایی که هیچ شاهدی نیست، خوانش «ریال» نمی‌شود؛ «نامشخص» می‌شود و UI باید
+         * بپرسد. یک املا در کل برنامه، از همین‌جا (واژه‌های «ریال» و «تومان» در
+         * [ReceiptOcrProcessor] می‌آیند تا دو موتور یک چیز را دو جور ننویسند).
+         */
+        const val UNKNOWN_UNIT_FA = "نامشخص"
 
         /**
          * پرامپت فارسیِ یک‌پارچه (SPEC.md §2.1 بند ۲ و ۳). چون GeminiClient قالب پاسخ را در
@@ -309,14 +336,21 @@ class ReceiptVisionScanner(
                 )
             }
 
-            val reportedUnit = listOf(payload.amountUnit, payload.unit, payload.currency)
+            val reportedUnitField = listOf(payload.amountUnit, payload.unit, payload.currency)
                 .firstOrNull { !it.isNullOrBlank() }
                 ?.trim()
-            val unitIsToman = reportedUnit?.contains("تومان") == true ||
-                reportedUnit?.contains("toman", ignoreCase = true) == true ||
-                reportedUnit?.contains("tmn", ignoreCase = true) == true ||
-                amountText.contains("تومان") ||
-                amountText.contains("toman", ignoreCase = true)
+
+            // واحدِ مبلغ دیگر از نبودِ اطلاعات بیرون نمی‌آید. پرامپت عمداً به مدل گفته در شک این کلید
+            // را اصلاً ننویسد (بند ۵)، پس «کلید نبود» یعنی «مدل نگفت» — و نگفتن با «ریال است» یکی
+            // نیست. تصمیم از خودِ متنِ رسید گرفته می‌شود و اگر شواهد نبود یا دو شاهد یکی نبودند،
+            // خوانش نامشخص می‌ماند و UI موظف است بپرسد. [decideAmountUnit] مرجعِ این قاعده است.
+            val unit = decideAmountUnit(
+                reportedUnitField = reportedUnitField,
+                amountText = amountText,
+                rawText = rawText,
+                amountLabel = payload.amountLabel?.trim()?.takeIf { it.isNotBlank() },
+                amountDigits = amount.toString(),
+            )
 
             // تبدیل واحد عمداً همین‌جا انجام نمی‌شود: واحدِ گزارش‌شده بیرون داده می‌شود تا تصمیم با
             // فراخوان بماند و صفرها یک‌بار و دیدنی جابه‌جا شوند.
@@ -330,13 +364,116 @@ class ReceiptVisionScanner(
                     engine = ReadingEngine.GeminiVision,
                     modelUsed = null,
                     usageTokens = 0,
-                    reportedUnitFa = if (unitIsToman) "تومان" else "ریال",
-                    amountMayBeToman = unitIsToman,
+                    reportedUnitFa = unit.labelFa,
+                    amountMayBeToman = unit == AmountUnit.Toman,
                     limitationsFa = emptyList(),
                     alternativeNumberCount = 0,
+                    reportedUnit = unit,
                 )
             )
         }
+
+        /**
+         * واحدِ مبلغ، به همین ترتیب و بدون حدس. حالتِ سوم ([AmountUnit.Unknown]) عمدی است:
+         *
+         *  ۱) کلیدِ واحدِ پاسخ مدل (`amount_unit`، و در ادامه `unit` و `currency`) اگر واژهٔ واحد
+         *     داشت: «تومان»/`Toman`/`TMN` → [AmountUnit.Toman]، «ریال»/`Rial`/`IRR` → [AmountUnit.Rial].
+         *  ۲) خودِ رشتهٔ مبلغ؛ `"۱۵۰,۰۰۰ تومان"` یک ادعای واحد است.
+         *  ۳) اگر ۱ و ۲ هر دو واحد گفتند و یکی نبودند → [AmountUnit.Unknown]. دو شاهدِ مخالف شاهد
+         *     نیست؛ برنده کردنِ یکی به‌خاطر ترتیبِ فهرست، حدس است.
+         *  ۴) اگر هیچ‌کدام نگفتند — که حالتِ همیشگی است، چون پرامپت در شک کلید را نمی‌خواهد —
+         *     `raw_text` و برچسبِ مبلغ جست‌وجو می‌شوند و نزدیک‌ترین واژهٔ واحد به رقم برنده است
+         *     ([ReceiptOcrProcessor.nearestUnitIn]، همان واژه‌نامهٔ هر دو موتور). دو شاهدِ هم‌فاصله
+         *     یا هیچ شاهد → [AmountUnit.Unknown].
+         *
+         * خالص و تست‌شدنی روی JVM خالی؛ نه شبکه، نه تصویر.
+         */
+        fun decideAmountUnit(
+            reportedUnitField: String?,
+            amountText: String,
+            rawText: String,
+            amountLabel: String? = null,
+            amountDigits: String? = null,
+        ): AmountUnit {
+            val fromField = unitWordOf(reportedUnitField)
+            val fromAmount = unitWordOf(amountText)
+            return when {
+                fromField != null && fromAmount != null && fromField != fromAmount -> AmountUnit.Unknown
+                fromField != null -> fromField
+                fromAmount != null -> fromAmount
+                else -> unitFromReceiptText(amountText, rawText, amountLabel, amountDigits)
+            }
+        }
+
+        /**
+         * واحدِ این رشته، یا `null` وقتی رشته چیزی نمی‌گوید. هر دو واژه در یک رشته هم `null` است؛
+         * «ریال یا تومان» واحد را تعیین نمی‌کند و پیش‌فرضِ بی‌شاهد هم ندارد.
+         */
+        private fun unitWordOf(text: String?): AmountUnit? {
+            if (text.isNullOrBlank()) return null
+            val toman = ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { text.contains(it, ignoreCase = true) }
+            val rial = ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { text.contains(it, ignoreCase = true) }
+            return when {
+                toman && rial -> null
+                toman -> AmountUnit.Toman
+                rial -> AmountUnit.Rial
+                else -> null
+            }
+        }
+
+        /**
+         * واحد از متنِ رسید. خطی که همان رقم در آن چاپ شده («برچسبِ مبلغ») از همه نزدیک‌تر است و
+         * برچسبِ جداگانهٔ پاسخ مدل هم به همان خط می‌چسبد؛ واژهٔ واحدِ دورتر از آن خط شمرده می‌شود،
+         * ولی هرگز بر خطِ خودِ رقم غلبه نمی‌کند. رقم در متن پیدا نشد (مدل مبلغ را بازنویسی کرده)،
+         * کلِ متن یک پنجره می‌شود: دو واژه → نامشخص.
+         */
+        private fun unitFromReceiptText(
+            amountText: String,
+            rawText: String,
+            amountLabel: String?,
+            amountDigits: String?,
+        ): AmountUnit {
+            val digits = amountDigits?.takeIf { it.isNotEmpty() } ?: digitsOnly(amountText)
+            val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            var anchor = -1
+            var anchorToken: String? = null
+            if (digits.isNotEmpty()) {
+                for ((index, line) in lines.withIndex()) {
+                    val match = AMOUNT_DIGIT_RUN
+                        .findAll(PersianNumberUtil.toEnglishDigits(line))
+                        .firstOrNull { digitsOnly(it.value) == digits }
+                    if (match != null) {
+                        anchor = index
+                        anchorToken = match.value
+                        break
+                    }
+                }
+            }
+            val window = if (anchor >= 0) {
+                lines.mapIndexed { index, line ->
+                    if (index == anchor && !amountLabel.isNullOrBlank()) "$amountLabel $line" else line
+                }
+            } else {
+                listOf(listOfNotNull(amountLabel, rawText.takeIf { it.isNotBlank() }).joinToString(" "))
+            }
+            val word = ReceiptOcrProcessor.nearestUnitIn(
+                amountText = anchorToken ?: amountText,
+                lines = window,
+                anchorLineIndex = if (anchor >= 0) anchor else 0,
+            )
+            return when (word) {
+                ReceiptOcrProcessor.TOMAN_UNIT_FA -> AmountUnit.Toman
+                ReceiptOcrProcessor.RIAL_UNIT_FA -> AmountUnit.Rial
+                else -> AmountUnit.Unknown
+            }
+        }
+
+        /** رقم‌های یک متن، با ارقام فارسی و عربیِ تبدیل‌شده و بدون هیچ جداکننده‌ای. */
+        private fun digitsOnly(text: String): String =
+            PersianNumberUtil.toEnglishDigits(text).filter { it.isDigit() }
+
+        /** خانۀ یک عدد در خط: رقم‌ها با جداکننده‌های فارسی و لاتینِ هزارگان و ممیز. */
+        private val AMOUNT_DIGIT_RUN = Regex("""\d[\d.,،٬٫]*\d+|\d+""")
 
         /**
          * نتیجهٔ موتور محلی را برچسب می‌زند. فراخوان باید بداند این خوانش «موتور محدود آفلاین» است،
@@ -357,6 +494,9 @@ class ReceiptVisionScanner(
             }
 
             val unitFa = primary.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
+            // موتور محلی هم دیگر «ریال» پیش‌فرض ندارد: واحدی که از مجاورت رقم پیدا نشده، نامشخص
+            // است و UI باید همان را بپرسد.
+            val unit = AmountUnit.fromUnitWord(unitFa)
             return VisionScanResult.Recognised(
                 ReceiptReading(
                     amountRial = primary.amount,
@@ -367,10 +507,11 @@ class ReceiptVisionScanner(
                     engine = ReadingEngine.LocalMlKit,
                     modelUsed = null,
                     usageTokens = 0,
-                    reportedUnitFa = unitFa,
-                    amountMayBeToman = unitFa?.contains("تومان") == true,
+                    reportedUnitFa = unit.labelFa,
+                    amountMayBeToman = unit == AmountUnit.Toman,
                     limitationsFa = limitations,
                     alternativeNumberCount = rivals,
+                    reportedUnit = unit,
                 )
             )
         }
@@ -428,9 +569,53 @@ enum class VisionUnavailableReason {
 }
 
 /**
+ * واحدِ پولِ یک خوانش، با حالتِ سومِ «نمی‌دانم».
+ *
+ * [Unknown] یک مقدارِ واقعی است نه جای‌خالی: یعنی نه پاسخ مدل، نه رشتهٔ مبلغ، نه متنِ رسید واحد را
+ * گفتند (یا دو شاهدِ مخالف گفتند). مصرف‌کننده در این حالت باید بپرسد — «ریال» فرض کردن همان خطای
+ * ده‌برابری است که کل اپ برای بستنِ آن نوشته شده.
+ */
+enum class AmountUnit {
+    Rial,
+    Toman,
+    Unknown;
+
+    /** واژه‌ای که کاربر می‌بیند: همان سه‌واژه‌ای که در سراسر برنامه چاپ می‌شود. */
+    val labelFa: String
+        get() = when (this) {
+            Rial -> ReceiptOcrProcessor.RIAL_UNIT_FA
+            Toman -> ReceiptOcrProcessor.TOMAN_UNIT_FA
+            Unknown -> ReceiptVisionScanner.UNKNOWN_UNIT_FA
+        }
+
+    companion object {
+        /** واژهٔ واحدِ گزارش‌شدهٔ موتور محلی: همان دو املا، و هر چیز دیگر یعنی نامشخص. */
+        fun fromUnitWord(unitWord: String?): AmountUnit = when (unitWord?.trim()) {
+            ReceiptOcrProcessor.TOMAN_UNIT_FA -> Toman
+            ReceiptOcrProcessor.RIAL_UNIT_FA -> Rial
+            else -> Unknown
+        }
+
+        /**
+         * پلِ سازگاری با دو فیلد قدیمیِ [ReceiptReading]. خوانندۀ بدونِ واحد (`reportedUnitFa = null`)
+         * نامشخص می‌شود، نه ریال؛ ادعای تومان (`amountMayBeToman`) همان‌جا تومان می‌ماند.
+         */
+        fun fromLegacy(reportedUnitFa: String?, amountMayBeToman: Boolean): AmountUnit = when {
+            amountMayBeToman -> Toman
+            reportedUnitFa.isNullOrBlank() -> Unknown
+            else -> fromUnitWord(reportedUnitFa)
+        }
+    }
+}
+
+/**
  * یک خوانشِ رسیدِ تصمیم‌گرفته‌شده. [amountRial] همان عددی است که موتور گزارش کرده و هیچ‌جا واحد آن
- * ضرب یا تقسیم نشده است؛ اگر واحدِ گزارش‌شده تومان باشد [amountMayBeToman] برقرار می‌ماند و
- * [reportedUnitFa] همان را می‌گوید تا تصمیم با فراخوان بماند.
+ * ضرب یا تقسیم نشده است؛ [reportedUnit] می‌گوید این عدد چه واحدی دارد — و می‌تواند
+ * [AmountUnit.Unknown] باشد. در آن حالت فراخوان هیچ‌طور نمی‌تواند ریال فرض کند و باید بپرسد.
+ *
+ * [reportedUnitFa] و [amountMayBeToman] برای سازگاری با فراخوان‌های پیشین مانده‌اند و از
+ * [reportedUnit] خوانده می‌شوند: «نامشخص» رشتهٔ واحدش است و `amountMayBeToman` تنها وقتی برقرار است
+ * که واحد قطعی تومان باشد.
  */
 data class ReceiptReading(
     val amountRial: Long,
@@ -445,7 +630,11 @@ data class ReceiptReading(
     val amountMayBeToman: Boolean,
     val limitationsFa: List<String>,
     val alternativeNumberCount: Int,
-)
+    val reportedUnit: AmountUnit = AmountUnit.fromLegacy(reportedUnitFa, amountMayBeToman),
+) {
+    /** واحد روشن نشده: پرسیدن، نه فرض کردن. */
+    val unitIsUnknown: Boolean get() = reportedUnit == AmountUnit.Unknown
+}
 
 /**
  * هر نتیجه‌ای که این موتور واقعاً می‌تواند بدهد. هیچ شکستی به موفقیت خالی تبدیل نمی‌شود: نبودِ
@@ -488,7 +677,8 @@ sealed class VisionScanResult {
 /**
  * بدنهٔ JSON پاسخ مدل (SPEC.md §2.1 بند ۳). `amount_rial` عمداً [JsonElement] است: مدل عدد را گاه
  * `1500000`، گاه `"۱,۵۰۰,۰۰۰ ریال"` و گاه `"1500000.0"` می‌نویسد و هیچ‌کدام نباید پیش از
- * اعتبارسنجی به Double تبدیل شود. سه کلیدِ واحد بیرون از سندند و فقط خوانده می‌شوند.
+ * اعتبارسنجی به Double تبدیل شود. سه کلیدِ واحد و برچسبِ مبلغ بیرون از سندند و فقط خوانده می‌شوند؛
+ * پرامپت آن‌ها را نمی‌خواهد، پس نبودشان حالتِ عادی است و چیزی را اثبات نمی‌کند.
  */
 data class GeminiReceiptPayload(
     @SerializedName("raw_text") val rawText: String? = null,
@@ -499,4 +689,5 @@ data class GeminiReceiptPayload(
     @SerializedName("amount_unit") val amountUnit: String? = null,
     @SerializedName("unit") val unit: String? = null,
     @SerializedName("currency") val currency: String? = null,
+    @SerializedName("amount_label") val amountLabel: String? = null,
 )

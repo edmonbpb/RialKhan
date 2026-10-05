@@ -17,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -449,6 +449,10 @@ private fun AssistantTab(
     val context = LocalContext.current
     val apiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
     val validation by viewModel.apiKeyValidation.collectAsStateWithLifecycle()
+    // B-4 — the live-probe button below writes into `geminiHealth`, and only the network tab used to
+    // read it. Pressing «آزمایش کلید با پروب زنده» here therefore looked like a dead control: the
+    // measurement ran and landed a screen away. The same banner is rendered where the button is.
+    val health by viewModel.geminiHealth.collectAsStateWithLifecycle()
     var revealed by remember { mutableStateOf(false) }
 
     // The same store the ViewModel writes through, consulted here for the only two facts this copy
@@ -459,6 +463,12 @@ private fun AssistantTab(
     val keyStore = remember { UserApiKeyManager(context.applicationContext) }
     val hasUserKey = remember(apiKey) { keyStore.hasUserStoredKey() }
     val packagedDefaultInUse = remember(apiKey) { keyStore.isUsingPackagedDefault }
+    // B-2 left a consequence here: the store no longer advances on every keystroke, so a screen that
+    // decides what to show from the *store* would blank the field on each character typed while a
+    // packaged default is in use — typing would look impossible (pasting still worked). The field now
+    // also listens to the user's own first touch, which is the fact the blanking was meant to express.
+    var fieldTouched by remember { mutableStateOf(false) }
+    val fieldMatchesStore by viewModel.isGeminiApiKeyFieldStored.collectAsStateWithLifecycle()
 
     SectionCard(
         title = "کلید API جِمینای",
@@ -469,8 +479,11 @@ private fun AssistantTab(
             // so showing that here would put the owner's key in the field and the first keystroke
             // would re-save it as a key this device's user had typed. Blank means "nothing typed
             // on this device yet", which is exactly what the field is for.
-            value = if (packagedDefaultInUse) "" else apiKey,
-            onValueChange = { viewModel.setGeminiApiKey(it) },
+            value = if (packagedDefaultInUse && !fieldTouched) "" else apiKey,
+            onValueChange = {
+                fieldTouched = true
+                viewModel.setGeminiApiKey(it)
+            },
             // Masked by the visual transformation, never by writing a masked string into the value:
             // a field holding "AIza…Kx9" would hand that broken text to saveKey() on any edit.
             visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
@@ -500,8 +513,12 @@ private fun AssistantTab(
 
         SettingLine(
             label = "کلید فعال",
+            // B-2 again, from the other side: the mask used to be printed from whatever the field
+            // held, and since the field can now legitimately differ from the store, an unsaved
+            // half-key would have been shown as the active one. The row states which of the two it is.
             value = when {
-                hasUserKey -> "کلید خود شما (${GeminiKeyFormat.mask(apiKey)})"
+                hasUserKey && fieldMatchesStore -> "کلید خود شما (${GeminiKeyFormat.mask(apiKey)})"
+                hasUserKey && !fieldMatchesStore -> "کلید ذخیره‌شده (${GeminiKeyFormat.mask(keyStore.readKey())}) — متن این فیلد هنوز ذخیره نشده"
                 packagedDefaultInUse -> "پیش‌فرض برنامه"
                 else -> "بدون کلید"
             },
@@ -542,6 +559,8 @@ private fun AssistantTab(
                 Text("حذف کلید", color = palette.errorColor, fontSize = fs(13))
             }
         }
+
+        HealthSummary(health)
     }
 
     SectionCard(title = "صدای دستیار") {
@@ -607,7 +626,7 @@ private fun VoiceSheetRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Rounded.VolumeUp,
+                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = null,
                 tint = palette.primary,
                 modifier = Modifier.size(20.dp),

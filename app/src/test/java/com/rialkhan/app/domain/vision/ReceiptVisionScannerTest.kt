@@ -181,7 +181,12 @@ class ReceiptVisionScannerTest {
         assertMalformed(ReceiptVisionScanner.parseModelJson("{}"), "{}")
     }
 
-    // ---- ۶: واحد تومان هیچ‌گاه بی‌صدا تقسیم نمی‌شود -------------------------------------------
+    // ---- ۶: واحدِ مبلغ سه حالت دارد؛ نبودِ شاهد هرگز «ریال» نیست -----------------------------
+    //
+    // T-2/T-4. پرامپت عمداً به مدل گفته در شک کلیدِ واحد را ننویسد، پس «کلید نبود» یعنی «مدل
+    // نگفت». واحد از خودِ raw_text (و از برچسبِ مبلغ، اگر پاسخ مدل یکی داشت) گرفته می‌شود و اگر
+    // شواهد نبود یا دو شاهد یکی نبودند، خوانش «نامشخص» می‌ماند. واحدِ غلط دقیقاً یک خطای
+    // ده‌برابری است که با اطمینان خوانده می‌شود.
 
     @Test
     fun exposesTheTomanUnitAndNeverDividesTheAmount() {
@@ -189,6 +194,7 @@ class ReceiptVisionScannerTest {
         val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
         assertEquals("همان عدد خام مدل، بدون تقسیم", 150000L, reading.amountRial)
         assertEquals("تومان", reading.reportedUnitFa)
+        assertEquals(AmountUnit.Toman, reading.reportedUnit)
         assertTrue(reading.amountMayBeToman)
     }
 
@@ -200,11 +206,167 @@ class ReceiptVisionScannerTest {
         assertTrue(reading.amountMayBeToman)
     }
 
+    /**
+     * جایگزینِ آزمونِ قدیمیِ `defaultsToRialWhenTheModelNamedNoUnit`.
+     *
+     * آن آزمون «ریال» را از *نبودِ* یک کلید می‌گرفت و همان را درست اعلام می‌کرد. این سندِ همان
+     * ورودی است و نتیجه فقط به یک دلیل عوض می‌شود: `raw_text` واقعاً «ریال» را چاپ کرده، پس ریال
+     * اینجا یک شاهد دارد و دیگر پیش‌فرضِ بی‌شاهد نیست.
+     */
     @Test
-    fun defaultsToRialWhenTheModelNamedNoUnit() {
+    fun namesRialOnlyBecauseTheReceiptTextActuallyPrintsRial() {
         val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(specShapedJson))
         assertEquals("ریال", reading.reportedUnitFa)
+        assertEquals(AmountUnit.Rial, reading.reportedUnit)
         assertFalse(reading.amountMayBeToman)
+        assertFalse(reading.unitIsUnknown)
+        assertTrue("شاهدِ ریال در raw_text است، نه نبودِ کلیدِ واحد", reading.rawText.contains("ریال"))
+    }
+
+    /** رسیدِ تومان‌نوشته با هیچ کلیدِ واحدی: واحد از متنِ رسید خوانده می‌شود. */
+    @Test
+    fun readsTomanFromTheReceiptTextWhenTheModelNamedNoUnit() {
+        val json = """{"raw_text":"سوپرمارکت باران\nمبلغ قابل پرداخت: ۱۵۰,۰۰۰ تومان","amount_rial":150000}"""
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals("تومان خوانده می‌شود، نه ریالِ ده‌برابر کوچک‌تر", "تومان", reading.reportedUnitFa)
+        assertEquals(AmountUnit.Toman, reading.reportedUnit)
+        assertTrue(reading.amountMayBeToman)
+        assertEquals("عدد دست‌نخورده می‌ماند", 150000L, reading.amountRial)
+    }
+
+    /** برچسبِ لاتینِ «Toman» روی رسید هم همان تومان است. */
+    @Test
+    fun readsLatinTomanLabelFromTheReceiptText() {
+        val json = """{"raw_text":"Store 7\nTotal: 150,000 Toman","amount_rial":150000}"""
+        assertEquals(AmountUnit.Toman, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).reportedUnit)
+    }
+
+    /** هیچ‌جا واژهٔ واحد نبود: «نامشخص»، و نه «ریال». */
+    @Test
+    fun leavesTheUnitUnknownWhenNothingNamesIt() {
+        val json = """{"raw_text":"سوپرمارکت باران\nمبلغ قابل پرداخت: ۱۵۰,۰۰۰","amount_rial":150000}"""
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(
+            "نبودِ شاهد، ریال بودن نیست",
+            ReceiptVisionScanner.UNKNOWN_UNIT_FA,
+            reading.reportedUnitFa,
+        )
+        assertEquals(AmountUnit.Unknown, reading.reportedUnit)
+        assertTrue(reading.unitIsUnknown)
+        assertFalse("نامشخص هیچ چیزی را ادعا نمی‌کند", reading.amountMayBeToman)
+    }
+
+    /** واژهٔ هم‌خطِ رقم بر واژهٔ دورِ سرِ رسید می‌چربد. */
+    @Test
+    fun prefersTheUnitNearestTheAmountOverADistantOne() {
+        val json = """{"raw_text":"قیمت‌ها به ریال است\nتاریخ: ۱۴۰۳/۰۷/۱۲\nمبلغ: ۱۵۰,۰۰۰ تومان","amount_rial":150000}"""
+        assertEquals(AmountUnit.Toman, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).reportedUnit)
+    }
+
+    /** دو واژه در دو خطِ هم‌فاصله از رقم: تساوی، حدس نیست. */
+    @Test
+    fun reportsUnknownWhenTwoUnitsSitAtTheSameDistance() {
+        val json = """{"raw_text":"ریال\nمبلغ: ۱۵۰,۰۰۰\nتومان","amount_rial":150000}"""
+        assertEquals(AmountUnit.Unknown, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).reportedUnit)
+    }
+
+    /** کلیدِ واحد و رشتهٔ مبلغ مخالف هم‌اند: دو شاهدِ مخالف، شاهد نیست. */
+    @Test
+    fun reportsUnknownWhenTheUnitKeyAndTheAmountStringDisagree() {
+        val json = """{"raw_text":"مبلغ: ۱۵۰,۰۰۰","amount_rial":"۱۵۰,۰۰۰ تومان","amount_unit":"ریال"}"""
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(AmountUnit.Unknown, reading.reportedUnit)
+        assertEquals(ReceiptVisionScanner.UNKNOWN_UNIT_FA, reading.reportedUnitFa)
+        assertFalse(reading.amountMayBeToman)
+    }
+
+    /** برچسبِ مبلغ، اگر پاسخ مدل یکی را داوطلبانه بفرستد، کنارِ خودِ رقم حساب می‌شود. */
+    @Test
+    fun usesTheAmountLabelTheModelVolunteersAsUnitEvidence() {
+        val json = """{"raw_text":"مبلغ: 150,000","amount_rial":150000,"amount_label":"مبلغ قابل پرداخت (تومان)"}"""
+        assertEquals(AmountUnit.Toman, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).reportedUnit)
+    }
+
+    /**
+     * تابعِ خالصِ تصمیم، مستقیم. هیچ‌کدام از این شاخه‌ها نیاز به مدل یا شبکه ندارند و همان درختِ
+     * واقعیِ تصمیم‌اند.
+     */
+    @Test
+    fun decideAmountUnitFollowsTheDocumentedOrder() {
+        val rialWord = "ریال"
+        val tomanWord = "تومان"
+
+        assertEquals(AmountUnit.Toman, ReceiptVisionScanner.decideAmountUnit(tomanWord, "150000", "x"))
+        assertEquals(AmountUnit.Rial, ReceiptVisionScanner.decideAmountUnit(rialWord, "150000", "x"))
+        assertEquals(AmountUnit.Toman, ReceiptVisionScanner.decideAmountUnit("TMN", "150000", "x"))
+        assertEquals("کلیدِ بی‌واژه چیزی نمی‌گوید", AmountUnit.Unknown, ReceiptVisionScanner.decideAmountUnit("IRT", "150000", "فروشگاه"))
+        assertEquals(
+            "تعارضِ کلید و مبلغ",
+            AmountUnit.Unknown,
+            ReceiptVisionScanner.decideAmountUnit(rialWord, "150,000 $tomanWord", "فروشگاه"),
+        )
+        assertEquals(
+            "کلیدی که هر دو واژه را دارد واحد را تعیین نمی‌کند",
+            AmountUnit.Unknown,
+            ReceiptVisionScanner.decideAmountUnit(
+                "$rialWord یا $tomanWord",
+                "150000",
+                "فروشگاه",
+                amountDigits = "150000",
+            ),
+        )
+        assertEquals(
+            "واژهٔ تنها در متنِ رسید",
+            AmountUnit.Toman,
+            ReceiptVisionScanner.decideAmountUnit(null, "150000", "مبلغ: 150,000 $tomanWord"),
+        )
+        assertEquals(
+            "هیچ واژه‌ای در هیچ‌جا",
+            AmountUnit.Unknown,
+            ReceiptVisionScanner.decideAmountUnit(null, "150000", "مبلغ: 150,000"),
+        )
+        assertEquals(
+            "رقمِ بازنویسی‌شده: واژهٔ تنها در متن هم خوانده می‌شود",
+            AmountUnit.Rial,
+            ReceiptVisionScanner.decideAmountUnit(null, "150000000", "همان مبلغ به $rialWord"),
+        )
+    }
+
+    /** فال‌بکِ محلی هم واحدِ بی‌شاهد را «نامشخص» می‌گوید، نه ریال. */
+    @Test
+    fun localEngineWithoutAUnitWordIsUnknownNotRial() {
+        val bare = OcrCandidate(amount = 150_000L, formattedText = "150,000", confidence = 90)
+        assertNull("کاندیدای بی‌واحد نباید واحدی ادعا کند", bare.currencyUnit)
+
+        val reading = assertRecognised(
+            ReceiptVisionScanner.localReadingFrom(OcrResult(primaryCandidate = bare, rawText = "فاکتور"))
+        )
+        assertEquals(ReceiptVisionScanner.UNKNOWN_UNIT_FA, reading.reportedUnitFa)
+        assertEquals(AmountUnit.Unknown, reading.reportedUnit)
+        assertTrue(reading.unitIsUnknown)
+        assertFalse("هیچ ضربی بی‌صدا انجام نمی‌شود", reading.amountMayBeToman)
+        assertEquals(150_000L, reading.amountRial)
+    }
+
+    /** پلِ سازگاری: خوانشِ قدیمیِ بدونِ واحد، نامشخص است و نه ریال. */
+    @Test
+    fun legacyReadingWithoutAnyUnitFieldsIsUnknown() {
+        val legacy = ReceiptReading(
+            amountRial = 150_000L,
+            rawText = "رسید",
+            storeName = null,
+            trackingCode = null,
+            dateTime = null,
+            engine = ReadingEngine.GeminiVision,
+            modelUsed = "gemini-test",
+            usageTokens = 0,
+            reportedUnitFa = null,
+            amountMayBeToman = false,
+            limitationsFa = emptyList(),
+            alternativeNumberCount = 0,
+        )
+        assertEquals(AmountUnit.Unknown, legacy.reportedUnit)
+        assertTrue(legacy.unitIsUnknown)
     }
 
     // ---- ۷: خطای بالادستی هرگز به مبلغ بدل نمی‌شود -------------------------------------------

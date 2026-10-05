@@ -118,6 +118,29 @@ fun geminiRefusalOutsideApiLayerFa(code: Int, detail: String): String =
         "می‌شود. اتصال به گوگل اثبات نشده است."
 
 /**
+ * A-1 گام ۲ — the raw witnesses printed next to the verdict, so the screen shows what was measured
+ * rather than only the bucket the classifier put it in: status code, `Content-Type`, whether the
+ * body is JSON at all, and the first 120 characters of it. This is the whole difference between
+ * «کلید بد است» and «دیوارِ لبهٔ گوگل است» for anyone holding the phone; the classifier alone could
+ * say only that the body was not Gemini's, never what it actually was.
+ *
+ * Control characters are dropped and the head is capped, so a hostile body cannot spray the screen
+ * or an arbitrarily long page get composed. Nothing here echoes the request, so the key never enters
+ * the string.
+ */
+fun probeWitnessFa(code: Int, contentType: String?, body: String): String {
+    val trimmed = body.trim()
+    val isJson = trimmed.startsWith("{") || trimmed.startsWith("[")
+    val head = trimmed.filter { !it.isISOControl() }.take(120)
+    return buildString {
+        append("شاهد: کد $code")
+        append("، content-type=${contentType?.take(60) ?: "فرستاده نشد"}")
+        append(if (isJson) "، بدنه JSON است" else "، بدنه JSON نیست")
+        if (head.isNotBlank()) append("، ۱۲۰ نویسهٔ اول: ").append(head)
+    }
+}
+
+/**
  * Every bucket a live probe can land in. Green is reserved for the three `RouteOpen*` verdicts and
  * `ModelsListed` — the only statuses SPEC.md §2.3 names as proof that the packets reached Google.
  * The rest record what was actually measured, so a reviewer can tell 500 from a timeout from a
@@ -193,7 +216,12 @@ private fun measuredLatencyFa(latencyMs: Long): String = "تأخیر انداز�
  * test can watch 200 / 400 / 404 / 403-geo / 403-key-json / 403-edge-html / 500 land in different
  * buckets with no socket.
  */
-fun classifyGeminiProbe(code: Int, body: String, latencyMs: Long): GeminiHealthStatus {
+fun classifyGeminiProbe(
+    code: Int,
+    body: String,
+    latencyMs: Long,
+    contentType: String? = null,
+): GeminiHealthStatus {
     val measured = measuredLatencyFa(latencyMs)
     return when {
         code == 200 -> GeminiHealthStatus.Connected(
@@ -231,8 +259,13 @@ fun classifyGeminiProbe(code: Int, body: String, latencyMs: Long): GeminiHealthS
         )
 
         // HTML / empty / garbage under 403: the API layer never answered, so nothing is proven either way.
+        // The witness goes in verbatim here — this is the one bucket where the classifier is deliberately
+        // unable to conclude, so the screen has to hand over what it did see.
         code == 403 -> GeminiHealthStatus.Error(
-            message = geminiRefusalOutsideApiLayerFa(code, measured),
+            message = geminiRefusalOutsideApiLayerFa(
+                code,
+                "$measured. ${probeWitnessFa(code, contentType, body)}",
+            ),
             latencyMs = latencyMs,
             verdict = GeminiProbeVerdict.UnattributableRefusal,
         )
@@ -417,7 +450,12 @@ class AppNetworkManager(
                     // either a sanction or a refused key out of a body it never saw.
                     ""
                 }
-                classifyGeminiProbe(code = response.code, body = body, latencyMs = latency)
+                classifyGeminiProbe(
+                    code = response.code,
+                    body = body,
+                    latencyMs = latency,
+                    contentType = response.header("Content-Type"),
+                )
             }
         } catch (e: Exception) {
             classifyGeminiProbeFailure(e, System.currentTimeMillis() - start)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -27,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.theme.LocalThemeColors
@@ -36,6 +39,7 @@ import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
+import kotlin.math.roundToInt
 
 /** The severity of a [NoticeBanner]; drives its colour and icon together. */
 enum class NoticeTone { Ok, Blocked, Warn, Idle }
@@ -196,3 +200,59 @@ fun persianAmount(value: Long): String =
 
 /** Persian digits for text the engine has already grouped and punctuated. */
 fun persianDigits(value: String): String = PersianNumberUtil.toPersianDigits(value)
+
+/**
+ * T-27 — Persian digits with the *Persian* decimal separator.
+ *
+ * `ConversionResult.formattedToman` is built as `0.5` with an ASCII full stop
+ * (`PersianNumberUtil.kt:305`), and [persianDigits] only maps the digits, so a sub-Toman residue
+ * reached the screen as «۰.۹ تومان»: Persian digits around a Latin separator, which an Iranian eye
+ * reads as a thousands mark. U+066B (`٫`, ARABIC DECIMAL SEPARATOR) is the Persian decimal point,
+ * and it pairs with the U+066A «٪» the invoice card already prints.
+ */
+fun persianDecimalDigits(value: String): String =
+    persianDigits(value).replace('.', '\u066B')
+
+/**
+ * Wider than Vazirmatn's real advance for a digit (~0.5em) or a comma (~0.3em), in em per
+ * character. Deliberately pessimistic: an over-generous budget can only ever pick a *smaller*
+ * font, never one that overflows the box.
+ */
+private const val GlyphWidthEm = 0.68f
+
+/**
+ * T-1 / T-9 — a money figure that is never cut off.
+ *
+ * A grouped amount contains no break opportunity («۱,۲۵۰,۰۰۰» is a single unbreakable token for
+ * the line breaker), so a `maxLines = 1` [Text] does not wrap when it gets too wide: it clips.
+ * In RTL the clip eats the *left* edge, which is the least-significant digits — a silently
+ * shortened amount, the exact failure this app exists to prevent, and DESIGN_SYSTEM.md §6 forbids
+ * fixed-height clipped text.
+ *
+ * The figure is therefore shrunk to the width it actually got, which keeps the whole number on
+ * one line and unbroken. `TextOverflow.Ellipsis` stays as the backstop: were a future font wider
+ * than the budget, the user would see «…» rather than a digit that vanished without a trace.
+ */
+@Composable
+fun AmountFigure(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxFontSize: Int = 40,
+    minFontSize: Int = 16,
+    fontWeight: FontWeight = FontWeight.Black,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val availableSp = with(LocalDensity.current) { maxWidth.toSp().value }
+        val fitSp = availableSp / (text.length.coerceAtLeast(1) * GlyphWidthEm)
+        Text(
+            text = text,
+            fontSize = fs(fitSp.roundToInt().coerceIn(minFontSize, maxFontSize)),
+            fontWeight = fontWeight,
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

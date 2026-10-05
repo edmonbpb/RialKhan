@@ -1,5 +1,6 @@
 package com.rialkhan.app
 
+import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -454,5 +455,210 @@ class ReceiptOcrProcessorTest {
         assertNotNull(result.primaryCandidate)
         assertEquals("مبلغ قابل پرداخت ۴۹,۰۵۰,۰۰۰ باید رتبه نخست باشد", 49050000L, result.primaryCandidate!!.amount)
         assertTrue(result.primaryCandidate!!.label?.contains("قابل پرداخت") == true)
+    }
+
+    // =========================================================================
+    // واحدِ پول: سه حالت، نه دو (T-3)
+    //
+    // واحدِ غلط دقیقاً یک خطای ده‌برابری است که با اطمینان خوانده می‌شود، پس این بخش همان سه حالت
+    // را می‌سنجد: واژهٔ تومان (فارسی یا لاتین) → تومان، واژهٔ ریال → ریال، و نبودِ شاهد → نامشخص.
+    // =========================================================================
+
+    /**
+     * واژهٔ واحدِ لاتین همان واحدِ فارسی است. «Toman» در «تومان» نمی‌آید، پس پیش از این یک مبلغِ
+     * لاتین‌برچسبِ تومان ریال خوانده می‌شد — ده‌برابر کوچک‌تر، با کاملِ اطمینان.
+     */
+    @Test
+    fun testUnit_latinTomanLabelIsTomanNotRial() {
+        val receipt = """
+            Shop 7 - Terminal 4471
+            Amount: 150,000 Toman
+            Date: 1403-07-12
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+        assertNotNull(result.primaryCandidate)
+        assertEquals(150_000L, result.primaryCandidate!!.amount)
+        assertEquals(
+            "برچسبِ لاتینِ Toman یعنی تومان، نه ریال",
+            ReceiptOcrProcessor.TOMAN_UNIT_FA,
+            result.primaryCandidate!!.currencyUnit,
+        )
+    }
+
+    /** مخففِ «TMN» هم واحدِ تومان است. */
+    @Test
+    fun testUnit_tmnAbbreviationIsToman() {
+        val receipt = """
+            Store 12
+            Total 150,000 TMN
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+        assertNotNull(result.primaryCandidate)
+        assertEquals(ReceiptOcrProcessor.TOMAN_UNIT_FA, result.primaryCandidate!!.currencyUnit)
+    }
+
+    /** واژهٔ کاملِ ریال (و جمعش) همان ریال است. */
+    @Test
+    fun testUnit_latinRialLabelIsRial() {
+        val receipt = """
+            Store 12
+            Total: 2,500,000 Rials
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+        assertNotNull(result.primaryCandidate)
+        assertEquals(ReceiptOcrProcessor.RIAL_UNIT_FA, result.primaryCandidate!!.currencyUnit)
+    }
+
+    /**
+     * نبودِ هر واژهٔ واحد، «ریال» نیست: واحد نامشخص می‌ماند و فراخوان باید بپرسد.
+     */
+    @Test
+    fun testUnit_noUnitWordAnywhereIsUnknownNotRial() {
+        val receipt = """
+            فروشگاه نمونه
+            مبلغ: 150,000
+            ساعت کاری 14:30
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+        assertNotNull(result.primaryCandidate)
+        assertNull("هیچ شاهدی برای واحد نبود؛ پس نامشخص", result.primaryCandidate!!.currencyUnit)
+    }
+
+    /** «MATERIAL» با «Rial» هم‌خوانی بی‌ربط می‌گیرد؛ واژهٔ لاتین باید کامل باشد. */
+    @Test
+    fun testUnit_latinSubstringInsideAWordIsNotAUnit() {
+        val receipt = """
+            MATERIAL PURCHASE
+            Total: 150,000
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+        assertNotNull(result.primaryCandidate)
+        assertNull("زیررشتهٔ rial در MATERIAL واحد نمی‌سازد", result.primaryCandidate!!.currencyUnit)
+    }
+
+    /**
+     * هر دو واژه در یک مجاورت: برنده آن است که به رقم نزدیک‌تر است. پیش از این «ریال» اول فهرست
+     * بود و همیشه می‌برد.
+     */
+    @Test
+    fun testUnit_nearestWordToTheDigitsWins() {
+        val tomanClose = """
+            فاکتور فروش
+            مبلغ: 150,000 تومان (سایر اعداد ممکن است به ریال باشد)
+        """.trimIndent()
+        assertEquals(
+            "تومان به رقم نزدیک‌تر است",
+            ReceiptOcrProcessor.TOMAN_UNIT_FA,
+            processor.processText(tomanClose).primaryCandidate!!.currencyUnit,
+        )
+
+        val rialClose = """
+            فاکتور فروش
+            مبلغ: 150,000 ریال (سایر اعداد ممکن است به تومان باشد)
+        """.trimIndent()
+        assertEquals(
+            "ریال به رقم نزدیک‌تر است",
+            ReceiptOcrProcessor.RIAL_UNIT_FA,
+            processor.processText(rialClose).primaryCandidate!!.currencyUnit,
+        )
+    }
+
+    /** خطِ خودِ رقم از خطِ بالا و پایین نزدیک‌تر است. */
+    @Test
+    fun testUnit_amountLineBeatsNeighbourLine() {
+        val receipt = """
+            ریال
+            مبلغ: 150,000 تومان
+        """.trimIndent()
+
+        assertEquals(
+            "واژهٔ هم‌خطِ رقم بر واژهٔ خطِ بالا می‌چربد",
+            ReceiptOcrProcessor.TOMAN_UNIT_FA,
+            processor.processText(receipt).primaryCandidate!!.currencyUnit,
+        )
+    }
+
+    /**
+     * دو واژه در یک فاصله (ریال در خطِ بالا، تومان در خطِ پایینِ رقم): تساوی، حدس نیست. نامشخص
+     * می‌ماند تا کاربر بگوید.
+     */
+    @Test
+    fun testUnit_twoUnitsAtEqualDistanceAreUnknown() {
+        val receipt = """
+            ریال
+            150,000
+            تومان
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+        assertNotNull(result.primaryCandidate)
+        assertEquals(150_000L, result.primaryCandidate!!.amount)
+        assertNull("دو شاهدِ هم‌فاصله واحد را تعیین نمی‌کنند", result.primaryCandidate!!.currencyUnit)
+    }
+
+    /** واحدِ پیش‌فرضِ [OcrCandidate] باید نامشخص باشد، نه یک ادعای بی‌شاهد. */
+    @Test
+    fun testUnit_candidateDefaultCurrencyUnitIsUnknown() {
+        val bare = OcrCandidate(amount = 150_000L, formattedText = "150,000", confidence = 50)
+        assertNull("یک کاندیدای بی‌واحد نباید ریال باشد", bare.currencyUnit)
+    }
+
+    /** تابعِ خالصِ واحد، مستقیم و بدون تصویر. */
+    @Test
+    fun testUnit_nearestUnitInIsTheOnlyRule() {
+        val amount = "150,000"
+        val lines = listOf("ریال", "مبلغ: $amount", "قیمت")
+        assertEquals(
+            "واژهٔ خطِ مجاور هم شمرده می‌شود",
+            ReceiptOcrProcessor.RIAL_UNIT_FA,
+            ReceiptOcrProcessor.nearestUnitIn(amount, lines, anchorLineIndex = 1),
+        )
+        assertEquals(
+            "در یک خط، واژهٔ نزدیک‌تر به رقم برنده است",
+            ReceiptOcrProcessor.TOMAN_UNIT_FA,
+            ReceiptOcrProcessor.nearestUnitIn(amount, listOf("", "$amount تومان و نه ریال", ""), anchorLineIndex = 1),
+        )
+        assertEquals(
+            "همان خط، همان قاعده با واژهٔ دیگر",
+            ReceiptOcrProcessor.RIAL_UNIT_FA,
+            ReceiptOcrProcessor.nearestUnitIn(amount, listOf("", "$amount ریال و نه تومان", ""), anchorLineIndex = 1),
+        )
+        assertNull(
+            "هیچ واژه‌ای در هیچ خط نیست",
+            ReceiptOcrProcessor.nearestUnitIn(amount, listOf("فروشگاه", "مبلغ: $amount", "سپاس"), anchorLineIndex = 1),
+        )
+        assertNull(
+            "تساویِ دو واژه در دو خطِ هم‌فاصله",
+            ReceiptOcrProcessor.nearestUnitIn(amount, listOf("ریال", "مبلغ: $amount", "تومان"), anchorLineIndex = 1),
+        )
+        assertEquals(
+            "واژهٔ لاتینِ کامل هم شمرده می‌شود",
+            ReceiptOcrProcessor.TOMAN_UNIT_FA,
+            ReceiptOcrProcessor.nearestUnitIn(amount, listOf("", "Total $amount Toman", ""), anchorLineIndex = 1),
+        )
+        assertNull(
+            "زیررشتهٔ لاتین در دلِ یک واژهٔ دیگر واحد نیست",
+            ReceiptOcrProcessor.nearestUnitIn(amount, listOf("", "MATERIAL $amount", ""), anchorLineIndex = 1),
+        )
+    }
+
+    /** ارقامِ فارسی روی رسید، خط را برای کاندیدای لاتین لنگ نمی‌کند. */
+    @Test
+    fun testUnit_persianDigitsLineStillFindsItsUnit() {
+        val receipt = """
+            فروشگاه باران
+            مبلغ: ۱۵۰,۰۰۰ تومان
+        """.trimIndent()
+
+        assertEquals(
+            "واحد از خطِ ارقام فارسی هم خوانده می‌شود",
+            ReceiptOcrProcessor.TOMAN_UNIT_FA,
+            processor.processText(receipt).primaryCandidate!!.currencyUnit,
+        )
     }
 }

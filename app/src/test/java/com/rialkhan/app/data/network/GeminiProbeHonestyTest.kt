@@ -378,6 +378,60 @@ class GeminiProbeHonestyTest {
         assertTrue("labels must not be empty", labels.all { it.isNotBlank() })
     }
 
+    /**
+     * A-1 گام ۲ — the page this workstation really got back on 2026-10-05: `curl` to the keyless
+     * public endpoint `https://www.googleapis.com/oauth2/v1/certs` answered 403 with `text/html` and
+     * Google's own "That's all we know" page. The verdict alone could only say the body was not
+     * Gemini's; the witness line is what tells whoever holds the phone which layer actually answered.
+     */
+    @Test
+    fun theUnattributableRefusalCarriesTheContentTypeAndTheBodyHead() {
+        val edgeHtml = """
+            <!DOCTYPE html>
+            <html lang=en>
+            <title>Error 403 (Forbidden)!!1</title>
+            <p><b>403.</b> <ins>That’s an error.</ins>
+            <p>Your client does not have permission to get URL <code>/oauth2/v1/certs</code>
+            from this server.  <ins>That’s all we know.</ins>
+        """.trimIndent()
+
+        val status = classifyGeminiProbe(
+            code = 403,
+            body = edgeHtml,
+            latencyMs = 611L,
+            contentType = "text/html; charset=UTF-8",
+        ) as GeminiHealthStatus.Error
+
+        assertEquals(GeminiProbeVerdict.UnattributableRefusal, status.verdict)
+        assertTrue("content-type must reach the screen", status.message.contains("text/html"))
+        assertTrue(status.message.contains("JSON نیست"))
+        assertTrue("the body itself must be quoted", status.message.contains("Forbidden"))
+    }
+
+    @Test
+    fun theWitnessIsCappedAndNeverClaimsJsonItDidNotSee() {
+        val witness = probeWitnessFa(403, "text/html; charset=UTF-8", "a".repeat(4000))
+
+        assertTrue("head is capped, got ${witness.length}", witness.length < 400)
+        assertTrue(witness.contains("JSON نیست"))
+    }
+
+    @Test
+    fun aRealGeminiJsonBodyIsReportedAsJson() {
+        val witness = probeWitnessFa(403, "application/json; charset=UTF-8", """{"error":{"code":403}}""")
+
+        assertTrue(witness.contains("بدنه JSON است"))
+        assertTrue(witness.contains("application/json"))
+    }
+
+    @Test
+    fun aMissingContentTypeAndAnEmptyBodyAreStatedAsMissing() {
+        val witness = probeWitnessFa(403, null, "   ")
+
+        assertTrue(witness.contains("فرستاده نشد"))
+        assertFalse("no body means no quoted head", witness.contains("نویسهٔ اول"))
+    }
+
     private fun verdictOf(status: GeminiHealthStatus): GeminiProbeVerdict = when (status) {
         is GeminiHealthStatus.Connected -> status.verdict
         is GeminiHealthStatus.SanctionBlocked -> status.verdict

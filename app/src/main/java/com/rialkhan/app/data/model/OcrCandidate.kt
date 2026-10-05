@@ -13,7 +13,9 @@ import android.graphics.Rect
  * @property boundingBox موقعیت مستطیل متن در تصویر (اختیاری)
  * @property label برچسب شناسایی‌شده مجاور (مانند «مبلغ قابل پرداخت»، «خرید»، «تخفیف»)
  * @property currencyUnit واحد پول شناسایی‌شده («ریال» یا «تومان»)؛ همان کلیدی که معنی [amount] را
- *   تعیین می‌کند
+ *   تعیین می‌کند. `null` یعنی موتور از مجاورت رقم هیچ واحدی پیدا نکرد — و نبودِ شاهد با «ریال بودن»
+ *   یکی نیست، پس پیش‌فرض عمداً `null` است: یک حدسِ بی‌شاهد، دقیقاً یک خطای ده‌برابری است که با
+ *   اطمینان خوانده می‌شود. مصرف‌کننده باید `null` را «بپرس» بفهمد، نه «ریال».
  */
 data class OcrCandidate(
     val amount: Long,
@@ -21,5 +23,5 @@ data class OcrCandidate(
     val confidence: Int,
     val boundingBox: Rect? = null,
     val label: String? = null,
-    val currencyUnit: String? = "ریال"
+    val currencyUnit: String? = null
 )

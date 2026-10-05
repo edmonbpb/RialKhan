@@ -8,6 +8,7 @@ import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -45,7 +46,10 @@ class HistoryPersistenceIntegrationTest {
             amount = 2_500_000L,
             formattedText = "2,500,000",
             confidence = 90,
-            label = "مبلغ قابل پرداخت"
+            label = "مبلغ قابل پرداخت",
+            // The receipt named its unit. With no unit the mapper refuses this candidate outright
+            // (see testDirectMapperMethods), which is the whole point of T-3.
+            currencyUnit = "ریال"
         )
 
         val entity = candidate.toHistoryItemEntity(
@@ -87,12 +91,26 @@ class HistoryPersistenceIntegrationTest {
             amount = 50_000L,
             formattedText = "50,000",
             confidence = 85,
-            label = "خرید"
+            label = "خرید",
+            // Stated, not assumed: `currencyUnit` defaults to null now, and a null unit means the
+            // receipt never named one. Mapping anyway would write a guessed Rial figure into
+            // permanent history.
+            currencyUnit = "ریال"
         )
         val ocrEntity = HistoryMapper.fromOcrCandidate(ocrCandidate)
         assertEquals(50_000L, ocrEntity.rialAmount)
         assertEquals(5_000L, ocrEntity.tomanAmount)
         assertEquals("پنج هزار تومان تمام", ocrEntity.tomanWords)
         assertEquals("خرید", ocrEntity.notes)
+
+        // The same figure with no unit on the receipt is refused rather than read as Rial: a Toman
+        // receipt stored this way would be ten times too small forever.
+        val unitless = ocrCandidate.copy(currencyUnit = null)
+        try {
+            HistoryMapper.fromOcrCandidate(unitless)
+            fail("a candidate with an unknown unit must not be stored as Rial")
+        } catch (expected: IllegalArgumentException) {
+            // refusal is the correct outcome
+        }
     }
 }

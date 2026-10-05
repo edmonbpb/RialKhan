@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,19 +28,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -47,9 +52,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,10 +65,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.components.AdvancedInvoiceCard
+import com.rialkhan.app.ui.components.AmountFigure
 import com.rialkhan.app.ui.components.BentoGridDashboard
 import com.rialkhan.app.ui.components.GlassSurface
+import com.rialkhan.app.ui.components.NoticeBanner
+import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.PersianAmountCard
 import com.rialkhan.app.ui.components.SelectChip
+import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Space
@@ -91,7 +103,7 @@ private const val MAX_DIGITS = 15
  * پهنای محتوا در [com.rialkhan.app.MainActivity] با همان سقف ۷۶۰dp و وسط‌چین به این صفحه
  * می‌رسد، پس اینجا دوباره سقف گذاشته نمی‌شود.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ManualInputScreen(
     viewModel: MainViewModel,
@@ -106,13 +118,62 @@ fun ManualInputScreen(
     val inputText by viewModel.manualInputText.collectAsStateWithLifecycle()
     val isInputRial by viewModel.isInputRial.collectAsStateWithLifecycle()
     val conversionResult by viewModel.manualConversionResult.collectAsStateWithLifecycle()
+    val inputError by viewModel.manualInputError.collectAsStateWithLifecycle()
 
     val unitLabel = if (isInputRial) "ریال" else "تومان"
 
+    // T-9 — the digits the keypad is typing, echoed back the way the converter read them. The file's
+    // own KDoc promises «نمایش ارقام فارسی و جداکننده هزارگان», but the echo printed the raw text:
+    // fifteen digits without a separator are unreadable, and at fs(46) they do not fit the card, so
+    // the tail was cut off — the user could be holding digits on screen that they could not see.
+    // The grouped figure now comes from the parsed amount, i.e. from the same number the result
+    // below is built from, and [AmountFigure] keeps it whole on the line. When the converter
+    // refused the text there is no parsed figure to show, so the raw digits stay on screen with the
+    // reason under them: what is there to read is what was typed, not a number invented for it.
+    // This is the only place the raw field is read again, and it re-groups the digits in the unit
+    // the field is already in — it never multiplies by ten, so the single-source rule on
+    // [currentRialAmount] below still holds.
+    val parsedEcho = if (inputText.isBlank()) null else PersianNumberUtil.parseAmount(inputText)
+    val echoText = when {
+        inputText.isEmpty() -> "۰"
+        parsedEcho != null -> persianAmount(parsedEcho)
+        else -> PersianNumberUtil.toPersianDigits(inputText)
+    }
+
+    // T-26 — the scroll position, and the anchor that keeps it.
+    //
+    // Nothing here loses the ScrollState object: it is remembered once, in the screen body, above
+    // every branch that the amount can take. What moved was the *content*. The result cluster is the
+    // only block on this screen whose height depends on the amount — absent while the field is
+    // empty, and the island plus the words card the moment a figure appears — so every chip press
+    // pushed the bento tiles, the quick chips, the zero keys and the keypad down by roughly a
+    // viewport. Holding the same offset while content above grows shows the user content from
+    // further up the page, which on the SM-A155F read exactly as «the list jumped back to the top».
+    // The cluster's measured height is therefore remembered and the offset moved by exactly the
+    // difference, so the rows below it stay under the finger while the result stays where
+    // DEFECT 1 put it: right under the unit toggle.
+    val scrollState = rememberScrollState()
+    val clusterHeightPx = remember { intArrayOf(-1) }
+    val clusterShift = remember { mutableIntStateOf(0) }
+    LaunchedEffect(clusterShift.intValue) {
+        val shift = clusterShift.intValue
+        if (shift != 0) {
+            clusterShift.intValue = 0
+            // Only once the user has actually scrolled. At the top there is nothing above the
+            // viewport to compensate for, and pushing them down would be a jump of its own.
+            if (scrollState.value > 0) {
+                scrollState.animateScrollTo(
+                    (scrollState.value + shift).coerceIn(0, scrollState.maxValue)
+                )
+            }
+        }
+    }
+
     // Rial-first, and from one source only: the converter result is what the result card prints, so
     // the zero counter and the invoice card are read from the same number and cannot drift from it.
-    // No amount is re-derived from the raw text here — a second parse is where a 10x unit error
-    // would enter.
+    // No *converted* amount is re-derived from the raw text here — a second parse is where a 10x
+    // unit error would enter. (The T-9 echo above reads the field again, but only to group the
+    // digits in the unit they were typed in; it never multiplies by ten.)
     val currentRialAmount = conversionResult?.rialAmount ?: 0L
 
     fun shareText(text: String, chooserTitle: String) {
@@ -146,7 +207,7 @@ fun ManualInputScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(palette.backgroundGradient)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -180,13 +241,11 @@ fun ManualInputScreen(
                         .padding(horizontal = 20.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = if (inputText.isEmpty()) "۰" else PersianNumberUtil.toPersianDigits(inputText),
-                        fontSize = fs(46),
-                        fontWeight = FontWeight.Black,
+                    AmountFigure(
+                        text = echoText,
                         color = if (inputText.isEmpty()) palette.onSurfaceVariant else palette.primary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
+                        maxFontSize = 46,
+                        minFontSize = 18,
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -204,6 +263,19 @@ fun ManualInputScreen(
                                 .size(5.dp)
                                 .clip(CircleShape)
                                 .background(palette.primary)
+                        )
+                    }
+
+                    // T-5 — the reason the converter refused what is in the field, printed next to
+                    // the digits it refused. No result, no words card, no save button and no spoken
+                    // reading is offered for an input that was not read: the screen shows the
+                    // unknown rather than the «صفر تومان» that the old `?: 0L` produced.
+                    val refusal = inputError
+                    if (refusal != null) {
+                        Spacer(modifier = Modifier.height(Space.Medium))
+                        NoticeBanner(
+                            text = refusal,
+                            tone = NoticeTone.Blocked,
                         )
                     }
 
@@ -238,39 +310,54 @@ fun ManualInputScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // DEFECT 1 (PRD.md §4.2 «live conversion») — the result cluster is composed here, straight
-            // after the input card and the unit toggle and before the quick-amount dashboard. On the
-            // 412.dp phone it used to sit under the keypad, two scrolls below the fold; the Toman figure
-            // is the whole promise of this screen, so it now has to be readable without scrolling.
-            // DESIGN_SYSTEM.md §4.3 — the island replaces the old static result card on this screen.
-            FloatingFinancialIsland(
-                result = conversionResult,
-                // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
-                // frequencies are the cue that a reading is about to start.
-                onSpeak = { viewModel.speechHelper.speakWithChime(it) },
-                onShare = { text -> shareText(text, "اشتراک‌گذاری مبلغ") },
-            )
+            // T-26 — the measured block is the scroll anchor: whatever height it gains or loses is
+            // handed back to the scroll offset, so the keypad under it does not move.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { size ->
+                        val previousHeight = clusterHeightPx[0]
+                        clusterHeightPx[0] = size.height
+                        if (previousHeight >= 0 && size.height != previousHeight) {
+                            clusterShift.intValue += size.height - previousHeight
+                        }
+                    },
+            ) {
+                // DEFECT 1 (PRD.md §4.2 «live conversion») — the result cluster is composed here,
+                // straight after the input card and the unit toggle and before the quick-amount
+                // dashboard. On the 412.dp phone it used to sit under the keypad, two scrolls below
+                // the fold; the Toman figure is the whole promise of this screen, so it now has to be
+                // readable without scrolling.
+                // DESIGN_SYSTEM.md §4.3 — the island replaces the old static result card on this screen.
+                FloatingFinancialIsland(
+                    result = conversionResult,
+                    // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
+                    // frequencies are the cue that a reading is about to start.
+                    onSpeak = { viewModel.speechHelper.speakWithChime(it) },
+                    onShare = { text -> shareText(text, "اشتراک‌گذاری مبلغ") },
+                )
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-            if (conversionResult != null) {
-                PersianAmountCard(result = conversionResult!!, palette = palette)
-            } else {
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    backgroundColor = palette.surface.copy(alpha = 0.35f),
-                    borderColor = palette.outline.copy(alpha = 0.2f)
-                ) {
-                    Text(
-                        text = "برای مشاهده معادل، ابتدا مبلغی وارد کنید",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        fontSize = fs(14),
-                        color = palette.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                if (conversionResult != null) {
+                    PersianAmountCard(result = conversionResult!!, palette = palette)
+                } else {
+                    GlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        backgroundColor = palette.surface.copy(alpha = 0.35f),
+                        borderColor = palette.outline.copy(alpha = 0.2f)
+                    ) {
+                        Text(
+                            text = "برای مشاهده معادل، ابتدا مبلغی وارد کنید",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            fontSize = fs(14),
+                            color = palette.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
 
@@ -326,6 +413,45 @@ fun ManualInputScreen(
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // T-15 — PRD §4.2 promises the amount arriving as «رقم یا متن», and until now the only way
+            // in was the keypad: a figure copied from an SMS, a chat or another app had to be retyped
+            // digit by digit, which is exactly where a wrong digit comes from. The field writes the
+            // same state the keypad writes, so there is still one amount on screen and one source for
+            // it. Nothing truncates a paste — silently dropping the tail of a pasted number is the same
+            // class of defect as the clipped headline in T-1 — and text the engine cannot read is
+            // refused out loud, the way T-5 made the keypad do.
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { raw -> viewModel.onManualInputChanged(raw) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTarget),
+                label = { Text("تایپ یا چسباندن مبلغ") },
+                placeholder = { Text("مثلاً ۱۲,۵۰۰,۰۰۰") },
+                trailingIcon = {
+                    Text(
+                        text = unitLabel,
+                        fontSize = fs(16),
+                        color = palette.onSurfaceVariant,
+                        modifier = Modifier.padding(end = Space.Large),
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.onSurface,
+                    unfocusedTextColor = palette.onSurface,
+                    focusedBorderColor = palette.primary.copy(alpha = 0.6f),
+                    unfocusedBorderColor = palette.outline.copy(alpha = 0.35f),
+                    focusedContainerColor = palette.glassBackground,
+                    unfocusedContainerColor = palette.glassBackground,
+                    cursorColor = palette.primary,
+                ),
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -594,7 +720,7 @@ private fun Keypad(
                     .aspectRatio(1.6f)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Backspace,
+                    imageVector = Icons.AutoMirrored.Rounded.Backspace,
                     contentDescription = "حذف آخرین رقم",
                     tint = palette.primary,
                     modifier = Modifier.size(22.dp)

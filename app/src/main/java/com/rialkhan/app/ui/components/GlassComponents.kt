@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -252,7 +252,10 @@ fun PersianAmountCard(
     // DEFECT 3 — `formattedToman` and `formattedRial` are the engine's latin-digit machine strings
     // (`PersianNumberUtil.formatWithCommas` output). This card is the money figure the user reads, so
     // it prints Persian digits through the same path the bento tiles use, and the copied text with it.
-    val tomanFa = persianDigits(result.formattedToman)
+    // T-27 — the Toman string also carries the sub-Toman residue (`0.5` for five Rial), so it goes
+    // through [persianDecimalDigits]: Persian digits around the engine's ASCII full stop read as a
+    // thousands mark, which is a separator error on the one figure this app may not get wrong.
+    val tomanFa = persianDecimalDigits(result.formattedToman)
     val rialFa = persianDigits(result.formattedRial)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -294,7 +297,7 @@ fun PersianAmountCard(
                             onClick = { onSpeak(result.tomanWords) },
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.VolumeUp,
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = "بلندخوانی مبلغ",
                                 tint = palette.onSurfaceVariant,
                             )
@@ -327,12 +330,15 @@ fun PersianAmountCard(
 
                 Spacer(modifier = Modifier.height(Space.X2L))
 
-                Text(
+                // T-1, same class — this is the second place the Toman figure is printed, and it
+                // carried the same silent-clip hazard: a grouped number has no break opportunity, so
+                // at fs(32) a long amount ran past the card and the left (least-significant) end was
+                // cut off with nothing on screen to say so. [AmountFigure] shrinks it to fit instead.
+                AmountFigure(
                     text = tomanFa,
-                    fontSize = fs(32),
-                    fontWeight = FontWeight.Black,
                     color = palette.primary,
-                    textAlign = TextAlign.Center,
+                    maxFontSize = 32,
+                    minFontSize = 14,
                 )
                 Text(
                     text = "تومان",

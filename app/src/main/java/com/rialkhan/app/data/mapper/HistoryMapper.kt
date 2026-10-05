@@ -45,7 +45,15 @@ object HistoryMapper {
         // `amount` is the number printed on the receipt, not a Rial figure: a Toman receipt has to
         // be widened by ten first, exactly as MainViewModel.selectCandidate does, or the stored
         // history row keeps the same ten-times-too-small amount the user was shown.
-        val printedInToman = candidate.currencyUnit?.contains("تومان") == true
+        //
+        // A blank unit is not "Rial" — the engines answer null when nothing on the receipt named
+        // one, and guessing here would write a wrong number into permanent history. Reject and let
+        // the caller resolve the unit first, the same way InvoiceMath rejects rather than clamps.
+        val unit = candidate.currencyUnit
+        require(!unit.isNullOrBlank()) {
+            "OcrCandidate.currencyUnit is unknown; refusing to store ${candidate.amount} as Rial"
+        }
+        val printedInToman = unit.contains("تومان")
         val conversion = PersianNumberUtil.convertRialToToman(
             if (printedInToman) candidate.amount * 10L else candidate.amount
         )
