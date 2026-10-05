@@ -404,13 +404,17 @@ fun ScanScreen(
                             // ten-times error keeps being read aloud.
                             if (amount.unitNeedsAChoice) return@Button
                             scope.launch {
-                                viewModel.historyRepository.insertItem(
+                                // The frame the scanner just read is stored beside the row, at the same
+                                // 1200 px the vision model saw, so the picture in Drive is the picture
+                                // that produced this number — not a second, differently-cropped encode.
+                                viewModel.persistHistoryItem(
                                     amount.conversion.toHistoryItemEntity(
                                         type = HistoryItemEntity.TYPE_SCAN,
                                         receiptType = HistoryItemEntity.RECEIPT_TYPE_RECEIPT,
                                         notes = amount.notesFa,
                                         rawInput = amount.conversion.rialAmount.toString(),
                                     ),
+                                    frame = lastFrame,
                                 )
                                 // The field is fed the Rial figure itself, never a formatted string.
                                 viewModel.setManualAmountFromRial(amount.conversion.rialAmount)

@@ -5,6 +5,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rialkhan.app.auth.CloudBackupEngine
 import com.rialkhan.app.auth.GoogleAuthManager
 import com.rialkhan.app.auth.GoogleDriveSyncManager
 import com.rialkhan.app.auth.GoogleIdentityLauncher
@@ -15,6 +16,7 @@ import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.mapper.toHistoryItemEntity
+import com.rialkhan.app.data.media.ReceiptMediaStore
 import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.data.model.OcrResult
@@ -42,6 +44,7 @@ import com.rialkhan.app.domain.vision.VisionScanResult
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppThemeMode
 import com.rialkhan.app.ui.theme.DayNightMode
+import com.rialkhan.app.util.ImageEncoder
 import com.rialkhan.app.util.AccessState
 import com.rialkhan.app.util.AccessStateManager
 import com.rialkhan.app.util.AppPreferences
@@ -68,6 +71,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getDatabase(application)
     val historyRepository: HistoryRepository = HistoryRepositoryImpl(db.historyDao())
     val chatRepository: ChatRepository = ChatRepositoryImpl(db.chatDao())
+
+    /**
+     * The small JPEG of a scanned receipt, kept beside its history row under one total budget.
+     * Nothing uploads from here; the Drive lane reads these files later.
+     */
+    val receiptMediaStore = ReceiptMediaStore(application, db.receiptMediaDao())
     val networkManager = AppNetworkManager()
     val geminiClient = GeminiClient(networkManager)
     val ocrProcessor = ReceiptOcrProcessor()
@@ -257,7 +266,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val driveSync = GoogleDriveSyncManager(
         context = application,
         database = db,
+        mediaStore = receiptMediaStore,
+    )
+
+    /**
+     * The v2 cloud route. Its token comes from [googleAuthManager] today, which is the AccountManager
+     * path that hands this app nothing on most handsets — the engine then reports [SyncOutcome.Skipped]
+     * with the reason instead of a green box. Swapping in Firebase sign-in replaces the source and
+     * changes nothing here.
+     */
+    private val cloudBackup = CloudBackupEngine(
+        context = application,
+        database = db,
         networkManager = networkManager,
+        tokenSource = googleAuthManager,
+        mediaStore = receiptMediaStore,
     )
 
     private val _backupOutcome = MutableStateFlow<SyncOutcome?>(null)
@@ -267,7 +290,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
 
     val googleAccounts: List<com.rialkhan.app.auth.GoogleAccount>
-        get() = driveSync.accounts()
+        get() = googleAuthManager.availableAccounts()
 
     private val liveVoice = LiveVoiceManager(
         speech = speechHelper,
@@ -499,12 +522,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteHistoryItem(item: HistoryItemEntity) {
-        viewModelScope.launch { historyRepository.deleteItem(item) }
+        viewModelScope.launch {
+            // The FK cascade drops the media *row*; only this call drops the *.jpg*, so skipping it
+            // would leave an unseen file behind for every receipt the user deletes.
+            receiptMediaStore.remove(item.id)
+            historyRepository.deleteItem(item)
+        }
     }
 
     fun clearAllHistory() {
-        viewModelScope.launch { historyRepository.clearAll() }
+        viewModelScope.launch {
+            receiptMediaStore.clearAll()
+            historyRepository.clearAll()
+        }
     }
+
+    /**
+     * Saves one reading and, when a frame is in hand, the small picture the vision pipeline already
+     * encoded from it. Returns the row id even when the picture was refused, because the money must
+     * survive a storage failure — the screen says the picture is missing rather than losing the row.
+     */
+    suspend fun persistHistoryItem(item: HistoryItemEntity, frame: Bitmap? = null): Long {
+        val id = historyRepository.insertItem(item)
+        if (frame == null || id <= 0L) return id
+        val jpeg = ImageEncoder.bitmapToJpegBytes(frame) ?: return id
+        receiptMediaStore.attach(id, jpeg, frame.width, frame.height)
+        return id
+    }
+
+    /** The stored picture of one history row, or null when nothing readable is on this device. */
+    suspend fun receiptPictureBytes(historyId: Long): ByteArray? = receiptMediaStore.readBytes(historyId)
+
+    /**
+     * Which rows have a media row at all. A row can still be listed here with its file gone — the
+     * viewer re-reads the bytes and says so — because the alternative is a table query per card.
+     */
+    val receiptPictureIds: StateFlow<Set<Long>> = db.receiptMediaDao().getAll()
+        .map { rows -> rows.map { it.historyId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /**
      * A single tab-separated block, ready for the system share sheet or the clipboard.
@@ -751,9 +806,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreBackupLocally() = runBackup { driveSync.restoreFromLocalFile() }
 
-    fun uploadBackupToDrive(accountName: String) = runBackup { driveSync.uploadToDrive(accountName) }
+    /**
+     * Remembers which account the picker chose, because the platform token is account-scoped: asking
+     * for a token without a name to ask it for is how a backup ends up in somebody else's Drive.
+     */
+    fun chooseDriveAccount(accountName: String?) {
+        accountName ?: return
+        if (googleAccounts.none { it.name == accountName }) return
+        googleAuthManager.signedInAccountName = accountName
+    }
 
-    fun downloadBackupFromDrive(accountName: String) = runBackup { driveSync.downloadFromDrive(accountName) }
+    fun pushBackupToDrive() = runBackup { cloudBackup.push() }
+
+    /** Replaces the local tables with the account's copy. The screen owns the confirmation; this is the yes. */
+    fun restoreBackupFromDrive() = runBackup { cloudBackup.restore() }
 
     fun clearBackupMessage() {
         _backupOutcome.value = null

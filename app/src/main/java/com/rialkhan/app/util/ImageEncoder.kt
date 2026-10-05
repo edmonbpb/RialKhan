@@ -19,7 +19,10 @@ object ImageEncoder {
 
     /** SPEC.md §2.1 caps the vision-pipeline image at 1200 px; the picker path above stays at 1568. */
     const val VISION_MAX_EDGE = 1200
-    private const val JPEG_QUALITY = 85
+
+    // internal, not private: [bitmapToJpegBytes] publishes it as the default quality so the stored
+    // receipt and the bytes sent to the model are one encoding, not two that happen to look alike.
+    internal const val JPEG_QUALITY = 85
 
     fun uriToBase64(context: Context, uri: Uri): String? = try {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -41,14 +44,34 @@ object ImageEncoder {
         null
     }
 
+    /**
+     * The exact JPEG bytes [bitmapToBase64] encodes — same [scaleToFit], same quality — so saving a
+     * receipt's picture beside its history row can never produce a second, different encoding of
+     * the one capture. Null when the bitmap is recycled or the encoder fails.
+     */
+    fun bitmapToJpegBytes(
+        bitmap: Bitmap,
+        maxEdge: Int = VISION_MAX_EDGE,
+        quality: Int = JPEG_QUALITY,
+    ): ByteArray? = try {
+        encodeToJpeg(bitmap, maxEdge, quality)
+    } catch (error: Exception) {
+        null
+    }
+
     private fun encodeToBase64(bitmap: Bitmap, maxEdge: Int = MAX_EDGE): String? {
+        val jpeg = encodeToJpeg(bitmap, maxEdge, JPEG_QUALITY) ?: return null
+        return Base64.encodeToString(jpeg, Base64.NO_WRAP)
+    }
+
+    /** The single scaling+compress path both encoders share. */
+    private fun encodeToJpeg(bitmap: Bitmap, maxEdge: Int, quality: Int): ByteArray? {
         val scaled = scaleToFit(bitmap, maxEdge)
-        val out = ByteArrayOutputStream().use { stream ->
-            scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
-            stream.toByteArray()
-        }
+        val out = ByteArrayOutputStream()
+        val compressed = scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
         if (scaled !== bitmap) scaled.recycle()
-        return Base64.encodeToString(out, Base64.NO_WRAP)
+        // A refused compress leaves an empty buffer; Base64 of it read as "an image exists".
+        return if (compressed) out.toByteArray() else null
     }
 
     private fun scaleToFit(bitmap: Bitmap, maxEdge: Int): Bitmap {

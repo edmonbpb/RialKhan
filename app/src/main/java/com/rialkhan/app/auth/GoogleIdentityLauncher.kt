@@ -39,7 +39,8 @@ val GoogleIdentityOutcome.messageFa: String
 
         is GoogleIdentityOutcome.SignedIn ->
             "هویت «$email» تأیید شد. این تأییدِ شناسایی است، نه اجازهٔ خواندن گوگل درایو؛ " +
-                "پشتیبان‌گیری ابری همچنان با همان مسیر پیشین کار می‌کند."
+                "توکن Drive پرسشِ جدایی است و تا همان گرفته نشود، «ارسال به Drive» دلیلش را " +
+                "خودتان می‌گوید."
 
         is GoogleIdentityOutcome.Failed -> "ورود با گوگل کامل نشد: $reasonFa"
     }
@@ -102,8 +103,9 @@ interface GoogleIdentityLauncher {
  *        android:name="com.google.android.gms.version"
  *        android:value="@integer/google_play_services_version" />
  *    ```
- *    No `google-services.json` is needed while Firebase stays out of the app, which is the case
- *    today: that file is absent from this repository, so Firebase Auth is not an option here.
+ *    `google-services.json` is still absent from this repository, so neither the Credential Manager
+ *    path nor Firebase can sign anybody in yet — which is exactly what
+ *    [UnconfiguredGoogleIdentityLauncher] reports, and the next section is how that changes.
  * 5. Replace the body of [requestIdentity] with the Credential Manager call, in this order:
  *    `CredentialManager.create(context)` → `BeginSignInRequest.GoogleIdTokenRequest.Builder`
  *    with `setClientId`/`setServerClientId` = the id from step 2 and
@@ -114,15 +116,32 @@ interface GoogleIdentityLauncher {
  *    `GetCredentialException`/`BeginSignInException` as [GoogleIdentityOutcome.Cancelled] only
  *    when the platform reports a cancellation.
  *
- * ## Why a configured id is still not enough to claim Drive
+ * ## The route the owner chose for Drive: Firebase
  *
- * The steps above buy *identity* (an ID token), which is what this gate needs to unlock the app
- * and label the account. Backing up to Drive app data needs an OAuth *access token* with the
- * `drive.appdata` scope and a refresh token, which is an authorization-code flow — not something
- * Credential Manager hands over, and not something
- * `AccountManager.getAuthToken("com.google", …)` will give a third-party app either; that is the
- * refusal [GoogleAuthManager] already surfaces today as `DriveAuthState.TokenUnavailable`.
- * So unlocking with Google must never be worded as "Drive is on".
+ * Steps 1–5 buy *identity* (an ID token), which unlocks the app and labels the account. It buys no
+ * access token, and the backup needs an OAuth access token carrying `drive.appdata` — which
+ * `AccountManager.getAuthToken("com.google", …)` will not hand a third-party app either. That refusal
+ * is what [GoogleAuthManager] still reports today as `DriveAuthState.TokenUnavailable`, and it is why
+ * the plain account picker on this handset cannot back anything up.
+ *
+ * The chosen answer is Firebase Auth (see
+ * `docs/superpowers/specs/2026-10-05-google-drive-sync-design.md`), which does hand over a refreshable
+ * access token for a requested scope:
+ *
+ * 1. Firebase console → add an Android app with package name `com.rialkhan.app` and **both** SHA-1s
+ *    (the debug one from `rk-debug.keystore`, and the release certificate's, or a signed release
+ *    build fails at the picker in silence).
+ * 2. Authentication → Sign-in method → enable **Google**.
+ * 3. Download `google-services.json` to `app/` and apply the `com.google.gms.google-services`
+ *    plugin; then declare `firebase-auth` and the Play-Services auth credential entry.
+ * 4. Implement `DriveTokenSource` over the Firebase user — `currentAccountName` from
+ *    `firebaseAuth.currentUser?.email`, `accessToken(scope)` from
+ *    `getResult(scope, /*forceRefresh*/ false).accessToken` — and pass that implementation to
+ *    [CloudBackupEngine] instead of [GoogleAuthManager]. Nothing in the engine, the protocol or the
+ *    seal changes: the seam exists precisely so the swap is one constructor argument.
+ *
+ * Identity and permission stay separate claims either way: a signed-in address has never meant
+ * "Drive is on", and `push()` reports [SyncOutcome.Skipped] with the reason when no token exists.
  */
 class UnconfiguredGoogleIdentityLauncher(
     private val oauthClientId: String = "",

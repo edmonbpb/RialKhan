@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +30,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -665,27 +667,38 @@ private fun BackupTab(viewModel: MainViewModel) {
     val busy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val accounts = viewModel.googleAccounts
     var chosen by remember { mutableStateOf(accounts.firstOrNull()?.name) }
+    var confirmRestore by remember { mutableStateOf(false) }
 
     SectionCard(
         title = "پشتیبان‌گیری محلی",
         // The envelope is binary and sealed, not a JSON document: BackupEnvelopeCodec writes an
         // "RKB" magic plus an AES-GCM IV and ciphertext, and the JSON only exists inside it.
         // Promising «یک فایل JSON» advertised a readable document that no file here ever is.
-        subtitle = "یک فایل باینری رمزنگاری‌شده با پسوند rkb در حافظهٔ خصوصی برنامه، مهرشده با کلید Keystore همین دستگاه",
+        // The second sentence is the new one that matters: this file lists the receipt pictures but
+        // does not carry them, so calling it a whole backup would be the old lie in a newer wrapper.
+        subtitle = "یک فایل باینری رمزنگاری‌شده با پسوند rkb در حافظهٔ خصوصی برنامه، مهرشده با کلید Keystore همین دستگاه. عکسِ فیش‌ها در این فایل نیست؛ فقط فهرستشان می‌آید و خودِ عکس‌ها روی همین گوشی می‌مانند.",
     ) {
         BackupButton("ساخت فایل پشتیبان", busy) { viewModel.exportBackupLocally() }
         BackupButton("بازیابی از آخرین فایل", busy) { viewModel.restoreBackupLocally() }
     }
 
     SectionCard(
-        title = "گوگل درایو",
-        // The copy has to carry the device-bound consequence, not just the folder: BackupDeviceKey
-        // is non-exportable, so nothing re-seals a Drive copy for a second handset yet.
-        subtitle = "همان فایل rkb در پوشهٔ App Directory حساب شما می‌ماند. کلید مهر آن از Keystore همین گوشی بیرون نمی‌رود، پس نسخهٔ Drive روی گوشی دیگر باز نمی‌شود.",
+        title = "حساب گوگل و Drive",
+        // The wording has to carry the key's location, not just the folder. A data key stored in the
+        // same appDataFolder as the backup cannot defend against someone who holds that account, and
+        // promising more than the design delivers is the exact dishonesty this screen keeps fixing.
+        subtitle = "مبلغ‌ها، گفت‌وگو و نسخهٔ کوچکِ عکسِ هر فیش در پوشهٔ App Directory حساب شما می‌ماند. " +
+            "کلیدِ بازکردن هم در همان Drive نگه داشته می‌شود تا روی گوشیِ دوم بدون رمز باز شود؛ پس این " +
+            "رمزنگاری فایل‌ها را از دیدنِ شخصِ ثالث و از دیدنِ درِ گوگل می‌گیرد، نه از کسی که خودِ حساب " +
+            "Drive تو را در دست دارد. اگر می‌خواهی کلید دستِ هیچ‌کس جز تو نباشد، باید رمزِ جدا " +
+            "انتخاب کنی و خودت نگهش داری.\n" +
+            "سقفِ عکس‌ها ۶۰ مگابایت یا ۸۰۰ فیش است؛ وقتی پر شود عکسِ فیش‌های قدیمی‌تر پاک می‌شود و " +
+            "خودِ مبلغ و متن در تاریخچه می‌ماند.",
     ) {
         if (accounts.isEmpty()) {
             NoticeBanner(
-                "هیچ حساب گوگلی روی این دستگاه ثبت نشده است؛ برای همگام‌سازی ابری یک حساب در تنظیمات اندروید اضافه کنید.",
+                "هیچ حساب گوگلی روی این دستگاه ثبت نشده است؛ برای همگام‌سازی ابری یک حساب در " +
+                    "تنظیمات اندروید اضافه کنید.",
                 NoticeTone.Warn,
             )
         } else {
@@ -694,14 +707,57 @@ private fun BackupTab(viewModel: MainViewModel) {
                     title = account.name,
                     subtitle = account.type,
                     selected = chosen == account.name,
-                    onClick = { chosen = account.name },
+                    onClick = {
+                        chosen = account.name
+                        viewModel.chooseDriveAccount(account.name)
+                    },
                 )
             }
             chosen?.let { name ->
-                BackupButton("بارگذاری در Drive", busy) { viewModel.uploadBackupToDrive(name) }
-                BackupButton("دریافت و بازیابی از Drive", busy) { viewModel.downloadBackupFromDrive(name) }
+                LaunchedEffect(name) { viewModel.chooseDriveAccount(name) }
+                BackupButton("ارسال به Drive", busy) { viewModel.pushBackupToDrive() }
+                BackupButton("بازیابی از Drive", busy) { confirmRestore = true }
             }
         }
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = {
+                Text(
+                    text = "بازیابی از Drive؟",
+                    fontSize = fs(17),
+                    fontWeight = FontWeight.Bold,
+                    color = palette.onSurface,
+                )
+            },
+            text = {
+                Text(
+                    text = "تراکنش‌ها، گفت‌وگو و عکس‌های این گوشی با نسخهٔ Drive جایگزین می‌شوند. " +
+                        "پیش از نوشتن، یک کپی از داده‌های فعلی در حافظهٔ خصوصی برنامه نوشته می‌شود؛ " +
+                        "هرچه روی این گوشی تازه‌تر از آخرین ارسال باشد، با این کار از دست می‌رود.",
+                    fontSize = fs(14),
+                    color = palette.onSurfaceVariant,
+                    lineHeight = fs(22),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRestore = false
+                        viewModel.restoreBackupFromDrive()
+                    },
+                ) {
+                    Text("بله، بازیابی کن", fontWeight = FontWeight.Bold, color = palette.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) {
+                    Text("انصراف", color = palette.onSurfaceVariant)
+                }
+            },
+        )
     }
 
     outcome?.let { result ->
@@ -734,6 +790,10 @@ private fun SyncOutcome.tone(): NoticeTone = when (this) {
     is SyncOutcome.LocalFileWritten -> NoticeTone.Ok
     is SyncOutcome.Failed -> NoticeTone.Blocked
     is SyncOutcome.Skipped -> NoticeTone.Warn
+    // A push that lost pictures is a warning, not a success: the box must not go green over files
+    // the account does not hold.
+    is SyncOutcome.CloudPushed -> if (imagesFailed == 0) NoticeTone.Ok else NoticeTone.Warn
+    is SyncOutcome.CloudRestored -> if (imagesMissing == 0) NoticeTone.Ok else NoticeTone.Warn
 }
 
 private fun SyncOutcome.describe(): String = when (this) {
@@ -742,4 +802,18 @@ private fun SyncOutcome.describe(): String = when (this) {
     is SyncOutcome.LocalFileWritten -> "فایل پشتیبان محلی ساخته شد.\n$path"
     is SyncOutcome.Failed -> reasonFa
     is SyncOutcome.Skipped -> reasonFa
+    is SyncOutcome.CloudPushed -> buildString {
+        append("$historyCount تراکنش و $imagesSent تصویر به Drive فرستاده شد (حجم فایل $bytes بایت).")
+        if (imagesFailed > 0) {
+            append(" $imagesFailed تصویر فرستاده نشد و در این حساب نیست؛ برای همین این ارسال کامل نبود.")
+        }
+    }
+
+    is SyncOutcome.CloudRestored -> buildString {
+        append("بازیابی انجام شد: $historyCount تراکنش، $chatCount پیام و $imagesRestored تصویر.")
+        if (imagesMissing > 0) {
+            append(" $imagesMissing تصویر در حساب پیدا نشد یا اندازه‌اش با فهرست نمی‌خواند.")
+        }
+        append("\nکپی داده‌های پیش از بازیابی: $snapshotPath")
+    }
 }

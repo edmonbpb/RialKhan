@@ -66,6 +66,12 @@ import java.util.Date
 import java.util.Locale
 import com.rialkhan.app.ui.theme.fs
 import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.ui.platform.LocalContext
@@ -95,6 +101,9 @@ fun HistoryScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var showClearAllDialog by remember { mutableStateOf(false) }
+
+    val pictureIds by viewModel.receiptPictureIds.collectAsStateWithLifecycle()
+    var pictureItem by remember { mutableStateOf<HistoryItemEntity?>(null) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
@@ -253,7 +262,9 @@ fun HistoryScreen(
                     ) { item ->
                         HistoryItemCard(
                             item = item,
-                            onDelete = { viewModel.deleteHistoryItem(item) }
+                            hasPicture = item.id in pictureIds,
+                            onDelete = { viewModel.deleteHistoryItem(item) },
+                            onShowPicture = { pictureItem = item },
                         )
                     }
                 }
@@ -309,6 +320,15 @@ fun HistoryScreen(
                 shape = RoundedCornerShape(20.dp)
             )
         }
+
+        val shownPicture = pictureItem
+        if (shownPicture != null) {
+            ReceiptPictureDialog(
+                item = shownPicture,
+                loadBytes = { viewModel.receiptPictureBytes(shownPicture.id) },
+                onDismiss = { pictureItem = null },
+            )
+        }
     }
 }
 
@@ -354,7 +374,9 @@ private fun HistoryFilterChip(
 @Composable
 private fun HistoryItemCard(
     item: HistoryItemEntity,
+    hasPicture: Boolean,
     onDelete: () -> Unit,
+    onShowPicture: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalThemeColors.current
@@ -487,6 +509,15 @@ private fun HistoryItemCard(
                 )
             }
 
+            if (isScan && !hasPicture) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "عکس این فیش روی این دستگاه نگه داشته نشده است؛ مبلغ و متن سرِ جایشان‌اند.",
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant.copy(alpha = 0.8f),
+                )
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             // Bottom actions: copy amount + delete
@@ -517,6 +548,24 @@ private fun HistoryItemCard(
                     )
                 }
 
+                if (hasPicture) {
+                    TextButton(onClick = onShowPicture) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoCamera,
+                            contentDescription = "عکس فیش",
+                            tint = palette.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "عکس فیش",
+                            fontSize = fs(13),
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.weight(1f))
 
                 IconButton(onClick = onDelete) {
@@ -532,9 +581,90 @@ private fun HistoryItemCard(
     }
 }
 
+/** What the stored bytes turned out to be: still reading, a picture, or nothing to show. */
+private sealed interface ReceiptPicture {
+    data object Loading : ReceiptPicture
+
+    /** null from the decoder is [Gone], not a blank frame: an unreadable file is not a receipt. */
+    data class Ready(val bitmap: android.graphics.Bitmap) : ReceiptPicture
+    data object Gone : ReceiptPicture
+}
+
+/**
+ * Shows the small JPEG this row kept beside its amount. The bytes are read on demand, so a long
+ * history never decodes six hundred bitmaps just to draw a list, and a row whose file was evicted by
+ * the storage budget says so instead of opening an empty dialog.
+ */
 @Composable
-private fun HistoryEmptyState(modifier: Modifier = Modifier) {
+private fun ReceiptPictureDialog(
+    item: HistoryItemEntity,
+    loadBytes: suspend () -> ByteArray?,
+    onDismiss: () -> Unit,
+) {
     val palette = LocalThemeColors.current
+    var picture by remember(item.id) { mutableStateOf<ReceiptPicture>(ReceiptPicture.Loading) }
+    LaunchedEffect(item.id) {
+        picture = loadBytes()
+            ?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+            ?.let { ReceiptPicture.Ready(it) }
+            ?: ReceiptPicture.Gone
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "عکس فیش",
+                fontSize = fs(17),
+                fontWeight = FontWeight.Bold,
+                color = palette.onSurface,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        text = {
+            when (val current = picture) {
+                ReceiptPicture.Loading -> Text(
+                    text = "در حال خواندنِ عکس…",
+                    fontSize = fs(13),
+                    color = palette.onSurfaceVariant
+                )
+
+                ReceiptPicture.Gone -> Text(
+                    text = "عکس این فیش دیگر روی این دستگاه نیست؛ مبلغ و متنِ خوانده‌شده در تاریخچه " +
+                        "سرِ جایشان‌اند.",
+                    fontSize = fs(13),
+                    color = palette.onSurfaceVariant,
+                    lineHeight = fs(21),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                is ReceiptPicture.Ready -> Image(
+                    bitmap = current.bitmap.asImageBitmap(),
+                    contentDescription = "عکس فیش این تراکنش",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "بستن",
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primary
+                )
+            }
+        },
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(20.dp)
+    )
+}
+
+@Composable
+private fun HistoryEmptyState(modifier: Modifier = Modifier) {    val palette = LocalThemeColors.current
     GlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),

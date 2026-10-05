@@ -10,16 +10,17 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
+import com.rialkhan.app.BuildConfig
 import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
-import com.rialkhan.app.data.network.AppNetworkManager
+import com.rialkhan.app.data.local.entity.ReceiptMediaEntity
+import com.rialkhan.app.data.media.ReceiptMediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
-import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
@@ -29,16 +30,25 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** The document format written by both the local and the cloud backup. */
+/**
+ * The document format written by both the local and the cloud backup.
+ *
+ * Schema 2 adds the receipt-picture manifest. The pictures themselves are NOT in here: 600 of them
+ * base64-ed into one JSON would make an ~80 MB document that every press re-uploads whole, so each
+ * travels as its own appDataFolder file and this document only names them. A schema-1 copy still
+ * restores — Gson leaves [media] empty — which is the point of a default rather than a required field.
+ */
 data class BackupPayload(
     @SerializedName("schemaVersion") val schemaVersion: Int = CURRENT_SCHEMA,
     @SerializedName("exportedAtEpochMs") val exportedAtEpochMs: Long = System.currentTimeMillis(),
-    @SerializedName("appVersion") val appVersion: String = "2.0.0",
+    @SerializedName("appVersion") val appVersion: String = BuildConfig.VERSION_NAME,
     @SerializedName("history") val history: List<HistoryItemEntity> = emptyList(),
     @SerializedName("chat") val chat: List<ChatMessageEntity> = emptyList(),
+    @SerializedName("media") val media: List<ReceiptMediaEntity> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_SCHEMA = 1
+        /** 1 = amounts and chat only; 2 = plus the receipt-picture manifest. */
+        const val CURRENT_SCHEMA = 2
     }
 }
 
@@ -60,6 +70,28 @@ sealed class SyncOutcome {
     data class LocalFileWritten(val path: String) : SyncOutcome()
     data class Failed(val reasonFa: String) : SyncOutcome()
     data class Skipped(val reasonFa: String) : SyncOutcome()
+
+    /**
+     * The v2 push: the manifest document plus the pictures it names. [imagesFailed] is not folded
+     * into a success word, because a backup that silently lacks yesterday's receipts is exactly the
+     * kind of half-truth this register is full of corrections about.
+     */
+    data class CloudPushed(
+        val fileName: String,
+        val bytes: Long,
+        val historyCount: Int,
+        val imagesSent: Int,
+        val imagesFailed: Int,
+    ) : SyncOutcome()
+
+    /** A restore that ran, with the copy it made of the data it replaced. */
+    data class CloudRestored(
+        val historyCount: Int,
+        val chatCount: Int,
+        val imagesRestored: Int,
+        val imagesMissing: Int,
+        val snapshotPath: String,
+    ) : SyncOutcome()
 }
 
 /**
@@ -79,6 +111,12 @@ object DriveBackupProtocol {
     const val UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3/files"
     const val FILES_BASE = "https://www.googleapis.com/drive/v3/files"
     const val APP_DATA_FOLDER = "appDataFolder"
+
+    /**
+     * The OAuth scope every call here needs. Owned by the protocol, not by the identity layer, so
+     * [GoogleAuthManager] asks for exactly the scope this object's URLs are valid for.
+     */
+    const val APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 
     /** The sealed envelope this app owns; the legacy name is reused so old copies are replaced. */
     const val BACKUP_FILE_NAME = "rialkhan_backup.rkb"
@@ -116,6 +154,17 @@ object DriveBackupProtocol {
             "&fields=" + percentEncode(LIST_FIELDS)
     }
 
+    /**
+     * One listing for the whole space, so a hundred receipt files cost one round trip rather than a
+     * hundred. Still `spaces=appDataFolder`: a name match in the user's ordinary Drive is not a file
+     * this app owns and must never be overwritten by it.
+     */
+    fun listAllUrl(): String = FILES_BASE +
+        "?spaces=" + APP_DATA_FOLDER +
+        "&q=" + percentEncode("trashed = false") +
+        "&pageSize=" + 1000 +
+        "&fields=" + percentEncode(LIST_FIELDS)
+
     fun createUploadUrl(): String = UPLOAD_BASE + "?uploadType=multipart&fields=" + percentEncode(UPLOAD_FIELDS)
 
     fun updateUploadUrl(fileId: String): String =
@@ -149,13 +198,32 @@ object DriveBackupProtocol {
         listResponseBody: String?,
         name: String = BACKUP_FILE_NAME,
         legacyName: String = LEGACY_BACKUP_FILE_NAME,
-    ): String? {
+    ): String? = indexFiles(listResponseBody)[name] ?: indexFiles(listResponseBody)[legacyName]
+
+    /**
+     * Every file this app owns in the hidden space, by name. One listing covers a hundred receipt
+     * images: asking per file would cost a round trip each, and the push that exists to save the user
+     * their money-path time would take minutes of nothing but headers.
+     */
+    fun indexFiles(listResponseBody: String?): Map<String, String> {
         val root = runCatching { JsonParser.parseString(listResponseBody.orEmpty()).asJsonObject }.getOrNull()
-        val files = root?.get("files") as? JsonArray ?: return null
-        val pairs = files.mapNotNull { it as? JsonObject }.map { (it.optString("id")) to (it.optString("name")) }
-        return pairs.firstOrNull { (_, found) -> found == name }?.first
-            ?: pairs.firstOrNull { (_, found) -> found == legacyName }?.first
+        val files = root?.get("files") as? JsonArray ?: return emptyMap()
+        return files.mapNotNull { it as? JsonObject }
+            .mapNotNull { json ->
+                val id = json.optString("id")
+                val name = json.optString("name")
+                if (id.isNullOrBlank() || name.isNullOrBlank()) null else name to id
+            }
+            .toMap()
     }
+
+    /**
+     * The id Drive names for a file it just stored, or null. A 2xx that did not say which file it
+     * wrote is not a confirmed upload, and an id is what every later `PATCH` needs.
+     */
+    fun storedFileId(responseBody: String?): String? = runCatching {
+        JsonParser.parseString(responseBody.orEmpty()).asJsonObject.optString("id")
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /**
      * The single place a cloud success is decided. A 2xx that did not name the file it stored is
@@ -298,22 +366,20 @@ object BackupDeviceKey {
 }
 
 /**
- * PRD.md §4.6 / TASKS.md §5.5 tab 4 — backup and restore of the financial history.
+ * PRD.md §4.6 / TASKS.md §5.5 tab 4 — the local half of backup and restore.
  *
- * Two routes are offered because they fail differently. The local route always works and is the
- * one the user can hand to any storage app; its result is [SyncOutcome.LocalFileWritten] and never
- * borrows cloud wording. The Drive route talks to the hidden app-data space through the same
- * OkHttp client the anti-sanction DNS/proxy engine configures, and it refuses to claim success
- * when the platform did not grant a `drive.appdata` token or when Drive did not answer 2xx.
+ * The cloud route lives in [CloudBackupEngine], which is where the receipt pictures and the
+ * account's own data key are handled. This class keeps the file the user can hand to any storage app:
+ * its result is [SyncOutcome.LocalFileWritten] and it never borrows cloud wording, because a file
+ * sitting on this handset is not "backed up" however the button reads.
  *
- * Both routes carry the same sealed envelope, so the PRD's "encrypted backup" is a property of the
- * bytes and not of the label on the button.
+ * It seals the same [BackupPayload] document the cloud ships, but with this device's Keystore key —
+ * the non-exportable half of the design, and the reason a local file will not open on a second phone.
  */
 class GoogleDriveSyncManager(
     context: Context,
     private val database: AppDatabase,
-    private val networkManager: AppNetworkManager,
-    private val authManager: GoogleAuthManager = GoogleAuthManager(context),
+    private val mediaStore: ReceiptMediaStore,
     private val gson: Gson = Gson(),
 ) {
 
@@ -321,8 +387,6 @@ class GoogleDriveSyncManager(
     private val backupDir = File(appContext.filesDir, "backups").apply { mkdirs() }
     private val latestLocalFile = File(backupDir, LATEST_FILE_NAME)
     private val legacyLocalFile = File(backupDir, LEGACY_FILE_NAME)
-
-    fun accounts(): List<GoogleAccount> = authManager.availableAccounts()
 
     /** Serialises the database and writes the sealed envelope to internal storage. */
     suspend fun exportToLocalFile(): SyncOutcome = withContext(Dispatchers.IO) {
@@ -352,104 +416,6 @@ class GoogleDriveSyncManager(
         importBytes(runCatching { file.readBytes() }.getOrNull() ?: ByteArray(0))
     }
 
-    /**
-     * Upserts the snapshot into the caller's appDataFolder: find this app's file id in that space,
-     * then `PATCH` it, so pressing the button twice replaces one file instead of filling Drive.
-     */
-    suspend fun uploadToDrive(accountName: String): SyncOutcome {
-        val token = authManager.accessToken(accountName)
-        if (token.isNullOrBlank()) return DriveBackupProtocol.noTokenOutcome()
-
-        val envelope = try {
-            sealedEnvelope()
-        } catch (error: Exception) {
-            return SyncOutcome.Failed(sealFailureFa(error))
-        }
-        return withContext(Dispatchers.IO) {
-            try {
-                val existingId = when (val lookup = lookupBackupFile(token)) {
-                    is BackupLookup.Found -> lookup.fileId
-                    BackupLookup.Absent -> null
-                    is BackupLookup.Refused -> return@withContext lookup.outcome
-                }
-                val plan = DriveBackupProtocol.uploadPlan(existingId)
-                val request = Request.Builder()
-                    .url(plan.url)
-                    .header("Authorization", "Bearer $token")
-                    .method(plan.method, DriveBackupProtocol.relatedMultipartBody(
-                        DriveBackupProtocol.metadataJson(gson = gson),
-                        envelope,
-                    ))
-                    .build()
-
-                networkManager.getClient().newCall(request).execute().use { response ->
-                    val body = runCatching { response.body?.string() }.getOrNull()
-                    DriveBackupProtocol.classifyUploadResponse(
-                        code = response.code,
-                        responseBody = body,
-                        fileName = DriveBackupProtocol.BACKUP_FILE_NAME,
-                        bytes = envelope.size.toLong(),
-                    )
-                }
-            } catch (error: IOException) {
-                SyncOutcome.Failed("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
-            }
-        }
-    }
-
-    suspend fun downloadFromDrive(accountName: String): SyncOutcome {
-        val token = authManager.accessToken(accountName)
-            ?: return SyncOutcome.Skipped("توکن دسترسی Drive در دسترس نیست.")
-        return withContext(Dispatchers.IO) {
-            try {
-                when (val lookup = lookupBackupFile(token)) {
-                    is BackupLookup.Found -> fetchContent(token, lookup.fileId)
-                    BackupLookup.Absent ->
-                        SyncOutcome.Skipped("فایل پشتیبانی در Drive این حساب پیدا نشد.")
-
-                    is BackupLookup.Refused -> lookup.outcome
-                }
-            } catch (error: IOException) {
-                SyncOutcome.Failed("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
-            }
-        }
-    }
-
-    private sealed class BackupLookup {
-        data class Found(val fileId: String) : BackupLookup()
-        object Absent : BackupLookup()
-        data class Refused(val outcome: SyncOutcome) : BackupLookup()
-    }
-
-    /** A scoped appDataFolder listing; a refusal is never folded into "no backup exists". */
-    private fun lookupBackupFile(token: String): BackupLookup {
-        val request = Request.Builder()
-            .url(DriveBackupProtocol.listFilesUrl())
-            .header("Authorization", "Bearer $token")
-            .build()
-        networkManager.getClient().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                return BackupLookup.Refused(
-                    SyncOutcome.Failed(DriveBackupProtocol.listRefusedFa(response.code)),
-                )
-            }
-            val fileId = DriveBackupProtocol.findBackupFileId(response.body?.string())
-            return if (fileId.isNullOrBlank()) BackupLookup.Absent else BackupLookup.Found(fileId)
-        }
-    }
-
-    private suspend fun fetchContent(token: String, fileId: String): SyncOutcome {
-        val request = Request.Builder()
-            .url(DriveBackupProtocol.downloadUrl(fileId))
-            .header("Authorization", "Bearer $token")
-            .build()
-        networkManager.getClient().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                return SyncOutcome.Failed(DriveBackupProtocol.contentRefusedFa(response.code))
-            }
-            return importBytes(response.body?.bytes() ?: ByteArray(0))
-        }
-    }
 
     private suspend fun importBytes(bytes: ByteArray): SyncOutcome = withContext(Dispatchers.IO) {
         val payload = try {
@@ -466,7 +432,12 @@ class GoogleDriveSyncManager(
         importPayload(payload)
     }
 
-    /** The live rows, sealed with this device's key. Throws when either step refused to work. */
+    /**
+     * The live rows, sealed with this device's key. Throws when either step refused to work.
+     *
+     * Only the local file uses this. The cloud copy is sealed by [CloudBackupEngine] with the
+     * account's own key, precisely because a Keystore key cannot be carried to a second handset.
+     */
     private suspend fun sealedEnvelope(): ByteArray = withContext(Dispatchers.IO) {
         val json = gson.toJson(readPayload()).toByteArray(Charsets.UTF_8)
         val key = runCatching { BackupDeviceKey.obtain() }
@@ -501,6 +472,7 @@ class GoogleDriveSyncManager(
         BackupPayload(
             history = database.historyDao().getAllHistory().first(),
             chat = database.chatDao().getAllMessages().first(),
+            media = database.receiptMediaDao().getAll().first(),
         )
     }
 
@@ -513,6 +485,10 @@ class GoogleDriveSyncManager(
     /**
      * A restore replaces the tables inside one transaction: a half-applied backup would leave the
      * user with a history that silently disagrees with their receipts.
+     *
+     * The receipt pictures are reconciled right after, because a picture is filed under the id of the
+     * row it came from: if 7 belonged to a grocery bill and the restored 7 is a card transfer, the
+     * old photo must not follow it.
      */
     private suspend fun importPayload(payload: BackupPayload): SyncOutcome = withContext(Dispatchers.IO) {
         if (payload.schemaVersion > BackupPayload.CURRENT_SCHEMA) {
@@ -527,6 +503,7 @@ class GoogleDriveSyncManager(
                 database.historyDao().insertAll(payload.history)
                 database.chatDao().insertAll(payload.chat)
             }
+            mediaStore.reconcileWith(payload.history.map { it.id }.toSet())
             SyncOutcome.Restored(payload.history.size, payload.chat.size)
         } catch (error: Exception) {
             SyncOutcome.Failed("بازیابی ناموفق بود و داده‌های فعلی حفظ شدند: ${error.localizedMessage}")

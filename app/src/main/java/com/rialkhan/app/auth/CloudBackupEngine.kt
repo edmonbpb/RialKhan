@@ -1,0 +1,412 @@
+package com.rialkhan.app.auth
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.google.gson.Gson
+import com.rialkhan.app.data.local.AppDatabase
+import com.rialkhan.app.data.local.entity.ReceiptMediaEntity
+import com.rialkhan.app.data.media.ReceiptMediaStore
+import com.rialkhan.app.data.network.AppNetworkManager
+import java.io.File
+import java.io.IOException
+import javax.crypto.SecretKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+
+/**
+ * The v2 cloud route: one document, one key, and one file per receipt picture, all inside the
+ * caller's own `appDataFolder`.
+ *
+ * It reads and writes through [DriveBackupProtocol] — the same `multipart/related` + `PATCH` shapes
+ * the older route proved — and through [DriveTokenSource], so it does not care whether the bearer
+ * token came from Firebase or from a test stub.
+ *
+ * What it deliberately does not do is call a partial sync a sync. A receipt whose picture the account
+ * refused to store is counted and reported, because a backup that silently lacks half the user's
+ * paper is worse than no backup at all: it is a backup nobody can trust.
+ */
+class CloudBackupEngine(
+    context: Context,
+    private val database: AppDatabase,
+    private val networkManager: AppNetworkManager,
+    private val tokenSource: DriveTokenSource,
+    private val mediaStore: ReceiptMediaStore,
+    private val gson: Gson = Gson(),
+) {
+
+    private val appContext = context.applicationContext
+    private val backupDir = File(appContext.filesDir, "backups").apply { mkdirs() }
+
+    /** Pushes the amounts, the chat and every picture this app holds. A second press replaces; it never doubles. */
+    suspend fun push(): SyncOutcome = withContext(Dispatchers.IO) {
+        val token = tokenSource.accessToken(DriveBackupProtocol.APP_DATA_SCOPE)
+        if (token.isNullOrBlank()) return@withContext DriveBackupProtocol.noTokenOutcome()
+
+        val index = when (val listing = listFiles(token)) {
+            is Listing.Ok -> listing.byName
+            is Listing.Refused -> return@withContext SyncOutcome.Failed(listing.reasonFa)
+        }
+
+        val key = when (val keyOutcome = obtainKey(token, index)) {
+            is KeyOutcome.Held -> keyOutcome.key
+            KeyOutcome.Missing -> return@withContext SyncOutcome.Failed(NO_KEY_YET_FA)
+            is KeyOutcome.Failed -> return@withContext SyncOutcome.Failed(keyOutcome.reasonFa)
+        }
+
+        val payload = readPayload()
+        val document = runCatching {
+            BackupEnvelopeCodec.seal(key, gson.toJson(payload).toByteArray(Charsets.UTF_8))
+        }.getOrElse {
+            return@withContext SyncOutcome.Failed("پوششِ پشتیبان بسته نشد: ${it.localizedMessage}")
+        }
+
+        val documentName = DriveBackupProtocol.BACKUP_FILE_NAME
+        when (
+            val stored = upsert(
+                token = token,
+                name = documentName,
+                body = document,
+                existingId = index[documentName],
+                metadataJson = DriveBackupProtocol.metadataJson(documentName, gson),
+            )
+        ) {
+            is Stored.Ok -> Unit
+            is Stored.Refused -> return@withContext SyncOutcome.Failed(stored.reasonFa)
+        }
+
+        var sent = 0
+        var failed = 0
+        payload.media.forEach { media ->
+            val jpeg = mediaStore.readBytes(media.historyId)
+            if (jpeg == null) {
+                // The manifest lists a picture this device no longer has — evicted by the storage
+                // budget, or lost. The entry still travels so the account's manifest stays complete.
+                failed += 1
+                return@forEach
+            }
+            val name = ReceiptMediaEntity.fileNameFor(media.historyId)
+            val sealedPicture = runCatching { BackupEnvelopeCodec.seal(key, jpeg) }.getOrNull()
+            val outcome = if (sealedPicture == null) {
+                Stored.Refused(PICTURE_SEAL_FAILED_FA)
+            } else {
+                upsert(
+                    token = token,
+                    name = name,
+                    body = sealedPicture,
+                    existingId = index[name] ?: media.remoteId,
+                    metadataJson = DriveBackupProtocol.metadataJson(name, gson),
+                )
+            }
+            when (outcome) {
+                is Stored.Ok -> {
+                    sent += 1
+                    // Remembering the id is what lets the next press PATCH this file instead of POSTing
+                    // a second copy of the same receipt into the account.
+                    mediaStore.recordRemoteId(media.historyId, outcome.fileId)
+                }
+
+                is Stored.Refused -> failed += 1
+            }
+        }
+
+        SyncOutcome.CloudPushed(
+            fileName = documentName,
+            bytes = document.size.toLong(),
+            historyCount = payload.history.size,
+            imagesSent = sent,
+            imagesFailed = failed,
+        )
+    }
+
+    /**
+     * Pulls the account's copy and replaces the local tables with it.
+     *
+     * A copy of what was here is written *before* anything is dropped, so a wrong press is a
+     * recoverable mistake rather than the end of today's receipts. The caller owns the confirmation
+     * dialog: this function runs only once the user has said yes.
+     */
+    suspend fun restore(): SyncOutcome = withContext(Dispatchers.IO) {
+        val token = tokenSource.accessToken(DriveBackupProtocol.APP_DATA_SCOPE)
+        if (token.isNullOrBlank()) return@withContext DriveBackupProtocol.noTokenOutcome()
+
+        val index = when (val listing = listFiles(token)) {
+            is Listing.Ok -> listing.byName
+            is Listing.Refused -> return@withContext SyncOutcome.Failed(listing.reasonFa)
+        }
+
+        val documentId = index[DriveBackupProtocol.BACKUP_FILE_NAME]
+            ?: return@withContext SyncOutcome.Skipped(NO_BACKUP_IN_ACCOUNT_FA)
+
+        val key = when (val keyOutcome = obtainKey(token, index)) {
+            is KeyOutcome.Held -> keyOutcome.key
+            KeyOutcome.Missing -> return@withContext SyncOutcome.Failed(NO_KEY_YET_FA)
+            is KeyOutcome.Failed -> return@withContext SyncOutcome.Failed(keyOutcome.reasonFa)
+        }
+
+        val documentBytes = when (val fetched = fetch(token, documentId)) {
+            is Fetched.Ok -> fetched.bytes
+            is Fetched.Refused -> return@withContext SyncOutcome.Failed(fetched.reasonFa)
+        }
+        val payload = try {
+            readCloudPayload(key, documentBytes)
+        } catch (error: BackupSealMismatchException) {
+            return@withContext SyncOutcome.Failed(CLOUD_KEY_MISMATCH_FA)
+        } catch (error: Exception) {
+            return@withContext SyncOutcome.Failed("فایل پشتیبان این حساب خوانده نشد: ${error.localizedMessage}")
+        }
+        if (payload.schemaVersion > BackupPayload.CURRENT_SCHEMA) {
+            return@withContext SyncOutcome.Skipped(
+                "این فایل برای نسخهٔ جدیدتری از برنامه ساخته شده است (اسکیم ${payload.schemaVersion}).",
+            )
+        }
+
+        val snapshot = snapshotLocalFile()
+            ?: return@withContext SyncOutcome.Failed(SNAPSHOT_FAILED_FA)
+
+        val downloaded = ArrayList<Pair<ReceiptMediaEntity, ByteArray>>()
+        var missing = 0
+        payload.media.forEach { media ->
+            val name = ReceiptMediaEntity.fileNameFor(media.historyId)
+            val fileId = index[name]
+            if (fileId == null) {
+                missing += 1
+                return@forEach
+            }
+            val bytes = when (val fetched = fetch(token, fileId)) {
+                is Fetched.Ok -> fetched.bytes
+                is Fetched.Refused -> {
+                    missing += 1
+                    return@forEach
+                }
+            }
+            val jpeg = runCatching { BackupEnvelopeCodec.open(key, bytes) }.getOrNull()
+            // The manifest says how large this picture is. A file that opens to a different number of
+            // bytes is not that picture, and filing it under this row would be a lie about a receipt.
+            if (jpeg == null || jpeg.size.toLong() != media.bytes) {
+                missing += 1
+            } else {
+                downloaded += media to jpeg
+            }
+        }
+
+        return@withContext try {
+            database.withTransaction {
+                database.historyDao().clearAll()
+                database.chatDao().clearAll()
+                database.receiptMediaDao().clearAll()
+                database.historyDao().insertAll(payload.history)
+                database.chatDao().insertAll(payload.chat)
+            }
+            mediaStore.clearAll()
+            var images = 0
+            downloaded.forEach { (media, jpeg) ->
+                if (mediaStore.attach(media.historyId, jpeg, media.width, media.height) != null) {
+                    mediaStore.recordRemoteId(media.historyId, media.remoteId)
+                    images += 1
+                }
+            }
+            SyncOutcome.CloudRestored(
+                historyCount = payload.history.size,
+                chatCount = payload.chat.size,
+                imagesRestored = images,
+                imagesMissing = missing,
+                snapshotPath = snapshot.absolutePath,
+            )
+        } catch (error: Exception) {
+            SyncOutcome.Failed("بازیابی ناموفق بود و داده‌های فعلی حفظ شدند: ${error.localizedMessage}")
+        }
+    }
+
+    // ---- the wire ---------------------------------------------------------
+
+    private sealed class Listing {
+        data class Ok(val byName: Map<String, String>) : Listing()
+        data class Refused(val reasonFa: String) : Listing()
+    }
+
+    private fun listFiles(token: String): Listing {
+        val request = Request.Builder()
+            .url(DriveBackupProtocol.listAllUrl())
+            .header("Authorization", "Bearer $token")
+            .build()
+        return try {
+            networkManager.getClient().newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Listing.Refused(DriveBackupProtocol.listRefusedFa(response.code))
+                } else {
+                    Listing.Ok(DriveBackupProtocol.indexFiles(response.body?.string()))
+                }
+            }
+        } catch (error: IOException) {
+            Listing.Refused("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
+        }
+    }
+
+    private sealed class Stored {
+        data class Ok(val fileId: String) : Stored()
+        data class Refused(val reasonFa: String) : Stored()
+    }
+
+    /** Create when the space holds no file of this name, patch the id it does hold — never a duplicate. */
+    private fun upsert(
+        token: String,
+        name: String,
+        body: ByteArray,
+        existingId: String?,
+        metadataJson: String,
+    ): Stored {
+        val plan = DriveBackupProtocol.uploadPlan(existingId)
+        val request = Request.Builder()
+            .url(plan.url)
+            .header("Authorization", "Bearer $token")
+            .method(plan.method, DriveBackupProtocol.relatedMultipartBody(metadataJson, body))
+            .build()
+        return try {
+            networkManager.getClient().newCall(request).execute().use { response ->
+                val fileId = if (response.isSuccessful) {
+                    DriveBackupProtocol.storedFileId(runCatching { response.body?.string() }.getOrNull())
+                } else {
+                    null
+                }
+                if (fileId.isNullOrBlank()) {
+                    Stored.Refused(DriveBackupProtocol.uploadRefusedFa(response.code))
+                } else {
+                    Stored.Ok(fileId)
+                }
+            }
+        } catch (error: IOException) {
+            Stored.Refused("ارسال «$name» انجام نشد: ${error.localizedMessage}")
+        }
+    }
+
+    private sealed class Fetched {
+        data class Ok(val bytes: ByteArray) : Fetched()
+        data class Refused(val reasonFa: String) : Fetched()
+    }
+
+    private fun fetch(token: String, fileId: String): Fetched {
+        val request = Request.Builder()
+            .url(DriveBackupProtocol.downloadUrl(fileId))
+            .header("Authorization", "Bearer $token")
+            .build()
+        return try {
+            networkManager.getClient().newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Fetched.Refused(DriveBackupProtocol.contentRefusedFa(response.code))
+                } else {
+                    Fetched.Ok(response.body?.bytes() ?: ByteArray(0))
+                }
+            }
+        } catch (error: IOException) {
+            Fetched.Refused("دریافت فایل انجام نشد: ${error.localizedMessage}")
+        }
+    }
+
+    // ---- the account's own key -------------------------------------------
+
+    private sealed class KeyOutcome {
+        /** No key document in this account, so nothing this app sealed can be opened here. */
+        object Missing : KeyOutcome()
+
+        data class Held(val key: SecretKey) : KeyOutcome()
+        data class Failed(val reasonFa: String) : KeyOutcome()
+    }
+
+    /**
+     * Reads the account's data key, minting and storing it on the first ever backup.
+     *
+     * The rule that shapes this function: a key document that exists but cannot be parsed is
+     * [KeyOutcome.Failed], never a licence to mint a new one — replacing it would leave every backup
+     * already in the account permanently unopenable. [DriveKeyRing] is what enforces that distinction.
+     */
+    private suspend fun obtainKey(token: String, index: Map<String, String>): KeyOutcome {
+        val existingId = index[CLOUD_KEY_FILE_NAME]
+        val body = if (existingId == null) {
+            null
+        } else {
+            when (val fetched = fetch(token, existingId)) {
+                is Fetched.Ok -> fetched.bytes
+                is Fetched.Refused -> return KeyOutcome.Failed(fetched.reasonFa)
+            }
+        }
+        return when (val decision = DriveKeyRing.classify(body)) {
+            is KeyResult.NeedsCreate -> {
+                val fresh = DriveKeyRing.createFresh()
+                val stored = upsert(
+                    token = token,
+                    name = CLOUD_KEY_FILE_NAME,
+                    body = CloudKeyCodec.encode(CloudDataKey.toBase64String(fresh.key)),
+                    existingId = null,
+                    metadataJson = DriveBackupProtocol.metadataJson(CLOUD_KEY_FILE_NAME, gson),
+                )
+                when (stored) {
+                    // Nothing reached Drive, so the fresh key is dropped rather than kept in memory:
+                    // a key with no document behind it unlocks nothing and would be re-minted anyway.
+                    is Stored.Ok -> KeyOutcome.Held(fresh.key)
+                    is Stored.Refused -> KeyOutcome.Failed(stored.reasonFa)
+                }
+            }
+
+            is KeyResult.Ready -> KeyOutcome.Held(decision.key)
+            is KeyResult.Corrupt -> KeyOutcome.Failed(decision.reasonFa)
+        }
+    }
+
+    // ---- payload ----------------------------------------------------------
+
+    private suspend fun readPayload(): BackupPayload = BackupPayload(
+        history = database.historyDao().getAllHistory().first(),
+        chat = database.chatDao().getAllMessages().first(),
+        media = database.receiptMediaDao().getAll().first(),
+    )
+
+    private fun readCloudPayload(key: SecretKey, envelope: ByteArray): BackupPayload {
+        val plain = try {
+            BackupEnvelopeCodec.open(key, envelope)
+        } catch (error: Exception) {
+            throw BackupSealMismatchException(error)
+        }
+        val text = String(plain, Charsets.UTF_8)
+        if (text.isBlank()) throw IOException("فایل پشتیبان خالی است.")
+        return gson.fromJson(text, BackupPayload::class.java)
+            ?: throw IOException("ساختار فایل پشتیبان قابل خواندن نیست.")
+    }
+
+    /** The data exactly as it stands now, sealed with this *device's* key — the cloud key stays off it. */
+    private suspend fun snapshotLocalFile(): File? {
+        val json = runCatching { gson.toJson(readPayload()) }.getOrNull() ?: return null
+        val key = runCatching { BackupDeviceKey.obtain() }.getOrNull() ?: return null
+        val envelope = runCatching {
+            BackupEnvelopeCodec.seal(key, json.toByteArray(Charsets.UTF_8))
+        }.getOrNull() ?: return null
+        val target = File(backupDir, "$SNAPSHOT_PREFIX${System.currentTimeMillis()}$SNAPSHOT_SUFFIX")
+        return runCatching { target.writeBytes(envelope); target }
+            .getOrElse {
+                target.delete()
+                null
+            }
+    }
+
+    private companion object {
+        const val SNAPSHOT_PREFIX = "pre_restore_"
+        const val SNAPSHOT_SUFFIX = ".rkb"
+
+        const val NO_KEY_YET_FA =
+            "این حساب هنوز کلیدِ پشتیبان ندارد؛ کلید با نخستین «ارسال به Drive» در همان درایو ساخته " +
+                "می‌شود و تا آن زمان هیچ فایلی باز نمی‌شود."
+
+        const val NO_BACKUP_IN_ACCOUNT_FA =
+            "در این حساب Drive فایلی به نام «rialkhan_backup.rkb» نیست؛ اول «ارسال به Drive» را بزنید."
+
+        const val PICTURE_SEAL_FAILED_FA = "تصویر فیش رمزنگاری نشد؛ این فایل فرستاده نشد."
+
+        const val CLOUD_KEY_MISMATCH_FA =
+            "این پشتیبان با کلیدِ حسابِ دیگری بسته شده است و با کلیدِ این حساب باز نمی‌شود."
+
+        const val SNAPSHOT_FAILED_FA =
+            "از داده‌های فعلی نسخهٔ احتیاطی ساخته نشد؛ بازیابی پیش از نوشتن به این کپی نیاز دارد، " +
+                "پس هیچ چیزی عوض نشد."
+    }
+}
