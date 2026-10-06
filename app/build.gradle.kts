@@ -9,6 +9,20 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// C-1 — the owner's Gemini key is a test key. It stays readable for debug installs (that is what
+// it was handed over for) and is never packaged into a release again: measured before this line,
+// `app-release-unsigned.apk` carried the live key once in its dex, so anyone who installed the
+// shipped build could read it off the device and spend the owner's quota. The product decision is
+// that every user brings their own key, so a release build must ship with no key at all rather than
+// with somebody else's.
+val packagedGeminiKey: String = rootProject.file(".env").takeIf { it.isFile }
+    ?.readLines()
+    ?.firstOrNull { it.startsWith("GEMINI_API_KEY=") }
+    ?.substringAfter('=')
+    ?.trim()
+    ?.trim('"')
+    .orEmpty()
+
 android {
   namespace = "com.rialkhan.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -59,12 +73,16 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.findByName("release")
+      // An empty field is what makes «no key ships» true rather than a claim: the app falls back to
+      // whatever the person typed in Settings, and with nothing typed the AI sections say so.
+      buildConfigField("String", "GEMINI_API_KEY", "\"\"")
     }
     debug {
       // Keeps this build beside any other RialKhan install on a test phone: a distinct package,
       // a distinct launcher label (src/debug/res) and a distinct signing key.
       applicationIdSuffix = ".rkdev"
       signingConfig = signingConfigs.getByName("debugConfig")
+      buildConfigField("String", "GEMINI_API_KEY", "\"$packagedGeminiKey\"")
     }
   }
   compileOptions {
@@ -98,6 +116,9 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  // Declared per build type above. Left to the plugin, the same field would be generated for every
+  // variant — which is exactly how the owner's test key reached a release package.
+  ignoreList.add("GEMINI_API_KEY")
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
