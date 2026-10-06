@@ -34,12 +34,6 @@ interface ChatDao {
     suspend fun getMessageById(id: Long): ChatMessageEntity?
 
     /**
-     * واکشی پیام‌های صوتی
-     */
-    @Query("SELECT * FROM chat_messages WHERE isVoice = 1 ORDER BY timestamp ASC")
-    fun getVoiceMessages(): Flow<List<ChatMessageEntity>>
-
-    /**
      * درج یک پیام جدید
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -56,6 +56,7 @@ import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDigits
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.viewmodel.MainViewModel
@@ -105,6 +106,8 @@ fun AssistantScreen(
     val voicePhase by viewModel.liveVoicePhase.collectAsStateWithLifecycle()
     val voiceLevel by viewModel.liveVoiceLevel.collectAsStateWithLifecycle()
     val voiceError by viewModel.liveVoiceError.collectAsStateWithLifecycle()
+    val heardTranscript by viewModel.liveVoiceTranscript.collectAsStateWithLifecycle()
+    val lastAnswerTokens by viewModel.lastAnswerTokens.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -227,7 +230,7 @@ fun AssistantScreen(
             LiveVoicePanel(
                 phase = voicePhase,
                 level = voiceLevel,
-                lastTranscript = null,
+                lastTranscript = heardTranscript,
                 errorMessage = if (micDenied) "اجازهٔ دسترسی به میکروفون داده نشد." else voiceError,
                 onToggle = {
                     if (microphoneIsOpen(voicePhase)) stopVoice() else openMicrophone()
@@ -239,6 +242,17 @@ fun AssistantScreen(
                 StopListeningButton(
                     onClick = stopVoice,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
+            // T-18 — the cost of the last answer, in the unit Google itself reports. The key is the
+            // user's, so the quota figure belongs on their screen rather than only in the parser.
+            lastAnswerTokens?.let { tokens ->
+                Text(
+                    text = "آخرین پاسخ ${persianDigits(tokens.toString())} توکن مصرف کرد",
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 )
             }
 
@@ -372,6 +386,15 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
                     lineHeight = fs(20),
                     color = palette.onSurface
                 )
+
+                if (message.isVoice) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "با صدا پرسیده شد",
+                        fontSize = fs(10),
+                        color = palette.onSurfaceVariant,
+                    )
+                }
 
                 if (message.referencedAmount != null) {
                     Spacer(modifier = Modifier.height(6.dp))

@@ -220,6 +220,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _chatError = MutableStateFlow<String?>(null)
     val chatError: StateFlow<String?> = _chatError.asStateFlow()
 
+    // T-18 — Google reports the tokens each answer cost (`usageMetadata`), and the number was already
+    // being parsed and then dropped. On this app every user spends their own quota, so the figure the
+    // key holder is responsible for has to be visible somewhere, not just analysed.
+    private val _lastAnswerTokens = MutableStateFlow<Int?>(null)
+    val lastAnswerTokens: StateFlow<Int?> = _lastAnswerTokens.asStateFlow()
+
     private val _pendingReceiptImage = MutableStateFlow<String?>(null)
     val pendingReceiptImage: StateFlow<String?> = _pendingReceiptImage.asStateFlow()
 
@@ -260,6 +266,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _liveVoiceError = MutableStateFlow<String?>(null)
     val liveVoiceError: StateFlow<String?> = _liveVoiceError.asStateFlow()
+
+    // T-17 — what the microphone actually heard, shown while the answer is being thought. The panel
+    // used to be handed a hard `null`, so a spoken turn vanished the moment the listening tone ended.
+    private val _liveVoiceTranscript = MutableStateFlow<String?>(null)
+    val liveVoiceTranscript: StateFlow<String?> = _liveVoiceTranscript.asStateFlow()
 
     private val _voiceSheetVisible = MutableStateFlow(false)
 
@@ -318,7 +329,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val liveVoice = LiveVoiceManager(
         speech = speechHelper,
         scope = viewModelScope,
-        askAssistant = { transcript -> askAssistantText(transcript) },
+        askAssistant = { transcript -> askAssistantVoice(transcript) },
     )
 
     init {
@@ -776,62 +787,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prompt = _chatInputText.value.trim()
         val image = imageBase64 ?: _pendingReceiptImage.value
         if (prompt.isBlank() && image == null) return
+        // T-18 — a pasted wall of text is spent from the user's own quota, so it is refused before a
+        // request is built rather than after Google has already billed it.
+        chatPromptTooLongFa(prompt)?.let { tooLong ->
+            _chatError.value = tooLong
+            return
+        }
 
         _chatInputText.value = ""
         _pendingReceiptImage.value = null
+        viewModelScope.launch { runChatTurn(prompt, image, isVoice = false) }
+    }
+
+    /**
+     * T-17 — one heard turn, recorded and answered the way a typed one is.
+     *
+     * The voice loop has to get the answer back to speak it, and the conversation needs both turns in
+     * the table. The old callback asked the model and returned the text while the database saw nothing,
+     * so a spoken question left no trace at all and the `isVoice` column was never written. One body
+     * now serves both doors.
+     */
+    private suspend fun askAssistantVoice(transcript: String): String? {
+        val heard = transcript.trim()
+        chatPromptTooLongFa(heard)?.let { tooLong ->
+            _chatError.value = tooLong
+            return null
+        }
+        return runChatTurn(heard, image = null, isVoice = true)
+    }
+
+    /**
+     * One chat turn: remember, store the question, ask, store the answer.
+     *
+     * Returns the model's text because the voice path speaks it; the typed path ignores the value and
+     * renders the stored rows instead.
+     */
+    private suspend fun runChatTurn(prompt: String, image: String?, isVoice: Boolean): String? {
         _chatError.value = null
         _isChatLoading.value = true
 
-        viewModelScope.launch {
-            // T-12 — read what the assistant may remember *before* this message is stored, so the
-            // prompt being sent cannot reach the model twice (once as a remembered turn, once as the
-            // new one). The DAO answers newest-first; a conversation is read oldest-first.
-            val remembered = chatTurnsOf(
-                chatRepository
-                    .getRecentMessages(CHAT_HISTORY_QUERY_ROWS)
-                    .first()
-                    .asReversed(),
-            )
-            chatRepository.insertMessage(
-                ChatMessageEntity(
-                    role = ChatMessageEntity.ROLE_USER,
-                    messageText = prompt.ifBlank { "تحلیل تصویر فیش" },
-                    referencedAmount = _manualConversionResult.value?.rialAmount,
-                ),
-            )
-            val result = geminiClient.generateResponse(
-                apiKey = _geminiApiKey.value,
-                prompt = prompt.ifBlank {
-                    "لطفاً تصویر این فیش یا چک را تحلیل و مبالغ ریال و تومان آن را استخراج کنید."
-                },
-                imageBase64 = image,
-                history = remembered,
-            )
-            _isChatLoading.value = false
-            // T-19 — a failure is a banner, never a chat row. It goes to `_chatError`, which
-            // `AssistantScreen` renders as the red `ErrorBanner` and «بستن» (`dismissChatError`)
-            // ends, while [chatRowsToPersistFor] hands the table nothing about it. Storing one under
-            // `ROLE_ASSISTANT` was the defect: conversation memory (T-12) replayed our own error
-            // wording to Google as a turn the model had already said.
-            if (result is GeminiResult.Error) {
-                _chatError.value = result.errorMessage
-            }
-            for (row in chatRowsToPersistFor(result)) {
-                chatRepository.insertMessage(row)
-            }
-        }
-    }
-
-    private suspend fun askAssistantText(prompt: String): String? {
+        // T-12 — read what the assistant may remember *before* this message is stored, so the
+        // prompt being sent cannot reach the model twice (once as a remembered turn, once as the
+        // new one). The DAO answers newest-first; a conversation is read oldest-first.
+        val remembered = chatTurnsOf(
+            chatRepository
+                .getRecentMessages(CHAT_HISTORY_QUERY_ROWS)
+                .first()
+                .asReversed(),
+        )
+        chatRepository.insertMessage(
+            ChatMessageEntity(
+                role = ChatMessageEntity.ROLE_USER,
+                messageText = prompt.ifBlank { "تحلیل تصویر فیش" },
+                isVoice = isVoice,
+                referencedAmount = _manualConversionResult.value?.rialAmount,
+            ),
+        )
         val result = geminiClient.generateResponse(
             apiKey = _geminiApiKey.value,
-            prompt = prompt,
-            imageBase64 = null,
+            prompt = prompt.ifBlank {
+                "لطفاً تصویر این فیش یا چک را تحلیل و مبالغ ریال و تومان آن را استخراج کنید."
+            },
+            imageBase64 = image,
+            history = remembered,
         )
-        return when (result) {
-            is GeminiResult.Success -> result.text
-            is GeminiResult.Error -> null
+        _isChatLoading.value = false
+        _lastAnswerTokens.value = (result as? GeminiResult.Success)?.usageTokens?.takeIf { it > 0 }
+        // T-19 — a failure is a banner, never a chat row. It goes to `_chatError`, which
+        // `AssistantScreen` renders as the red `ErrorBanner` and «بستن» (`dismissChatError`)
+        // ends, while [chatRowsToPersistFor] hands the table nothing about it. Storing one under
+        // `ROLE_ASSISTANT` was the defect: conversation memory (T-12) replayed our own error
+        // wording to Google as a turn the model had already said.
+        if (result is GeminiResult.Error) {
+            _chatError.value = result.errorMessage
         }
+        for (row in chatRowsToPersistFor(result)) {
+            chatRepository.insertMessage(row)
+        }
+        return (result as? GeminiResult.Success)?.text
     }
 
     fun clearChat() {
@@ -842,18 +875,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startLiveVoice() {
         _liveVoiceError.value = null
+        // A new listening session must not open with the sentence heard in the last one.
+        _liveVoiceTranscript.value = null
         liveVoice.start()
         liveVoiceCollectors.forEach { it.cancel() }
         liveVoiceCollectors = listOf(
             viewModelScope.launch { liveVoice.phase.collect { _liveVoicePhase.value = it } },
             viewModelScope.launch { liveVoice.level.collect { _liveVoiceLevel.value = it } },
             viewModelScope.launch { liveVoice.error.collect { _liveVoiceError.value = it } },
+            viewModelScope.launch { liveVoice.lastTranscript.collect { _liveVoiceTranscript.value = it } },
         )
     }
 
     fun stopLiveVoice() {
         liveVoice.stop()
-        // T-23 — the three mirror collectors used to be launched on every `startLiveVoice()` and never
+        // T-23 — these mirror collectors used to be launched on every `startLiveVoice()` and never
         // cancelled, so a stop→restart stacked three more coroutines writing the same StateFlows for
         // the life of the process. They are held and cancelled here instead.
         liveVoiceCollectors.forEach { it.cancel() }
@@ -1055,6 +1091,23 @@ internal fun readManualInput(text: String, isInputRial: Boolean): ManualInputRea
  */
 internal fun historyNoteOrNull(notes: String?): String? =
     notes?.trim()?.takeIf { it.isNotEmpty() }
+
+/**
+ * T-18 — the one ceiling a chat request may not cross.
+ *
+ * Google's own limit is far higher, so this is not a protocol rule: it is the app refusing to spend
+ * somebody else's paid quota on a paste that is almost certainly a mistake. A page of text is well
+ * inside it; a whole book is not.
+ */
+internal const val MaxChatPromptChars = 6_000
+
+/** The Persian refusal for an over-long prompt, or null when the prompt may be sent. */
+internal fun chatPromptTooLongFa(prompt: String): String? {
+    if (prompt.length <= MaxChatPromptChars) return null
+    return "متن پیام از ${PersianNumberUtil.toPersianDigits(MaxChatPromptChars.toString())} نویسه " +
+        "بیشتر است و فرستاده نشد؛ چنین متنی سهمیهٔ کلیدِ خودتان را یک‌جا خرج می‌کند. " +
+        "مهمِ پرسش را جدا بنویسید."
+}
 
 /**
  * T-19 — the marker older builds wrote on a failed reply. Nothing is written with it any more (a
