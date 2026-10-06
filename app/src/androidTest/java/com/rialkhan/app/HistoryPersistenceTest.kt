@@ -2,6 +2,7 @@ package com.rialkhan.app
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -96,6 +98,11 @@ class HistoryPersistenceTest {
         /** HistoryScreen.kt:587 — the content description of a row's own delete button. */
         const val DELETE_ROW_ACTION = "حذف این مورد"
 
+        /** T-40 — the row's own confirmation, its two answers. */
+        const val DELETE_DIALOG_TITLE = "حذف این تراکنش؟"
+        const val DELETE_CONFIRM = "بله، حذف کن"
+        const val DELETE_CANCEL = "انصراف"
+
         /** HistoryScreen.kt:204 — clears the search field. */
         const val CLEAR_SEARCH_ACTION = "پاک کردن جستجو"
 
@@ -162,17 +169,21 @@ class HistoryPersistenceTest {
         val tomanFigure = tomanFigureOf(rial)
         val rialLine = rialLineOf(rial)
         val noteLine = NOTE_PREFIX + NOTE_PROBE
+
+        // Isolate this run's row before asserting anything on it: an identical amount already in the
+        // owner's history makes every "exactly one node" check below ambiguous, which is what happened
+        // on the SM-A155F when a hand-made row carried the same figure.
+        rule.onNode(hasSetTextAction()).performTextInput(NOTE_PROBE)
+        rule.waitUntilExactlyOneExists(hasText(countOfOneRow()), TIMEOUT_MS)
+
+        // The row prints the Toman with its sub-Toman residue (HistoryScreen's `formattedToman` line,
+        // T-6), the Rial it was stored as, and the note.
         ensureVisible(hasText(tomanFigure))
         rule.onNodeWithText(tomanFigure).assertIsDisplayed()
         ensureVisible(hasText(rialLine))
         rule.onNodeWithText(rialLine).assertIsDisplayed()
         ensureVisible(hasText(noteLine))
         rule.onNodeWithText(noteLine).assertIsDisplayed()
-
-        // Filtering by the note can only match a row whose note really reached the column, so being
-        // left with exactly one card is the persistence witness and the filter witness at once.
-        rule.onNode(hasSetTextAction()).performTextInput(NOTE_PROBE)
-        rule.waitUntilExactlyOneExists(hasText(countOfOneRow()), TIMEOUT_MS)
         rule.onAllNodesWithText(noteLine).assertCountEquals(1)
         rule.onAllNodesWithText(tomanFigure).assertCountEquals(1)
 
@@ -180,6 +191,21 @@ class HistoryPersistenceTest {
         val deleteButton = hasContentDescription(DELETE_ROW_ACTION) and hasClickAction()
         ensureVisible(deleteButton)
         rule.onNode(deleteButton).performClick()
+
+        // T-40 — the press opens a question, it is not the answer. Cancelling has to leave the row
+        // where it was, otherwise the dialog is decoration and the tap still deletes.
+        rule.waitUntilExactlyOneExists(hasText(DELETE_DIALOG_TITLE), TIMEOUT_MS)
+        rule.onNodeWithText(DELETE_CANCEL).performClick()
+        rule.waitUntilDoesNotExist(hasText(DELETE_DIALOG_TITLE), TIMEOUT_MS)
+        rule.onAllNodesWithText(noteLine).assertCountEquals(1)
+        assertTrue(
+            "the row left history even though «$DELETE_CANCEL» was pressed",
+            rowWithNoteExists(NOTE_PROBE),
+        )
+
+        rule.onNode(deleteButton).performClick()
+        rule.waitUntilExactlyOneExists(hasText(DELETE_DIALOG_TITLE), TIMEOUT_MS)
+        rule.onNodeWithText(DELETE_CONFIRM).performClick()
         rule.waitUntilDoesNotExist(hasText(noteLine), TIMEOUT_MS)
 
         ensureVisible(hasText(EMPTY_HISTORY))
@@ -220,7 +246,16 @@ class HistoryPersistenceTest {
 
     // ---- flow helpers ----------------------------------------------------------------------
 
-    /** Types an amount and a note, then presses the converter's save button. */
+    /**
+     * Types an amount and a note, presses the converter's save button, and waits for the row to exist
+     * in the database.
+     *
+     * The witness is the row, not the screen. Measured on the SM-A155F, the press this suite used to
+     * make filed nothing while every on-screen signal — the card, the grouped figure, the button label
+     * — stayed indistinguishable from a save that worked, so only reading `history_items` says which
+     * of the two happened. The keyboard is dismissed first because it covers the lower half of a
+     * column this screen has to scroll anyway.
+     */
     private fun saveConversion(rial: Long, note: String) {
         rule.onNodeWithText(AMOUNT_FIELD_LABEL).performTextInput(rial.toString())
         // The card figure, not the Rial line: the converter card (GlassComponents.kt:371) and the
@@ -228,7 +263,38 @@ class HistoryPersistenceTest {
         // the half-Toman figure below the card's own unit word is unique on this screen.
         rule.waitUntilExactlyOneExists(hasText(tomanFigureOf(rial)), TIMEOUT_MS)
         rule.onNodeWithText(NOTE_FIELD_LABEL).performTextInput(note)
+        Espresso.closeSoftKeyboard()
         clickConverterSaveButton()
+        // The witness is the row, not a toast: a press that lands on nothing and a press that saved
+        // look identical on screen, and "what was typed reaches history" is the half of B-9 that was
+        // still unproven.
+        var filed = false
+        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        while (!filed && System.currentTimeMillis() < deadline) {
+            filed = rowWithNoteExists(note)
+            if (!filed) Thread.sleep(250L)
+        }
+        assertTrue(
+            "nothing reached history for note $note — the save press found " +
+                rule.onAllNodes(hasText(SAVE_BUTTON)).fetchSemanticsNodes().size.toString() +
+                " nodes labelled «$SAVE_BUTTON» and none of them filed a row",
+            filed,
+        )
+    }
+
+    /** Reads this run's own row straight out of the file Room writes, with no UI in the way. */
+    private fun rowWithNoteExists(note: String): Boolean {
+        val file = InstrumentationRegistry.getInstrumentation().targetContext.getDatabasePath(DB_NAME)
+        if (!file.exists()) return false
+        val db = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            db.rawQuery(
+                "SELECT 1 FROM $HISTORY_TABLE WHERE $NOTES_COLUMN = ? LIMIT 1",
+                arrayOf(note),
+            ).use { return it.moveToFirst() }
+        } finally {
+            db.close()
+        }
     }
 
     private fun openHistoryTab() {
@@ -248,15 +314,38 @@ class HistoryPersistenceTest {
     }
 
     /**
-     * Swipes until a save button is on screen, then clicks the first match in semantics traversal
-     * order. Traversal follows the Column's layout order and the invoice card that repeats this label
-     * (AdvancedInvoiceCard.kt:451) is mounted *below* the converter's button
-     * (ManualInputScreen.kt:501/528), so the earliest match on screen is the one that files a plain
-     * conversion, not an invoice.
+     * Presses the converter's own save button, chosen by geometry from the note field.
+     *
+     * Two buttons on this screen carry the identical label — the converter's
+     * (`ManualInputScreen.kt:528`) and the invoice card's (`AdvancedInvoiceCard.kt:451`) — and
+     * semantics traversal order is not layout order: measured on the SM-A155F, pressing `[0]` after
+     * scrolling produced two matches on screen and no row in the database, while the very same amount
+     * and note saved on the first press by hand. The note field is unique on the screen, and the
+     * button a user reads as «save this conversion» is the clickable one directly under it, so that
+     * is what gets pressed.
      */
     private fun clickConverterSaveButton() {
-        ensureVisible(hasText(SAVE_BUTTON))
-        rule.onAllNodesWithText(SAVE_BUTTON)[0].performClick()
+        val noteLabel = hasText(NOTE_FIELD_LABEL, substring = false)
+        val save = hasText(SAVE_BUTTON) and hasClickAction()
+        ensureVisible(noteLabel)
+        val viewportHeight = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        var box: Rect? = null
+        var steps = 0
+        while (box == null && steps <= MAX_SWIPES) {
+            val noteBottom = rule.onAllNodes(noteLabel).fetchSemanticsNodes()
+                .firstOrNull()?.boundsInRoot?.bottom
+                ?: break
+            box = rule.onAllNodes(save).fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+                .filter { it.top >= noteBottom && it.bottom <= viewportHeight }
+                .minByOrNull { it.top }
+            if (box == null) rule.scrollStep(forward = true)
+            steps++
+        }
+        assertTrue("no «$SAVE_BUTTON» button fully visible below the note field", box != null)
+        val target = box as Rect
+        rule.onNode(SemanticsMatcher("«$SAVE_BUTTON» at $target") { it.boundsInRoot == target })
+            .performClick()
         rule.waitForIdle()
     }
 

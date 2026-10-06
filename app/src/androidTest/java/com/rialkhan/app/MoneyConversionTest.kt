@@ -146,7 +146,12 @@ class MoneyConversionTest {
 
         val residueLine = RESIDUE_PREFIX + persianGrouped(rial % 10L) + RESIDUE_SUFFIX
         ensureVisible(hasText(residueLine))
-        rule.onNodeWithText(residueLine).assertIsDisplayed()
+        // Read off the same bounds witness the two figures above use, plus the exact string. The
+        // framework's own `assertIsDisplayed` refused this line on the SM-A155F in the very same frame
+        // where a dump showed it drawn at (356,1800)-(724,1849) — inside the viewport and well above
+        // the bottom bar — so it is the check being disagreed with, not the row being hidden.
+        assertTrue("the residue line is off screen", isDisplayed(hasText(residueLine, substring = false)))
+        assertEquals(residueLine, figureOf(hasText(residueLine, substring = false)))
 
         val cardTomanFigure = wholeTomanFigure + PERSIAN_DECIMAL_POINT + persianGrouped(rial % 10L)
         ensureVisible(hasText(cardTomanFigure))

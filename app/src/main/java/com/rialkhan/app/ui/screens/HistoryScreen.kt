@@ -106,6 +106,10 @@ fun HistoryScreen(
     val pictureIds by viewModel.receiptPictureIds.collectAsStateWithLifecycle()
     var pictureItem by remember { mutableStateOf<HistoryItemEntity?>(null) }
 
+    // T-40 — a tap on the row's trash icon used to be the deletion itself. This is the row waiting
+    // for a yes or a no instead.
+    var pendingDelete by remember { mutableStateOf<HistoryItemEntity?>(null) }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
             modifier = modifier
@@ -264,7 +268,7 @@ fun HistoryScreen(
                         HistoryItemCard(
                             item = item,
                             hasPicture = item.id in pictureIds,
-                            onDelete = { viewModel.deleteHistoryItem(item) },
+                            onDelete = { pendingDelete = item },
                             onShowPicture = { pictureItem = item },
                         )
                     }
@@ -311,6 +315,58 @@ fun HistoryScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showClearAllDialog = false }) {
+                        Text(
+                            text = "انصراف",
+                            color = palette.onSurfaceVariant
+                        )
+                    }
+                },
+                containerColor = palette.surface,
+                shape = RoundedCornerShape(20.dp)
+            )
+        }
+
+        // T-40 — one row, one yes. «پاک کردن همه» already asked; a single tap that erased a
+        // transaction and its receipt picture without asking was the same mistake at a smaller size.
+        val doomed = pendingDelete
+        if (doomed != null) {
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = {
+                    Text(
+                        text = "حذف این تراکنش؟",
+                        fontSize = fs(17),
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onSurface,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                text = {
+                    Text(
+                        text = "این مبلغ و هر چه از آن مانده (یادداشت و عکسِ فیش) از تاریخچهٔ این گوشی پاک می‌شود. این عمل قابل بازگشت نیست.",
+                        fontSize = fs(14),
+                        color = palette.onSurfaceVariant,
+                        lineHeight = fs(22),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.deleteHistoryItem(doomed)
+                            pendingDelete = null
+                        }
+                    ) {
+                        Text(
+                            text = "بله، حذف کن",
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primary
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) {
                         Text(
                             text = "انصراف",
                             color = palette.onSurfaceVariant
