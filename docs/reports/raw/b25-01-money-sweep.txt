@@ -1,0 +1,19 @@
+Sweep for user-facing money figures that skip the display funnel (controller, 2026-10-07 04:44)
+
+command: grep every string literal containing ریال across app/src/main/java/com/rialkhan/app, then drop the lines
+that already use a funnel name (persianDigits / persianAmount / toPersianAmount / toPersianDisplay /
+persianDecimalDigits / formattedRial / formattedToman). Result:
+
+domain/engine/PersianNumberUtil.kt:367  "$tomanBaseWords و نیم تومان ($rialFullWords ریال)"   -> words, no digits
+domain/engine/PersianNumberUtil.kt:378  "$tomanBaseWords تومان و $remWords ریال"            -> words, no digits
+ui/components/GlassComponents.kt:312     "$tomanFa تومان\n$rialFa ریال\n"                    -> funnel output
+ui/components/GlassComponents.kt:371     text = "$rialFa ریال"                               -> funnel output
+ui/viewmodel/MainViewModel.kt:650        "گزارش تراکنش‌های ریال‌خوان\n$header\n$rows"          -> export row, see below
+
+The export at MainViewModel.kt:645-651 was read in full: the three money columns go through
+persianMoneyFa (row B-3), while the timestamp, the source and the notes keep Latin characters on purpose
+because a spreadsheet looks them up instead of reading them as amounts. No defect there.
+
+So the only family left with Latin digits inside a sentence the user reads is the one filed as B-25:
+domain/vision/ReceiptVisionScanner.kt:58,323,326,328, and it hides from the guard because the string is
+assembled at runtime rather than named in source.
