@@ -78,6 +78,7 @@ import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.PersianAmountCard
 import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.persianAmount
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Space
@@ -442,7 +443,7 @@ fun ManualInputScreen(
                     .fillMaxWidth()
                     .heightIn(min = MinTouchTarget),
                 label = { Text("تایپ یا چسباندن مبلغ") },
-                placeholder = { Text("مثلاً ۱۲,۵۰۰,۰۰۰") },
+                placeholder = { Text("مثلاً ۱۲٬۵۰۰٬۰۰۰") },
                 trailingIcon = {
                     Text(
                         text = unitLabel,
@@ -712,7 +713,7 @@ private fun Keypad(
             ) {
                 row.forEach { digit ->
                     DigitKey(
-                        label = PersianNumberUtil.toPersianDigits(digit),
+                        label = persianDigits(digit),
                         testKey = digit,
                         onClick = { onDigit(digit) },
                         modifier = Modifier

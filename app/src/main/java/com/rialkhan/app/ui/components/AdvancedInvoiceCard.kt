@@ -556,7 +556,7 @@ private fun tomanText(rial: Long): String =
     "${persianDecimalDigits(PersianNumberUtil.convertRialToToman(rial).formattedToman)} تومان"
 
 private fun percentSuffix(percent: Int): String =
-    "${PersianNumberUtil.toPersianDigits(percent.toString())}٪"
+    "${persianDigits(percent.toString())}٪"
 
 /** The «متن فاکتور» payload: words plus grouped digits, ready for a messenger paste. */
 private fun buildInvoiceSummary(totals: InvoiceTotals, category: String): String =

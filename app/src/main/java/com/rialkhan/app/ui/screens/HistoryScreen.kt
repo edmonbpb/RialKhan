@@ -56,11 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.mapper.toConversionResult
-import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GlassSurface
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDecimalDigits
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
@@ -133,7 +133,7 @@ fun HistoryScreen(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (historyList.isEmpty()) "هنوز چیزی ذخیره نشده است"
-                        else "${PersianNumberUtil.toPersianDigits(historyList.size.toString())} مورد ذخیره شده",
+                        else "${persianDigits(historyList.size.toString())} مورد ذخیره شده",
                         fontSize = fs(13),
                         color = palette.onSurfaceVariant
                     )
@@ -461,7 +461,7 @@ private fun HistoryItemCard(
     }
     val formattedRialFa = persianAmount(item.rialAmount)
     val dateFa = remember(item.timestamp) {
-        PersianNumberUtil.toPersianDigits(formatTimestamp(item.timestamp))
+        persianDigits(formatTimestamp(item.timestamp))
     }
 
     GlassCard(

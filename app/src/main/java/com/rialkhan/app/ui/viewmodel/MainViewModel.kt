@@ -43,6 +43,7 @@ import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import com.rialkhan.app.domain.vision.VisionScanResult
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppThemeMode
 import com.rialkhan.app.ui.theme.DayNightMode
@@ -1148,7 +1149,7 @@ internal const val MaxChatPromptChars = 6_000
 /** The Persian refusal for an over-long prompt, or null when the prompt may be sent. */
 internal fun chatPromptTooLongFa(prompt: String): String? {
     if (prompt.length <= MaxChatPromptChars) return null
-    return "متن پیام از ${PersianNumberUtil.toPersianDigits(MaxChatPromptChars.toString())} نویسه " +
+    return "متن پیام از ${persianDigits(MaxChatPromptChars.toString())} نویسه " +
         "بیشتر است و فرستاده نشد؛ چنین متنی سهمیهٔ کلیدِ خودتان را یک‌جا خرج می‌کند. " +
         "مهمِ پرسش را جدا بنویسید."
 }
