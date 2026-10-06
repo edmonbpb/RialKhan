@@ -1,11 +1,13 @@
 package com.rialkhan.app.ui.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rialkhan.app.auth.CloudBackupEngine
+import com.rialkhan.app.auth.DriveBackupProtocol
 import com.rialkhan.app.auth.GoogleDriveSyncManager
 import com.rialkhan.app.auth.GoogleDriveTokenSource
 import com.rialkhan.app.auth.GoogleIdentityOutcome
@@ -216,6 +218,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _chatInputText = MutableStateFlow("")
     val chatInputText: StateFlow<String> = _chatInputText.asStateFlow()
+
+    // T-38 — a `PendingIntent` is not something a ViewModel may start on its own, and holding an
+    // Activity is the leak this project already fixed once elsewhere; the screen takes it from here.
+    private val _driveConsent = MutableStateFlow<android.app.PendingIntent?>(null)
+    val driveConsent: StateFlow<android.app.PendingIntent?> = _driveConsent.asStateFlow()
+
+    private var driveResetTried = false
+    private var driveConsentLaunches = 0
 
     private val _chatError = MutableStateFlow<String?>(null)
     val chatError: StateFlow<String?> = _chatError.asStateFlow()
@@ -923,7 +933,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * picking an address this app cannot get a token for would have written a backup into a Drive
      * nobody authorised, and the engine no longer has a slot to remember such a choice in.
      */
-    fun pushBackupToDrive() = runBackup { cloudBackup.push() }
+    /**
+     * Push the backup, asking Google for the app-folder token first.
+     *
+     * T-38 — the engine used to be the only thing that ever looked at the token, so a token Drive
+     * refused with 403 produced the same message on every press with nothing to do about it. Asking
+     * here means a consent page Google already offers reaches the screen instead of being thrown
+     * away, and [activity] is what makes starting that page possible at all.
+     */
+    fun pushBackupToDrive(activity: Activity? = null) {
+        val source = driveTokenSource as? GoogleDriveTokenSource ?: return runBackup { cloudBackup.push() }
+        viewModelScope.launch {
+            when (val ask = source.request(DriveBackupProtocol.APP_DATA_SCOPE, activity)) {
+                is GoogleDriveTokenSource.TokenRequest.Ready -> runBackup { cloudBackup.push() }
+                is GoogleDriveTokenSource.TokenRequest.NeedsConsent -> {
+                    // Twice, then stop: a person who declines the consent page must not have it
+                    // reopened on every press of a button they are not touching.
+                    if (driveConsentLaunches < 2) {
+                        driveConsentLaunches += 1
+                        _driveConsent.value = ask.consent
+                        _backupOutcome.value = SyncOutcome.Skipped(DRIVE_CONSENT_ASKED_FA)
+                    } else {
+                        _backupOutcome.value = SyncOutcome.Skipped(DRIVE_CONSENT_DECLINED_FA)
+                    }
+                }
+                is GoogleDriveTokenSource.TokenRequest.Refused ->
+                    _backupOutcome.value = SyncOutcome.Failed(ask.reasonFa)
+                GoogleDriveTokenSource.TokenRequest.NoSession ->
+                    _backupOutcome.value = SyncOutcome.Skipped(DRIVE_NO_SESSION_FA)
+            }
+        }
+    }
+
+    /** The consent page Google offered, consumed by the settings screen once it is started. */
+    fun driveConsentShown() {
+        _driveConsent.value = null
+    }
 
     /** Replaces the local tables with the account's copy. The screen owns the confirmation; this is the yes. */
     fun restoreBackupFromDrive() = runBackup { cloudBackup.restore() }
@@ -936,7 +981,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isBackupBusy.value = true
         _backupOutcome.value = null
         viewModelScope.launch {
-            _backupOutcome.value = action()
+            val outcome = action()
+            // T-38 — Drive said the bearer token is not good for its app folder. Revoking the app's
+            // grants is the only reset this client version offers, and it is tried once per session:
+            // the next press then has to go back to Google, and Google answers with a consent page
+            // that this class hands to the screen instead of a token that fails again.
+            if (outcome is SyncOutcome.Failed && outcome.tokenRejected && !driveResetTried) {
+                driveResetTried = true
+                googleIdentityLauncher.revokeGrants()
+            }
+            _backupOutcome.value = outcome
             _isBackupBusy.value = false
         }
     }
@@ -1227,3 +1281,16 @@ internal fun apiKeyStoreDecision(value: String): ApiKeyStoreDecision = when {
     GeminiKeyFormat.validate(value) is ApiKeyValidation.Valid -> ApiKeyStoreDecision.STORE
     else -> ApiKeyStoreDecision.KEEP_STORED
 }
+
+/** T-38 — Google wants a second look at the app-folder permission; the screen starts what it offers. */
+private const val DRIVE_CONSENT_ASKED_FA =
+    "گوگل برای این پوشهٔ درایو یک بارِ دیگر اجازه می‌خواهد؛ پنجرهٔ اجازه باز می‌شود و پس از پاسخِ شما، " +
+        "ارسال خودکار ادامه می‌یابد."
+
+/** What the card says once the consent page has been offered and refused twice. */
+private const val DRIVE_CONSENT_DECLINED_FA =
+    "پنجرهٔ اجازهٔ گوگل بسته شد و «ارسال به Drive» انجام نشد؛ هیچ فایلی در ابر ساخته یا عوض نشد. " +
+        "هر وقت خواستید دوباره «ارسال به Drive» را بزنید."
+
+private const val DRIVE_NO_SESSION_FA =
+    "نشست گوگل بسته نیست؛ برای فرستادن به Drive اول با حساب گوگل وارد شوید."

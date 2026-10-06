@@ -69,6 +69,19 @@ class GoogleSignInLauncher(
     }
 
     /**
+     * T-38 — take the app's grants back to Google so the next request cannot be answered from cache.
+     *
+     * `AuthorizationClient` in play-services-auth 21.1.1 exposes only `authorize()`: no cache clear,
+     * no force-consent flag. When Drive refuses a cached token with 403, the only way to make Google
+     * ask the person again is to revoke what the app holds. That signs this device out of the
+     * remembered account, which is why the settings screen says so instead of doing it quietly.
+     */
+    suspend fun revokeGrants() {
+        val clientId = webClientId() ?: return
+        runCatching { GoogleSignIn.getClient(appContext, signInOptions(clientId)).revokeAccess().awaitResult() }
+    }
+
+    /**
      * Starts the picker and returns the outcome it produces.
      *
      * Prefer [signInIntent] plus [finishSignIn]: this call needs `startActivityForResult`, which the

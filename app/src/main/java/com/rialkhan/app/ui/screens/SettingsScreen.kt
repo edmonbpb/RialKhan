@@ -29,6 +29,12 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.app.Activity
+import android.content.IntentSender
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -671,6 +677,21 @@ private fun BackupTab(viewModel: MainViewModel) {
     val driveAccount = viewModel.driveAccountName
     val openLink = LocalUriHandler.current
     var confirmRestore by remember { mutableStateOf(false) }
+    // T-38 — Google hands the app-folder consent over as a PendingIntent, which only a visible
+    // component may start. The ViewModel publishes it and this screen is the one that opens it, then
+    // presses send again so a backup that was waiting on permission finishes without a second tap.
+    val activity = LocalContext.current as? Activity
+    val driveConsent by viewModel.driveConsent.collectAsStateWithLifecycle()
+    val launchConsent =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+            viewModel.pushBackupToDrive(activity)
+        }
+    LaunchedEffect(driveConsent) {
+        driveConsent?.let { consent ->
+            viewModel.driveConsentShown()
+            launchConsent.launch(IntentSenderRequest.Builder(consent.intentSender).build())
+        }
+    }
 
     SectionCard(
         title = "پشتیبان‌گیری محلی",
@@ -708,7 +729,7 @@ private fun BackupTab(viewModel: MainViewModel) {
             label = "ارسال به Drive",
             busy = busy,
             enabled = driveBackupEnabled(driveAccount),
-        ) { viewModel.pushBackupToDrive() }
+        ) { viewModel.pushBackupToDrive(activity) }
         BackupButton(
             label = "بازیابی از Drive",
             busy = busy,

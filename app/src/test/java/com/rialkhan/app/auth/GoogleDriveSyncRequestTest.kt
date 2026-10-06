@@ -255,6 +255,48 @@ class GoogleDriveSyncRequestTest {
         assertTrue(DriveBackupProtocol.contentRefusedFa(404).contains("404"))
     }
 
+    /**
+     * T-38 — measured on the SM-A155F: Drive answered 403 twice while the app believed it held
+     * `drive.appdata`, and the card told the user to go look at a scope that was not the problem.
+     * Whatever Google writes in the body now goes into the sentence, and the scope is only named as
+     * a possibility when Google said nothing.
+     */
+    @Test
+    fun drivesOwnReasonIsQuotedInsteadOfTheAppGuessingOne() {
+        val body = """{"error":{"code":403,"message":"User Activity is disabled for the account",""" +
+            """"status":"USER_DISABLED","errors":[{"reason":"userDisabled"}]}}"""
+        val reason = DriveBackupProtocol.googleErrorReason(body)
+        assertTrue("got $reason", reason!!.contains("USER_DISABLED"))
+        assertTrue(reason.contains("userDisabled"))
+        assertTrue(reason.contains("User Activity is disabled"))
+
+        val refused = DriveBackupProtocol.uploadRefusedFa(403, reason)
+        assertTrue(refused.contains("User Activity is disabled"))
+        assertTrue(
+            "Google's own reason replaces the app's guess about the scope",
+            !refused.contains("drive.appdata"),
+        )
+
+        assertTrue(DriveBackupProtocol.googleErrorReason("not json").let { it == null })
+        assertTrue(DriveBackupProtocol.googleErrorReason(null) == null)
+        assertTrue(DriveBackupProtocol.uploadRefusedFa(403).contains("drive.appdata"))
+    }
+
+    /**
+     * T-38 — Drive answers 403 `fieldNotWritable` when an update re-declares `parents`, which is what
+     * made the second push of the same receipt picture fail forever. The folder is decided at
+     * creation; an update must not name it.
+     */
+    @Test
+    fun parentsIsSentOnlyWhenTheFileIsBeingCreated() {
+        val created = DriveBackupProtocol.metadataJson("receipt_3.jpg", createsNewFile = true)
+        val updated = DriveBackupProtocol.metadataJson("receipt_3.jpg", createsNewFile = false)
+        assertTrue(created.contains("\"parents\""))
+        assertTrue(created.contains("appDataFolder"))
+        assertTrue("an update may not write parents: $updated", !updated.contains("parents"))
+        assertTrue(updated.contains("receipt_3.jpg"))
+    }
+
     /** The outcome when the platform never granted a token: skipped, never green. */
     @Test
     fun aMissingTokenIsSkippedAndNeverASuccessOrACloudWrite() {

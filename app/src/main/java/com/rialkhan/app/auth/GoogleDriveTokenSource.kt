@@ -86,7 +86,7 @@ class GoogleDriveTokenSource(context: Context) : DriveTokenSource {
         if (scope != DriveBackupProtocol.APP_DATA_SCOPE) return TokenRequest.Refused(SCOPE_REFUSED_FA)
         val hasSession = !currentAccountName.isNullOrBlank()
         // The wait is bounded: a provider that never answers must not leave a backup spinning.
-        val answer = runCatching { withTimeoutOrNull(AUTHORIZE_WAIT_MS) { authorize(activity ?: appContext) } }
+        val answer = runCatching { withTimeoutOrNull(AUTHORIZE_WAIT_MS) { authorize(activity ?: appContext, currentAccountName) } }
         val authorization: AuthorizationResult? = answer.getOrNull()
         if (authorization == null) {
             val error = answer.exceptionOrNull()
@@ -117,16 +117,19 @@ class GoogleDriveTokenSource(context: Context) : DriveTokenSource {
         }
     }
 
-    private suspend fun authorize(context: Context): AuthorizationResult =
-        Identity.getAuthorizationClient(context)
-            .authorize(
-                AuthorizationRequest.builder()
-                    // The scope is named here and nowhere else, so this class cannot be pointed at a
-                    // wider part of Drive by a caller.
-                    .setRequestedScopes(listOf(Scope(DriveBackupProtocol.APP_DATA_SCOPE)))
-                    .build(),
-            )
-            .awaitResult()
+    private suspend fun authorize(context: Context, accountEmail: String?): AuthorizationResult {
+        val builder = AuthorizationRequest.builder()
+            // The scope is named here and nowhere else, so this class cannot be pointed at a
+            // wider part of Drive by a caller.
+            .setRequestedScopes(listOf(Scope(DriveBackupProtocol.APP_DATA_SCOPE)))
+        // T-38 — naming the account is what a device with more than one Google account needs: without
+        // it the provider answers for whichever account it last cached, and a token minted for that
+        // one is refused by Drive with 403 while the app believes it holds `drive.appdata`.
+        if (!accountEmail.isNullOrBlank()) {
+            builder.setAccount(android.accounts.Account(accountEmail, "com.google"))
+        }
+        return Identity.getAuthorizationClient(context).authorize(builder.build()).awaitResult()
+    }
 
     private companion object {
         /** How long the provider is given to answer before the sync is told there is no token. */

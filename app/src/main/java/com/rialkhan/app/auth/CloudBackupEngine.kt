@@ -46,7 +46,10 @@ class CloudBackupEngine(
 
         val index = when (val listing = listFiles(token)) {
             is Listing.Ok -> listing.byName
-            is Listing.Refused -> return@withContext SyncOutcome.Failed(listing.reasonFa)
+            is Listing.Refused -> return@withContext SyncOutcome.Failed(
+                listing.reasonFa,
+                listing.httpCode == 401 || listing.httpCode == 403,
+            )
         }
 
         val key = when (val keyOutcome = obtainKey(token, index)) {
@@ -69,11 +72,14 @@ class CloudBackupEngine(
                 name = documentName,
                 body = document,
                 existingId = index[documentName],
-                metadataJson = DriveBackupProtocol.metadataJson(documentName, gson),
+                gson = gson,
             )
         ) {
             is Stored.Ok -> Unit
-            is Stored.Refused -> return@withContext SyncOutcome.Failed(stored.reasonFa)
+            is Stored.Refused -> return@withContext SyncOutcome.Failed(
+                stored.reasonFa,
+                stored.httpCode == 401 || stored.httpCode == 403,
+            )
         }
 
         var sent = 0
@@ -96,7 +102,7 @@ class CloudBackupEngine(
                     name = name,
                     body = sealedPicture,
                     existingId = index[name] ?: media.remoteId,
-                    metadataJson = DriveBackupProtocol.metadataJson(name, gson),
+                    gson = gson,
                 )
             }
             when (outcome) {
@@ -133,7 +139,10 @@ class CloudBackupEngine(
 
         val index = when (val listing = listFiles(token)) {
             is Listing.Ok -> listing.byName
-            is Listing.Refused -> return@withContext SyncOutcome.Failed(listing.reasonFa)
+            is Listing.Refused -> return@withContext SyncOutcome.Failed(
+                listing.reasonFa,
+                listing.httpCode == 401 || listing.httpCode == 403,
+            )
         }
 
         val documentId = index[DriveBackupProtocol.BACKUP_FILE_NAME]
@@ -147,7 +156,10 @@ class CloudBackupEngine(
 
         val documentBytes = when (val fetched = fetch(token, documentId)) {
             is Fetched.Ok -> fetched.bytes
-            is Fetched.Refused -> return@withContext SyncOutcome.Failed(fetched.reasonFa)
+            is Fetched.Refused -> return@withContext SyncOutcome.Failed(
+                fetched.reasonFa,
+                fetched.httpCode == 401 || fetched.httpCode == 403,
+            )
         }
         val payload = try {
             readCloudPayload(key, documentBytes)
@@ -223,7 +235,7 @@ class CloudBackupEngine(
 
     private sealed class Listing {
         data class Ok(val byName: Map<String, String>) : Listing()
-        data class Refused(val reasonFa: String) : Listing()
+        data class Refused(val reasonFa: String, val httpCode: Int = 0) : Listing()
     }
 
     private fun listFiles(token: String): Listing {
@@ -234,7 +246,7 @@ class CloudBackupEngine(
         return try {
             networkManager.getClient().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Listing.Refused(DriveBackupProtocol.listRefusedFa(response.code))
+                    Listing.Refused(DriveBackupProtocol.listRefusedFa(response.code), response.code)
                 } else {
                     Listing.Ok(DriveBackupProtocol.indexFiles(response.body?.string()))
                 }
@@ -246,7 +258,7 @@ class CloudBackupEngine(
 
     private sealed class Stored {
         data class Ok(val fileId: String) : Stored()
-        data class Refused(val reasonFa: String) : Stored()
+        data class Refused(val reasonFa: String, val httpCode: Int = 0) : Stored()
     }
 
     /** Create when the space holds no file of this name, patch the id it does hold — never a duplicate. */
@@ -255,9 +267,10 @@ class CloudBackupEngine(
         name: String,
         body: ByteArray,
         existingId: String?,
-        metadataJson: String,
+        gson: Gson,
     ): Stored {
         val plan = DriveBackupProtocol.uploadPlan(existingId)
+        val metadataJson = DriveBackupProtocol.metadataJson(name, gson, plan.createsNewFile)
         val request = Request.Builder()
             .url(plan.url)
             .header("Authorization", "Bearer $token")
@@ -265,13 +278,20 @@ class CloudBackupEngine(
             .build()
         return try {
             networkManager.getClient().newCall(request).execute().use { response ->
+                val bodyText = runCatching { response.body?.string() }.getOrNull()
                 val fileId = if (response.isSuccessful) {
-                    DriveBackupProtocol.storedFileId(runCatching { response.body?.string() }.getOrNull())
+                    DriveBackupProtocol.storedFileId(bodyText)
                 } else {
                     null
                 }
                 if (fileId.isNullOrBlank()) {
-                    Stored.Refused(DriveBackupProtocol.uploadRefusedFa(response.code))
+                    Stored.Refused(
+                        DriveBackupProtocol.uploadRefusedFa(
+                            response.code,
+                            DriveBackupProtocol.googleErrorReason(bodyText),
+                        ),
+                        response.code,
+                    )
                 } else {
                     Stored.Ok(fileId)
                 }
@@ -283,7 +303,7 @@ class CloudBackupEngine(
 
     private sealed class Fetched {
         data class Ok(val bytes: ByteArray) : Fetched()
-        data class Refused(val reasonFa: String) : Fetched()
+        data class Refused(val reasonFa: String, val httpCode: Int = 0) : Fetched()
     }
 
     private fun fetch(token: String, fileId: String): Fetched {
@@ -294,7 +314,7 @@ class CloudBackupEngine(
         return try {
             networkManager.getClient().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Fetched.Refused(DriveBackupProtocol.contentRefusedFa(response.code))
+                    Fetched.Refused(DriveBackupProtocol.contentRefusedFa(response.code), response.code)
                 } else {
                     Fetched.Ok(response.body?.bytes() ?: ByteArray(0))
                 }
@@ -339,7 +359,7 @@ class CloudBackupEngine(
                     name = CLOUD_KEY_FILE_NAME,
                     body = CloudKeyCodec.encode(CloudDataKey.toBase64String(fresh.key)),
                     existingId = null,
-                    metadataJson = DriveBackupProtocol.metadataJson(CLOUD_KEY_FILE_NAME, gson),
+                    gson = gson,
                 )
                 when (stored) {
                     // Nothing reached Drive, so the fresh key is dropped rather than kept in memory:

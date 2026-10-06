@@ -68,7 +68,12 @@ sealed class SyncOutcome {
     data class Uploaded(val fileName: String, val bytes: Long) : SyncOutcome()
     data class Restored(val historyCount: Int, val chatCount: Int) : SyncOutcome()
     data class LocalFileWritten(val path: String) : SyncOutcome()
-    data class Failed(val reasonFa: String) : SyncOutcome()
+    /**
+     * [tokenRejected] marks the refusals that are Google's *authorization* answer rather than a
+     * transport fault: Drive said 401/403 to the bearer token. The settings screen can only offer a
+     * way out for those, so the difference has to survive as a field instead of living in the wording.
+     */
+    data class Failed(val reasonFa: String, val tokenRejected: Boolean = false) : SyncOutcome()
     data class Skipped(val reasonFa: String) : SyncOutcome()
 
     /**
@@ -129,14 +134,23 @@ object DriveBackupProtocol {
     private const val UPLOAD_FIELDS = "id,name,modifiedTime"
     private const val LIST_FIELDS = "files(id,name,modifiedTime,size)"
 
-    /** Metadata for one hidden-app-data file. `parents` is what keeps it out of the normal Drive. */
-    fun metadataJson(name: String = BACKUP_FILE_NAME, gson: Gson = Gson()): String = gson.toJson(
-        linkedMapOf(
-            "name" to name,
-            "mimeType" to CONTENT_MEDIA_TYPE,
-            "parents" to listOf(APP_DATA_FOLDER),
-        ),
-    )
+    /**
+     * Metadata for one hidden-app-data file. `parents` is what keeps it out of the normal Drive.
+     *
+     * It is also what Drive refuses on an update: measured on the SM-A155F, the second push of the
+     * same picture answered 403 with `fieldNotWritable — The parents field is not directly writable
+     * in update requests`. A file already in the app folder stays there, so the field is only sent
+     * when the file is being created.
+     */
+    fun metadataJson(
+        name: String = BACKUP_FILE_NAME,
+        gson: Gson = Gson(),
+        createsNewFile: Boolean = true,
+    ): String {
+        val fields = linkedMapOf<String, Any>("name" to name, "mimeType" to CONTENT_MEDIA_TYPE)
+        if (createsNewFile) fields["parents"] = listOf(APP_DATA_FOLDER)
+        return gson.toJson(fields)
+    }
 
     /**
      * The only listing this app may trust: `spaces=appDataFolder` is mandatory, otherwise the
@@ -260,12 +274,44 @@ object DriveBackupProtocol {
         return out.toString()
     }
 
-    fun uploadRefusedFa(code: Int): String = when (code) {
-        401, 403 -> "توکن دسترسی Drive این درخواست را نپذیرفت (کد $code). توکن باید دامنهٔ " +
-            "drive.appdata داشته باشد؛ هیچ فایلی در ابر ساخته یا عوض نشد."
+    /**
+     * Why Drive said no, in Google's own words when it gave any.
+     *
+     * The sentence used to name a cause — a missing `drive.appdata` scope — that was only ever a
+     * guess: on the test phone Drive answered 403 twice while the app held a token it believed was
+     * scoped, and the message pointed the user at a permission screen that was not the problem.
+     * [googleErrorReason] is what Google actually wrote in the body, so the advice can be wrong at
+     * worst in the same way Google is wrong, and no worse.
+     */
+    fun uploadRefusedFa(code: Int, googleReason: String? = null): String {
+        val reason = googleReason?.takeIf { it.isNotBlank() }?.let { "دلیلِ خودِ گوگل: «$it»." }
+            // With nothing from Google the scope is the likeliest cause, and saying so as a
+            // possibility is the most this function is allowed to claim.
+            ?: "توکن باید دامنهٔ drive.appdata داشته باشد."
+        return when (code) {
+            401, 403 -> "توکن دسترسی Drive این درخواست را نپذیرفت (کد $code). $reason " +
+                "هیچ فایلی در ابر ساخته یا عوض نشد."
 
-        else -> "آپلود در Drive با کد $code رد شد و هیچ فایلی ساخته نشد. " +
-            "در صورت تحریم منطقه‌ای، سامانهٔ دی‌ان‌اس را در تنظیمات شبکه فعال کنید."
+            else -> "آپلود در Drive با کد $code رد شد و هیچ فایلی ساخته نشد. $reason " +
+                "در صورت تحریم منطقه‌ای، سامانهٔ دی‌ان‌اس را در تنظیمات شبکه فعال کنید."
+        }
+    }
+
+    /** The `error.message` of a Drive JSON error body, or null when the body was not one. */
+    fun googleErrorReason(body: String?): String? {
+        if (body.isNullOrBlank()) return null
+        val parsed = runCatching {
+            Gson().fromJson(body, JsonObject::class.java)?.getAsJsonObject("error")
+        }.getOrNull() ?: return null
+        val message = parsed.get("message")?.takeIf { it.isJsonPrimitive }?.asString
+        val status = parsed.get("status")?.takeIf { it.isJsonPrimitive }?.asString
+        val reason = parsed.getAsJsonArray("errors")
+            ?.takeIf { it.size() > 0 }
+            ?.get(0)?.asJsonObject
+            ?.get("reason")?.takeIf { it.isJsonPrimitive }?.asString
+        return listOfNotNull(status?.let { "وضعیت $it" }, reason?.let { "دلیل $it" }, message)
+            .joinToString(" — ")
+            .takeIf { it.isNotBlank() }
     }
 
     fun listRefusedFa(code: Int): String = "دریافت فهرست فایل‌ها با کد $code رد شد."
