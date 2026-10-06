@@ -1,0 +1,23 @@
+C-1 / B-8 re-measurement on today's tree (2026-10-07, 04:41-04:42 local)
+
+1) ./gradlew :app:assembleRelease  (env loaded from Desktop/rial-kahn-keystore/credentials.env, variables NOT printed)
+   First attempt with the file as it is:
+     names present after sourcing: KEYSTORE_PATH, KEY_PASSWORD, ALIAS=rialkhan-upload  (STORE_PASSWORD absent)
+     BUILD SUCCESSFUL in 4s  ->  only app-release-unsigned.apk was produced
+   Second attempt, exporting STORE_PASSWORD="$KEYSTORE_PASSWORD" by hand:
+     validateSigningRelease ran, BUILD SUCCESSFUL in 6s
+     app-release.apk = 59,303,816 bytes
+
+2) Signature of that APK (apksigner verify --print-certs, build-tools 36.0.0):
+     Signer #1 certificate DN: CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+     Signer #1 certificate SHA-1 digest: d2e86722162ebc85898366a6ac595aa243b6ee63
+
+3) Embedded-key scan (counts only; the 53-char key is never printed):
+app-release.apk                                            dex=4  key_occurrences=0  size=59303816
+app-debug.apk                                              dex=15  key_occurrences=2  size=66793750
+
+Reading: C-1 still holds on today's build - the release package carries zero copies of the owner's
+key, the test build carries two, as the owner chose. The new finding is B-8's other half: the
+credentials file names the store password KEYSTORE_PASSWORD while app/build.gradle.kts:51 reads
+STORE_PASSWORD, so sourcing that file silently produces an UNSIGNED apk that still says BUILD
+SUCCESSFUL. A green build is not a signable build here, and nothing on screen says so.
