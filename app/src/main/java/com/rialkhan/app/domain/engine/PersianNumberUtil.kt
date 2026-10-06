@@ -125,12 +125,14 @@ object PersianNumberUtil {
      *
      * The three calls it wraps are the whole recipe: group with the ASCII comma ([formatWithCommas]),
      * swap the glyphs ([toPersianDigits]), swap the mark for U+066C ([toPersianGrouping]). It is on the
-     * engine side so `MainViewModel` and the export path can reach it without importing a view, and
-     * `UiKit.persianAmount` is the view-side name for this same function — one rule, two names.
+     * engine side so `MainViewModel` and the export path can reach it without importing a view, and it
+     * has three names for the one body: this function, `UiKit.persianAmount` (`UiKit.kt:199`) in the view
+     * layer, and `persianMoneyFa` (`MainViewModel.kt:1226`) on the exported row.
      *
      * A display site that restates the three calls instead of calling this is the drift B-16 was
-     * reopened for: four sites, one rule, and the OCR chip still showed the paper's Latin comma while
-     * the history row showed U+066C — two answers for the same figure, on the same screen.
+     * reopened for: four sites, one rule, and one figure read two ways — the OCR candidate chip on the
+     * scan screen kept the paper's Latin comma while the history row on the history screen showed
+     * U+066C. Two different screens, and the same disagreement either way.
      */
     fun toPersianAmount(value: Long): String =
         toPersianGrouping(toPersianDigits(formatWithCommas(value)))

@@ -85,7 +85,6 @@ import com.rialkhan.app.ui.components.NoticeBanner
 import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.PersianAmountCard
 import com.rialkhan.app.ui.components.SectionCard
-import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
@@ -941,10 +940,13 @@ private fun CandidateChips(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    // B-19 — `formattedText` is the receipt's own grouped string ("1,485,000"), so
-                    // mapping the digits left the paper's Latin comma between Persian glyphs. Glyphs
-                    // and mark only: the candidate amount, the parser and the score are untouched.
-                    text = persianDigits(candidate.formattedText),
+                    // B-22 — the paper decides its own group separator: FORMATTED_AMOUNT_REGEX
+                    // (ReceiptOcrProcessor.kt:46) admits U+002C, U+060C and a space, and `formattedText`
+                    // is that span verbatim, so displaying it puts a mark the app never chose on a money
+                    // figure — and toPersianGrouping maps U+002C only, so two of the three styles stay
+                    // non-Persian. The chip shows the amount the parser read instead. Display only: the
+                    // candidate amount, its unit, the score and the selection are untouched.
+                    text = PersianNumberUtil.toPersianAmount(candidate.amount),
                     fontSize = fs(14),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) palette.onPrimary else palette.onSurface,

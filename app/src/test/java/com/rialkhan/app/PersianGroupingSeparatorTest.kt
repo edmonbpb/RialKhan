@@ -1,5 +1,6 @@
 package com.rialkhan.app
 
+import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.components.BentoQuickAmount
 import com.rialkhan.app.ui.components.persianAmount
@@ -107,22 +108,61 @@ class PersianGroupingSeparatorTest {
     }
 
     /**
-     * The OCR chip prints the paper's own grouping mark, not the paper's comma.
+     * The OCR chip prints this rule, applied to the value the parser read — not the paper's string.
      *
-     * `ScanScreen.kt:947` (was `:943` before this row) builds the chip from `candidate.formattedText`
-     * — the receipt's own string (`ReceiptOcrProcessor.kt:345,368`), so the Latin comma arrives from
-     * outside the app and no amount-parsing change can fix it. That site is inline in a composable and
-     * cannot be reached from a JVM test, so this pins the string it now produces for the measured
-     * figure, and [noDisplaySourceRestatesTheGroupingRule] is what keeps the site on the funnel.
+     * `ScanScreen.kt:949` (was `:943`, then `:947`) builds the chip from `candidate.amount`, a `Long`.
+     * It used to print `candidate.formattedText`, which is the receipt's own grouped span handed over
+     * verbatim (`ReceiptOcrProcessor.kt:335,345,368`), so the mark arrived from outside the app and no
+     * display-side mapping could vouch for it — that is B-22, pinned by
+     * [theOcrChipIsOneStringForEveryPaperSeparatorStyle]. The site is inline in a composable and cannot
+     * be rendered from a JVM test without Android, so this pins the string it now produces for the
+     * measured figure, proves a comma-grouped paper still displays exactly what it displayed before, and
+     * [noDisplaySourceRestatesTheGroupingRule] is what keeps the site off the funnel.
      */
     @Test
     fun theOcrChipPrintsThePaperFigureThroughTheFunnel() {
-        val chip = persianDigits("1,485,000")
+        val candidate = OcrCandidate(amount = 1_485_000L, formattedText = "1,485,000", confidence = 90)
+        val chip = PersianNumberUtil.toPersianAmount(candidate.amount)
 
-        assertEquals(PersianNumberUtil.toPersianAmount(1_485_000L), chip)
+        assertEquals("a comma-grouped receipt must display what it displayed before",
+            persianDigits(candidate.formattedText), chip)
         assertEquals("۱٬۴۸۵٬۰۰۰", chip)
         assertFalse(chip.contains(','))
         assertEquals(1_485_000L, PersianNumberUtil.parseAmount(chip))
+    }
+
+    /**
+     * B-22 — the separator style is the paper's choice, so it may not reach a money figure.
+     *
+     * `FORMATTED_AMOUNT_REGEX` (`ReceiptOcrProcessor.kt:46`) admits U+002C, U+060C and a space between
+     * the groups, while `toPersianGrouping` (`PersianNumberUtil.kt:121`) maps U+002C alone: printing the
+     * paper's string through the funnel left «۲،۵۰۰،۰۰۰» and «۲ ۵۰۰ ۰۰۰» on screen with a mark the app
+     * never chose, and only the ASCII style was pinned. Printing `candidate.amount` removes the paper
+     * from the picture — one amount in, one string out, for all three styles.
+     */
+    @Test
+    fun theOcrChipIsOneStringForEveryPaperSeparatorStyle() {
+        // The three separators as code points, so a bidi-aware editor cannot mis-set a fixture.
+        val paperStyles = listOf(',', '\u060C', ' ').map { mark -> "2${mark}500${mark}000" }
+
+        // `ReceiptOcrProcessor.kt:336-341` strips exactly these three marks and reads the digits, so all
+        // three papers really are the same amount, and only the same amount, reaches the candidate.
+        paperStyles.forEach { paper -> assertEquals(2_500_000L, PersianNumberUtil.parseAmount(paper)) }
+
+        val chips = paperStyles.map { paper ->
+            val candidate = OcrCandidate(amount = 2_500_000L, formattedText = paper, confidence = 90)
+            PersianNumberUtil.toPersianAmount(candidate.amount)
+        }
+
+        assertEquals("the chip depends on the paper's separator style -> $paperStyles",
+            setOf("۲٬۵۰۰٬۰۰۰"), chips.toSet())
+
+        chips.forEach { chip ->
+            assertFalse("U+002C survived onto the chip -> $chip", chip.contains(','))
+            assertFalse("U+060C survived onto the chip -> $chip", chip.contains('\u060C'))
+            assertFalse("a space sits inside the figure -> $chip", chip.contains(' '))
+            assertEquals(2_500_000L, PersianNumberUtil.parseAmount(chip))
+        }
     }
 
     /**
