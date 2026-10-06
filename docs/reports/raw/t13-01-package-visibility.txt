@@ -1,0 +1,19 @@
+# device: SM-A155F serial R58X30GS9QJ, Android 16, density 450
+# captured: 2026-10-06T20:54:27Z
+
+## $ dumpsys package com.rialkhan.app.rkdev | grep -iE "quer|Recogni|TTS"
+    forceQueryable=false
+    queriesIntents=[Intent { act=android.speech.RecognitionService }, Intent { act=android.intent.action.TTS_SERVICE }]
+  queries via forceQueryable:
+
+## $ cmd package query-services -a android.speech.RecognitionService (names only)
+      name=com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService
+        name=com.google.android.apps.miphone.aiai.AiaiApplication
+      name=com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService
+        name=com.google.android.apps.speech.tts.googletts.GoogleTTSRoot_Application
+
+## $ cmd package query-services -a android.intent.action.TTS_SERVICE (names only)
+      name=com.samsung.SMT.SamsungTTSService
+        name=com.samsung.SMT.SamsungTTSApplication
+      name=com.google.android.apps.speech.tts.googletts.service.GoogleTtsService
+        name=com.google.android.apps.speech.tts.googletts.GoogleTTSRoot_Application
