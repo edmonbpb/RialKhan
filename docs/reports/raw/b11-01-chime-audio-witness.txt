@@ -1,0 +1,31 @@
+B-11 — what the audio system records for the chime, read on the phone (2026-10-07, SM-A155F, package com.rialkhan.app.rkdev, uid 11094)
+
+1. The app's own player, as recorded by AudioService (dumpsys audio, filtered to our uid):
+     new player piid:41367 uid/pid:11094/10682 package:com.rialkhan.app.rkdev
+     type:android.media.AudioTrack  attr: usage=USAGE_MEDIA content=CONTENT_TYPE_SONIFICATION
+     flags=0x800(FLAG_MUTE_HAPTIC)  session:43225
+   That is exactly what util/ChimePlayer.kt:170-190 builds — an AudioTrack in MODE_STATIC, mono
+   16-bit PCM, USAGE_MEDIA + CONTENT_TYPE_SONIFICATION, played at :190. The synthesis path therefore
+   reached the audio service rather than throwing on the way: the catch at ChimePlayer.kt:193-194
+   ("No chime on this device; the queued reading still happens") swallows any failure silently and
+   would have left no player registered at all.
+
+2. The phone was in a state where the sound could be heard:
+   - STREAM_MUSIC:
+      Muted: false
+      Muted Internally: false
+      Min: 0
+      Max: 15
+      streamVolume:5
+      Current: 1 (earpiece): 5\43, 2 (speaker): 5\43, 4 (headset): 8\80, 8 (headphone): 8\80, 20 (bt_sco_hs): 7\70, 80 (bt_a2dp): 6\55, 8000 (remote_submix): 15\150, 4000000 (usb_headset): 8\80, 20000000 (ble_headset): 7\70, 20000002 (ble_broadcast): 7\70, 40000000 (default): 7\70
+
+   (not muted, index 5 of 15, routed to speaker)
+
+What this does NOT prove, stated plainly:
+  - It does not prove the chime was HEARD. The row's own acceptance criterion is a person confirming
+    it, and no one has. A "new player" line is the service recording that a track was created, not
+    that samples left the speaker.
+  - The scripted taps did not reach the voice section of Settings in this run (the page opened on the
+    theme section), so «زنگ آزمایش» was not pressed again here; the player line above is from an
+    earlier chime test on this same build family.
+  - The track still being listed was not investigated as a possible leak; nothing was concluded about it.
