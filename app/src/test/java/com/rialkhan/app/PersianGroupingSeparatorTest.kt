@@ -1,11 +1,16 @@
 package com.rialkhan.app
 
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.ui.components.BentoQuickAmount
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDecimalDigits
+import com.rialkhan.app.ui.components.persianDigits
+import com.rialkhan.app.ui.components.rialText
 import com.rialkhan.app.ui.viewmodel.persianMoneyFa
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -16,6 +21,12 @@ import org.junit.Test
  * T-27 already called a separator error on the one figure this app may not get wrong. These tests pin
  * the mark on the two screens' helpers and on the exported file, and pin the paste round trip — a
  * figure copied off the screen has to come back as the same amount, not as a truncated one.
+ *
+ * B-19 — the rule has one body ([PersianNumberUtil.toPersianAmount]) and three names for it: the
+ * view's `persianAmount`, the export row's `persianMoneyFa`, and the engine's own. The cases below
+ * therefore assert against **what a display site produces**, not only against the helpers: four
+ * copies of one recipe agreed with each other right up until the register called that drift, and a
+ * helper-only test stays green while a screen re-invents it.
  */
 class PersianGroupingSeparatorTest {
 
@@ -54,5 +65,129 @@ class PersianGroupingSeparatorTest {
         assertEquals("1,485,000", PersianNumberUtil.formatWithCommas(1_485_000L))
         assertEquals("14,850,000", PersianNumberUtil.convertRialToToman(14_850_000L).formattedRial)
         assertEquals("1,485,000", PersianNumberUtil.convertRialToToman(14_850_000L).formattedToman)
+    }
+
+    // ================================================================
+    // B-19 — the call sites, not only the helpers.
+    // ================================================================
+
+    /**
+     * The invoice caption is the funnel with the unit word after it, byte for byte. The card used to
+     * build this string out of three engine calls of its own — same output today, which is exactly why
+     * the copy is worth pinning: a rule restated four times is one edit away from four answers.
+     */
+    @Test
+    fun theInvoiceCaptionIsTheFunnelWithTheUnitWordAfterIt() {
+        assertEquals("${persianAmount(1_485_000L)} ریال", rialText(1_485_000L))
+        assertEquals("${persianAmount(1_000L)} ریال", rialText(1_000L))
+        assertEquals("۱٬۴۸۵٬۰۰۰ ریال", rialText(1_485_000L))
+    }
+
+    /** The bento tile prints the same money the converter would: same figure, same string. */
+    @Test
+    fun theBentoTileCaptionIsTheFunnelWithTheUnitWordAfterIt() {
+        // The tile stores Rial as toman × 10; 148_500 toman is the figure the register measured.
+        val tile = BentoQuickAmount(labelFa = "", tomanAmount = 148_500L)
+
+        assertEquals("${persianAmount(1_485_000L)} ریال", tile.rialCaption)
+        assertEquals("۱٬۴۸۵٬۰۰۰ ریال", tile.rialCaption)
+    }
+
+    /**
+     * One rule, three names. A display site that copies the recipe tends to copy it *almost* right —
+     * the residue row of `Long.MAX_VALUE` and the zero row are where an approximation shows.
+     */
+    @Test
+    fun everyNameForTheRuleAgreesOnEveryFigure() {
+        listOf(0L, 5L, 999L, 1_000L, 1_485_000L, 14_850_000L, 987_654_321L, Long.MAX_VALUE).forEach {
+            val rule = PersianNumberUtil.toPersianAmount(it)
+            assertEquals("the view name diverged for $it", rule, persianAmount(it))
+            assertEquals("the export row diverged for $it", rule, persianMoneyFa(it))
+        }
+    }
+
+    /**
+     * The OCR chip prints the paper's own grouping mark, not the paper's comma.
+     *
+     * `ScanScreen.kt:947` (was `:943` before this row) builds the chip from `candidate.formattedText`
+     * — the receipt's own string (`ReceiptOcrProcessor.kt:345,368`), so the Latin comma arrives from
+     * outside the app and no amount-parsing change can fix it. That site is inline in a composable and
+     * cannot be reached from a JVM test, so this pins the string it now produces for the measured
+     * figure, and [noDisplaySourceRestatesTheGroupingRule] is what keeps the site on the funnel.
+     */
+    @Test
+    fun theOcrChipPrintsThePaperFigureThroughTheFunnel() {
+        val chip = persianDigits("1,485,000")
+
+        assertEquals(PersianNumberUtil.toPersianAmount(1_485_000L), chip)
+        assertEquals("۱٬۴۸۵٬۰۰۰", chip)
+        assertFalse(chip.contains(','))
+        assertEquals(1_485_000L, PersianNumberUtil.parseAmount(chip))
+    }
+
+    /**
+     * A re-inline stays byte-identical, so no assertion on values can catch it — that is exactly how
+     * B-16 closed with four copies of the rule still in the tree. This reads the display sources
+     * themselves: outside the funnel, the view layer may not name the engine's grouping primitives at
+     * all, because the only reason to name them is to rebuild a rule that already has a name.
+     */
+    @Test
+    fun noDisplaySourceRestatesTheGroupingRule() {
+        val root = displaySources()
+        val readNames = mutableSetOf<String>()
+        val offenders = mutableListOf<String>()
+
+        root.walkTopDown().forEach { file ->
+            if (!file.isFile || file.extension != "kt") return@forEach
+            readNames += file.name
+            if (file.name == FUNNEL_FILE) return@forEach
+            val code = codeOnly(file.readText())
+            val hits = RECIPE_CALLS.filter { code.contains(it) }
+            if (hits.isNotEmpty()) offenders += "${file.name}: $hits"
+        }
+
+        PINNED_SOURCES.forEach { assertTrue("the scan never read $it under $root", it in readNames) }
+        assertTrue("a display site re-inlines the grouping rule -> $offenders", offenders.isEmpty())
+    }
+
+    private companion object {
+        /** The funnel is the one view-layer file allowed to name the primitives. */
+        const val FUNNEL_FILE = "UiKit.kt"
+
+        /** The two halves of the recipe: the ASCII grouping and the Persian mark. */
+        val RECIPE_CALLS = listOf("toPersianGrouping(", "formatWithCommas(")
+
+        /** The sites B-16 named and B-19 closed — a scan that read none of them proves nothing. */
+        val PINNED_SOURCES = listOf(
+            FUNNEL_FILE,
+            "AdvancedInvoiceCard.kt",
+            "BentoGridDashboard.kt",
+            "MainViewModel.kt",
+            "ScanScreen.kt",
+        )
+
+        val BLOCK_COMMENT = Regex("/\\*[\\s\\S]*?\\*/")
+        val LINE_COMMENT = Regex("//[^\\n\\r]*")
+
+        /** The display layer is a source tree, so the test reads it from the module — never a device. */
+        fun displaySources(): File {
+            val fromModule = File("src/main/java/com/rialkhan/app/ui")
+            val fromRoot = File("app/src/main/java/com/rialkhan/app/ui")
+            return when {
+                fromModule.isDirectory -> fromModule
+                fromRoot.isDirectory -> fromRoot
+                else -> throw IllegalStateException(
+                    "no display sources under ${System.getProperty("user.dir")} — this test would " +
+                        "otherwise pass by reading nothing",
+                )
+            }
+        }
+
+        /**
+         * A quote of the old recipe is not a call of it: `GlassComponents.kt:253` and
+         * `HistoryScreen.kt:448` keep the dead wording in comments, so the scan reads code only.
+         */
+        fun codeOnly(text: String): String =
+            text.replace(BLOCK_COMMENT, "").replace(LINE_COMMENT, "")
     }
 }

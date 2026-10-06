@@ -1,0 +1,40 @@
+B-19 / B-16 remainder — what was measured for the display-funnel consolidation (2026-10-07, 03:38 local)
+
+Device: SM-A155F, serial R58X30GS9QJ (the owner's phone). The modem 6517e41c shares the bus and was
+never addressed. Package com.rialkhan.app.rkdev, installed with `adb install -r -t` (no `-d clear`),
+so the owner's four history rows survived: `select count(*) from history_items` = 4 both before
+(pre-b19/rialkhan.db) and after the run (tmp/xa/rialkhan.db). Database copied with its -wal/-shm.
+
+JVM suite (controller-run Gradle, `:app:testDebugUnitTest :app:compileReleaseKotlin`):
+    BUILD SUCCESSFUL in 20m 57s
+    42 classes / 537 tests / 0 failures / 0 errors / 0 skipped   (was 532; +5 in PersianGroupingSeparatorTest)
+    PersianGroupingSeparatorTest: 10 cases, 0 failures, including:
+      theInvoiceCaptionIsTheFunnelWithTheUnitWordAfterIt
+      theBentoTileCaptionIsTheFunnelWithTheUnitWordAfterIt
+      everyNameForTheRuleAgreesOnEveryFigure
+      theOcrChipPrintsThePaperFigureThroughTheFunnel
+      noDisplaySourceRestatesTheGroupingRule
+
+Instrumented suite (`adb shell am instrument -w com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner`,
+never `connectedAndroidTest`, which uninstalls the app):
+    AccessGateTest ...  CopyBadgeExpiryTest .  HistoryPersistenceTest ..  MoneyConversionTest ...
+    Time: 43.407
+    OK (9 tests)
+
+What the screen itself showed after the install (uiautomator dump, `convert` tab, bento tiles):
+    ۵۰ هزار تومان  /  ۵۰۰٬۰۰۰ ریال
+    ۱۰۰ هزار تومان /  ۱٬۰۰۰٬۰۰۰ ریال
+i.e. the tile caption still carries U+066C, and the app runs on the new APK with no regression in the
+money it prints.
+
+Cost of the run, stated plainly: the instrumented suite resets the signed-in state on purpose
+(AppStateReset.kt deletes `rialkhan_auth_prefs`, the Firebase store files and the gms signin prefs), so
+the owner's session drops behind the app's own gate. One tap on «ورود با حساب گوگل» restored it — the
+picker did not even appear — and the prefs now read `is_logged_in=true`, `is_guest_mode=false`,
+`account_email=sbedmon1@gmail.com`.
+
+NOT measured this round: the OCR candidate chip itself. It is drawn only after a live receipt scan,
+which needs the camera and the owner holding a paper; the chip is therefore pinned by the JVM case
+`theOcrChipPrintsThePaperFigureThroughTheFunnel` (the exact string `1,485,000` from a paper, run through
+the same helper the composable now calls) and by `noDisplaySourceRestatesTheGroupingRule`, which reads
+the display sources and goes red if a site re-inlines the rule. Neither is a screenshot of the chip.

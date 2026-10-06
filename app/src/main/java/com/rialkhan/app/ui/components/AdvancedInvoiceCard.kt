@@ -536,9 +536,14 @@ private fun InvoiceLine(
     }
 }
 
-/** Rial is the authoritative figure, so the grouped digits are always the Rial ones. */
-private fun rialText(rial: Long): String =
-    "${PersianNumberUtil.toPersianGrouping(PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rial)))} ریال"
+/**
+ * Rial is the authoritative figure, so the grouped digits are always the Rial ones.
+ *
+ * B-19 — internal rather than private so a JVM test can pin this caption against [persianAmount] for
+ * the same figure: the invoice line has to *be* the funnel's own string, not a copy of the rule that
+ * happens to match today.
+ */
+internal fun rialText(rial: Long): String = "${persianAmount(rial)} ریال"
 
 /**
  * The Toman line of a Rial amount. `convertRialToToman` keeps an odd Rial as a half-Toman decimal

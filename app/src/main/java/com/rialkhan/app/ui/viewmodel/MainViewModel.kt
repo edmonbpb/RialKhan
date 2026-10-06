@@ -1217,16 +1217,13 @@ internal fun chatRowsToPersistFor(result: GeminiResult): List<ChatMessageEntity>
 }
 
 /**
- * B-3 — the money rendering of an exported row: grouped by the engine, then given Persian glyphs.
+ * B-3 — the money rendering of an exported row: the displayed grouped string, engine side.
  *
- * Exactly the pair `UiKit.persianAmount` wraps, taken from the engine side so the ViewModel gains no
- * view dependency; the grouping and the glyph map themselves stay owned by [PersianNumberUtil]
- * rather than being restated here.
+ * B-19 — this *is* [PersianNumberUtil.toPersianAmount], not a restatement of it, and the view's
+ * `UiKit.persianAmount` is the same call under the other name. The ViewModel gains neither a view
+ * dependency nor a second copy of the rule.
  */
-internal fun persianMoneyFa(value: Long): String =
-    PersianNumberUtil.toPersianGrouping(
-        PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(value)),
-    )
+internal fun persianMoneyFa(value: Long): String = PersianNumberUtil.toPersianAmount(value)
 
 /**
  * B-17 — one history row against the search box and the type chip.

@@ -121,6 +121,21 @@ object PersianNumberUtil {
     fun toPersianGrouping(input: String): String = input.replace(',', '\u066C')
 
     /**
+     * B-16 / B-19 — the one rule that turns a stored amount into the grouped string a user reads.
+     *
+     * The three calls it wraps are the whole recipe: group with the ASCII comma ([formatWithCommas]),
+     * swap the glyphs ([toPersianDigits]), swap the mark for U+066C ([toPersianGrouping]). It is on the
+     * engine side so `MainViewModel` and the export path can reach it without importing a view, and
+     * `UiKit.persianAmount` is the view-side name for this same function — one rule, two names.
+     *
+     * A display site that restates the three calls instead of calling this is the drift B-16 was
+     * reopened for: four sites, one rule, and the OCR chip still showed the paper's Latin comma while
+     * the history row showed U+066C — two answers for the same figure, on the same screen.
+     */
+    fun toPersianAmount(value: Long): String =
+        toPersianGrouping(toPersianDigits(formatWithCommas(value)))
+
+    /**
      * تبدیل عدد به حروف سلیس فارسی تا سقف کادریلیون (10^15) و کوینتیلیون (10^18).
      *
      * مثال:

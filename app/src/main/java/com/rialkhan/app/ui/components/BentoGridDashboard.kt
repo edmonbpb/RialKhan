@@ -21,7 +21,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
@@ -46,7 +45,7 @@ data class BentoQuickAmount(
 
     /** The same money in Rial with grouped digits, printed under the label as a self-check. */
     val rialCaption: String
-        get() = "${PersianNumberUtil.toPersianGrouping(PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rialAmount)))} ریال"
+        get() = "${persianAmount(rialAmount)} ریال"
 }
 
 /** PRD.md §4.2 «داشبورد بنتوگرید (Bento Grid) با مقادیر سریع متداول بانکی». */

@@ -85,6 +85,7 @@ import com.rialkhan.app.ui.components.NoticeBanner
 import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.PersianAmountCard
 import com.rialkhan.app.ui.components.SectionCard
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
@@ -940,7 +941,10 @@ private fun CandidateChips(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = PersianNumberUtil.toPersianDigits(candidate.formattedText),
+                    // B-19 — `formattedText` is the receipt's own grouped string ("1,485,000"), so
+                    // mapping the digits left the paper's Latin comma between Persian glyphs. Glyphs
+                    // and mark only: the candidate amount, the parser and the score are untouched.
+                    text = persianDigits(candidate.formattedText),
                     fontSize = fs(14),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) palette.onPrimary else palette.onSurface,

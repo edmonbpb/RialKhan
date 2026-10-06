@@ -193,9 +193,10 @@ fun RadioDot(
  * `ConversionResult.formattedToman` / `formattedRial` are built from it, so the result card printed
  * latin digits while the bento tiles beside it printed Persian ones. In a Persian financial app the
  * money figure is the one number that must not be ambiguous, so every grouped amount the user reads
- * goes through here — the same pair the tiles already use (`BentoGridDashboard.kt:49`).
+ * goes through here. B-19 moved the rule itself to [PersianNumberUtil.toPersianAmount], engine side,
+ * so the ViewModel reaches the same rule without importing a view; this is the display name for it.
  */
-fun persianAmount(value: Long): String = persianDigits(PersianNumberUtil.formatWithCommas(value))
+fun persianAmount(value: Long): String = PersianNumberUtil.toPersianAmount(value)
 
 /**
  * Persian digits, and the Persian grouping mark, for text the engine has already grouped and
