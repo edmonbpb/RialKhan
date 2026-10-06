@@ -1,0 +1,12 @@
+B-18 — pre-restore snapshots on the owner's phone, read before any pruning exists (2026-10-07, local 03:39)
+
+command: adb -s R58X30GS9QJ shell run-as com.rialkhan.app.rkdev ls -l files/backups
+
+total 12
+-rw------- 1 u0_a1094 u0_a1094 2979 2026-10-06 18:51 pre_restore_1791300074516.rkb
+-rw------- 1 u0_a1094 u0_a1094 4443 2026-10-06 19:33 pre_restore_1791302617812.rkb
+
+count: 2
+
+Two restores forty-two minutes apart left two files behind; nothing in the tree deletes a snapshot except the
+rollback of a failed write (CloudBackupEngine.kt:401-414 writes it, and the only delete() in the file is that rollback).
