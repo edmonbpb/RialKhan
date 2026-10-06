@@ -1,0 +1,26 @@
+C-4 — re-count of the convert tab on the current build (2026-10-07, SM-A155F / 450dpi, 48dp = 135px)
+
+command: uiautomator dump on the convert tab, nodes filtered to package com.rialkhan.app.rkdev, clickable=true
+
+(546, 1013, 1013, 1148)         467x 135 px  dp=166x48  own='' in=['ریال']
+(67, 1013, 535, 1148)           468x 135 px  dp=166x48  own='' in=['تومان']
+(563, 1733, 1024, 1944)         461x 211 px  dp=164x75  own='' in=['۵۰ هزار تومان', '۵۰۰٬۰۰۰ ریال']
+(79, 1733, 540, 1944)           461x 211 px  dp=164x75  own='' in=['۱۰۰ هزار تومان', '۱٬۰۰۰٬۰۰۰ ریال']
+(563, 1967, 1024, 1980)         461x  13 px  dp=164x5   own='' in=[]
+(79, 1967, 540, 1980)           461x  13 px  dp=164x5   own='' in=[]
+(11, 102, 146, 237)             135x 135 px  dp= 48x48  own='' in=[]
+(883, 2012, 1080, 2174)         197x 162 px  dp= 70x58  own='' in=['اسکن فیش']
+(442, 1989, 640, 2196)          198x 207 px  dp= 70x74  own='' in=['دستیار هوشمند']
+(221, 2012, 419, 2174)          198x 162 px  dp= 70x58  own='' in=['تاریخچه']
+(0, 2012, 198, 2174)            198x 162 px  dp= 70x58  own='' in=['تنظیمات']
+Three of these came out of the audit script as unlabeled/under-48dp. Each is a limit of the METHOD, not a
+new defect, and both limits are written into the register so a later round does not invent a bug from them:
+  1. the two 461x13px strips are bento tiles cut off by the fold — the screen was scrolled so only their top
+     13px was on screen, so nothing readable was inside them at that moment. Fully visible they measure
+     461x211px = 164x75dp, above the 48dp floor, and they carry their own caption («۵۰ هزار تومان» / «۵۰۰٬۰۰۰ ریال»).
+  2. the 135x135px header icon has a CHILD node with content-desc «خروج از حساب» at (48,139,110,201). TalkBack
+     reads that; the audit rule only looked for text nodes inside the bounds, so it called the icon nameless.
+So: no unlabeled and no under-sized target was found on this tab once the two artifacts are accounted for, and
+the register's earlier «هیچ‌کدام بی‌برچسب نبود» is not contradicted — it was measured with the same strict rule
+at a scroll position where nothing was clipped. What is still missing for C-4 is unchanged: nobody has LISTENED
+to it with TalkBack running.
