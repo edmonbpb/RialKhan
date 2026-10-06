@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -117,7 +118,7 @@ class HistoryPersistenceTest {
         const val NOTES_COLUMN = "notes"
 
         const val TIMEOUT_MS = 10_000L
-        const val MAX_SWIPES = 8
+        const val MAX_SWIPES = 14
 
         /** Test data, never a production string: Latin-only so no RTL copy step can corrupt it. */
         const val NOTE_PROBE = "b9probe"
@@ -131,13 +132,14 @@ class HistoryPersistenceTest {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         // Cleared before the launch, because the gate survives in SharedPreferences and the
         // instrumented run shares one process with every test that ran before it.
-        target.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        target.deleteSharedPreferences(AUTH_PREFS)
+        // A Google session that the owner left on this phone is restored by Firebase Auth on launch
+        // and rewrites the gate flags, which would make every premise below false. End it first.
+        resetSignedInState()
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntilExactlyOneExists(hasText(GUEST_DOOR), TIMEOUT_MS)
         ensureVisible(hasText(GUEST_DOOR))
         rule.onNodeWithText(GUEST_DOOR).performClick()
-        rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT), TIMEOUT_MS)
+        rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT, substring = false), TIMEOUT_MS)
     }
 
     @After
@@ -228,7 +230,7 @@ class HistoryPersistenceTest {
     }
 
     private fun openHistoryTab() {
-        val tab = hasText(TAB_HISTORY) and hasClickAction()
+        val tab = hasText(TAB_HISTORY, substring = false) and hasClickAction()
         ensureVisible(tab)
         rule.onNode(tab).performClick()
         rule.waitForIdle()
@@ -237,7 +239,7 @@ class HistoryPersistenceTest {
     private fun clickChip(label: String) {
         // `hasClickAction()` matters here: the row badges print the very same words «دستی» and «اسکن»
         // (HistoryScreen.kt:448 and :450) but are plain text, so without it both the chip and a badge match.
-        val matcher = hasText(label) and hasClickAction()
+        val matcher = hasText(label, substring = false) and hasClickAction()
         ensureVisible(matcher)
         rule.onNode(matcher).performClick()
         rule.waitForIdle()
@@ -289,7 +291,7 @@ class HistoryPersistenceTest {
     private fun countOfOneRow(): String = persianGrouped(1L) + COUNT_SUFFIX
 
     private fun persianGrouped(value: Long): String = buildString {
-        grouped(value).forEach { c -> append(if (c in '0'..'9') '0' + (c - '0') else c) }
+        grouped(value).forEach { c -> append(if (c in '0'..'9') '۰' + (c - '0') else c) }
     }
 
     private fun grouped(value: Long): String = buildString {
@@ -313,19 +315,32 @@ class HistoryPersistenceTest {
      * the test instead of spinning.
      */
     private fun ensureVisible(matcher: SemanticsMatcher) {
+        if (isDisplayed(matcher)) return
+        // Ask the node's own scrollable parent first; a `Column(verticalScroll)` has no scroll
+        // action to answer with, so the swipe loop below is the fallback rather than dead code.
+        runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
-            swipeUpOnce()
+            rule.onRoot().performTouchInput { swipeUp() }
             swipes++
         }
-        assertTrue("nothing on screen matches $matcher", isDisplayed(matcher))
+        assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
     }
 
     private fun swipeUpOnce() {
         rule.onRoot().performTouchInput { swipeUp() }
     }
 
-    /** Called with no arguments, `fetchSemanticsNodes()` answers with the nodes that are on screen. */
-    private fun isDisplayed(matcher: SemanticsMatcher): Boolean =
-        rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * Displayed means "inside the viewport", read off the node's own bounds: `assertIsDisplayed`
+     * re-runs the matcher and refuses an ambiguous one, which is exactly the case here (two keys
+     * carry «۰», two buttons carry «ذخیره در تاریخچه»).
+     */
+    private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
+        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
+            val b = node.boundsInRoot
+            b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width
+        }
+    }
 }

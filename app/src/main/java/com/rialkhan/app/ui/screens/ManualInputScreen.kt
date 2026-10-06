@@ -51,6 +51,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -710,6 +713,7 @@ private fun Keypad(
                 row.forEach { digit ->
                     DigitKey(
                         label = PersianNumberUtil.toPersianDigits(digit),
+                        testKey = digit,
                         onClick = { onDigit(digit) },
                         modifier = Modifier
                             .weight(1f)
@@ -740,6 +744,7 @@ private fun Keypad(
 
             DigitKey(
                 label = "۰",
+                testKey = "0",
                 onClick = { onDigit("0") },
                 modifier = Modifier
                     .weight(1f)
@@ -748,6 +753,7 @@ private fun Keypad(
 
             DigitKey(
                 label = "۰۰",
+                testKey = "00",
                 onClick = { onDigit("00") },
                 modifier = Modifier
                     .weight(1f)
@@ -775,6 +781,7 @@ private fun Keypad(
 @Composable
 private fun DigitKey(
     label: String,
+    testKey: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -789,7 +796,15 @@ private fun DigitKey(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
-            ),
+            )
+            // The key's label is a child of the clickable box, so TalkBack reached this node with no
+            // text of its own and announced an unlabelled button; merging also gives the instrumented
+            // tests one stable handle per key instead of matching a bare «۰» that the amount display
+            // shows too.
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                testTag = "key_$testKey"
+            },
         contentAlignment = Alignment.Center
     ) {
         Text(

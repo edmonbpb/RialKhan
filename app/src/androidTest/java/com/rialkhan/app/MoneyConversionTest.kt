@@ -11,9 +11,13 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performGesture
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -71,7 +75,7 @@ class MoneyConversionTest {
 
         const val AUTH_PREFS = "rialkhan_auth_prefs"
         const val TIMEOUT_MS = 10_000L
-        const val MAX_SWIPES = 8
+        const val MAX_SWIPES = 14
 
         /** U+06F0…U+06F9 are the Persian digits this app prints. */
         val PERSIAN_DIGITS = '\u06F0'..'\u06F9'
@@ -88,13 +92,14 @@ class MoneyConversionTest {
         // Cleared before the launch: the process is shared with every other instrumented test, and
         // ContextImpl caches one SharedPreferencesImpl per file, so a later launch would otherwise
         // inherit an unlocked gate from an earlier run.
-        target.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        target.deleteSharedPreferences(AUTH_PREFS)
+        // A Google session that the owner left on this phone is restored by Firebase Auth on launch
+        // and rewrites the gate flags, which would make every premise below false. End it first.
+        resetSignedInState()
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntilExactlyOneExists(hasText(GUEST_DOOR), TIMEOUT_MS)
         ensureVisible(hasText(GUEST_DOOR))
         rule.onNodeWithText(GUEST_DOOR).performClick()
-        rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT), TIMEOUT_MS)
+        rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT, substring = false), TIMEOUT_MS)
     }
 
     @After
@@ -111,7 +116,7 @@ class MoneyConversionTest {
     @Test
     fun keypadAmountIsPrintedAsRialAndAsItsExactTenth() {
         val rial = 1_250_005L
-        ensureVisible(hasText(NO_AMOUNT_PLACEHOLDER))
+        ensureVisible(hasText(NO_AMOUNT_PLACEHOLDER, substring = false))
         rule.onNodeWithText(NO_AMOUNT_PLACEHOLDER).assertIsDisplayed()
 
         // Every digit comes off the keypad, so what is on screen is what a user typed. Pressing the
@@ -232,9 +237,16 @@ class MoneyConversionTest {
      * `hasClickAction()` separates it from the plain amount figures beside it.
      */
     private fun pressKey(digit: Char) {
-        val matcher = hasText(persianDigits(digit)) and hasClickAction()
-        ensureVisible(matcher)
-        rule.onNode(matcher).assertIsDisplayed().assertHasClickAction().performClick()
+        // Every key carries a `key_<latin digit>` tag on its clickable node (ManualInputScreen), which
+        // is both the TalkBack label and the only handle that cannot be confused with the amount the
+        // screen is currently showing.
+        val key = rule.onNodeWithTag("key_$digit")
+        var swipes = 0
+        while (runCatching { key.assertIsDisplayed() }.isFailure && swipes < MAX_SWIPES) {
+            rule.onRoot().performTouchInput { swipeUp() }
+            swipes++
+        }
+        key.assertIsDisplayed().performClick()
     }
 
     /**
@@ -244,12 +256,16 @@ class MoneyConversionTest {
      * instead of spinning.
      */
     private fun ensureVisible(matcher: SemanticsMatcher) {
+        if (isDisplayed(matcher)) return
+        // Ask the node's own scrollable parent first; a `Column(verticalScroll)` has no scroll
+        // action to answer with, so the swipe loop below is the fallback rather than dead code.
+        runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
             rule.onRoot().performTouchInput { swipeUp() }
             swipes++
         }
-        assertTrue("nothing on screen matches $matcher", isDisplayed(matcher))
+        assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
     }
 
     /**
@@ -259,21 +275,31 @@ class MoneyConversionTest {
      */
     private fun scrollToTop() {
         var swipes = 0
-        while (!isDisplayed(hasText(SCREEN_HINT)) && swipes < MAX_SWIPES) {
+        while (!isDisplayed(hasText(SCREEN_HINT, substring = false)) && swipes < MAX_SWIPES) {
             rule.onRoot().performTouchInput { swipeDown() }
             swipes++
         }
-        assertTrue("the top of the manual screen never came back on screen", isDisplayed(hasText(SCREEN_HINT)))
+        assertTrue("the top of the manual screen never came back on screen", isDisplayed(hasText(SCREEN_HINT, substring = false)))
     }
 
-    /** Called with no arguments, `fetchSemanticsNodes()` answers with the nodes on screen. */
-    private fun isDisplayed(matcher: SemanticsMatcher): Boolean =
-        rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * Displayed means "inside the viewport", read off the node's own bounds: `assertIsDisplayed`
+     * re-runs the matcher and refuses an ambiguous one, which is exactly the case here (two keys
+     * carry «۰», two buttons carry «ذخیره در تاریخچه»).
+     */
+    private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
+        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
+            val b = node.boundsInRoot
+            b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width
+        }
+    }
 
     /** The digits one node actually shows, taken out of the semantics tree rather than assumed. */
     private fun figureOf(matcher: SemanticsMatcher): String {
         val config = rule.onNode(matcher).fetchSemanticsNode().config
         val texts = if (config.contains(SemanticsProperties.Text)) config[SemanticsProperties.Text]
+        else if (config.contains(SemanticsProperties.EditableText)) listOf(config[SemanticsProperties.EditableText])
         else emptyList()
         return texts.map { it.text }
             .firstOrNull { text -> text.any { c -> c in PERSIAN_DIGITS || c in '0'..'9' } }
@@ -284,7 +310,7 @@ class MoneyConversionTest {
     private fun persianGrouped(value: Long): String = persianDigits(grouped(value))
 
     private fun persianDigits(value: String): String = buildString {
-        value.forEach { c -> append(if (c in '0'..'9') '0' + (c - '0') else c) }
+        value.forEach { c -> append(if (c in '0'..'9') '۰' + (c - '0') else c) }
     }
 
     private fun persianDigits(value: Char): String = persianDigits(value.toString())

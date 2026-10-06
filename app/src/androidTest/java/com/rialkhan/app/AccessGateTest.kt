@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
@@ -97,7 +98,7 @@ class AccessGateTest {
         const val TIMEOUT_MS = 10_000L
 
         /** The screens are long scrolls; this is how far down one is walked at most. */
-        const val MAX_SWIPES = 8
+        const val MAX_SWIPES = 14
     }
 
     private lateinit var scenario: ActivityScenario<MainActivity>
@@ -111,8 +112,9 @@ class AccessGateTest {
         // alone would let that late flush put yesterday's `is_guest_mode` back. A synchronous
         // `clear().commit()` on the cached instance is ordered behind any write it already queued,
         // so the delete afterwards is the last word on disk.
-        target.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        target.deleteSharedPreferences(AUTH_PREFS)
+        // A Google session that the owner left on this phone is restored by Firebase Auth on launch
+        // and rewrites the gate flags, which would make every premise below false. End it first.
+        resetSignedInState()
         authPrefs = target.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE)
         assertTrue(
             "the gate must start from nothing, found ${authPrefs.all}",
@@ -154,8 +156,11 @@ class AccessGateTest {
         rule.onNodeWithText(TAB_SETTINGS).assertDoesNotExist()
         rule.onNodeWithContentDescription(LOGOUT_ACTION).assertDoesNotExist()
 
-        assertFalse(authPrefs.getBoolean(KEY_IS_LOGGED_IN, true))
-        assertFalse(authPrefs.getBoolean(KEY_IS_GUEST_MODE, true))
+        // An absent key is the locked state: `AccessStateManager` writes the file only when a door is
+        // chosen, so reading with a `true` default would fail the test for the app doing the right
+        // thing. The default here is the app's own default (`read()` uses `false`).
+        assertFalse(authPrefs.getBoolean(KEY_IS_LOGGED_IN, false))
+        assertFalse(authPrefs.getBoolean(KEY_IS_GUEST_MODE, false))
     }
 
     @Test
@@ -199,7 +204,7 @@ class AccessGateTest {
         rule.onNode(hasSetTextAction()).assertDoesNotExist()
         assertFalse(
             "no session may exist before a door is chosen",
-            authPrefs.getBoolean(KEY_IS_LOGGED_IN, true),
+            authPrefs.getBoolean(KEY_IS_LOGGED_IN, false),
         )
 
         ensureVisible(hasText(GUEST_DOOR))
@@ -216,18 +221,31 @@ class AccessGateTest {
      * instead of spinning.
      */
     private fun ensureVisible(matcher: SemanticsMatcher) {
+        if (isDisplayed(matcher)) return
+        // Ask the node's own scrollable parent first; a `Column(verticalScroll)` has no scroll
+        // action to answer with, so the swipe loop below is the fallback rather than dead code.
+        runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
             rule.onRoot().performTouchInput { swipeUp() }
             swipes++
         }
-        rule.onNode(matcher).assertIsDisplayed()
+        assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
     }
 
     /** A bottom-bar destination, as only the bar itself can be clicked to. */
-    private fun tab(label: String) = hasText(label) and hasClickAction()
+    private fun tab(label: String) = hasText(label, substring = false) and hasClickAction()
 
-    /** Called with no arguments, `fetchSemanticsNodes()` answers with the nodes on screen. */
-    private fun isDisplayed(matcher: SemanticsMatcher): Boolean =
-        rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * Displayed means "inside the viewport", read off the node's own bounds: `assertIsDisplayed`
+     * re-runs the matcher and refuses an ambiguous one, which is exactly the case here (two keys
+     * carry «۰», two buttons carry «ذخیره در تاریخچه»).
+     */
+    private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
+        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
+            val b = node.boundsInRoot
+            b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width
+        }
+    }
 }
