@@ -19,7 +19,9 @@ import androidx.compose.ui.test.performGesture
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
@@ -130,7 +132,8 @@ class MoneyConversionTest {
         // of the relation rather than a second copy of the test's own arithmetic.
         val rialFigure = persianGrouped(rial)
         ensureVisible(hasText(rialFigure))
-        rule.onNodeWithText(rialFigure).assertIsDisplayed().assertTextEquals(rialFigure)
+        assertTrue("the rial figure is off screen", isDisplayed(hasText(rialFigure, substring = false)))
+        rule.onNodeWithText(rialFigure, substring = false).assertTextEquals(rialFigure)
         val typedRial = parseFigure(figureOf(hasText(rialFigure))).first
 
         // Below the input card, the island prints the whole Toman alone and spells the sub-Toman
@@ -147,7 +150,7 @@ class MoneyConversionTest {
 
         val cardTomanFigure = wholeTomanFigure + PERSIAN_DECIMAL_POINT + persianGrouped(rial % 10L)
         ensureVisible(hasText(cardTomanFigure))
-        rule.onNodeWithText(cardTomanFigure).assertIsDisplayed()
+        assertTrue("the toman card is off screen", isDisplayed(hasText(cardTomanFigure, substring = false)))
         val shownToman = parseFigure(figureOf(hasText(cardTomanFigure)))
 
         // The relation, read back off the nodes instead of restated from the test's own numbers.
@@ -181,7 +184,8 @@ class MoneyConversionTest {
         // either way — the glyph-level half of T-1 still needs a screen capture, which stays manual.
         scrollToTop()
         ensureVisible(hasText(figure))
-        rule.onNodeWithText(figure).assertIsDisplayed().assertTextEquals(figure)
+        assertTrue("the figure is off screen", isDisplayed(hasText(figure, substring = false)))
+        rule.onNodeWithText(figure, substring = false).assertTextEquals(figure)
         val shown = figureOf(hasText(figure))
         figure.forEach { glyph ->
             assertTrue("'$glyph' missing from the amount figure '$shown'", shown.contains(glyph))
@@ -191,7 +195,7 @@ class MoneyConversionTest {
         val wholeToman = persianGrouped(rial / 10L)
         val cardToman = wholeToman + PERSIAN_DECIMAL_POINT + persianGrouped(rial % 10L)
         ensureVisible(hasText(cardToman))
-        rule.onNodeWithText(cardToman).assertIsDisplayed()
+        assertTrue("the toman card is off screen", isDisplayed(hasText(cardToman, substring = false)))
         val parsed = parseFigure(figureOf(hasText(cardToman)))
         assertEquals(rial, parsed.first * 10L + parsed.second)
         assertEquals(12_345_678_901_234_567L, parsed.first)
@@ -241,10 +245,21 @@ class MoneyConversionTest {
         // is both the TalkBack label and the only handle that cannot be confused with the amount the
         // screen is currently showing.
         val key = rule.onNodeWithTag("key_$digit")
+        val shown: () -> Boolean = { runCatching { key.assertIsDisplayed() }.isSuccess }
         var swipes = 0
-        while (runCatching { key.assertIsDisplayed() }.isFailure && swipes < MAX_SWIPES) {
-            rule.onRoot().performTouchInput { swipeUp() }
+        while (!shown() && swipes < MAX_SWIPES) {
+            rule.scrollStep(forward = true)
             swipes++
+        }
+        swipes = 0
+        while (!shown() && swipes < MAX_SWIPES) {
+            rule.scrollStep(forward = false)
+            swipes++
+        }
+        if (runCatching { key.assertIsDisplayed() }.isFailure) {
+            // One dump of the tree tells whether the page scrolled at all or the key simply is not
+            // in the semantics tree; without it this failure is a guess.
+            runCatching { rule.onRoot().printToLog("RKTEST") }
         }
         key.assertIsDisplayed().performClick()
     }
@@ -262,7 +277,14 @@ class MoneyConversionTest {
         runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
-            rule.onRoot().performTouchInput { swipeUp() }
+            rule.scrollStep(forward = true)
+            swipes++
+        }
+        // One swipe is a fling across a ~7000px column, so the row can sail past the top in a single
+        // step; come back down the same way before declaring it unreachable.
+        swipes = 0
+        while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
+            rule.scrollStep(forward = false)
             swipes++
         }
         assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
@@ -276,7 +298,7 @@ class MoneyConversionTest {
     private fun scrollToTop() {
         var swipes = 0
         while (!isDisplayed(hasText(SCREEN_HINT, substring = false)) && swipes < MAX_SWIPES) {
-            rule.onRoot().performTouchInput { swipeDown() }
+            rule.scrollStep(forward = false)
             swipes++
         }
         assertTrue("the top of the manual screen never came back on screen", isDisplayed(hasText(SCREEN_HINT, substring = false)))

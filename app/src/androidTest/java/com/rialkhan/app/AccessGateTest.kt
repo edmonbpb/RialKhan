@@ -17,7 +17,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -227,7 +229,14 @@ class AccessGateTest {
         runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
-            rule.onRoot().performTouchInput { swipeUp() }
+            rule.scrollStep(forward = true)
+            swipes++
+        }
+        // One swipe is a fling across a ~7000px column, so the row can sail past the top in a single
+        // step; come back down the same way before declaring it unreachable.
+        swipes = 0
+        while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
+            rule.scrollStep(forward = false)
             swipes++
         }
         assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
