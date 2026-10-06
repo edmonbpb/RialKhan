@@ -50,7 +50,7 @@
 - **ابزار بیلد:** Gradle با Kotlin DSL؛ پلاگین `com.android.application` نسخهٔ `9.1.1` و افزونهٔ `secrets` که `.env` را به `BuildConfig` می‌نگارد (`app/build.gradle.kts:1-6, 66-70`)
 - **کلید API:** `.env` (در `.gitignore`) با `GEMINI_API_KEY`؛ الگوی `AIza…` و الگوی نوین `AQ…` هر دو پذیرفته می‌شوند و کلید با Keystore مهر می‌شود (`UserApiKeyManager.kt:30-59`)
 - **پشتهٔ آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`، و یک ردیفِ جدا برای خودِ دستگاه: **شش فایل و نه متد** در `app/src/androidTest/java/com/rialkhan/app/` (`AccessGateTest`، `MoneyConversionTest`، `HistoryPersistenceTest`، `CopyBadgeExpiryTest`، + دو فایل کمکی `AppStateReset` و `UiScroll`) که با `adb shell am instrument` روی Samsung SM-A155F اجرا می‌شوند — **نه** با `:app:connectedDebugAndroidTest`، چون گریدل در پایانِ اجرا بستۀ `.rkdev` را از گوشی برمی‌دارد و دادهٔ واقعیِ کاربر را با خودش می‌بَرد (این در همین مخزن اندازه گرفته شده). **Robolectric در `app/build.gradle.kts:173` اعلام شده ولی هیچ تستی از آن استفاده نمی‌کند** (نامش تنها در کامنت‌ها می‌آید، یازده فایل)؛ «استک تست = Robolectric» گفتن درست نیست.
-- **آزمون‌های واحد:** **۴۲ کلاس** با **۵۳۹ متد** در `app/src/test/java/com/rialkhan/app/`. شمارش و نتیجه از خودِ `app/build/test-results/testDebugUnitTest/*.xml` در اجرای ۲۰۲۶-۱۰-۰۷ گرفته شد: `failures=0 errors=0 skipped=0`. فهرست کامل کلاس‌ها در بند ۵ `TEST_PLAN.md`.
+- **آزمون‌های واحد:** **۴۲ کلاس** با **۵۴۰ متد** در `app/src/test/java/com/rialkhan/app/`. شمارش و نتیجه از خودِ `app/build/test-results/testDebugUnitTest/*.xml` در اجرای ۲۰۲۶-۱۰-۰۷ گرفته شد: `failures=0 errors=0 skipped=0`. فهرست کامل کلاس‌ها در بند ۵ `TEST_PLAN.md`.
 
 ## فرمان‌ها (با wrapper)
 ```bash
@@ -63,4 +63,4 @@
 # کامپایل پاک بدون اجرای آزمون
 ./gradlew :app:compileDebugKotlin
 ```
-در ویندوز به‌جای `./gradlew` از `gradlew.bat` استفاده کنید. نتیجهٔ مورد انتظار از اجرای تازه: سبز شدن همان ۵۳۹ آزمون با `BUILD SUCCESSFUL`، و برای ردیفِ دستگاهی: `OK (9 tests)` از `am instrument`.
+در ویندوز به‌جای `./gradlew` از `gradlew.bat` استفاده کنید. نتیجهٔ مورد انتظار از اجرای تازه: سبز شدن همان ۵۴۰ آزمون با `BUILD SUCCESSFUL`، و برای ردیفِ دستگاهی: `OK (9 tests)` از `am instrument`.
