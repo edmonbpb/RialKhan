@@ -45,8 +45,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,8 +99,9 @@ private const val MAX_DIGITS = 15
  * ۴. داشبورد بنتوگرید که با یک لمس مبلغ را جایگزین می‌کند، نه اینکه به آن بیفزاید.
  * ۵. ردیف «افزودن به مبلغ فعلی» و کلیدهای میان‌بر صفر (PRD.md §4.2 / TASKS.md §2.1).
  * ۶. کیپد عددی ۰ تا ۹ به همراه کلید «۰۰»، «حذف رقم» (Backspace) و «پاک کردن کامل».
- * ۷. دکمه «ذخیره در تاریخچه» برای ثبت دائمی نتیجه در پایگاه داده محلی.
- * ۸. کارت پیش‌فاکتور برای مبلغ‌های مثبت.
+ * ۷. فیلد اختیاری «یادداشت»؛ متنش ستون notes همان ردیفی می‌شود که دکمهٔ زیر می‌سازد (T-16).
+ * ۸. دکمه «ذخیره در تاریخچه» برای ثبت دائمی نتیجه در پایگاه داده محلی.
+ * ۹. کارت پیش‌فاکتور برای مبلغ‌های مثبت، که «مبلغ قابل پرداخت» خودش را هم ذخیره می‌کند.
  *
  * پهنای محتوا در [com.rialkhan.app.MainActivity] با همان سقف ۷۶۰dp و وسط‌چین به این صفحه
  * می‌رسد، پس اینجا دوباره سقف گذاشته نمی‌شود.
@@ -114,6 +117,11 @@ fun ManualInputScreen(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // T-16 — the note a save writes, held by the screen that offers it and emptied once the save
+    // lands, because a leftover note attached to the next amount is a wrong row in a permanent
+    // history. The `notes` column has existed since the first schema; no screen ever wrote it.
+    var noteText by remember { mutableStateOf("") }
 
     val inputText by viewModel.manualInputText.collectAsStateWithLifecycle()
     val isInputRial by viewModel.isInputRial.collectAsStateWithLifecycle()
@@ -465,9 +473,35 @@ fun ManualInputScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // T-16 — PRD persona 3 promises notes on saved transactions. Optional, and the only thing
+            // it decides is the `notes` column of the row the buttons below write.
+            OutlinedTextField(
+                value = noteText,
+                onValueChange = { noteText = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTarget),
+                label = { Text("یادداشت (اختیاری)") },
+                placeholder = { Text("مثلاً خرید هفتگی") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.onSurface,
+                    unfocusedTextColor = palette.onSurface,
+                    focusedBorderColor = palette.primary.copy(alpha = 0.6f),
+                    unfocusedBorderColor = palette.outline.copy(alpha = 0.35f),
+                    focusedContainerColor = palette.glassBackground,
+                    unfocusedContainerColor = palette.glassBackground,
+                    cursorColor = palette.primary,
+                ),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Button(
                 onClick = {
-                    viewModel.saveCurrentConversionToHistory()
+                    viewModel.saveCurrentConversionToHistory(noteText)
+                    noteText = ""
                     scope.launch {
                         snackbarHostState.showSnackbar("مبلغ در تاریخچه ذخیره شد")
                     }
@@ -509,6 +543,14 @@ fun ManualInputScreen(
                     baseRial = currentRialAmount,
                     modifier = Modifier.fillMaxWidth(),
                     onShare = { text -> shareText(text, "اشتراک‌گذاری فاکتور") },
+                    onSave = { totals ->
+                        // The totals the card just printed, unchanged, and filed as an invoice.
+                        viewModel.saveInvoiceTotalsToHistory(totals, noteText)
+                        noteText = ""
+                        scope.launch {
+                            snackbarHostState.showSnackbar("فاکتور در تاریخچه ذخیره شد")
+                        }
+                    },
                 )
             }
 

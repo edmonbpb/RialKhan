@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -91,6 +92,7 @@ fun AdvancedInvoiceCard(
     modifier: Modifier = Modifier,
     expenseCategories: List<String> = InvoiceExpenseCategories,
     onShare: ((String) -> Unit)? = null,
+    onSave: ((InvoiceTotals) -> Unit)? = null,
 ) {
     val palette = LocalThemeColors.current
     val clipboard = LocalClipboardManager.current
@@ -416,6 +418,37 @@ fun AdvancedInvoiceCard(
                             Spacer(modifier = Modifier.width(Space.Small))
                             Text(
                                 text = "اشتراک‌گذاری فاکتور",
+                                fontSize = fs(15),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    // T-16 — the card hands over the very `InvoiceTotals` it printed, so the row the
+                    // caller stores cannot be a figure this screen never showed. It lives inside the
+                    // totals block for the same reason the totals do: past
+                    // `InvoiceMath.MaxSupportedBaseRial` there are no totals, so there is nothing to
+                    // save and no button to ask for it.
+                    if (onSave != null) {
+                        Button(
+                            onClick = { onSave(totals) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = MinTouchTarget),
+                            shape = RoundedCornerShape(Radius.Medium),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.secondary,
+                                contentColor = palette.onSecondary,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(Space.Small))
+                            Text(
+                                text = "ذخیره در تاریخچه",
                                 fontSize = fs(15),
                                 fontWeight = FontWeight.Bold,
                             )

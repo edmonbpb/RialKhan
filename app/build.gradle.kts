@@ -49,13 +49,17 @@ android {
   val releaseKeystore = System.getenv("KEYSTORE_PATH")?.let { path -> file(path) }?.takeIf { it.exists() }
   val releaseStorePassword = System.getenv("STORE_PASSWORD")
   val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+  // The alias is not part of the app's identity: a key minted elsewhere (Android Studio, Play's own
+  // upload-key wizard) names its entry whatever it likes, and a hardcoded «upload» would then make
+  // this build die over a name rather than over a missing credential.
+  val releaseKeyAlias = System.getenv("KEYSTORE_ALIAS") ?: "upload"
 
   signingConfigs {
     if (releaseKeystore != null && releaseStorePassword != null && releaseKeyPassword != null) {
       create("release") {
         storeFile = releaseKeystore
         storePassword = releaseStorePassword
-        keyAlias = "upload"
+        keyAlias = releaseKeyAlias
         keyPassword = releaseKeyPassword
       }
     }

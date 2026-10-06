@@ -36,6 +36,7 @@ import com.rialkhan.app.data.repository.ChatRepositoryImpl
 import com.rialkhan.app.data.repository.HistoryRepository
 import com.rialkhan.app.data.repository.HistoryRepositoryImpl
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.money.InvoiceTotals
 import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
@@ -324,7 +325,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         networkManager.updateConfig(_preferences.value.dnsConfig)
         speechHelper.setRate(_preferences.value.voiceRate)
         speechHelper.setPitch(_preferences.value.voicePitch)
-        benchmarkDnsServers()
+        benchmarkActiveDnsServer()
     }
 
     // ---- access gate ------------------------------------------------------
@@ -547,9 +548,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             historyRepository.insertItem(
                 res.toHistoryItemEntity(
                     type = HistoryItemEntity.TYPE_MANUAL,
-                    notes = notes,
+                    notes = historyNoteOrNull(notes),
                     rawInput = _manualInputText.value,
                 ),
+            )
+        }
+    }
+
+    /**
+     * T-16 — the pre-invoice the card just printed, saved as an INVOICE row. The payable figure is
+     * handed to the mapper untouched, and only a card that computed totals can reach this, so an
+     * amount past [com.rialkhan.app.domain.money.InvoiceMath.MaxSupportedBaseRial] has no save at all.
+     */
+    fun saveInvoiceTotalsToHistory(totals: InvoiceTotals, notes: String? = null) {
+        viewModelScope.launch {
+            historyRepository.insertItem(
+                totals.toHistoryItemEntity(notes = historyNoteOrNull(notes)),
             )
         }
     }
@@ -633,6 +647,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectDnsMode(mode: DnsMode) {
         updatePrefs { it.copy(dnsMode = mode) }
         applyNetworkConfig()
+        // The row the user just chose should carry its own number without asking them to press the
+        // sweep button first.
+        benchmarkActiveDnsServer()
         testActiveGeminiConnection()
     }
 
@@ -668,6 +685,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyNetworkConfig() {
         networkManager.updateConfig(prefsManager.current().dnsConfig)
+    }
+
+    /**
+     * B-5 — the launch probe: the one server actually in use, not all six.
+     *
+     * Six sequential lookups used to run from `init`, each with its own 2/5-second timeout, so every
+     * cold start spent tens of seconds of socket work before the network tab had a single number. The
+     * full sweep stays on that tab's button; a row the user is not using does not need a fresh
+     * measurement to render.
+     */
+    fun benchmarkActiveDnsServer() {
+        val mode = _preferences.value.dnsMode
+        viewModelScope.launch {
+            _dnsLatencies.value = _dnsLatencies.value + (mode to networkManager.testDnsLatency(mode))
+        }
     }
 
     fun benchmarkDnsServers() {
@@ -1013,6 +1045,16 @@ internal fun readManualInput(text: String, isInputRial: Boolean): ManualInputRea
     if (parsed > Long.MAX_VALUE / 10L) return ManualInputReading.OutOfRange
     return ManualInputReading.Accepted(parsed * 10L)
 }
+
+/**
+ * T-16 — what the two save paths write into the `notes` column. An untouched or whitespace-only note
+ * field is the absence of a note, so it stores `null` rather than `""`: the history row prints its
+ * note only when the string is non-blank, while the DAO search excludes nothing but `NULL`, so an
+ * empty string would be a note nobody wrote that still survives in the table forever. Pure and
+ * Android-free so a plain JVM test can pin it down.
+ */
+internal fun historyNoteOrNull(notes: String?): String? =
+    notes?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * T-19 — the marker older builds wrote on a failed reply. Nothing is written with it any more (a
