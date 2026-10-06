@@ -1,0 +1,16 @@
+# device: SM-A155F serial R58X30GS9QJ, Android 16
+# $ uiautomator dump, every visible line of the "تنظیم صدای خوانش" sheet (settings -> AI tab -> صدای دستیار -> باز کردن)
+# captured: 2026-10-06T20:58:53Z
+
+enabled=true  bounds=(0, 0, 1080, 434)            Close sheet
+enabled=true  bounds=(495, 496, 585, 507)         Drag handle
+enabled=true  bounds=(45, 569, 1035, 648)         تنظیم صدای خوانش
+enabled=true  bounds=(79, 727, 927, 828)          پیش از هر خوانش، زنگ ملایم دو فرکانسی ۸۰۰ و ۱۰۵۰ هرتز با هاله اکو پخش می‌شود.
+enabled=true  bounds=(148, 907, 1035, 964)        زیروبمی صدا
+enabled=true  bounds=(45, 907, 125, 964)          1.00
+enabled=true  bounds=(148, 1144, 1035, 1201)      سرعت خوانش
+enabled=true  bounds=(45, 1144, 125, 1201)        1.00
+enabled=true  bounds=(113, 1418, 967, 1479)       پخش زنگ آزمایش
+enabled=true  bounds=(79, 1595, 927, 1696)        موتور گفتار روی این دستگاه هست، اما صدای فارسی آن نصب نیست؛ بستهٔ زبان فارسی را در تنظیمات موتور گفتار بارگیری کنید.
+enabled=true  bounds=(113, 1812, 967, 1873)       خوانش نمونه
+enabled=true  bounds=(79, 1989, 1001, 2103)       پیش‌نمایش: مبلغ با زیروبمی 1.00 و سرعت 1.00 برابر خوانده می‌شود.
