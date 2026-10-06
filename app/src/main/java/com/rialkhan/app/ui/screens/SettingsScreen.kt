@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -668,6 +669,7 @@ private fun BackupTab(viewModel: MainViewModel) {
     // account list this card used to show is not what a backup goes to any more, and choosing an
     // address the app holds no token for would only send one sync to the wrong place.
     val driveAccount = viewModel.driveAccountName
+    val openLink = LocalUriHandler.current
     var confirmRestore by remember { mutableStateOf(false) }
 
     SectionCard(
@@ -712,6 +714,20 @@ private fun BackupTab(viewModel: MainViewModel) {
             busy = busy,
             enabled = driveBackupEnabled(driveAccount),
         ) { confirmRestore = true }
+
+        // The consent screen Google shows names these two pages as the app's own; a link here is what
+        // makes that naming true instead of a promise about a screen that does not exist.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TextButton(onClick = { openLink.openUri(PRIVACY_POLICY_URL) }) {
+                Text(PRIVACY_POLICY_LABEL_FA, fontSize = fs(12), color = palette.primary)
+            }
+            TextButton(onClick = { openLink.openUri(TERMS_OF_SERVICE_URL) }) {
+                Text(TERMS_OF_SERVICE_LABEL_FA, fontSize = fs(12), color = palette.primary)
+            }
+        }
     }
 
     if (confirmRestore) {
@@ -812,6 +828,14 @@ private const val DriveNoSessionFa =
     "هنوز با هیچ حساب گوگلی وارد نشده‌اید؛ تا «ورود با حساب گوگل» انجام نشود پشتیبان ابری باز " +
         "نمی‌شود و هیچ فایلی به درایو فرستاده یا از آن خوانده نمی‌شود. پشتیبان محلی در همین " +
         "بخش کار می‌کند."
+
+// The same two addresses the Google consent screen shows for this app (read back from the Branding
+// page), so the document a user reaches from inside the app is the one Google introduced them to.
+internal const val PRIVACY_POLICY_URL = "https://rialkhan.pages.dev/privacy"
+internal const val TERMS_OF_SERVICE_URL = "https://rialkhan.pages.dev/terms"
+
+private const val PRIVACY_POLICY_LABEL_FA = "سیاست حریم خصوصی"
+private const val TERMS_OF_SERVICE_LABEL_FA = "شرایط استفاده"
 
 private fun SyncOutcome.tone(): NoticeTone = when (this) {
     is SyncOutcome.Uploaded -> NoticeTone.Ok
