@@ -177,7 +177,7 @@ class CloudBackupEngine(
         val snapshot = snapshotLocalFile()
             ?: return@withContext SyncOutcome.Failed(SNAPSHOT_FAILED_FA)
 
-        val downloaded = ArrayList<Pair<ReceiptMediaEntity, ByteArray>>()
+        val downloaded = ArrayList<Triple<ReceiptMediaEntity, ByteArray, String>>()
         var missing = 0
         payload.media.forEach { media ->
             val name = ReceiptMediaEntity.fileNameFor(media.historyId)
@@ -199,7 +199,7 @@ class CloudBackupEngine(
             if (jpeg == null || jpeg.size.toLong() != media.bytes) {
                 missing += 1
             } else {
-                downloaded += media to jpeg
+                downloaded += Triple(media, jpeg, fileId)
             }
         }
 
@@ -213,9 +213,13 @@ class CloudBackupEngine(
             }
             mediaStore.clearAll()
             var images = 0
-            downloaded.forEach { (media, jpeg) ->
+            downloaded.forEach { (media, jpeg, driveId) ->
                 if (mediaStore.attach(media.historyId, jpeg, media.width, media.height) != null) {
-                    mediaStore.recordRemoteId(media.historyId, media.remoteId)
+                    // The id comes from this listing, not from the manifest: the sealed document is
+                    // built before a single picture is uploaded, so a picture that was new at push
+                    // time carries no id in it. Measured on the SM-A155F — after a restore the row
+                    // claimed the picture had never been sent, while Drive held it all along.
+                    mediaStore.recordRemoteId(media.historyId, driveId)
                     images += 1
                 }
             }

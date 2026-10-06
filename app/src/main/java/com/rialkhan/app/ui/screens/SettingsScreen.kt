@@ -62,6 +62,7 @@ import com.rialkhan.app.ui.components.RadioDot
 import com.rialkhan.app.ui.components.SectionCard
 import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.VoiceCustomizationSheet
+import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppFontColorPreference
 import com.rialkhan.app.ui.theme.AppFontFamily
@@ -870,23 +871,32 @@ private fun SyncOutcome.tone(): NoticeTone = when (this) {
     is SyncOutcome.CloudRestored -> if (imagesMissing == 0) NoticeTone.Ok else NoticeTone.Warn
 }
 
+/**
+ * B-15 — every number the user *reads* on this screen is Persian. Measured on the SM-A155F the push
+ * banner printed "4 تراکنش و 1 تصویر … 2694 بایت" in latin digits while the sentence directly above
+ * it printed "۶۰ مگابایت یا ۸۰۰ فیش" in Persian ones. Sizes and counts go through here; file names,
+ * paths and Google's own status codes stay as they are, because the bytes on disk really are named
+ * with latin digits and a persianised path is something the user cannot type back.
+ */
+private fun fa(v: Number): String = persianAmount(v.toLong())
+
 private fun SyncOutcome.describe(): String = when (this) {
-    is SyncOutcome.Uploaded -> "فایل «$fileName» با حجم $bytes بایت در Drive بارگذاری شد."
-    is SyncOutcome.Restored -> "بازیابی انجام شد: $historyCount تراکنش و $chatCount پیام."
+    is SyncOutcome.Uploaded -> "فایل «$fileName» با حجم ${fa(bytes)} بایت در Drive بارگذاری شد."
+    is SyncOutcome.Restored -> "بازیابی انجام شد: ${fa(historyCount)} تراکنش و ${fa(chatCount)} پیام."
     is SyncOutcome.LocalFileWritten -> "فایل پشتیبان محلی ساخته شد.\n$path"
     is SyncOutcome.Failed -> reasonFa
     is SyncOutcome.Skipped -> reasonFa
     is SyncOutcome.CloudPushed -> buildString {
-        append("$historyCount تراکنش و $imagesSent تصویر به Drive فرستاده شد (حجم فایل $bytes بایت).")
+        append("${fa(historyCount)} تراکنش و ${fa(imagesSent)} تصویر به Drive فرستاده شد (حجم فایل ${fa(bytes)} بایت).")
         if (imagesFailed > 0) {
-            append(" $imagesFailed تصویر فرستاده نشد و در این حساب نیست؛ برای همین این ارسال کامل نبود.")
+            append(" ${fa(imagesFailed)} تصویر فرستاده نشد و در این حساب نیست؛ برای همین این ارسال کامل نبود.")
         }
     }
 
     is SyncOutcome.CloudRestored -> buildString {
-        append("بازیابی انجام شد: $historyCount تراکنش، $chatCount پیام و $imagesRestored تصویر.")
+        append("بازیابی انجام شد: ${fa(historyCount)} تراکنش، ${fa(chatCount)} پیام و ${fa(imagesRestored)} تصویر.")
         if (imagesMissing > 0) {
-            append(" $imagesMissing تصویر در حساب پیدا نشد یا اندازه‌اش با فهرست نمی‌خواند.")
+            append(" ${fa(imagesMissing)} تصویر در حساب پیدا نشد یا اندازه‌اش با فهرست نمی‌خواند.")
         }
         append("\nکپی داده‌های پیش از بازیابی: $snapshotPath")
     }
