@@ -1,0 +1,37 @@
+B-23 — proving the funnel guard has teeth (controller-run, 2026-10-07 04:33 local)
+
+A green guard test proves nothing on its own: B-16 was "closed" twice while four sites still
+restated the rule, because the assertion never touched the call sites. So the guard was
+attacked instead of trusted.
+
+Experiment (deliberately a NEW file, so no in-flight agent work was overwritten):
+  app/src/main/java/com/rialkhan/app/ui/screens/ZzControllerSabotage.kt  (untracked, deleted again)
+    @Composable
+    fun ZzControllerSabotage(raw: String) {
+        Text("۱,۴۸۵,۰۰۰")                                  // a grouped figure typed as a literal
+        Text(PersianNumberUtil.toPersianDigits(raw))            // the exact pre-B-19 chip call
+    }
+It compiles, so the failure below cannot be blamed on a build error.
+
+Command: ./gradlew :app:testDebugUnitTest --tests 'com.rialkhan.app.PersianGroupingSeparatorTest'
+
+Result (raw XML kept as b23-01-guard-sabotage-red.xml beside this file):
+  tests=12 failures=1
+  noDisplaySourceRestatesTheGroupingRule FAILED
+  java.lang.AssertionError: a display site restates the grouping rule ->
+    [ui/screens/ZzControllerSabotage.kt -> names [toPersianDigits(], prints ["۱,۴۸۵,۰۰۰"]]
+
+Both halves of the guard fired on the same run: the banned-name rule caught the call the old
+scan missed (`toPersianDigits(`), and the literal rule caught the figure typed straight into a
+composable. The planted file was then deleted; `git status` shows it gone and the six files the
+implementer changed are untouched by the experiment.
+
+Run immediately before the sabotage, same command, same tree: BUILD SUCCESSFUL (2m 4s) — green.
+
+Limits of this witness, stated so nobody over-reads it:
+  - it shows the guard catches a hand-restated rule inside a SOURCE FILE. It cannot catch a
+    figure assembled at runtime; that is how ReceiptVisionScanner.kt:323,326,328 stayed
+    invisible to it, and those are filed as B-25 instead.
+  - the `ManualInputScreen.kt:152` allowance (echoing text the parser refused) is exempted by
+    exact call text, so a second `toPersianDigits(` in that file is still an offender — the
+    exemption is narrow by design and accepted by the controller.
