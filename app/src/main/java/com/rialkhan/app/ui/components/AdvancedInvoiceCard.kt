@@ -538,7 +538,7 @@ private fun InvoiceLine(
 
 /** Rial is the authoritative figure, so the grouped digits are always the Rial ones. */
 private fun rialText(rial: Long): String =
-    "${PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rial))} ریال"
+    "${PersianNumberUtil.toPersianGrouping(PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rial)))} ریال"
 
 /**
  * The Toman line of a Rial amount. `convertRialToToman` keeps an odd Rial as a half-Toman decimal

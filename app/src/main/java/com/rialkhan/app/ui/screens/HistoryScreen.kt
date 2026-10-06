@@ -59,6 +59,7 @@ import com.rialkhan.app.data.mapper.toConversionResult
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GlassSurface
+import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDecimalDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.viewmodel.MainViewModel
@@ -456,11 +457,9 @@ private fun HistoryItemCard(
     val formattedTomanFa = if (conversion != null) {
         persianDecimalDigits(conversion.formattedToman)
     } else {
-        PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(item.tomanAmount))
+        persianAmount(item.tomanAmount)
     }
-    val formattedRialFa = PersianNumberUtil.toPersianDigits(
-        PersianNumberUtil.formatWithCommas(item.rialAmount)
-    )
+    val formattedRialFa = persianAmount(item.rialAmount)
     val dateFa = remember(item.timestamp) {
         PersianNumberUtil.toPersianDigits(formatTimestamp(item.timestamp))
     }

@@ -196,17 +196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _historySearchQuery,
         _historyTypeFilter,
     ) { all: List<HistoryItemEntity>, query: String, typeFilter: String? ->
-        var list = if (typeFilter != null) all.filter { it.type == typeFilter } else all
-        if (query.isNotBlank()) {
-            val normalizedQuery = PersianNumberUtil.toEnglishDigits(query.trim())
-            list = list.filter { item ->
-                item.rialAmount.toString().contains(normalizedQuery) ||
-                    item.tomanAmount.toString().contains(normalizedQuery) ||
-                    item.tomanWords.contains(query, ignoreCase = true) ||
-                    (item.notes?.contains(query, ignoreCase = true) == true)
-            }
-        }
-        list
+        all.filter { historyRowMatches(it, query, typeFilter) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Chat / assistant state
@@ -1234,7 +1224,30 @@ internal fun chatRowsToPersistFor(result: GeminiResult): List<ChatMessageEntity>
  * rather than being restated here.
  */
 internal fun persianMoneyFa(value: Long): String =
-    PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(value))
+    PersianNumberUtil.toPersianGrouping(
+        PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(value)),
+    )
+
+/**
+ * B-17 — one history row against the search box and the type chip.
+ *
+ * A pasted amount is compared as digits. Until now the query was only glyph-translated, so the
+ * grouping mark of «۱٬۴۸۵٬۰۰۰» — a figure the user can copy straight off the card — was matched
+ * against a stored `rialAmount` that carries no mark at all, and searching for the number on the
+ * screen found nothing. Words and notes still match verbatim, because there the punctuation is part
+ * of what was typed.
+ */
+internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilter: String?): Boolean {
+    if (typeFilter != null && item.type != typeFilter) return false
+    if (query.isBlank()) return true
+    val digits = PersianNumberUtil.toEnglishDigits(query.trim()).filter { it.isDigit() }
+    return (
+        digits.isNotEmpty() &&
+            (item.rialAmount.toString().contains(digits) || item.tomanAmount.toString().contains(digits))
+        ) ||
+        item.tomanWords.contains(query, ignoreCase = true) ||
+        (item.notes?.contains(query, ignoreCase = true) == true)
+}
 
 /**
  * B-3 — one exported history row, pure and Android-free so a plain JVM test can pin *which* columns

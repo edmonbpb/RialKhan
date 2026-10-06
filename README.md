@@ -49,8 +49,8 @@
 - **زبان و رابط:** Kotlin 2.2.10، Jetpack Compose (BOM 2024.09.00)، Material 3، Room 2.7.0 با KSP، CameraX 1.5.0، ML Kit `text-recognition:16.0.1`، OkHttp 4.10.0، Gson 2.11.0
 - **ابزار بیلد:** Gradle با Kotlin DSL؛ پلاگین `com.android.application` نسخهٔ `9.1.1` و افزونهٔ `secrets` که `.env` را به `BuildConfig` می‌نگارد (`app/build.gradle.kts:1-6, 66-70`)
 - **کلید API:** `.env` (در `.gitignore`) با `GEMINI_API_KEY`؛ الگوی `AIza…` و الگوی نوین `AQ…` هر دو پذیرفته می‌شوند و کلید با Keystore مهر می‌شود (`UserApiKeyManager.kt:30-59`)
-- **پشتهٔ آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`. **Robolectric در `app/build.gradle.kts:109` اعلام شده ولی هیچ تستی از آن استفاده نمی‌کند** (نامش تنها در سه کامنت می‌آید)؛ «استک تست = Robolectric» درست نیست. پوشش پیمایشی `androidTest` هم وجود ندارد: `app/src/androidTest` خالی است.
-- **آزمون‌های واحد:** ۲۶ فایل و **۲۷ کلاس آزمون** با **۴۰۷ متد** در `app/src/test/java/com/rialkhan/app/`؛ آخرین گزارش Gradle (`app/build/test-results/testDebugUnitTest/`, ۲۰۲۶-۱۰-۰۴T۱۷:۲۸Z) همین ۳۰۰ آزمون را با صفر شکست و صفر خطا ثبت کرده است. فهرست کامل کلاس‌ها در بند ۵ `TEST_PLAN.md`.
+- **پشتهٔ آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`، و یک ردیفِ جدا برای خودِ دستگاه: **پنج فایل و هشت متد** در `app/src/androidTest/java/com/rialkhan/app/` (`AccessGateTest`، `MoneyConversionTest`، `HistoryPersistenceTest`، + دو فایل کمکی `AppStateReset` و `UiScroll`) که با `adb shell am instrument` روی Samsung SM-A155F اجرا می‌شوند — **نه** با `:app:connectedDebugAndroidTest`، چون گریدل در پایانِ اجرا بستۀ `.rkdev` را از گوشی برمی‌دارد و دادهٔ واقعیِ کاربر را با خودش می‌بَرد (این در همین مخزن اندازه گرفته شده). **Robolectric در `app/build.gradle.kts:173` اعلام شده ولی هیچ تستی از آن استفاده نمی‌کند** (نامش تنها در کامنت‌ها می‌آید، یازده فایل)؛ «استک تست = Robolectric» گفتن درست نیست.
+- **آزمون‌های واحد:** **۴۱ کلاس** با **۵۲۸ متد** در `app/src/test/java/com/rialkhan/app/`. شمارش و نتیجه از خودِ `app/build/test-results/testDebugUnitTest/*.xml` در اجرای ۲۰۲۶-۱۰-۰۶ گرفته شد: `failures=0 errors=0 skipped=0`. فهرست کامل کلاس‌ها در بند ۵ `TEST_PLAN.md`.
 
 ## فرمان‌ها (با wrapper)
 ```bash
@@ -63,4 +63,4 @@
 # کامپایل پاک بدون اجرای آزمون
 ./gradlew :app:compileDebugKotlin
 ```
-در ویندوز به‌جای `./gradlew` از `gradlew.bat` استفاده کنید. نتیجهٔ مورد انتظار از اجرای تازه: سبز شدن همان ۳۰۰ آزمون با `BUILD SUCCESSFUL`.
+در ویندوز به‌جای `./gradlew` از `gradlew.bat` استفاده کنید. نتیجهٔ مورد انتظار از اجرای تازه: سبز شدن همان ۵۲۸ آزمون با `BUILD SUCCESSFUL`، و برای ردیفِ دستگاهی: `OK (8 tests)` از `am instrument`.

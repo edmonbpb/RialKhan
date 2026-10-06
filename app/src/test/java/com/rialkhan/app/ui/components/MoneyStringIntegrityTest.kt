@@ -56,13 +56,14 @@ class MoneyStringIntegrityTest {
     }
 
     @Test
-    fun aWholeTomanAmountIsUntouchedByTheSeparatorSwap() {
-        // Nothing may change for the common case: no decimal point exists in the string to replace.
+    fun aWholeTomanAmountGainsNoDecimalPointAndCarriesThePersianMark() {
+        // The common case is unchanged in the one way that matters — no decimal point exists in the
+        // string to replace — and B-16 is the reason the separator itself is now the Persian one.
         val result = PersianNumberUtil.convertRialToToman(10_000L)
 
         assertEquals("1,000", result.formattedToman)
         assertEquals(
-            FA_ONE + "," + FA_ZERO + FA_ZERO + FA_ZERO,
+            FA_ONE + '\u066C' + FA_ZERO + FA_ZERO + FA_ZERO,
             persianDecimalDigits(result.formattedToman),
         )
     }

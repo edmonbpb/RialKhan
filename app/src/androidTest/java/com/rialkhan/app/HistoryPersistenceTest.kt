@@ -381,9 +381,10 @@ class HistoryPersistenceTest {
     /** The header the history screen shows when exactly one row survives the filters. */
     private fun countOfOneRow(): String = persianGrouped(1L) + COUNT_SUFFIX
 
+    /** Persian digits and the Persian grouping mark, as the screen prints them since B-16. */
     private fun persianGrouped(value: Long): String = buildString {
         grouped(value).forEach { c -> append(if (c in '0'..'9') '۰' + (c - '0') else c) }
-    }
+    }.replace(',', '٬')
 
     private fun grouped(value: Long): String = buildString {
         val digits = value.toString()

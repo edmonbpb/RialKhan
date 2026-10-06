@@ -22,6 +22,8 @@
 | `12,500,000,000` | `1,250,000,000` تومان | «یک میلیارد و دویست و پنجاه میلیون تومان تمام» | معاملات ملکی و خودرو |
 | `1,000,000,000,000` | `100,000,000,000` تومان | «یکصد میلیارد تومان تمام» | اسناد کلان تجاری |
 
+> **این جدولِ بردارها رشته‌های خودِ موتور است؛ دو قرارداد روی آن حاکم است.** رشته‌های `formattedRial`/`formattedToman` همان‌طور که اینجا نوشته شده ماشین‌خواندنی و لاتین می‌مانند؛ آن‌چه روی صفحه می‌آید با رقم‌های فارسی و نشانۀ هزارگانِ فارسی («٬»، U+066C) و رابطۀ اعشاریِ فارسی («٫»، U+066B) نوشته می‌شود — `1,000,000` روی صفحه «۱٬۰۰۰٬۰۰۰» است. این قرارداد در `PersianGroupingSeparatorTest` میخ‌کوب شده، از جمله با این شرط که عددِ کپی‌شده از صفحه اگر دوباره چسبانده شود همان مبلغ قبلی می‌شود.
+
 ---
 
 ## ۲. سناریوهای آزمون پردازش تصویر: بینایی ماشین و موتور آفلاین
@@ -105,9 +107,9 @@
 # بیلد بستهٔ نصبی
 ./gradlew :app:assembleDebug
 ```
-- **آنچه روی دیسک هست:** ۲۶ فایل و **۲۷ کلاس آزمون** با **۴۰۷ متد آزمون** در `app/src/test/java/com/rialkhan/app/`: `GeminiKeyFormatTest`، `HistoryPersistenceIntegrationTest`، `PersianNumberUtilTest`، `PersianNumberUtilScaleTest`، `PersianNumberUtilAdversarialStressTest`، `ReceiptOcrProcessorTest`، `RoomDatabaseSanityTest`، `auth/GoogleDriveSyncRequestTest`، `data/network/AntiSanctionConfigTest`، `data/network/AntiSanctionDnsTest`، `data/network/GeminiModelDiscoveryTest`، `data/network/GeminiProbeHonestyTest`، `domain/money/InvoiceMathTest`، `domain/vision/ReceiptVisionScannerTest`، `ui/theme/ThemeContractTest`، `ui/theme/TypographyConfigTest` (هر دو در یک فایل)، `util/AccessStateManagerTest`، `util/ChimeBufferTest`.
-- **آخرین نتیجهٔ ثبت‌شده:** گزارش Gradle در `app/build/test-results/testDebugUnitTest/` (زمان `2026-10-05T01:38Z`) همین ۱۸ سوئیت و ۳۰۰ آزمون را با `failures="0" errors="0" skipped="0"` ثبت کرده است. **نتیجهٔ مورد انتظار از اجرای تازه:** همان ۳۰۰ آزمون سبز با `BUILD SUCCESSFUL`.
-- **دو هشدار صداقت:** (۱) Robolectric در `app/build.gradle.kts:109` اعلام شده ولی **هیچ تستی از آن استفاده نمی‌کند** — نامش تنها در سه کامنت می‌آید؛ پس «استک تست = Robolectric» گفتن درست نیست و استک واقعی JUnit 4 روی JVM است. (۲) `app/src/androidTest` هیچ فایلی ندارد، پس آزمون پیمایشی روی دستگاه وجود ندارد و شمارۀ سبزهایی که از اجرای اخیر نیامده‌اند را نباید سبز خواند.
+- **آنچه روی دیسک هست:** **۴۱ کلاس آزمون** با **۵۲۸ متد** در `app/src/test/java/com/rialkhan/app/`. به‌جای بازنویسیِ فهرستِ نام‌ها در این سند (که هر دور کهنه می‌شود)، نامِ هر کلاس از خودِ گزارش Gradle خوانده می‌شود: `ls app/build/test-results/testDebugUnitTest/`. سه کلاسِ تازهٔ همین دور: `PersianGroupingSeparatorTest` (رقم و نشانۀ هزارگانِ نمایشی)، `HistorySearchRowTest` (جست‌وجوی تاریخچه با مبلغِ کپی‌شده از صفحه)، و `InvoiceHistorySaveTest` (ذخیرۀ جمعِ فاکتور با یادداشت).
+- **آخرین نتیجهٔ ثبت‌شده:** اجرای ۲۰۲۶-۱۰-۰۶ در `app/build/test-results/testDebugUnitTest/` — **۵۲۸ آزمون، `failures="0" errors="0" skipped="0"`.** **نتیجهٔ مورد انتظار از اجرای تازه:** همان ۵۲۸ آزمون سبز با `BUILD SUCCESSFUL`.
+- **دو هشدار صداقت:** (۱) Robolectric در `app/build.gradle.kts:173` اعلام شده ولی **هیچ تستی از آن استفاده نمی‌کند** — نامش تنها در کامنت‌ها می‌آید (یازده فایل)؛ پس «استک تست = Robolectric» گفتن درست نیست و استکِ واقعی JUnit4-on-JVM است. (۲) از این دور یک ردیفِ **دستگاهی** هم هست: پنج فایل و **هشت متد** در `app/src/androidTest/java/com/rialkhan/app/` که با `adb shell am instrument -w -e class <کلاس> com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner` روی SM-A155F سبز شدند (`OK (8 tests)`). این فرمان عمداً جای `:app:connectedDebugAndroidTest` نشسته است: گریدل در پایانِ آن اجرا بستۀ `.rkdev` را از گوشی **برمی‌دارد** و دادهٔ واقعیِ کاربر با آن می‌رود.
 
 ---
 

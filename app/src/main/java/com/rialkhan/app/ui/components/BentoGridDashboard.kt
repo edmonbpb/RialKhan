@@ -46,7 +46,7 @@ data class BentoQuickAmount(
 
     /** The same money in Rial with grouped digits, printed under the label as a self-check. */
     val rialCaption: String
-        get() = "${PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rialAmount))} ریال"
+        get() = "${PersianNumberUtil.toPersianGrouping(PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(rialAmount)))} ریال"
 }
 
 /** PRD.md §4.2 «داشبورد بنتوگرید (Bento Grid) با مقادیر سریع متداول بانکی». */

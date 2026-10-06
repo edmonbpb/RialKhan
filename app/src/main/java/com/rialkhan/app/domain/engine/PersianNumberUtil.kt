@@ -110,6 +110,17 @@ object PersianNumberUtil {
     }
 
     /**
+     * B-16 — the grouping mark a *displayed* number carries.
+     *
+     * [formatWithCommas] groups with the ASCII comma because that is a machine string; the mark an
+     * Iranian eye reads as a thousands separator is U+066C, and «۱,۴۸۵,۰۰۰» with a Latin comma is the
+     * same mistake T-27 called a separator error on the one figure this app may not get wrong. Only
+     * strings going to the screen or into the export pass through here. A number copied off the screen
+     * still pastes back to the same amount, because [parseAmount] keeps digits and nothing else.
+     */
+    fun toPersianGrouping(input: String): String = input.replace(',', '\u066C')
+
+    /**
      * تبدیل عدد به حروف سلیس فارسی تا سقف کادریلیون (10^15) و کوینتیلیون (10^18).
      *
      * مثال:

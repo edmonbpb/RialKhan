@@ -333,8 +333,13 @@ class MoneyConversionTest {
             .orEmpty()
     }
 
-    /** Persian digits, grouped by ASCII commas exactly like `PersianNumberUtil.formatWithCommas`. */
-    private fun persianGrouped(value: Long): String = persianDigits(grouped(value))
+    /**
+     * Persian digits with the Persian grouping mark — the screen's rule since B-16. `grouped` builds
+     * the engine's ASCII-comma string, because that is the rule worth pinning here; the mark is then
+     * swapped the same way the app swaps it.
+     */
+    private fun persianGrouped(value: Long): String =
+        persianDigits(grouped(value)).replace(',', '٬')
 
     private fun persianDigits(value: String): String = buildString {
         value.forEach { c -> append(if (c in '0'..'9') '۰' + (c - '0') else c) }
@@ -361,7 +366,7 @@ class MoneyConversionTest {
                 when {
                     c in PERSIAN_DIGITS -> append('0' + (c - '\u06F0'))
                     c in '0'..'9' -> append(c)
-                    c == ',' -> append(c)
+                    c == ',' || c == '٬' -> append(',')
                     c == PERSIAN_DECIMAL_POINT -> append('.')
                 }
             }

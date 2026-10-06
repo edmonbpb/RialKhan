@@ -2,6 +2,7 @@ package com.rialkhan.app.ui.viewmodel
 
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.ui.components.persianAmount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,8 +104,8 @@ class ApiKeySaveAndExportGlyphTest {
     fun theMoneyColumnsArePersianAndGrouped() {
         val columns = exportColumns(rialAmount = 1_250_000L, tomanAmount = 125_000L)
 
-        assertEquals("۱,۲۵۰,۰۰۰", columns[MONEY_RIAL])
-        assertEquals("۱۲۵,۰۰۰", columns[MONEY_TOMAN])
+        assertEquals("۱٬۲۵۰٬۰۰۰", columns[MONEY_RIAL])
+        assertEquals("۱۲۵٬۰۰۰", columns[MONEY_TOMAN])
         assertEquals("۰", columns[MONEY_RESIDUE])
         for (index in MONEY_COLUMNS) {
             // no Latin digit anywhere, and at least one Persian digit: the glyph did move.
@@ -116,19 +117,24 @@ class ApiKeySaveAndExportGlyphTest {
 
     @Test
     fun theExportGroupingIsTheEngineOwnGrouping() {
-        // Only the glyphs may differ from what `PersianNumberUtil` produces; a second formatting rule
-        // in the ViewModel is the thing this defect must not replace the old one with.
+        // Only the glyphs and the grouping *mark* may differ from what `PersianNumberUtil` produces
+        // (B-16); a second formatting rule in the ViewModel is the thing this defect must not replace
+        // the old one with, so the digits and the positions of the separators are compared here.
         val columns = exportColumns(rialAmount = 12_345_678L, tomanAmount = 1_234_567L)
 
         assertEquals(
             PersianNumberUtil.formatWithCommas(12_345_678L),
-            PersianNumberUtil.toEnglishDigits(columns[MONEY_RIAL]),
+            engineGroupingOf(columns[MONEY_RIAL]),
         )
         assertEquals(
             PersianNumberUtil.formatWithCommas(1_234_567L),
-            PersianNumberUtil.toEnglishDigits(columns[MONEY_TOMAN]),
+            engineGroupingOf(columns[MONEY_TOMAN]),
         )
     }
+
+    /** Back to the machine string the engine writes: Persian glyphs and the Persian mark undone. */
+    private fun engineGroupingOf(shown: String): String =
+        PersianNumberUtil.toEnglishDigits(shown).replace('٬', ',')
 
     @Test
     fun aFiveRialResidueIsStillShownAndNeverVanishesInARowOfZeros() {
@@ -154,13 +160,10 @@ class ApiKeySaveAndExportGlyphTest {
 
     @Test
     fun theMoneyHelperMatchesTheCards() {
-        // `UiKit.persianAmount` is grouping then glyphs; this is the same two engine calls, so the
-        // file the user shares cannot drift from the card they just looked at.
-        assertEquals(
-            PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(98_765L)),
-            persianMoneyFa(98_765L),
-        )
-        assertEquals("۹۸,۷۶۵", persianMoneyFa(98_765L))
+        // The exported file and the card are the *same* helper now, so this is the drift check the
+        // comment promised: what `UiKit.persianAmount` prints is what the row carries.
+        assertEquals(persianAmount(98_765L), persianMoneyFa(98_765L))
+        assertEquals("۹۸" + '٬' + "۷۶۵", persianMoneyFa(98_765L))
     }
 
     /** The store's answer to every keystroke of typing [wholeKey] out one character at a time. */

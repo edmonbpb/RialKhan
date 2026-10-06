@@ -195,11 +195,15 @@ fun RadioDot(
  * money figure is the one number that must not be ambiguous, so every grouped amount the user reads
  * goes through here — the same pair the tiles already use (`BentoGridDashboard.kt:49`).
  */
-fun persianAmount(value: Long): String =
-    PersianNumberUtil.toPersianDigits(PersianNumberUtil.formatWithCommas(value))
+fun persianAmount(value: Long): String = persianDigits(PersianNumberUtil.formatWithCommas(value))
 
-/** Persian digits for text the engine has already grouped and punctuated. */
-fun persianDigits(value: String): String = PersianNumberUtil.toPersianDigits(value)
+/**
+ * Persian digits, and the Persian grouping mark, for text the engine has already grouped and
+ * punctuated — B-16. One funnel on purpose: the island headline, the result card, the invoice line
+ * and the exported file all read a number the same way or they disagree in front of the user.
+ */
+fun persianDigits(value: String): String =
+    PersianNumberUtil.toPersianGrouping(PersianNumberUtil.toPersianDigits(value))
 
 /**
  * T-27 — Persian digits with the *Persian* decimal separator.
