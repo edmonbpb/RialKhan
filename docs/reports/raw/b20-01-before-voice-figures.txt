@@ -1,0 +1,20 @@
+B-20 before-state, read off the screen on today's build (2026-10-07 04:47, SM-A155F, com.rialkhan.app.rkdev built at 03:37)
+
+Settings > هوش مصنوعی, voice row:
+  سرعت بیان: 1.0 برابر
+  زیروبمی 1.0 و سرعت 1.0 — زنگ آزمایش و خوانش نمونه
+
+Voice sheet after tapping that row:
+  زیروبمی صدا      1.00
+  سرعت خوانش        1.00
+  پیش‌نمایش: مبلغ با زیروبمی 1.00 و سرعت 1.00 برابر خوانده می‌شود.
+
+Latin digits and a Latin dot in all five places. The chime sentence in the same sheet already reads
+۸۰۰ و ۱۰۵۰ هرتز in Persian, so the page mixes both styles on one screen.
+
+Also read while navigating, and it corrects a claim made earlier today:
+  کلید فعال، پیش‌فرض بستهٔ برنامه است و روی این دستگاه ذخیره نشده است. فیلد عمداً…
+  قالب کلید معتبر است.
+so the app runs with the test key baked into the debug build even though no user key was ever
+typed. The note filed with commit 6df1cf1 said A-1 and B-12 wait on a key from the owner; that is
+wrong for this handset - they wait on the owner's voice, not on a key.
