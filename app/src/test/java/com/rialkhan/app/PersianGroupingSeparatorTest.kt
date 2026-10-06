@@ -2,6 +2,8 @@ package com.rialkhan.app
 
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.vision.ReceiptVisionScanner
+import com.rialkhan.app.domain.vision.VisionScanResult
 import com.rialkhan.app.ui.components.BentoQuickAmount
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDecimalDigits
@@ -221,6 +223,41 @@ class PersianGroupingSeparatorTest {
     }
 
     /**
+     * A refusal the vision engine builds at runtime is still a figure the user reads.
+     *
+     * `ReceiptVisionScanner.parseModelJson` is a companion helper with no Bitmap and no network, so a
+     * JVM test can open the very sentence the scan screen prints — and the name scan cannot, because
+     * the digits are interpolated at runtime rather than written into a `Text(`. Each money refusal
+     * must therefore carry the funnel's own spelling of its figure, and no Latin digit or comma may
+     * survive in a Persian sentence: `ScanScreen.kt:584` prints `problemFa` into a `NoticeBanner`.
+     */
+    @Test
+    fun everyVisionRefusalSpellsItsFigureThroughTheFunnel() {
+        // Fixtures are Latin on purpose: an ASCII figure is exactly what the engine must not print.
+        val unparseable = """{"raw_text":"store","amount_rial":"99999999999999999999"}"""
+        val negative = """{"raw_text":"store","amount_rial":-1500000}"""
+        val cardNumber = """{"raw_text":"store","amount_rial":6037991812345678}"""
+
+        val refusals = listOf(unparseable, negative, cardNumber).map { json ->
+            val result = ReceiptVisionScanner.parseModelJson(json)
+            assertTrue("no refusal was built for $json -> $result", result is VisionScanResult.MalformedModelOutput)
+            (result as VisionScanResult.MalformedModelOutput).problemFa.orEmpty()
+        }
+
+        assertTrue("the refused figure must be quoted as the funnel spells it -> ${refusals[0]}",
+            refusals[0].contains(PersianNumberUtil.toPersianDisplay("99999999999999999999")))
+        assertTrue("the negative amount must read through the funnel -> ${refusals[1]}",
+            refusals[1].contains(PersianNumberUtil.toPersianAmount(-1_500_000L)))
+        assertTrue("the ceiling must read through the funnel -> ${refusals[2]}",
+            refusals[2].contains(PersianNumberUtil.toPersianAmount(ReceiptVisionScanner.MAX_ACCEPTED_RIAL)))
+
+        refusals.forEach { refusal ->
+            assertFalse("a Latin digit reached a Persian refusal -> $refusal", refusal.any { it in '0'..'9' })
+            assertFalse("a Latin grouping comma reached a Persian refusal -> $refusal", refusal.contains(','))
+        }
+    }
+
+    /**
      * A re-inline stays byte-identical, so no assertion on values can catch it — that is exactly how
      * B-16 closed with four copies of the rule still in the tree. This reads the sources themselves,
      * from `app/src/main/java/com/rialkhan/app` down (B-23: `data/`, `domain/` and `MainActivity.kt`
@@ -228,7 +265,10 @@ class PersianGroupingSeparatorTest {
      *
      *  - outside the two files that own them, no source may **name** the engine's grouping primitives
      *    — `toPersianGrouping`, `formatWithCommas` and, since B-23, `toPersianDigits` too, which is the
-     *    name the reverted OCR chip slipped past;
+     *    name the reverted OCR chip slipped past. The engine's string-input funnel name,
+     *    `PersianNumberUtil.toPersianDisplay`, is not in that list: restating the rule is what a display
+     *    site must not do, calling it is what every layer is for — and a name ban alone once dragged a
+     *    view helper into `data/` and into the ViewModel to satisfy it;
      *  - no `Text(` may be handed a grouped figure carrying a **foreign mark** — a Latin `,` or an
      *    Arabic `،` between two digits — because a figure typed straight into a literal never passes a
      *    funnel at all, and B-16 was about the mark the app shows, not only the call that builds it.
@@ -278,11 +318,12 @@ class PersianGroupingSeparatorTest {
          * The two files that may name them, by path under the scan root.
          *
          * `domain/engine/PersianNumberUtil.kt` declares all three: `formatWithCommas` is the ASCII
-         * machine string that `formattedRial` / `formattedToman` and SPEC.md are pinned to, and
-         * `toPersianAmount` is the one body every display name forwards to. `ui/components/UiKit.kt` is
-         * the funnel: `persianDigits` is the display-layer name for the same glyph map, and the
-         * non-money figures (a percent, a row count, a timestamp, a keypad label, a character limit)
-         * now go through it instead of naming the engine.
+         * machine string that `formattedRial` / `formattedToman` and SPEC.md are pinned to,
+         * `toPersianAmount` is the one body every displayed money figure forwards to, and
+         * `toPersianDisplay` is its string-input sibling. `ui/components/UiKit.kt` is the display
+         * layer's own file: its `persianDigits` forwards to that sibling and names none of the three,
+         * while the non-money figures (a percent, a row count, a timestamp, a keypad label, a
+         * character limit) go through it instead of naming the engine.
          */
         val OWNED_PATHS = listOf("domain/engine/PersianNumberUtil.kt", "ui/components/UiKit.kt")
 

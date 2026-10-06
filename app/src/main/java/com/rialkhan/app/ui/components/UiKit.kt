@@ -202,9 +202,11 @@ fun persianAmount(value: Long): String = PersianNumberUtil.toPersianAmount(value
  * Persian digits, and the Persian grouping mark, for text the engine has already grouped and
  * punctuated — B-16. One funnel on purpose: the island headline, the result card, the invoice line
  * and the exported file all read a number the same way or they disagree in front of the user.
+ *
+ * The body is engine-side ([PersianNumberUtil.toPersianDisplay]) so `data/` and the ViewModel read a
+ * number the same way without importing this file; this stays the view's own name for it.
  */
-fun persianDigits(value: String): String =
-    PersianNumberUtil.toPersianGrouping(PersianNumberUtil.toPersianDigits(value))
+fun persianDigits(value: String): String = PersianNumberUtil.toPersianDisplay(value)
 
 /**
  * T-27 — Persian digits with the *Persian* decimal separator.

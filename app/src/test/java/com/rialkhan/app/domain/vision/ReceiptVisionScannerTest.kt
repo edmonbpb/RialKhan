@@ -6,6 +6,7 @@ import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.probeFailureLabelFa
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,7 +133,9 @@ class ReceiptVisionScannerTest {
         val malformed = assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
         assertTrue(
             "سقف واقع‌گرایی باید شماره ۱۶ رقمی را بگیرد",
-            malformed.problemFa.orEmpty().contains(ReceiptVisionScanner.MAX_ACCEPTED_RIAL.toString()),
+            malformed.problemFa.orEmpty().contains(
+                PersianNumberUtil.toPersianAmount(ReceiptVisionScanner.MAX_ACCEPTED_RIAL),
+            ),
         )
     }
 

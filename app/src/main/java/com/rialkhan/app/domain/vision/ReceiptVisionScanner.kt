@@ -55,7 +55,7 @@ class ReceiptVisionScanner(
         if (encoded.isNullOrBlank()) {
             return VisionScanResult.VisionUnavailable(
                 reason = VisionUnavailableReason.ImageUnavailable,
-                detailFa = "تصویر رسید به Base64 تبدیل نشد (سقف مجاز $VISION_MAX_EDGE پیکسل).",
+                detailFa = "تصویر رسید به Base64 تبدیل نشد (سقف مجاز ${PersianNumberUtil.toPersianAmount(VISION_MAX_EDGE.toLong())} پیکسل).",
                 localFallback = localFallbackOrNull(bitmap, rotationDegrees, allowLocalFallback),
             )
         }
@@ -320,12 +320,12 @@ class ReceiptVisionScanner(
 
             val amount = PersianNumberUtil.parseAmount(amountText)
             if (amount == null) {
-                return malformed(text, "مبلغ «$amountText» به عدد صحیح تبدیل نشد.")
+                return malformed(text, "مبلغ «${PersianNumberUtil.toPersianDisplay(amountText)}» به عدد صحیح تبدیل نشد.")
             }
             val amountProblem = when {
-                amount < MIN_ACCEPTED_RIAL -> "مبلغ مدل غیرمثبت است ($amount ریال)؛ این خوانش موفق نیست."
+                amount < MIN_ACCEPTED_RIAL -> "مبلغ مدل غیرمثبت است (${PersianNumberUtil.toPersianAmount(amount)} ریال)؛ این خوانش موفق نیست."
                 amount > MAX_ACCEPTED_RIAL ->
-                    "مبلغ مدل از سقف $MAX_ACCEPTED_RIAL ریال بزرگ‌تر است؛ به‌احتمال زیاد یک شماره است نه مبلغ."
+                    "مبلغ مدل از سقف ${PersianNumberUtil.toPersianAmount(MAX_ACCEPTED_RIAL)} ریال بزرگ‌تر است؛ به‌احتمال زیاد یک شماره است نه مبلغ."
 
                 else -> null
             }

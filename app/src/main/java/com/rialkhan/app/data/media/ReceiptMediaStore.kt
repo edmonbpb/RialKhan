@@ -3,7 +3,7 @@ package com.rialkhan.app.data.media
 import android.content.Context
 import com.rialkhan.app.data.local.dao.ReceiptMediaDao
 import com.rialkhan.app.data.local.entity.ReceiptMediaEntity
-import com.rialkhan.app.ui.components.persianDigits
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 import java.io.File
 import kotlinx.coroutines.flow.first
 
@@ -191,7 +191,7 @@ class ReceiptMediaStore(
          * went. Reachable from any screen that just called [prune].
          */
         fun prunedFa(count: Int): String =
-            "عکس ${persianDigits(count.toString())} فیش قدیمی به‌خاطر پرشدن سقف فضا پاک شد؛ خودِ مبلغ در تاریخچه مانده‌است."
+            "عکس ${PersianNumberUtil.toPersianDisplay(count.toString())} فیش قدیمی به‌خاطر پرشدن سقف فضا پاک شد؛ خودِ مبلغ در تاریخچه مانده‌است."
 
         /**
          * The whole budget rule, Android-free and file-free so a plain JUnit test can pin it.

@@ -35,3 +35,15 @@ Limits of this witness, stated so nobody over-reads it:
   - the `ManualInputScreen.kt:152` allowance (echoing text the parser refused) is exempted by
     exact call text, so a second `toPersianDigits(` in that file is still an offender — the
     exemption is narrow by design and accepted by the controller.
+
+Second attack, after the exemptions were widened (2026-10-07 04:32, same planted file):
+  ./gradlew :app:testDebugUnitTest --tests 'com.rialkhan.app.PersianGroupingSeparatorTest'
+    PersianGroupingSeparatorTest > noDisplaySourceRestatesTheGroupingRule FAILED
+    tests=13 failures=1
+    java.lang.AssertionError: a display site restates the grouping rule ->
+      [ui/screens/ZzControllerSabotage.kt -> names [toPersianDigits(], prints ["۱,۴۸۵,۰۰۰"]]
+So allowing `toPersianDisplay(` from every layer did not blind the guard: the banned trio and the
+literal rule still fire. The planted file was deleted again, and the two affected classes were
+re-run to green (13 and 48 tests, 0 failures) — which also means the XML for THIS second attack was
+overwritten by the green run; the transcript above is its record, and the preserved XML beside this
+file is the first attack's.

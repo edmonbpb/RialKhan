@@ -138,6 +138,21 @@ object PersianNumberUtil {
         toPersianGrouping(toPersianDigits(formatWithCommas(value)))
 
     /**
+     * B-16 — the string-input sibling of [toPersianAmount]: text the engine already grouped
+     * and punctuated, now as the user reads it.
+     *
+     * [toPersianAmount] takes the stored `Long` and does the grouping itself; this one takes a string
+     * that is grouped already — a percent, a row count, a timestamp, a character limit, a figure the
+     * vision engine refused — and maps the digits plus the ASCII thousands comma and nothing else.
+     * A separator the app never chose (the paper's `،` or a space) therefore stays untouched here,
+     * exactly as [toPersianGrouping] documents.
+     *
+     * It sits engine-side for the layering reason only: a display string is needed in `data/` and in
+     * the ViewModel, and neither may import a view file to get one.
+     */
+    fun toPersianDisplay(input: String): String = toPersianGrouping(toPersianDigits(input))
+
+    /**
      * تبدیل عدد به حروف سلیس فارسی تا سقف کادریلیون (10^15) و کوینتیلیون (10^18).
      *
      * مثال:
