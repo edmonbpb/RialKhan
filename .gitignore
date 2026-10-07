@@ -18,3 +18,6 @@ local.properties
 debug.keystore
 rk-debug.keystore
 .wrangler/
+
+# agent worktrees created by the controller
+.qoder/
