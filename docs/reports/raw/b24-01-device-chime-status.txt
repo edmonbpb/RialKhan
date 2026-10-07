@@ -1,0 +1,53 @@
+B-24 — the chime status line, measured on the owner's phone (2026-10-07, SM-A155F / a15nsxx,
+serial R58X30GS9QJ, package com.rialkhan.app.rkdev, uid 11094, versionName 2.1.0)
+
+Device work done by the controller. `adb install -r -t` of the freshly built app-debug.apk
+(66,793,761 bytes, `:app:assembleDebug` BUILD SUCCESSFUL in 21s). Before installing, the .rkdev
+databases were copied with their WAL and SHM sidecars to
+Desktop/rial-kahn-device-backup/b24-preinstall-2026-10-07/rkdev-databases.tar (501,248 bytes:
+rialkhan.db 49,152 + rialkhan.db-wal 416,152 + rialkhan.db-shm 32,768). After the run the same three
+files still have exactly those sizes, and no instrumented suite was executed, so the owner's data and
+Google session are untouched. The app was force-stopped at the end.
+
+The modem on the bus (6517e41c) was never addressed; every command carried -s R58X30GS9QJ.
+
+1) Sheet opened, no press yet — the sheet stays silent (the device half of
+   `ChimeOutcomeTest.nothingIsClaimedBeforeAnAttempt`). `uiautomator dump`, all texts in the sheet:
+     'تنظیم صدای خوانش'
+     'پیش از هر خوانش، زنگ ملایم دو فرکانسی ۸۰۰ و ۱۰۵۰ هرتز با هاله اکو پخش می‌شود.'
+     'زیروبمی صدا' '۱٫۰۰' / 'سرعت خوانش' '۱٫۰۰'
+     'پخش زنگ آزمایش'
+     'موتور گفتار روی این دستگاه هست، اما صدای فارسی آن نصب نیست؛ …'   <- the T-22 banner
+     'خوانش نمونه'
+     'پیش‌نمایش: مبلغ با زیروبمی ۱٫۰۰ و سرعت ۱٫۰۰ برابر خوانده می‌شود.'
+   grep for 'پذیرفت' -> False, for 'زنگ پخش نشد' -> False. No banner exists before an attempt.
+
+2) «پخش زنگ آزمایش» tapped once (input tap 540 1448), 3 s later the same dump adds exactly one line,
+   between the button and the T-22 banner:
+     'زنگ پخش نشد؛ کانال صوتی این دستگاه آماده نشد.'   bounds (79,1429)-(927,1482)
+   That is ChimeOutcome.NotInitialised, i.e. `track.state != AudioTrack.STATE_INITIALIZED`.
+   NOT the Played sentence — see item 4 below.
+
+3) Reproducible and not stacking: a second tap (the button had moved to y=1282 because of the new
+   banner) gives the same single line; count of 'زنگ پخش نشد' in the dump = 1.
+   Screenshot b24-02-chime-banner.png shows both banners as separate panels with the theme's spacing —
+   the open question in the implementer's report ("banner layout/overlap with the T-22 banner unseen")
+   is answered: no overlap, no clipping, both readable.
+
+4) Why this is a finding and not just a green row. The same press, read off the system's own log:
+     10-07 04:45:37.356  1557  1656 V APM_AudioPolicyManager: getOutputForAttrInt() attributes=
+        { Content type: AUDIO_CONTENT_TYPE_SONIFICATION Usage: AUDIO_USAGE_MEDIA ... }
+        stream=AUDIO_STREAM_MUSIC session 44041 selectedDeviceId 0
+     10-07 04:45:37:368 new player piid:41471 uid/pid:11094/16746 package:com.rialkhan.app.rkdev
+        type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA
+        content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC) session:44041
+   So AudioService registered a player for our track, while the in-process read of `track.state` came
+   back not-initialised. Both witnesses are from the same press, 12 ms apart.
+   Before B-24 the same branch existed as `if (track.state != STATE_INITIALIZED) return` — a silent
+   return. This measurement therefore says the cue has been failing on this handset all along, and the
+   only thing B-24 changed is that the failure is now named on the screen.
+   What this does NOT prove: the reason the build did not initialise (buffer size, the static
+   transfer mode, or the device's output flags — `selectedDeviceId 0`, `outputFlags 8` — are all still
+   candidates and none is measured), and whether any other handset behaves the same. Filed as B-30.
+   It also does not answer B-11's acceptance criterion (a person hearing the cue): on this phone there
+   is nothing to hear, so B-11 stays open and is now waiting on B-30, not on an ear.
