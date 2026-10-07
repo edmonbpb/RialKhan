@@ -38,7 +38,10 @@ import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
+import com.rialkhan.app.util.ChimeOutcome
+import com.rialkhan.app.util.ChimePlayer
 import com.rialkhan.app.util.SpeechHelper
+import com.rialkhan.app.util.chimeOutcomeMessageFa
 import com.rialkhan.app.util.voiceAvailabilityMessage
 import com.rialkhan.app.util.voiceReadingPossible
 import java.util.Locale
@@ -58,9 +61,10 @@ private val VoiceRateRange = SpeechHelper.MinRate..SpeechHelper.MaxRate
  * without this composable knowing any of that exists. Local `remember` state only tracks the drag,
  * committing on release, which is how the existing rate slider behaves.
  *
- * The one thing it reads for itself is the engine's availability (T-22): the sheet is mounted by the
- * settings screen with no helper in scope, and taking it as a parameter would have left the default
- * value free to claim a reading that the device cannot make.
+ * The two things it reads for itself are the engine's availability (T-22) and the last chime
+ * outcome (B-24): the sheet is mounted by the settings screen with no helper in scope, and taking
+ * either as a parameter would have left its default value free to claim a sound the device never
+ * made.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +87,12 @@ fun VoiceCustomizationSheet(
     // pair in SpeechHelper.kt, so it can be pinned without a device; this only renders it.
     val availability by SpeechHelper.currentVoiceAvailability.collectAsStateWithLifecycle()
     val availabilityNotice = voiceAvailabilityMessage(availability)
+
+    // B-24 — same shape for the chime: the outcome is produced by the AudioTrack path itself, in
+    // ChimePlayer, and `chimeOutcomeMessageFa` is the pure wording of it. Nothing here decides
+    // whether a chime worked; a banner appears only once an attempt has reported something.
+    val chimeOutcome by ChimePlayer.lastAttempt.collectAsStateWithLifecycle()
+    val chimeNotice = chimeOutcomeMessageFa(chimeOutcome)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -160,6 +170,20 @@ fun VoiceCustomizationSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = Space.Micro),
+                    )
+                }
+
+                // B-24 — one line under the button that produced it. `Idle` rather than `Ok` on
+                // purpose: the audio system accepting and starting a track is not the same fact as a
+                // sound reaching the speaker, and only an ear (B-11) can settle that half.
+                if (chimeNotice != null) {
+                    NoticeBanner(
+                        text = chimeNotice,
+                        tone = if (chimeOutcome == ChimeOutcome.Played) {
+                            NoticeTone.Idle
+                        } else {
+                            NoticeTone.Blocked
+                        },
                     )
                 }
 

@@ -4,6 +4,9 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -114,11 +117,98 @@ object ChimeSynth {
 }
 
 /**
+ * What one chime attempt did, as the audio system reported it. B-24: a cue this handset cannot play
+ * used to leave only a code comment behind, so «پخش زنگ آزمایش» answered with silence and the user
+ * could not tell a refusal of the audio system from a muted speaker.
+ *
+ * [Played] is the weakest claim the code can honestly make and it is worded that way: the track was
+ * built, initialised, written and started. Nothing in this file knows whether a sound reached the
+ * speaker — that half of B-11 is still a pair of ears, not a return value.
+ */
+sealed class ChimeOutcome {
+
+    /** Nothing has been attempted since the process started, so there is nothing to report yet. */
+    object NotAttempted : ChimeOutcome()
+
+    /** The audio system accepted the cue and started it; volume and output route stay unknown. */
+    object Played : ChimeOutcome()
+
+    /** `getMinBufferSize` answered zero or less: no buffer for mono PCM-16 at the rates tried. */
+    object NoBuffer : ChimeOutcome()
+
+    /** The track object came back without `STATE_INITIALIZED`, so there was nothing to write into. */
+    object NotInitialised : ChimeOutcome()
+
+    /** The synthesiser handed over zero frames, so there was no cue to play at all. */
+    object EmptyCue : ChimeOutcome()
+
+    /** Something threw on the way. Only the class name travels — never the audio, a path or a message. */
+    data class Failed(val throwableName: String) : ChimeOutcome()
+
+    internal companion object {
+        fun failedWith(throwable: Throwable): Failed =
+            Failed(throwable.javaClass.simpleName.ifBlank { throwable.javaClass.name })
+    }
+}
+
+/**
+ * `AudioTrack.STATE_INITIALIZED` as a number, so [chimeOutcomeOf] needs no android class on its path
+ * and a plain JVM test can reach the whole classification. The platform fixes this value at 1;
+ * production only ever passes what it read off a real track.
+ */
+internal const val AUDIO_TRACK_INITIALIZED: Int = 1
+
+/**
+ * B-24 — the one rule that turns what the attempt measured into what the screen says, kept pure for
+ * the same reason [com.rialkhan.app.ui.viewmodel.apiKeyStoreDecision] and
+ * [com.rialkhan.app.auth.snapshotsToPrune] are: it is the only place these silent exits get a name.
+ *
+ * The order is the order the attempt reaches them — a throw outranks the numbers it left behind,
+ * then zero frames, then the refused buffer, then the uninitialised track — and [Played] is what
+ * remains when all four said yes. A null [minBuffer] means the attempt never reached the buffer
+ * question; a null [state] means no track object was ever built.
+ */
+internal fun chimeOutcomeOf(
+    frames: Int,
+    minBuffer: Int?,
+    state: Int? = null,
+    throwable: Throwable? = null,
+): ChimeOutcome = when {
+    throwable != null -> ChimeOutcome.failedWith(throwable)
+    frames <= 0 -> ChimeOutcome.EmptyCue
+    minBuffer == null || minBuffer <= 0 -> ChimeOutcome.NoBuffer
+    state != AUDIO_TRACK_INITIALIZED -> ChimeOutcome.NotInitialised
+    else -> ChimeOutcome.Played
+}
+
+/**
+ * The line the voice sheet shows under the test button. null is the app admitting it has no
+ * measurement, which is why the sheet renders nothing instead of guessing. [ChimeOutcome.Played]
+ * reports what the code saw — the cue was accepted and started — and points at the volume without
+ * claiming it, because a muted handset produces exactly this outcome too.
+ */
+internal fun chimeOutcomeMessageFa(outcome: ChimeOutcome): String? = when (outcome) {
+    ChimeOutcome.NotAttempted -> null
+    ChimeOutcome.Played ->
+        "سیستم صدا زنگ را پذیرفت و پخش آن را آغاز کرد؛ اگر چیزی نشنیدید، بلندی صدا و خروجی صوت دستگاه را بررسی کنید."
+    ChimeOutcome.NoBuffer ->
+        "زنگ پخش نشد؛ سیستم صدا روی این دستگاه بافر نمی‌دهد."
+    ChimeOutcome.NotInitialised ->
+        "زنگ پخش نشد؛ کانال صوتی این دستگاه آماده نشد."
+    ChimeOutcome.EmptyCue ->
+        "زنگ پخش نشد؛ چیزی برای پخش ساخته نشد."
+    is ChimeOutcome.Failed ->
+        "زنگ پخش نشد؛ مسیر پخش خطا داد (${outcome.throwableName})."
+}
+
+/**
  * PRD.md §4.4 — plays [ChimeSynth]'s buffer as a short attention cue before a money reading.
  *
  * The chime is an enhancement, never a dependency: every failure path (no AudioTrack, unsupported
- * sample rate, rejected task, native error mid-playback) is swallowed and the completion callback
- * still fires, because a device that cannot chime must still read the amount out loud.
+ * sample rate, rejected task, native error mid-playback) still swallows the fault and still fires
+ * the completion callback, because a device that cannot chime must still read the amount out loud.
+ * What changed for B-24 is only that the swallowed path is now *recorded*: the outcome of every
+ * attempt lands in [lastAttempt], which is what the voice sheet reads.
  */
 class ChimePlayer {
 
@@ -134,11 +224,16 @@ class ChimePlayer {
     fun play(onFinished: () -> Unit) {
         try {
             playbackThread.execute {
-                runCatching { renderAndPlay() }
+                val outcome = runCatching { renderAndPlay() }
+                    .getOrElse { ChimeOutcome.failedWith(it) }
+                _lastAttempt.value = outcome
                 // Fires on success *and* on every failure path: the cue must never gate the reading.
                 runCatching(onFinished)
             }
         } catch (t: Throwable) {
+            // The thread refused the task, so nothing ever reached the audio system. The reading
+            // still runs; the screen gets the only truth this path has.
+            _lastAttempt.value = ChimeOutcome.failedWith(t)
             onFinished()
         }
     }
@@ -148,22 +243,28 @@ class ChimePlayer {
         cached = null
     }
 
-    private fun renderAndPlay() {
-        val rate = supportedSampleRate() ?: return
+    /**
+     * Every exit names itself through [chimeOutcomeOf]; none of them throws, and none of them stops
+     * the caller's reading — [play] still runs [onFinished] after this returns, whatever it returned.
+     */
+    private fun renderAndPlay(): ChimeOutcome {
+        // Every candidate rate answered `getMinBufferSize` with zero or less: the same refusal the
+        // `minBuffer` check below reports, reached one step earlier.
+        val rate = supportedSampleRate() ?: return ChimeOutcome.NoBuffer
         // Re-rendering ~15k sine calls per reading is pointless; the cue never changes.
         val samples = cached
             ?.takeIf { it.first == rate }
             ?.second
             ?: ChimeSynth.build(sampleRate = rate).also { cached = rate to it }
-        if (samples.isEmpty()) return
         val pcm = ChimeSynth.toPcm16(samples)
+        if (pcm.isEmpty()) return chimeOutcomeOf(frames = pcm.size, minBuffer = null)
 
         val minBuffer = AudioTrack.getMinBufferSize(
             rate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
         )
-        if (minBuffer <= 0) return
+        if (minBuffer <= 0) return chimeOutcomeOf(frames = pcm.size, minBuffer = minBuffer)
 
         var track: AudioTrack? = null
         try {
@@ -185,13 +286,19 @@ class ChimePlayer {
                 .setBufferSizeInBytes(max(minBuffer, pcm.size * 2))
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            if (track.state != AudioTrack.STATE_INITIALIZED) return
+            val state: Int = track.state
+            if (state != AudioTrack.STATE_INITIALIZED) {
+                return chimeOutcomeOf(frames = pcm.size, minBuffer = minBuffer, state = state)
+            }
             track.write(pcm, 0, pcm.size)
             track.play()
             awaitDrain(track, pcm.size, rate)
             runCatching { track.stop() }
+            return chimeOutcomeOf(frames = pcm.size, minBuffer = minBuffer, state = state)
         } catch (t: Throwable) {
-            // No chime on this device; the queued reading still happens.
+            // No chime on this device; the queued reading still happens — and the reason now
+            // survives as the outcome the voice sheet shows, instead of only as this comment.
+            return chimeOutcomeOf(frames = pcm.size, minBuffer = minBuffer, state = track?.state, throwable = t)
         } finally {
             track?.let { runCatching { it.release() } }
         }
@@ -220,7 +327,21 @@ class ChimePlayer {
         ) > 0
     }
 
-    private companion object {
-        val CandidateSampleRates = intArrayOf(ChimeSynth.DefaultSampleRate, 44_100)
+    companion object {
+        private val CandidateSampleRates = intArrayOf(ChimeSynth.DefaultSampleRate, 44_100)
+
+        /**
+         * B-24 — the outcome of the last finished attempt, written from the playback thread. It is a
+         * companion handle, like T-22 made `SpeechHelper.currentVoiceAvailability` one, because the
+         * voice sheet is mounted by the settings screen with neither a ViewModel nor a player in
+         * scope; passing it in instead would have given the sheet a default value free to claim a
+         * chime that never happened. One player exists in the process — the private `chime` of
+         * [SpeechHelper] — and [release] deliberately leaves the last outcome standing: it reports
+         * what the handset did, and a shutdown does not undo that.
+         */
+        private val _lastAttempt = MutableStateFlow<ChimeOutcome>(ChimeOutcome.NotAttempted)
+
+        /** Read-only view of [_lastAttempt]; the only writer is [play], on the playback thread. */
+        val lastAttempt: StateFlow<ChimeOutcome> = _lastAttempt.asStateFlow()
     }
 }
