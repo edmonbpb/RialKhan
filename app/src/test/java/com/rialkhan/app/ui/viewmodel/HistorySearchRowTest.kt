@@ -227,7 +227,7 @@ class HistorySearchRowTest {
         assertTrue(historyRowMatches(weldRow, latin, null))
         assertFalse(
             "the row's own figure let a run inside its other column through",
-            historyRowMatches(weldRow, "$WELD_RIAL ${WELD_RIAL / 10L}", null),
+            historyRowMatches(weldRow, "$WELD_RIAL 400012000", null),
         )
     }
 
