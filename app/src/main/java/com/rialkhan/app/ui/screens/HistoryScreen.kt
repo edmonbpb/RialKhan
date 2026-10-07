@@ -189,7 +189,7 @@ fun HistoryScreen(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
                     Text(
-                        text = "جستجو در مبلغ، حروف یا یادداشت…",
+                        text = "جستجو در مبلغ، حروف و یادداشت…",
                         fontSize = fs(14),
                         color = palette.onSurfaceVariant.copy(alpha = 0.7f)
                     )
