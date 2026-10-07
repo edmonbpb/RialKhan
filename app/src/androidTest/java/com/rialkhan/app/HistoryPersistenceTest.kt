@@ -132,6 +132,16 @@ class HistoryPersistenceTest {
         /** Test data, never a production string: Latin-only so no RTL copy step can corrupt it. */
         const val NOTE_PROBE = "b9probe"
         const val NOTE_FILTER = "b9filter"
+
+        /**
+         * What the search box gets, which is no longer the note itself. Since register row B-35 a run
+         * of digits in a query has to *be* one of the row's two amounts, so typing the «9» of
+         * «b9probe» asks for a row worth nine and filters this probe's own row out. The letters still
+         * isolate the row by its note; the digit-splitting that «b9probe» used to demonstrate on the
+         * phone is pinned on the JVM instead (`HistorySearchRowTest`).
+         */
+        const val SEARCH_PROBE = "probe"
+        const val SEARCH_FILTER = "filter"
     }
 
     private lateinit var scenario: ActivityScenario<MainActivity>
@@ -173,7 +183,7 @@ class HistoryPersistenceTest {
         // Isolate this run's row before asserting anything on it: an identical amount already in the
         // owner's history makes every "exactly one node" check below ambiguous, which is what happened
         // on the SM-A155F when a hand-made row carried the same figure.
-        rule.onNode(hasSetTextAction()).performTextInput(NOTE_PROBE)
+        rule.onNode(hasSetTextAction()).performTextInput(SEARCH_PROBE)
         rule.waitUntilExactlyOneExists(hasText(countOfOneRow()), TIMEOUT_MS)
 
         // The row prints the Toman with its sub-Toman residue (HistoryScreen's `formattedToman` line,
@@ -227,7 +237,7 @@ class HistoryPersistenceTest {
 
         val tomanFigure = tomanFigureOf(rial)
         // Isolate this run's row first, so a pre-existing scanned receipt cannot decide the outcome.
-        rule.onNode(hasSetTextAction()).performTextInput(NOTE_FILTER)
+        rule.onNode(hasSetTextAction()).performTextInput(SEARCH_FILTER)
         rule.waitUntilExactlyOneExists(hasText(countOfOneRow()), TIMEOUT_MS)
 
         clickChip(CHIP_MANUAL)
