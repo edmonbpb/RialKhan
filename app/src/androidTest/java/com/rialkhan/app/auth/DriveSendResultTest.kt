@@ -68,10 +68,14 @@ import org.junit.runner.RunWith
  * that runs in the same pass finds the gate shut. Run this class alone, after the owner has opened the
  * Google door: `adb shell am instrument -w -e class com.rialkhan.app.auth.DriveSendResultTest ...`.
  *
- * **What it measured on SM-A155F (2026-10-07).** Press reported done, then 20 reads over 40.6s with
- * `marker=none` at every one, and a real coordinate tap on the node's own bounds produced no new label at
- * +4s, +14s, +27s or after scrolling, with the network alive. B-31's silence is therefore the app's, not the
- * probe's; see docs/reports/raw/b31-04-real-tap-silence.txt.
+ * **What it measured on SM-A155F (2026-10-07), and where this file was wrong.** The probe reported
+ * `marker=none` for 20 reads over 40.6s, and a controller reading of later real taps agreed -- but the
+ * banner does arrive, about 35s after a press on the same node: «۴ تراکنش و ۱ تصویر به Drive فرستاده شد
+ * (حجم فایل ۴٬۴۴۳ بایت).» See docs/reports/raw/b31-05-banner-timeline.txt. Two flaws in this class caused
+ * the miss: the marker list has no entry for the success sentence, and a semantics press on a node whose
+ * reported bounds are Rect(0,0,0,0) does not reach the click handler at all. Fix both before this probe is
+ * trusted again: match on the dismiss button the screen draws only with a result, and press by coordinates
+ * read from the same dump.
  */
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)

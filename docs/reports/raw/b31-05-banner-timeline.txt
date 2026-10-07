@@ -1,0 +1,31 @@
+# B-31 banner timeline, SM-A155F. Times are the host mtime of each raw dump.
+# Detector: the dismiss button the screen draws only together with a result (SettingsScreen.kt:795-800).
+#
+  t0.txt           12:51:11  dismiss-button:PRESENT   (baseline just before the second real tap)
+  t27.txt          12:51:42  dismiss-button:absent   (31s after the second tap)
+  t28scrolled.txt  12:51:46  dismiss-button:PRESENT   (35s after the second tap, scrolled down)
+  cur.xml          13:13:55  dismiss-button:PRESENT   (read later, before clearing)
+  f.xml            13:21:27  dismiss-button:absent   (4m22s after the third tap)
+#
+# Presses, from ViewPostIme pointer events logged by the app process:
+#   12:47:06  first real coordinate tap on the send node (848,1439)
+#   12:51:11  second real tap on the send node (baseline dump taken at 12:51:11)
+#   13:16:37  tap on the dismiss button, which clears the result (MainViewModel.clearBackupMessage)
+#   13:17:05  third real tap, then a read every 5 seconds until 13:21:27
+#
+# The success text the screen actually showed, lifted from the dump rather than retyped:
+    ۴ تراکنش و ۱ تصویر به Drive فرستاده شد (حجم فایل ۴٬۴۴۳ بایت).
+#
+# What this proves:
+#   A press on send does reach the sync path and does produce the result banner the card promises,
+#   with the counts in Persian digits. The earlier reading of silence was wrong: my baseline dump
+#   already contained the banner from the first tap, and diffing two label sets cannot call a label
+#   that was already on screen 'new'. The check that should have been used is the dismiss button.
+#   The feedback is slow and unbounded in practice: the banner was visible 35s after the second tap,
+#   and nothing at all was on screen 4m22s after the third tap.
+# What it does not prove:
+#   It cannot say whether the third push failed or is still running, because no in-progress state
+#   exists during the token wait -- MainViewModel.kt:907 sets nothing until the token answers, and
+#   _isBackupBusy is only set inside runBackup. An in-flight push looks exactly like a dead button.
+# Still open, and this is the defect worth fixing:
+#   the same gap B-24 closed for the chime -- an explicit visible state for a sync that takes time.
