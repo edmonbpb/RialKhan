@@ -1,0 +1,20 @@
+Housekeeping sweep - is there any change on disk that git does not know about?
+Measured 2026-10-07 (host UTC) by the controller. Read-only: nothing was added, moved or deleted.
+
+This is the check مایل ۲ hinges on. That instruction exists because an auth-door change once lived on disk with no register row
+and no commit, and a green suite hid it. So 'nothing unrecorded' has to be measured, not assumed.
+
+$ git status --porcelain
+    ?? docs/reports/raw/house-01-untracked-sweep.txt
+    (empty above = no modified and no untracked-not-ignored file)
+
+$ git ls-files --others --exclude-standard | wc -l
+    1
+
+$ find app/src \( -name '*.kt' -o -name '*.kts' -o -name '*.xml' \) | while read f; do git ls-files --error-unmatch "$f" >/dev/null 2>&1 || echo UNTRACKED "$f"; done
+    (no UNTRACKED lines above = every source file on disk is tracked)
+
+$ git ls-files app/src | wc -l
+    151 tracked source files under app/src
+
+VERDICT: the tree at HEAD holds nothing that the ledger and git do not already account for.
