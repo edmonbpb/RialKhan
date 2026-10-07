@@ -1,0 +1,36 @@
+Step 08 - the release package from the FINAL tree, signed and re-verified. Measured 2026-10-07 (host UTC) by the controller; builds are the controller's alone, one run at a time, no agent involved.
+
+Signing inputs: the owner's own file  C:/Users/edmon/Desktop/rial-kahn-keystore/credentials.env
+  It defines KEYSTORE_PATH, KEYSTORE_ALIAS, KEYSTORE_PASSWORD, KEY_PASSWORD (read as env vars by the build;
+  app/build.gradle.kts:53 accepts KEYSTORE_PASSWORD as the second name for the store password - that is the B-28 fix).
+  No value from that file was printed anywhere in this session, and rel-06 was scanned for the four values before committing: 0 occurrences.
+
+BUILD (raw: docs/reports/raw/rel-06-signed-release-build.txt)
+  gradlew :app:assembleRelease   BUILD SUCCESSFUL in 6m 52s   (45 tasks: 9 executed, 36 up-to-date)
+  output app-release.apk  (no -unsigned suffix this time, which is itself the signing-config-created signal)
+  size 59,506,669 bytes
+  sha256 cd59acb48470abcc70f1839652e2e7714539b3841ffb6cb683fd1ffa517bb276
+
+VERIFY  (run from the build-tools dir: the tool path contains spaces, which cmd.exe cannot quote reliably)
+$ apksigner.bat verify --verbose --print-certs C:\temp\rk_release.apk      exit=0
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+Signer #1 certificate SHA-256 digest: f9afc39051cdaa7ccecd93305eeb6d456b8290d53a286810e8799ab272ba1b96
+Signer #1 certificate SHA-1 digest: d2e86722162ebc85898366a6ac595aa243b6ee63
+Signer #1 certificate MD5 digest: b62bc6f55c9ae2ce80505f39ea991cbb
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: 7bb41f9cfd605cf2596c7a114ad290ef745e76efb581479d907bdb3f9dc733a9
+Signer #1 public key SHA-1 digest: 5051232677120590613338fb9f1ad2e23e5b6915
+Signer #1 public key MD5 digest: d3ecba872a35d284ce2f7711bc41e827
+
+WHAT THIS MEANS
+  The release package is now built from the final tree AND signed AND re-verified from that same file,
+  which is the third condition of the definition of done. Nothing was published or uploaded.
