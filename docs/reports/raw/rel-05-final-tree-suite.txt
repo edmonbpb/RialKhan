@@ -1,0 +1,98 @@
+Reusing configuration cache.
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:processDebugGoogleServices
+> Task :app:generateDebugResources
+> Task :app:javaPreCompileDebug
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:processDebugNavigationResources
+> Task :app:compileDebugNavigationResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:packageDebugResources
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:parseDebugLocalResources
+> Task :app:generateDebugRFile
+> Task :app:mergeDebugAssets
+> Task :app:processDebugUnitTestManifest
+> Task :app:kspDebugKotlin
+> Task :app:mergeDebugResources
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+Exception in thread "AWT-EventQueue-0" java.lang.NullPointerException: Cannot invoke "ksp.com.intellij.openapi.application.Application.getService(java.lang.Class)" because the return value of "ksp.com.intellij.openapi.application.ApplicationManager.getApplication()" is null
+	at ksp.com.intellij.openapi.fileEditor.FileDocumentManager.getInstance(FileDocumentManager.java:35)
+	at ksp.com.intellij.openapi.fileTypes.BinaryFileTypeDecompilers.lambda$notifyDecompilerSetChange$1(BinaryFileTypeDecompilers.java:29)
+	at java.desktop/java.awt.event.InvocationEvent.dispatch(InvocationEvent.java:318)
+	at java.desktop/java.awt.EventQueue.dispatchEventImpl(EventQueue.java:773)
+	at java.desktop/java.awt.EventQueue$4.run(EventQueue.java:720)
+	at java.desktop/java.awt.EventQueue$4.run(EventQueue.java:714)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:399)
+	at java.base/java.security.ProtectionDomain$JavaSecurityAccessImpl.doIntersectionPrivilege(ProtectionDomain.java:86)
+	at java.desktop/java.awt.EventQueue.dispatchEvent(EventQueue.java:742)
+	at java.desktop/java.awt.EventDispatchThread.pumpOneEventForFilters(EventDispatchThread.java:203)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForFilter(EventDispatchThread.java:124)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForHierarchy(EventDispatchThread.java:113)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:109)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:101)
+	at java.desktop/java.awt.EventDispatchThread.run(EventDispatchThread.java:90)
+> Task :app:compileDebugKotlin
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/auth/GoogleSignInLauncher.kt:10:8 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/auth/GoogleSignInLauncher.kt:11:8 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/auth/GoogleSignInLauncher.kt:104:23 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/ui/theme/AppTypographyConfig.kt:26:5 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/ui/theme/AppTypographyConfig.kt:27:5 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/ui/theme/AppTypographyConfig.kt:28:5 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/main/java/com/rialkhan/app/ui/theme/AppTypographyConfig.kt:29:5 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+
+> Task :app:processDebugJavaRes
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:kspDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestKotlin
+w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/test/java/com/rialkhan/app/auth/GoogleSignInOutcomeMappingTest.kt:107:21 Check for instance is always 'false'.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+
+BUILD SUCCESSFUL in 5m 27s
+33 actionable tasks: 33 executed
+Configuration cache entry reused.
+
+=== COUNTS TAKEN FROM THE JUNIT XML, NOT FROM THE CONSOLE ===
+tree under test: master HEAD 3f8f158, working tree otherwise clean
+command: gradlew.bat :app:testDebugUnitTest --rerun-tasks
+xml dir: app/build/test-results/testDebugUnitTest
+xml files: 50 (one per test class)
+tests=634 failures=0 errors=0 skipped=0  -> passed=634
+all 50 files written inside 0.088 s (21:35:51.617Z .. 21:35:51.705Z), so every result is from this run and none is stale
+console line: "33 actionable tasks: 33 executed" -- --rerun-tasks, nothing served from cache
+longest class seen in the XML: com.rialkhan.app.PersianNumberUtilScaleTest tests=30
+newest class present: com.rialkhan.app.ui.screens.ScrollAnchorTest tests=11 failures=0
+meaning: this is the green baseline of the final tree. Any commit after this point makes the
+release build in rel-02/rel-03 stale and the build must be repeated from the new tree.
