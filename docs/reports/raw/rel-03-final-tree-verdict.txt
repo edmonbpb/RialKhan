@@ -1,0 +1,39 @@
+Step 08 - release package from the current tree, 2026-07-08
+Measured by the controller. Build belongs to the controller alone, run once, no agent involved.
+
+HALF (a), MINE, DONE
+  gradlew :app:assembleRelease      BUILD SUCCESSFUL in 5m 8s   (44 tasks, 21 executed)
+  output  app/build/outputs/apk/release/app-release-unsigned.apk
+  size    59,502,573 bytes
+  sha256  59643d214df39786bad42e7d788ae496f27dffe15e4e41eb67efa35613145ebc
+
+  apksigner verify --verbose --print-certs  ->  exit 1
+    DOES NOT VERIFY / ERROR: Missing META-INF/MANIFEST.MF
+
+That is the documented B-28 path, not a failure: a release signing config is created only when the
+keystore file exists AND both passwords are present. In this shell all of KEYSTORE_PATH,
+STORE_PASSWORD, KEYSTORE_PASSWORD and KEY_PASSWORD are unset, so the build is deliberately green
+and deliberately unsigned. The tree itself built clean, which is what half (a) was asked to prove.
+
+HALF (b), NOT DONE - THE OWNER
+Signing that package needs the release keystore and its two passwords at build time. The keystore
+IS on this disk, outside the repository:
+  C:/Users/edmon/Desktop/rial-kahn-keystore/rialkhan-upload.jks   2730 bytes
+What is missing is only STORE_PASSWORD and KEY_PASSWORD. Reading or guessing the owner credential
+is out of bounds on this project and was not attempted. Earlier the same day a signed package did
+verify against CN=RialKhan with certificate SHA-1 d2e86722162ebc85898366a6ac595aa243b6ee63, so the
+keystore and its passwords were present at that time; that is recorded in rel-01.
+
+A CONSEQUENCE WORTH STATING PLAINLY
+The assembleRelease run REPLACED the previously signed app-release.apk on disk. It is gone now:
+only app-release-unsigned.apk remains in that directory. Nothing was lost that was still needed -
+that artefact predated the final tree and step 08 required a fresh one anyway - but an earlier
+statement in this session that "a signed package is on disk" is no longer true of disk.
+
+HOW TO FINISH
+With the two passwords in the environment and KEYSTORE_PATH pointing at the .jks above, one
+  gradlew :app:assembleRelease
+produces app-release.apk from this same tree, and the same apksigner command then verifies it.
+That is a build-time input, not a code change and not an impossibility.
+
+Raw: docs/reports/raw/rel-02-final-tree-build.txt
