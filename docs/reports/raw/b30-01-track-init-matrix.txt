@@ -1,0 +1,66 @@
+B-30 - why the chime never played: the static-track state gate was wrong. Measured on the owner's
+phone (SM-A155F, R58X30GS9QJ, com.rialkhan.app.rkdev) with
+app/src/androidTest/java/com/rialkhan/app/util/ChimeTrackInitProbeTest.kt, run as
+
+    adb -s R58X30GS9QJ logcat -c
+    adb -s R58X30GS9QJ shell am instrument -w \
+        -e class com.rialkhan.app.util.ChimeTrackInitProbeTest \
+        com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner
+    adb -s R58X30GS9QJ logcat -d -s ChimeProbe:V
+
+Result: `OK (1 test)`, 32 log lines, one per combination of
+2 transfer modes x 4 sample rates x 2 buffer strategies x 2 usages.
+
+The matrix, summarised: every MODE_STATIC combination reported state=2 and every MODE_STREAM
+combination reported state=1, at every rate, with both buffer strategies, under both USAGE_MEDIA and
+USAGE_ASSISTANCE_SONIFICATION, and build() threw in none of the 32. Rate, buffer size and usage
+attribute are therefore all ruled out by measurement.
+
+The platform constants, read off the SDK with
+`javap -classpath <sdk>/platforms/android-37/android.jar -constants android.media.AudioTrack`:
+    public static final int STATE_UNINITIALIZED = 0;
+    public static final int STATE_INITIALIZED = 1;
+    public static final int STATE_NO_STATIC_DATA = 2;
+
+So 2 is not a failure: a MODE_STATIC track legitimately reports STATE_NO_STATIC_DATA until the PCM is
+written into it, which is the very next thing ChimePlayer does. The gate was
+
+    if (track.state != AudioTrack.STATE_INITIALIZED) { return ... }
+
+so it returned before `track.write(pcm, 0, pcm.size)` ever ran. The cue was never played on any device;
+B-24 only made the silence visible, and this matrix says why.
+
+Raw log (32 lines, unedited):
+
+rate=48000 mode=static usage=media minBuffer=12288 requestedBuffer=12288 state=2 buildException=none
+rate=48000 mode=static usage=assistance-sonification minBuffer=12288 requestedBuffer=12288 state=2 buildException=none
+rate=48000 mode=static usage=media minBuffer=12288 requestedBuffer=30720 state=2 buildException=none
+rate=48000 mode=static usage=assistance-sonification minBuffer=12288 requestedBuffer=30720 state=2 buildException=none
+rate=44100 mode=static usage=media minBuffer=11304 requestedBuffer=11304 state=2 buildException=none
+rate=44100 mode=static usage=assistance-sonification minBuffer=11304 requestedBuffer=11304 state=2 buildException=none
+rate=44100 mode=static usage=media minBuffer=11304 requestedBuffer=28224 state=2 buildException=none
+rate=44100 mode=static usage=assistance-sonification minBuffer=11304 requestedBuffer=28224 state=2 buildException=none
+rate=22050 mode=static usage=media minBuffer=5664 requestedBuffer=5664 state=2 buildException=none
+rate=22050 mode=static usage=assistance-sonification minBuffer=5664 requestedBuffer=5664 state=2 buildException=none
+rate=22050 mode=static usage=media minBuffer=5664 requestedBuffer=14112 state=2 buildException=none
+rate=22050 mode=static usage=assistance-sonification minBuffer=5664 requestedBuffer=14112 state=2 buildException=none
+rate=16000 mode=static usage=media minBuffer=4116 requestedBuffer=4116 state=2 buildException=none
+rate=16000 mode=static usage=assistance-sonification minBuffer=4116 requestedBuffer=4116 state=2 buildException=none
+rate=16000 mode=static usage=media minBuffer=4116 requestedBuffer=10240 state=2 buildException=none
+rate=16000 mode=static usage=assistance-sonification minBuffer=4116 requestedBuffer=10240 state=2 buildException=none
+rate=48000 mode=stream usage=media minBuffer=12288 requestedBuffer=12288 state=1 buildException=none
+rate=48000 mode=stream usage=assistance-sonification minBuffer=12288 requestedBuffer=12288 state=1 buildException=none
+rate=48000 mode=stream usage=media minBuffer=12288 requestedBuffer=30720 state=1 buildException=none
+rate=48000 mode=stream usage=assistance-sonification minBuffer=12288 requestedBuffer=30720 state=1 buildException=none
+rate=44100 mode=stream usage=media minBuffer=11304 requestedBuffer=11304 state=1 buildException=none
+rate=44100 mode=stream usage=assistance-sonification minBuffer=11304 requestedBuffer=11304 state=1 buildException=none
+rate=44100 mode=stream usage=media minBuffer=11304 requestedBuffer=28224 state=1 buildException=none
+rate=44100 mode=stream usage=assistance-sonification minBuffer=11304 requestedBuffer=28224 state=1 buildException=none
+rate=22050 mode=stream usage=media minBuffer=5664 requestedBuffer=5664 state=1 buildException=none
+rate=22050 mode=stream usage=assistance-sonification minBuffer=5664 requestedBuffer=5664 state=1 buildException=none
+rate=22050 mode=stream usage=media minBuffer=5664 requestedBuffer=14112 state=1 buildException=none
+rate=22050 mode=stream usage=assistance-sonification minBuffer=5664 requestedBuffer=14112 state=1 buildException=none
+rate=16000 mode=stream usage=media minBuffer=4116 requestedBuffer=4116 state=1 buildException=none
+rate=16000 mode=stream usage=assistance-sonification minBuffer=4116 requestedBuffer=4116 state=1 buildException=none
+rate=16000 mode=stream usage=media minBuffer=4116 requestedBuffer=10240 state=1 buildException=none
+rate=16000 mode=stream usage=assistance-sonification minBuffer=4116 requestedBuffer=10240 state=1 buildException=none

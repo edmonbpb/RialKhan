@@ -54,9 +54,9 @@ class ChimeOutcomeTest {
         assertEquals(ChimeOutcome.NoBuffer, chimeOutcomeOf(frames = 15_360, minBuffer = 0))
         assertEquals(ChimeOutcome.NoBuffer, chimeOutcomeOf(frames = 15_360, minBuffer = -1))
         assertEquals(
-            "a track that did not initialise is its own reason",
+            "a track that did not initialise (STATE_UNINITIALIZED = 0) is its own reason",
             ChimeOutcome.NotInitialised,
-            chimeOutcomeOf(frames = 15_360, minBuffer = 4_096, state = AUDIO_TRACK_INITIALIZED + 1),
+            chimeOutcomeOf(frames = 15_360, minBuffer = 4_096, state = 0),
         )
         assertEquals(
             "zero frames is not a device refusal",
@@ -245,13 +245,39 @@ class ChimeOutcomeTest {
         player.release()
     }
 
-    /** The value `AudioTrack.STATE_INITIALIZED` carries; production reads it off a real track. */
+    /**
+     * The state codes the platform fixes, read off android.jar (android-37) and measured on the owner's
+     * SM-A155F rather than guessed: STATE_UNINITIALIZED = 0, STATE_INITIALIZED = 1,
+     * STATE_NO_STATIC_DATA = 2. A MODE_STATIC track built through AudioTrack.Builder reports 2 right
+     * after build() — the buffer is initialised but holds no data until the write that follows — so 2
+     * is a usable state for this transfer mode and only 0 (or an undefined value) is a refusal. This
+     * case used to assert 2 was NOT Played, which was B-30 itself: the check rejected a good track
+     * before the write ever ran, so the chime never played on any device.
+     */
     @Test
     fun theInitializedCodeIsTheOneThePlatformDocuments() {
         assertEquals(1, AUDIO_TRACK_INITIALIZED)
+        assertEquals(2, AUDIO_TRACK_NO_STATIC_DATA)
         assertEquals(ChimeOutcome.Played, chimeOutcomeOf(frames = 1, minBuffer = 1, state = 1))
+        assertEquals(
+            ChimeOutcome.Played,
+            chimeOutcomeOf(frames = 1, minBuffer = 1, state = AUDIO_TRACK_NO_STATIC_DATA),
+        )
         assertFalse(chimeOutcomeOf(frames = 1, minBuffer = 1, state = 0) is ChimeOutcome.Played)
-        assertFalse(chimeOutcomeOf(frames = 1, minBuffer = 1, state = 2) is ChimeOutcome.Played)
+        assertFalse(chimeOutcomeOf(frames = 1, minBuffer = 1, state = 3) is ChimeOutcome.Played)
+    }
+
+    /**
+     * The pure usability rule [ChimePlayer] now consults instead of the old single-code check: both 1
+     * and 2 accept the write, 0 and every other value do not.
+     */
+    @Test
+    fun trackIsUsableAcceptsBothStaticStates() {
+        assertTrue(trackIsUsable(AUDIO_TRACK_INITIALIZED))
+        assertTrue(trackIsUsable(AUDIO_TRACK_NO_STATIC_DATA))
+        assertFalse(trackIsUsable(0))
+        assertFalse(trackIsUsable(3))
+        assertFalse(trackIsUsable(-1))
     }
 
     private fun Char.isAsciiLegal(): Boolean = code in 0x20..0x7e

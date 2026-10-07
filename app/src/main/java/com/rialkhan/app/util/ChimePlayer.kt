@@ -136,7 +136,11 @@ sealed class ChimeOutcome {
     /** `getMinBufferSize` answered zero or less: no buffer for mono PCM-16 at the rates tried. */
     object NoBuffer : ChimeOutcome()
 
-    /** The track object came back without `STATE_INITIALIZED`, so there was nothing to write into. */
+    /**
+     * The track came back as `STATE_UNINITIALIZED` (0), or with a value the platform does not define,
+     * so there was nothing to write into. A MODE_STATIC track's `STATE_NO_STATIC_DATA` (2) is not
+     * this outcome: its buffer is initialised and simply waits for the write that follows construction.
+     */
     object NotInitialised : ChimeOutcome()
 
     /** The synthesiser handed over zero frames, so there was no cue to play at all. */
@@ -159,14 +163,32 @@ sealed class ChimeOutcome {
 internal const val AUDIO_TRACK_INITIALIZED: Int = 1
 
 /**
+ * `AudioTrack.STATE_NO_STATIC_DATA` as a number, read off android.jar (platform android-37) and
+ * measured on a phone rather than guessed: a MODE_STATIC track reports it right after `build()`,
+ * because its buffer is initialised but holds no data until the write that follows construction.
+ * It is therefore a usable state for this transfer mode, not a refusal.
+ */
+internal const val AUDIO_TRACK_NO_STATIC_DATA: Int = 2
+
+/**
+ * Whether a MODE_STATIC track built through AudioTrack.Builder can take the cue. Both
+ * [AUDIO_TRACK_INITIALIZED] and [AUDIO_TRACK_NO_STATIC_DATA] mean the buffer is ready for the
+ * `write` that follows construction, while STATE_UNINITIALIZED (0) and any value the platform does
+ * not define mean it is not. Kept pure, like [chimeOutcomeOf], so a JVM test reaches it without any
+ * android class on its path.
+ */
+internal fun trackIsUsable(state: Int): Boolean =
+    state == AUDIO_TRACK_INITIALIZED || state == AUDIO_TRACK_NO_STATIC_DATA
+
+/**
  * B-24 — the one rule that turns what the attempt measured into what the screen says, kept pure for
  * the same reason [com.rialkhan.app.ui.viewmodel.apiKeyStoreDecision] and
  * [com.rialkhan.app.auth.snapshotsToPrune] are: it is the only place these silent exits get a name.
  *
  * The order is the order the attempt reaches them — a throw outranks the numbers it left behind,
- * then zero frames, then the refused buffer, then the uninitialised track — and [Played] is what
- * remains when all four said yes. A null [minBuffer] means the attempt never reached the buffer
- * question; a null [state] means no track object was ever built.
+ * then zero frames, then the refused buffer, then the track whose state cannot take the write — and
+ * [Played] is what remains when all four said yes. A null [minBuffer] means the attempt never
+ * reached the buffer question; a null [state] means no track object was ever built.
  */
 internal fun chimeOutcomeOf(
     frames: Int,
@@ -177,7 +199,7 @@ internal fun chimeOutcomeOf(
     throwable != null -> ChimeOutcome.failedWith(throwable)
     frames <= 0 -> ChimeOutcome.EmptyCue
     minBuffer == null || minBuffer <= 0 -> ChimeOutcome.NoBuffer
-    state != AUDIO_TRACK_INITIALIZED -> ChimeOutcome.NotInitialised
+    state == null || !trackIsUsable(state) -> ChimeOutcome.NotInitialised
     else -> ChimeOutcome.Played
 }
 
@@ -287,7 +309,9 @@ class ChimePlayer {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
             val state: Int = track.state
-            if (state != AudioTrack.STATE_INITIALIZED) {
+            // A MODE_STATIC track is correctly STATE_NO_STATIC_DATA here: the buffer exists and the
+            // write below fills it, so only a state that cannot take the write turns the cue away.
+            if (!trackIsUsable(state)) {
                 return chimeOutcomeOf(frames = pcm.size, minBuffer = minBuffer, state = state)
             }
             track.write(pcm, 0, pcm.size)

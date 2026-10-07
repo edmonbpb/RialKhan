@@ -1,0 +1,27 @@
+B-30 - the same press, after the gate accepts STATE_NO_STATIC_DATA (2026-10-07, same phone, same
+package, `:app:assembleDebug` + `adb install -r -t`).
+
+Path driven by hand over adb: settings tab -> «هوش مصنوعی» -> «باز کردن» on the voice row ->
+«پخش زنگ آزمایش». `uiautomator dump` under the button, verbatim:
+
+    'سیستم صدا زنگ را پذیرفت و پخش آن را آغاز کرد؛ اگر چیزی نشنیدید، بلندی صدا و خروجی صوت دستگاه را بررسی کنید.'
+
+That is ChimeOutcome.Played, seen on a handset for the first time. Before the fix the same press printed
+
+    'زنگ پخش نشد؛ کانال صوتی این دستگاه آماده نشد.'
+
+(from docs/reports/raw/b24-01-device-chime-status.txt).
+
+The framework agrees that samples moved. Logcat for the same press:
+
+    APM_AudioPolicyManager: setOutputDevices caller stopSource[[portId:5][io:21, deep-buffer]] ...
+    APM_AudioPolicyManager: releaseOutput portId 5482
+    APM_AudioPolicyManager: releaseOutput() 21
+
+i.e. a deep-buffer output was selected for the track and released when it ended - the mixer held a real
+playback session for it, which is more than the pre-fix path ever got.
+
+What this still does NOT prove: that a person heard it. That is row B-11's own acceptance criterion and
+it belongs to the owner's ear, not to these logs. The volume was STREAM_MUSIC index 5 of 15 and not
+muted when it was read (b11-01), and the phone was in airplane mode during this press, which cannot
+affect a locally synthesised cue.
