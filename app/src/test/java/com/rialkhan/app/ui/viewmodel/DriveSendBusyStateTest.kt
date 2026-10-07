@@ -171,52 +171,53 @@ class DriveSendBusyStateTest {
     /**
      * B-36 — if the engine throws (a socket dies, Gson returns the wrong shape, a file read fails),
      * the card must still recover: the flag drops, a Failed outcome is published, and the next press
-     * starts clean. The structural test reads the source of `runBackup` and verifies:
-     *  - `action()` is called inside a `try` block
-     *  - the `catch` produces a `SyncOutcome.Failed` (so the card shows a reason, not a dead spinner)
-     *  - `_isBackupBusy.value = false` is OUTSIDE the try block (so it runs whether the engine
-     *    answered normally or threw)
+     * starts clean. This stays a source check because ORDER is what the row is about, and it now
+     * follows the rule to where the rule lives:
+     *  - [backupOutcomeOf] calls the engine inside a `try` and turns a throw into
+     *    `SyncOutcome.Failed`, so the card has a reason to show;
+     *  - `runBackup` takes its outcome from that seam and lowers the flag AFTER the call, so the
+     *    release runs whether the engine answered normally or threw.
+     *
+     * What the rule actually does when it runs is executed, not read, by `BackupOutcomeTest`.
      */
     @Test
     fun aThrowFromTheEngineStillGivesTheCardBack() {
-        val runBackup = bodyOf("fun runBackup(")
+        val seam = bodyOf("fun backupOutcomeOf(")
 
-        // The action call must be inside a try
+        // The engine call must be inside a try
         assertTrue(
             "the engine call is not wrapped, so a throw escapes and the flag stays up forever",
-            runBackup.contains("try {") || runBackup.contains("try{"),
+            seam.contains("try {") || seam.contains("try{"),
         )
-        val actionIdx = runBackup.indexOf("action()")
-        val tryIdx = runBackup.lastIndexOf("try", actionIdx)
+        val actionIdx = seam.indexOf("action()")
+        val tryIdx = seam.lastIndexOf("try", actionIdx)
         assertTrue(
             "action() is not inside a try block",
             actionIdx >= 0 && tryIdx >= 0 && tryIdx < actionIdx,
         )
 
         // The catch must produce a Failed outcome so the card shows a reason
-        val catchIdx = runBackup.indexOf("catch", actionIdx)
+        val catchIdx = seam.indexOf("catch", actionIdx)
         assertTrue(
             "no catch after action(), so a throw is unhandled",
             catchIdx >= 0,
         )
-        val failedInCatch = runBackup.substring(catchIdx).indexOf("SyncOutcome.Failed")
+        val failedInCatch = seam.substring(catchIdx).indexOf("SyncOutcome.Failed")
         assertTrue(
             "the catch does not produce a SyncOutcome.Failed, so the card would show nothing",
             failedInCatch >= 0,
         )
 
-        // The flag release must come after the closing brace of the catch block —
-        // i.e., it runs whether the engine answered normally or threw.
-        val releaseIdx = runBackup.indexOf("_isBackupBusy.value = false")
+        // The flag release must follow the call that produces the outcome, so it runs whether the
+        // engine answered normally or threw.
+        val runBackup = bodyOf("fun runBackup(")
+        val asked = runBackup.indexOf("backupOutcomeOf(action)")
+        val released = runBackup.indexOf("_isBackupBusy.value = false")
+        assertTrue("the push no longer goes through the seam, so nothing catches its throw", asked >= 0)
+        assertTrue("the flag release is missing", released >= 0)
         assertTrue(
-            "the flag release is missing",
-            releaseIdx >= 0,
-        )
-        // The release must come after the catch's Failed production
-        val catchBlockEnd = runBackup.indexOf(")", catchIdx + "catch".length)
-        assertTrue(
-            "the flag release is inside the catch, so it only runs when a throw happened",
-            releaseIdx > catchIdx,
+            "the flag is lowered before the engine is asked, so the card flashes open mid-push",
+            released > asked,
         )
     }
 
