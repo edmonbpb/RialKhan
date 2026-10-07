@@ -1,4 +1,4 @@
-$ gradlew :app:testDebugUnitTest :app:assembleRelease   (final tree, after the ScrollAnchor.kt comment correction)
+$ gradlew :app:testDebugUnitTest :app:assembleRelease --rerun-tasks   (final tree, after the ScrollAnchor.kt comment correction)
 # one invocation so the suite count and the signed artefact come from the SAME tree
 # release signing inputs loaded from the owner's own credentials.env as env vars; no value is echoed here
 Starting a Gradle Daemon, 2 busy Daemons could not be reused, use --status for details
@@ -187,3 +187,15 @@ BUILD SUCCESSFUL in 9m 19s
 Configuration cache entry stored.
 
 exit=0
+READING THIS LOG (added after a read-only review said the task states looked contradictory)
+  - The command line above is a hand-written header, not a shell echo, which is why the flag was missing from it.
+    The invocation really did carry --rerun-tasks.
+  - "78 actionable tasks: 78 executed" is Gradle's own summary and is the authority here. The six UP-TO-DATE lines in
+    the body (:app:preBuild, :app:preDebugBuild, :app:preDebugUnitTestBuild, :app:preReleaseBuild,
+    :app:generateDebugAssets, :app:generateReleaseAssets) are lifecycle/setup tasks that Gradle still reports as
+    up to date under --rerun-tasks; they are not part of the 78 actionable count. A reader who counts "> Task"
+    lines and subtracts will not get 78, and should trust the tool's line over that arithmetic.
+  - "Starting a Gradle Daemon, 2 busy Daemons could not be reused": two other Gradle daemons were alive on this
+    machine during this run (other sessions use this repo). So "the controller owns builds, one at a time"
+    describes what this session did - one invocation, started by it alone - and NOT an exclusive machine. That
+    distinction was not made before and is worth making.

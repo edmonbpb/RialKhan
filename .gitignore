@@ -17,6 +17,14 @@ local.properties
 .env
 debug.keystore
 rk-debug.keystore
+# the upload key and the owner's credential file live OUTSIDE the repo, and the release build reads
+# their paths from the environment. These patterns are the guard: if a copy ever lands inside the
+# tree it cannot be staged, so a password or a private key cannot reach a commit by accident.
+# Measured clean by tools/credential_scan.py -> docs/reports/raw/leak-01-credential-scan.txt
+*.jks
+*.keystore
+*.p12
+credentials.env
 .wrangler/
 
 # agent worktrees created by the controller

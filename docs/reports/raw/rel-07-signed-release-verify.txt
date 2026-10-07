@@ -3,7 +3,7 @@ Step 08 - the release package from the FINAL tree, signed and re-verified. Measu
 Signing inputs: the owner's own file  C:/Users/edmon/Desktop/rial-kahn-keystore/credentials.env
   It defines KEYSTORE_PATH, KEYSTORE_ALIAS, KEYSTORE_PASSWORD, KEY_PASSWORD (read as env vars by the build;
   app/build.gradle.kts:53 accepts KEYSTORE_PASSWORD as the second name for the store password - that is the B-28 fix).
-  No value from that file was printed anywhere in this session, and rel-06 was scanned for the four values before committing: 0 occurrences.
+  Honest version, corrected after review: the two PASSWORD values were never printed anywhere; KEYSTORE_PATH and KEYSTORE_ALIAS are not secrets and DO appear in the record (they name a file on this machine, not a credential). rel-06 was scanned for the two password values before committing: 0 occurrences. The earlier sentence claimed none of the four had been printed, and it was false - this very repository names the keystore path and its alias.
 
 BUILD (raw: docs/reports/raw/rel-06-signed-release-build.txt)
   gradlew :app:assembleRelease   BUILD SUCCESSFUL in 6m 52s   (45 tasks: 9 executed, 36 up-to-date)

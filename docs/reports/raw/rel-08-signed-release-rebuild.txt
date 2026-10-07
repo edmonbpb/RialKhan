@@ -1,8 +1,8 @@
 NOTE ON THIS FILE
-  This is an intermediate signed build of the same final tree, taken at 04:08 device-host local (22:38Z). It was
+  This is an unfinished recompile of the same final tree, NOT a second signed build, taken at 04:08 device-host local (22:38Z). It was
   superseded 17 minutes later by docs/reports/raw/rel-08-final-tree-suite-and-signed-build.txt, which ran the
   unit suite in the SAME invocation as the release build and whose artefact (sha256 7bffc85d...) is the one
-  still on disk. This log is kept, not deleted, because it is the record that the same tree was built twice:
+  still on disk. This log is kept, not deleted, because it is the record of a recompile that never finished: its own body carries 36 UP-TO-DATE lines, stops at :app:compileReleaseKotlin and holds no BUILD SUCCESSFUL and no exit code, so it never reached packageRelease and produced no verifiable artefact. The phrase "built twice" was wrong:
   verification, but it holds ONLY the gradle log: no apksigner output was written into this file, and the artefact it
   produced was overwritten by the later build. The signature verdict lives in docs/reports/raw/rel-09-signed-release-reverify.txt.
   A first draft of this note claimed this file was a second verification; it was not, so the claim is corrected here.

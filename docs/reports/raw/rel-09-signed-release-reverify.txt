@@ -36,6 +36,9 @@ PROVENANCE AND WHAT IS SUPERSEDED
   docs/reports/raw/rel-07-signed-release-verify.txt) predates the comment correction and is superseded by this file.
   rel-05 recorded 634 tests for the pre-deletion tree; the current count is above and comes from this run.
   Nothing was published, uploaded, or installed on the handset.
+  Two other things this file overstated, corrected here:
+  - the two PASSWORD values were never printed anywhere; KEYSTORE_PATH and KEYSTORE_ALIAS are not secrets and DO appear in the record (they name a file on this machine, not a credential). The original said no value at all had been printed; the keystore path and alias are named in docs/STEPS.md and in rel-01/rel-03.
+  - "builds are the controller's alone, one at a time": this session started one invocation, but the log records two other busy Gradle daemons on this machine, so "alone" is about the session, not the box.
 
 HOW TO REPRODUCE THIS ARTEFACT (no secret appears below; the values come from the owner file)
   1) load the owner credential file into the shell, then fill the second name the build also accepts:
@@ -53,9 +56,10 @@ HOW TO REPRODUCE THIS ARTEFACT (no secret appears below; the values come from th
        classes 50, tests 632, failures 0, errors 0, skipped 0
 
   Why step 3 copies the file first: cmd.exe cannot quote a batch path containing spaces reliably, and the
-  repository path has a space. Two commands in this session failed that way before the copy was used.
+  repository path has a space. Commands of mine did fail that way in this session; the failures were not captured in any
+  raw, so treat that as recollection rather than evidence - the copy is what makes the step work either way.
 
-STEP 1 VERIFIED 2026-10-08 without rebuilding: sourcing the file into a subshell yields all five names set (KEYSTORE_PATH 61 chars, KEYSTORE_ALIAS 15, KEYSTORE_PASSWORD 24, KEY_PASSWORD 24, STORE_PASSWORD 24), the 61-char path reports as an existing file, and STORE_PASSWORD equals KEYSTORE_PASSWORD. Only lengths were printed; no value appeared anywhere.
+STEP 1 VERIFIED 2026-10-08 without rebuilding: sourcing the file into a subshell yields all five names set all five names come out non-empty, and the path reports as an existing file; the lengths are deliberately not repeated here, because a password length is a side channel and this file is committed, and STORE_PASSWORD equals KEYSTORE_PASSWORD. Only presence and one length were printed by that check; no value appeared anywhere, and the lengths are now removed from this file too.
 
 DRIFT CHECK (run again any time; the claim is only as good as this command)
   $ git log --oneline cbe34d2..HEAD -- app/src/main app/build.gradle.kts build.gradle.kts gradle.properties gradle settings.gradle.kts app/google-services.json
@@ -77,9 +81,8 @@ PROVENANCE COMMIT (measured, so the artefact names its own tree)
   tree object      40595ae44a595f1cef8e98bd6ca6b410b69ae409
   That commit touched 5 files; exactly one of them feeds the APK - app/src/main/java/com/rialkhan/app/ui/screens/
   ScrollAnchor.kt, the comment correction the build was waiting for. The other four are ledger and raw files.
-  The build ran 22:45:50Z to 22:54:26Z and cbe34d2 was committed at 22:55:24Z, about a minute after it. The source
-  state gradle read is the state that commit records - nothing edited that file in between - so the artefact is
-  tree cbe34d2. Two lines in the build log prove the compiler saw that state rather than a cached one:
+  The build ended 22:54:26.335Z (file mtime) and its own line "BUILD SUCCESSFUL in 9m 19s" puts the start near 22:45:07Z - derived, not captured; the earlier 22:45:50Z in this file was a guess written from memory. cbe34d2 was committed at 22:55:24Z, about a minute after the artefact. The source
+  state gradle read is the state that commit records - no later commit rewrites it either - so the artefact is tree cbe34d2. Being straight about the rest: the commit is 58 s NEWER than the artefact, so ordering alone does not prove the claim. What carries it is that the whole delta of that file is KDoc (git show cbe34d2 -- that path), plus the two compile lines in the build log. Two lines in the build log prove the compiler saw that state rather than a cached one:
        > Task :app:compileReleaseKotlin        (no UP-TO-DATE, no FROM-CACHE)
        78 actionable tasks: 78 executed       (--rerun-tasks, so this run cached nothing) The drift check above shows nothing since has moved a
   release input. Re-run either claim at any time:

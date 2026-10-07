@@ -1,0 +1,111 @@
+Credential scan - how often each value of the owner's credentials.env appears in tracked files.
+Measured 2026-10-07 23:44 UTC by the controller. Counts only; no value is printed here or anywhere in this file.
+Scope: the working-tree bytes of every file git tracks (529 files), read as bytes.
+
+THE TWO PASSWORDS - these are the secrets, and they are the subject of the claim under test:
+  KEYSTORE_PASSWORD      occurrences_in_tracked_files=6  files=docs/ISSUES.md, docs/STEPS.md, docs/reports/raw/b28-01-signing-cases.txt, docs/reports/raw/c1-02-release-resign.txt, docs/reports/raw/rel-01-signing-availability.txt, docs/reports/raw/rel-03-final-tree-verdict.txt
+  KEY_PASSWORD           occurrences_in_tracked_files=0  files=(none)
+
+THE NON-SECRETS - a file path and a key alias. They are nameable and already appear in the ledger;
+that is why the earlier sentence 'none of the four values was ever printed' was wrong and was retracted:
+  KEYSTORE_PATH          occurrences_in_tracked_files=48
+      .antigravity/8d0dadd4-7bd3-42f6-814a-ae7d2d15a923.pbtxt
+      _legacy_com_example_backup_2026-10-04.zip
+      app/src/main/res/font/vazirmatn_bold.ttf
+      app/src/main/res/font/vazirmatn_medium.ttf
+      app/src/main/res/font/vazirmatn_regular.ttf
+      app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp
+      docs/reports/raw/b19-01-funnel-suite.txt
+      docs/reports/raw/b24-02-chime-banner.png
+      docs/reports/raw/b31-03-after-real-tap-no-banner.png
+      docs/reports/raw/main-01.png
+      docs/reports/raw/manual-02-after-tap.png
+      docs/reports/raw/manual-04.png
+      docs/reports/raw/manual-05.png
+      docs/reports/raw/p2-02-13digits.png
+      docs/reports/raw/p2-07-chipspam.png
+      docs/reports/raw/p2-08-overflow.png
+      docs/reports/raw/p2-09-scan-noperm.png
+      docs/reports/raw/p2-10-scan.png
+      docs/reports/raw/p2-11-scan.png
+      docs/reports/raw/p2-12-scan-tab.png
+      docs/reports/raw/p2-13-permdialog.png
+      docs/reports/raw/p2-15-permanent-deny.png
+      docs/reports/raw/p2-18-scan-state.png
+      docs/reports/raw/p2-19-after-shot.png
+      docs/reports/raw/p2-21-shot2.png
+      docs/reports/raw/p2-22-vision-result.png
+      docs/reports/raw/p3-02-screen.png
+      docs/reports/raw/p3-07-probe.png
+      docs/reports/raw/p3-08-probe2.png
+      docs/reports/raw/p3-09-aitab-scrolled.png
+      docs/reports/raw/p3-11-camera-view.png
+      docs/reports/raw/p3-12-live-scan.png
+      docs/reports/raw/p3-13-scan-detail.png
+      docs/reports/raw/p3-14-rescan.png
+      docs/reports/raw/p3-15-picker.png
+      docs/reports/raw/p3-16-picked.png
+      docs/reports/raw/p3-17-gallery-scan.png
+      docs/reports/raw/p3-21-gallery-result.png
+      docs/reports/raw/p3-22-known-receipt.png
+      docs/reports/raw/p3-23-known-result.png
+      docs/reports/raw/p3-25-chat.png
+      docs/reports/raw/p3-26-bubble-fixed.png
+      docs/reports/raw/receipt-test.png
+      docs/reports/raw/shot-manual.png
+      docs/reports/raw/z-clip.png
+      docs/reports/raw/z-final.png
+      docs/reports/raw/z-invoice-crash.png
+      gradle/wrapper/gradle-wrapper.jar
+  KEYSTORE_ALIAS         occurrences_in_tracked_files=26
+      .antigravity/8d0dadd4-7bd3-42f6-814a-ae7d2d15a923.pbtxt
+      app/build.gradle.kts
+      app/src/androidTest/java/com/rialkhan/app/auth/DriveSendResultTest.kt
+      app/src/main/java/com/rialkhan/app/auth/CloudBackupEngine.kt
+      app/src/main/java/com/rialkhan/app/auth/CloudDataKey.kt
+      app/src/main/java/com/rialkhan/app/auth/DriveTokenSource.kt
+      app/src/main/java/com/rialkhan/app/auth/GoogleDriveSyncManager.kt
+      app/src/main/java/com/rialkhan/app/auth/GoogleDriveTokenSource.kt
+      app/src/main/java/com/rialkhan/app/data/local/AppDatabase.kt
+      app/src/main/java/com/rialkhan/app/data/local/entity/ReceiptMediaEntity.kt
+      app/src/main/java/com/rialkhan/app/data/media/ReceiptMediaStore.kt
+      app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt
+      app/src/test/java/com/rialkhan/app/auth/CloudBackupProtocolTest.kt
+      app/src/test/java/com/rialkhan/app/auth/DriveTokenSourceStubTest.kt
+      app/src/test/java/com/rialkhan/app/auth/GoogleDriveSyncRequestTest.kt
+      app/src/test/java/com/rialkhan/app/data/media/ReceiptMediaStoreTest.kt
+      app/src/test/java/com/rialkhan/app/ui/screens/DriveAccountCardTest.kt
+      app/src/test/java/com/rialkhan/app/ui/viewmodel/DriveSendBusyStateTest.kt
+      docs/ISSUES.md
+      docs/STEPS.md
+      docs/reports/raw/b28-01-signing-cases.txt
+      docs/reports/raw/c1-02-release-resign.txt
+      docs/reports/raw/rel-01-signing-availability.txt
+      docs/reports/raw/rel-03-final-tree-verdict.txt
+      docs/reports/raw/rel-07-signed-release-verify.txt
+      docs/reports/raw/rel-09-signed-release-reverify.txt
+
+HISTORY - the same two values, searched across every commit reachable from every ref
+  commits_scanned=189 (git rev-list --all), unique blob objects searched=900
+  KEYSTORE_PASSWORD      occurrences_in_history=6  files=docs/ISSUES.md, docs/STEPS.md, docs/reports/raw/b28-01-signing-cases.txt, docs/reports/raw/c1-02-release-resign.txt, docs/reports/raw/rel-01-signing-availability.txt, docs/reports/raw/rel-03-final-tree-verdict.txt
+  KEY_PASSWORD           occurrences_in_history=0  files=(none)
+
+VERDICT - derived from the counts above, not asserted:
+  LEAK: a password value was found -> working tree: KEYSTORE_PASSWORD | history: KEYSTORE_PASSWORD
+  The claim 'the passwords were never printed' does NOT hold. Stop and report to the owner.
+  Scope limit, stated so it is not over-read: git-IGNORED files (build outputs under */build,
+  .qoder/, the root .env) were not searched. They cannot be committed, and the root .env holds
+  the model key, which is the owner's own file and is deliberately excluded from git.
+  The path and the alias are non-secrets and are present by design; the claim about them was
+  corrected in docs/STEPS.md row 08, in docs/reports/raw/rel-07-signed-release-verify.txt and in rel-09.
+  Key-material files tracked (keystore / .env) -> 0: (none)
+  Files whose NAME merely contains 'credential' (source and reports, no key material) -> 3: app/src/test/java/com/rialkhan/app/auth/CredentialManagerClearStateTest.kt, app/src/test/java/com/rialkhan/app/auth/CredentialPayloadOutcomeTest.kt, docs/reports/raw/t37-01-credential-manager-door-on-phone.txt
+
+SECOND SABOTAGE RUN - a needle that is in an OLD COMMIT but NOT in the working tree (the nonsense token 'بنتهامه', removed from docs/STEPS.md in a later commit):
+  KEYSTORE_PASSWORD      occurrences_in_tracked_files=0  files=(none)
+  KEY_PASSWORD           occurrences_in_tracked_files=0  files=(none)
+  KEYSTORE_PATH          occurrences_in_tracked_files=48
+  KEYSTORE_ALIAS         occurrences_in_tracked_files=3
+  KEYSTORE_PASSWORD      occurrences_in_history=1  files=docs/STEPS.md
+  KEY_PASSWORD           occurrences_in_history=0  files=(none)
+  LEAK: a password value was found -> working tree: (none) | history: KEYSTORE_PASSWORD
