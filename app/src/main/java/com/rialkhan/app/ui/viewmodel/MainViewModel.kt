@@ -984,16 +984,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isBackupBusy.value = true
         _backupOutcome.value = null
         viewModelScope.launch {
-            val outcome = try {
-                action()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                // B-36 — a throw from the engine (a bad socket, an unsealed payload, a Gson shape
-                // that does not match) must not leave the card with a spinner that never stops.
-                // The flag drops, the card says what failed, and the next press starts clean.
-                SyncOutcome.Failed("پشتیبان انجام نشد: ${error.localizedMessage ?: error.message ?: "خطای ناشناخته"}")
-            }
+            val outcome = backupOutcomeOf(action)
             // T-38 — Drive said the bearer token is not good for its app folder. Revoking the app's
             // grants is the only reset this client version offers, and it is tried once per session:
             // the next press then has to go back to Google, and Google answers with a consent page
@@ -1442,4 +1433,28 @@ internal fun driveSendStateFor(phase: DriveSendPhase): DriveSendState = when (ph
         DriveSendState(busy = false, outcome = SyncOutcome.Failed(phase.reasonFa))
     DriveSendPhase.NoSession ->
         DriveSendState(busy = false, outcome = SyncOutcome.Skipped(DRIVE_NO_SESSION_FA))
+}
+
+/**
+ * B-36 — a throw from the engine must not leave the card with a spinner that never stops.
+ *
+ * `runBackup` used to hold this `try` itself, which left the rule with no witness a JVM test can
+ * run: the only test of it read its source text, so it stayed green even when the code never
+ * executed. The catch lives here so the flag release stays below the call in `runBackup`, and so
+ * a plain JVM test can call this function and watch what a throwing engine actually produces.
+ *
+ * Cancellation is deliberately not caught here: it is a coroutine being torn down, not a backup
+ * that failed, so it keeps unwinding and takes the flag with it on purpose.
+ */
+internal suspend fun backupOutcomeOf(action: suspend () -> SyncOutcome): SyncOutcome {
+    return try {
+        action()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        // B-36 — a throw from the engine (a bad socket, an unsealed payload, a Gson shape
+        // that does not match) must not leave the card with a spinner that never stops.
+        // The flag drops, the card says what failed, and the next press starts clean.
+        SyncOutcome.Failed("پشتیبان انجام نشد: ${error.localizedMessage ?: error.message ?: "خطای ناشناخته"}")
+    }
 }
