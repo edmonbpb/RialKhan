@@ -31,15 +31,16 @@ class HistorySearchRowTest {
         /**
          * The Latin note code and the Rial figure `HistoryPersistenceTest` writes on the phone to
          * isolate its own row from the owner's data — the code carries a digit, so the way the query
-         * splits letters around it decides whether that suite still finds its row.
+         * splits letters around it decides whether that suite still finds its row, and since B-35 the
+         * digit run of the whole code has to be an amount of its own before the letters are asked.
          */
         const val NOTE_CODE = "b9probe"
         const val PROBE_RIAL = 987_654_321L
 
         /**
-         * B-34. `3_400_012_000` carries the register's two figures, «12000» and «34000», each on its
-         * own, and does NOT carry the ten-digit string the old rule welded out of them — so a query
-         * naming both figures separates the two rules and nothing else.
+         * B-34. `3_400_012_000` carries the register's two figures, «12000» and «34000», each as a run
+         * inside itself, and does NOT carry the ten-digit string the old rule welded out of them — so
+         * the weld still separates the two rules, and B-35 turned each run inside it into a rejection.
          */
         const val FIRST_FIGURE = 12_000L
         const val SECOND_FIGURE = 34_000L
@@ -155,24 +156,34 @@ class HistorySearchRowTest {
         assertFalse(historyRowMatches(row, "…،", null))
     }
 
+    /**
+     * B-35 re-pinned this case: «b9probe» is ONE part and its digit run is «9», so the part asks for a
+     * row whose amount is 9 and finds nothing here — the note code's letters, typed as two parts, are
+     * what reach the row it was written into.
+     */
     @Test
-    fun aLatinNoteCodeIsSplitAtItsDigitAndStillFindsItsOwnRow() {
+    fun aLatinNoteCodeIsSplitAtItsDigitAndOnlyItsLettersFindItsRow() {
         assertEquals(listOf("b", "probe"), historyQueryWords(NOTE_CODE))
-        assertTrue(historyRowMatches(probeRow, NOTE_CODE, null))
+        assertFalse(
+            "the digit run inside ${PROBE_RIAL} was enough to answer the code",
+            historyRowMatches(probeRow, NOTE_CODE, null),
+        )
+        assertTrue(historyRowMatches(probeRow, "b probe", null))
         assertFalse(historyRowMatches(probeRow, "b9kahn", null))
         assertFalse(historyRowMatches(probeRow, NOTE_CODE, HistoryItemEntity.TYPE_SCAN))
     }
 
     /**
      * B-34 case 1, measured: the old rule took the digits out of the WHOLE query and asked one amount
-     * to hold them, so the query naming 12000 and 34000 asked for the ten-digit weld of the two and
-     * `3_400_012_000` — which holds each of them on its own — answered nothing.
+     * to hold them, so a query naming two figures asked for the weld of the two and no amount is it.
+     * The two figures named here are the row's own two columns, so the split is what answers them and
+     * their weld is nothing.
      */
     @Test
     fun twoFiguresNamedByOneQueryAreEachSatisfiedOnTheirOwn() {
-        val persian = "${persianAmount(FIRST_FIGURE)} ${persianAmount(SECOND_FIGURE)}"
-        val latin = "$FIRST_FIGURE $SECOND_FIGURE"
-        assertTrue("naming $FIRST_FIGURE and $SECOND_FIGURE found nothing", historyRowMatches(weldRow, persian, null))
+        val persian = "${persianAmount(WELD_RIAL)} ${persianAmount(WELD_TOMAN)}"
+        val latin = "$WELD_RIAL $WELD_TOMAN"
+        assertTrue("naming $WELD_RIAL and $WELD_TOMAN found nothing", historyRowMatches(weldRow, persian, null))
         assertTrue(historyRowMatches(weldRow, latin, null))
         assertFalse(
             "one satisfied figure was letting the row through on its own",
@@ -209,8 +220,28 @@ class HistorySearchRowTest {
 
     @Test
     fun aSingleFigureStillFindsItsRowAfterTheSplit() {
-        assertTrue(historyRowMatches(weldRow, persianAmount(SECOND_FIGURE), null))
-        assertTrue(historyRowMatches(weldRow, "$FIRST_FIGURE", null))
+        assertTrue(historyRowMatches(weldRow, persianAmount(WELD_TOMAN), null))
+        assertTrue(historyRowMatches(weldRow, "$WELD_RIAL", null))
+    }
+
+    /**
+     * B-35, the register's own case. 148500 is a run inside 1485000 and inside 14850000, and 4000,
+     * 12000 and 34000 are runs inside `3_400_012_000` — under the substring rule every one of them
+     * answered a row whose amount is a different, larger sum.
+     */
+    @Test
+    fun aFigureInsideAnAmountIsNotThatAmount() {
+        assertFalse(
+            "148500 was answered by the row whose amounts are $TOMAN and $RIAL",
+            historyRowMatches(row, "148500", null),
+        )
+        assertFalse(historyRowMatches(row, "8500", null))
+        assertFalse(
+            "4000 was answered by the row whose amount is $WELD_RIAL",
+            historyRowMatches(weldRow, "4000", null),
+        )
+        assertFalse(historyRowMatches(weldRow, "$FIRST_FIGURE", null))
+        assertFalse(historyRowMatches(weldRow, "$SECOND_FIGURE", null))
     }
 
     /** Words and a figure in one query, asking a row that holds every part of it. */
@@ -223,7 +254,7 @@ class HistorySearchRowTest {
 
     @Test
     fun twoFiguresStillRespectTheTypeChip() {
-        val query = "${persianAmount(FIRST_FIGURE)} ${persianAmount(SECOND_FIGURE)}"
+        val query = "${persianAmount(WELD_RIAL)} ${persianAmount(WELD_TOMAN)}"
         assertTrue(historyRowMatches(weldRow, query, HistoryItemEntity.TYPE_MANUAL))
         assertFalse(historyRowMatches(weldRow, query, HistoryItemEntity.TYPE_SCAN))
     }

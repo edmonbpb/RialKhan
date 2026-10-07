@@ -1263,9 +1263,13 @@ internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilte
 }
 
 /**
- * One whitespace-separated part of a history query, satisfied on its own terms: its digits against
- * either of the row's two amounts, its runs of letters against the row's own words or note, and a
- * part that carries neither compared verbatim the way the whole query used to be.
+ * One whitespace-separated part of a history query, satisfied on its own terms: its digit run as
+ * exactly one of the row's two amounts, its runs of letters against the row's own words or note, and
+ * a part that carries neither compared verbatim the way the whole query used to be.
+ *
+ * A digit run is compared as the figure it is, never as a run sitting inside a figure. 148500 is a
+ * run inside 1485000 and inside 14850000, and a row whose amounts are those two answered a search for
+ * a sum the user never typed — in a money app the substring rule offers a wrong amount confidently.
  *
  * The digits of one part never join those of the next. They used to be taken out of the whole query
  * at once, so a query naming 12000 and 34000 asked a single amount to hold the ten-digit weld of
@@ -1277,9 +1281,9 @@ private fun historyPartMatches(item: HistoryItemEntity, part: String): Boolean {
     val digits = PersianNumberUtil.toEnglishDigits(part).filter { it.isDigit() }
     val words = historyQueryWords(part)
     if (digits.isEmpty() && words.isEmpty()) return item.holdsText(part)
-    val amountHoldsTheDigits =
-        item.rialAmount.toString().contains(digits) || item.tomanAmount.toString().contains(digits)
-    return (digits.isEmpty() || amountHoldsTheDigits) && words.all { item.holdsText(it) }
+    val amountIsThatFigure =
+        item.rialAmount.toString() == digits || item.tomanAmount.toString() == digits
+    return (digits.isEmpty() || amountIsThatFigure) && words.all { item.holdsText(it) }
 }
 
 /**
