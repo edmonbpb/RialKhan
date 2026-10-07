@@ -1,0 +1,58 @@
+# B-31 measured again with the owner's session LIVE, 2026-10-07, by the controller
+# Preconditions, each read from the device and not assumed:
+#   session: rialkhan_auth_prefs.xml -> is_logged_in=true, is_guest_mode=false, account_email=<the address the app had already recorded>
+#   network: dumpsys connectivity -> 'Active default network: 793'; ping -c 1 8.8.8.8 -> 1 received, rtt 284ms
+#   button: SettingsScreen.kt:733 enabled = driveBackupEnabled(driveAccount), and :844 defines that as a non-blank account
+#   tap delivered: ViewPostIme pointer 0 then pointer 1 in pid 11571 at 10:51:11.961 / 10:51:11.974
+#
+# Method A (instrumented, DriveSendResultTest): press through semantics, then 20 reads at 2s
+#   result: press=done, marker=none markerAny=none at every poll, end polls=20 elapsed=40673ms
+#   note: the semantics node reported bounds Rect(0,0,0,0), so method B was run to rule out a missed press
+#
+# Method B (controller, real coordinate tap on the node's own measured bounds):
+#   samples at +4s and +14s: zero new labels
+#   sample at +27s (past GoogleDriveTokenSource.kt:136 AUTHORIZE_WAIT_MS = 25000, i.e. after the timeout branch must have fired): zero new labels
+#   then scrolled down and sampled again: zero new labels
+#   the app process wrote nothing but input plumbing in that window - no token call, no network, no error
+#
+# Labels visible at the baseline:
+ارسال به Drive
+اسکن فیش
+بازیابی از Drive
+بستن پیام
+تاریخچه
+تبدیل دستی
+تنظیمات
+دستیار هوشمند
+ریال‌خوان
+سیاست حریم خصوصی
+شبکه
+شرایط استفاده
+ظاهر
+نشست گوگل با نشانی [the owner's own address -- withheld from the repository] باز است؛ فرستادن و بازیابی تنها در پوشهٔ پنهانِ همین حساب انجام می‌شود. توکنِ این پوشه پرسشِ جدایی است و تا آن گرفته نشود «ارسال به Drive» دلیلش را خودش می‌گوید.
+هوش مصنوعی
+پشتیبان‌گیری
+۴ تراکنش و ۱ تصویر به Drive فرستاده شد (حجم فایل ۴٬۴۴۳ بایت).#
+# Labels visible 27s after the press:
+ارسال به Drive
+اسکن فیش
+بازیابی از Drive
+تاریخچه
+تبدیل دستی
+تنظیمات
+حساب گوگل و Drive
+دستیار هوشمند
+ریال‌خوان
+سیاست حریم خصوصی
+شبکه
+شرایط استفاده
+ظاهر
+مبلغ‌ها، گفت‌وگو و نسخهٔ کوچکِ عکسِ هر فیش در پوشهٔ App Directory حساب شما می‌ماند. کلیدِ بازکردن هم در همان Drive نگه داشته می‌شود تا روی گوشیِ دوم بدون رمز باز شود؛ پس این رمزنگاری فایل‌ها را از دیدنِ شخصِ ثالث و از دیدنِ درِ گوگل می‌گیرد، نه از کسی که خودِ حساب Drive تو را در دست دارد. اگر می‌خواهی کلید دستِ هیچ‌کس جز تو نباشد، باید رمزِ جدا انتخاب کنی و خودت نگهش داری.&#10;سقفِ عکس‌ها ۶۰ مگابایت یا ۸۰۰ فیش است؛ وقتی پر شود عکسِ فیش‌های قدیمی‌تر پاک می‌شود و خودِ مبلغ و متن در تاریخچه می‌ماند.
+نشست گوگل با نشانی [the owner's own address -- withheld from the repository] باز است؛ فرستادن و بازیابی تنها در پوشهٔ پنهانِ همین حساب انجام می‌شود. توکنِ این پوشه پرسشِ جدایی است و تا آن گرفته نشود «ارسال به Drive» دلیلش را خودش می‌گوید.
+هوش مصنوعی
+پشتیبان‌گیری#
+# Conclusion: pressing send is silent. MainViewModel.kt:907-929 has a branch that sets an outcome for every
+# answer the token source can give (Ready/NeedsConsent/Refused/NoSession) and SettingsScreen.kt:795 renders
+# whatever backupOutcome holds, so the promise on the card is code-reachable and did not happen. Root cause
+# is NOT yet located; the next step is a JVM seam over pushBackupToDrive plus a semantics test that a
+# banner composes, because a device probe can only show the absence.

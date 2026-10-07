@@ -1,0 +1,45 @@
+# B-31 / step 01 -- DriveSendResultTest on SM-A155F, 2026-10-07, run by the controller with am instrument
+# target APK: app-debug.apk installed with -r -g at 12:32; test APK: app-debug-androidTest.apk rebuilt from the restored tree
+# DB backed up first: rial-kahn-device-backup/db-20261007-123246 (db 49152 + wal 416152 + shm 32768)
+# Row counts before and after the whole session were identical: history_items=4 chat_messages=11 receipt_media=1
+
+## instrument output
+
+com.rialkhan.app.auth.DriveSendResultTest:
+Error in theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(com.rialkhan.app.auth.DriveSendResultTest):
+java.lang.AssertionError: the bottom bar never appeared, so the gate is shut — this probe must not open a door, because the guest door ends the owner's session
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.auth.DriveSendResultTest.openBackupSection(DriveSendResultTest.kt:286)
+	at com.rialkhan.app.auth.DriveSendResultTest.theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(DriveSendResultTest.kt:220)
+
+
+Time: 21.789
+There was 1 failure:
+1) theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(com.rialkhan.app.auth.DriveSendResultTest)
+java.lang.AssertionError: the bottom bar never appeared, so the gate is shut — this probe must not open a door, because the guest door ends the owner's session
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.auth.DriveSendResultTest.openBackupSection(DriveSendResultTest.kt:286)
+	at com.rialkhan.app.auth.DriveSendResultTest.theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(DriveSendResultTest.kt:220)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+
+## logcat -d -s DriveSend:V (pulled straight from the device)
+--------- beginning of main
+10-07 10:36:18.841  8767  8781 I DriveSend: precondition failed: no "تنظیمات" tab within 20000ms; on screen: [ریال‌خوان, دستیار تبدیل ریال به تومان, برای ادامه یکی از دو در را انتخاب کنید, هیچ نشانی ایمیلی در این صفحه وارد نمی‌شود؛ درِ گوگل فقط با یک هویت تأییدشده باز می‌شود و درِ مهمان بی‌درنگ همه‌چیز را می‌گشاید., ورود با حساب گوگل, یا, ورود به عنوان مهمان, یک لمس کافی است: اسکن، تبدیل، تاریخچه و دستیار باز می‌شوند., تفاوت دو مسیر, حالت مهمان هیچ بخشی را نمی‌بندد و هیچ داده‌ای به گوگل فرستاده نمی‌شود. بارگذاری در گوگل درایو تنها چیزی است که به نشست گوگل نیاز دارد؛ تا درِ گوگل پیکربندی نشده، همان پشتیبان را با «ساخت فایل پشتیبان» در تنظیمات می‌گیرید.]
+
+## adjudication
+FAILED ON PRECONDITION, not on the bug: the run before it (AccessGateTest) calls resetSignedInState()
+(app/src/androidTest/java/com/rialkhan/app/AppStateReset.kt:18-27) which signs Firebase out and deletes
+com.google.firebase.auth.api.Store.* -- measured at 65 bytes afterwards, i.e. empty. With no session the app
+opens on the gate, so there is no Settings tab to reach and the probe refuses to tap the guest door
+because the guest door would end the owner's session. The owner's account is therefore required to close B-31.
+
+## witness that the migrated door itself works
+Tapping the Google door opened com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity
+showing 'Choose an account to continue to ریال‌خوان (آزمایش)' -- the Credential Manager route, not the legacy picker.
+Two accounts are listed, so only the owner can say which one the app must be signed in as.
