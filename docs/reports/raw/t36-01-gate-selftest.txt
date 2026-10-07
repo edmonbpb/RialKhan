@@ -1,0 +1,24 @@
+T-36 — the Persian-freshness gate has a class for the shape it was missing, and it is measured.
+
+Command (from the repo root):
+    python tools/rtl_integrity.py --selftest
+Output:
+    --- selftest: 0 failure(s)
+
+What the selftest asserts (read from `selftest()` at tools/rtl_integrity.py:114-143, not guessed):
+  four planted defects, each of which must be reported under its own rule name -
+    foreign       U+770B inside a Persian phrase (CJK)
+    indic-digits  U+0967 U+0968 inside a Persian phrase (Devanagari digits)
+    fused-script  a Persian word running straight into 'blocked' with no separator
+    zwnj-lost     U+0645 U+062A U+0646 + U+0641 U+0627 U+0631 U+0633 U+06CC  (two spaces between them, no ZWNJ) - a dropped ZWNJ rendered as a double space
+  and two legal lines that must NOT be flagged -
+    'مبلغ = 403، و ۴۸dp در `Foo.kt:12`'   (Latin number, Persian comma, dp unit, code span)
+    'Kotlin writes "\n" و این خط سالم است'  (an escape sequence inside Persian prose)
+Six checks in total; 0 failures means all four rules fired and neither legal line was flagged.
+
+Why this is the witness and not a green scan of the repo: the row's defect was that the checker
+could not see a foreign-script run inside RTL prose at all, so passing on clean text proved
+nothing - the tool's own docstring records that it 'was broken for a whole session and reported
+nothing'. Only a probe that plants the shape can show the rule still fires.
+
+Measured 2026-10-07 by the controller.

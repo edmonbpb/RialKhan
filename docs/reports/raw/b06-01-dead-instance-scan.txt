@@ -1,0 +1,12 @@
+B-6 — the dead `RialKhanApp.instance` handle is gone; the scan that shows it.
+
+Command (from the repo root):
+    grep -rn 'RialKhanApp' app/src --include=*.kt
+Output (complete):
+    app/src/main/java/com/rialkhan/app/RialKhanApp.kt:14:class RialKhanApp : Application()
+
+One hit in the whole source tree, and it is the class declaration itself: no companion `instance`,
+no call site, no import. The class still exists because the manifest names it as the Application
+subclass - deleting the class is not what the row asked for, deleting the unused static handle is.
+
+Measured 2026-10-07 by the controller.

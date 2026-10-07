@@ -1,0 +1,14 @@
+B-7 — no unreferenced font file ships any more; per-file reference counts.
+
+Command (from the repo root), for each of the ten files in app/src/main/res/font/:
+    grep -rl "<name>" app/src/main/java app/src/main/res --include=*.kt --include=*.xml \
+        | grep -v '^app/src/main/res/font/' | wc -l
+Result: every one of the ten files has exactly 1 reference outside its own res/font/ entry:
+    markazi_text_bold 1, markazi_text_medium 1, markazi_text_regular 1, markazi_text_semi_bold 1,
+    rubik_bold 1, rubik_medium 1, rubik_regular 1,
+    vazirmatn_bold 1, vazirmatn_medium 1, vazirmatn_regular 1
+Sizes on disk today: 10 files, 1,753,580 bytes total. The row's complaint was three files that no
+code named - one of them without any Persian glyphs at all - and a zero count is what the scan
+would print for such a file. None is zero.
+
+Measured 2026-10-07 by the controller.
