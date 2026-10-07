@@ -23,15 +23,31 @@ A test that has never failed proves nothing, so the rule was broken on purpose a
 
   with the break in place:
     classes 50   tests 634   failures 1   errors 0
-    the failing test:  ScrollAnchorTest.atTheTopANegativeShiftAlsoStaysPut
+    the failing test:  ScrollAnchorTest.atTheTopANonZeroShiftStaysPut
     raw output: docs/reports/raw/t26-02-break-red.txt
 
-  restored byte-identical to the pre-break file, then run again:
+  restored byte-identical to the pre-break file, then the suite task reported FROM-CACHE:
     classes 50   tests 634   failures 0   errors 0
     raw output: docs/reports/raw/t26-03-after-restore.txt
 
-One test caught it and it is the correct one: a removed guard at the top changes exactly the case
-where the offset is zero and the shift is negative. The suite count before this work was 49 classes
+One test caught it. Read from the log, not inferred: atTheTopANonZeroShiftStaysPut. A guard
+removed at the top changes the zero-offset case with a POSITIVE shift (0 + shift, which used to
+stay 0); the negative-shift case cannot detect it because (0 + -n).coerceIn(0, max) is still 0.
+A first draft of this file named the negative test instead. That draft was wrong and the log was
+right, which is the whole reason the raw file is cited rather than the summary.
+
+CORRECTIONS MADE BY THE READ-ONLY REVIEW, AND WHAT IS STILL OWED
+- The restore run reported testDebugUnitTest FROM-CACHE, so "returns 0 failures" rested on byte-
+  identity plus the cached result, not on a fresh execution. Honest, weaker than claimed.
+- Three of the eleven tests cannot fail as written: atTheTopANegativeShiftAlsoStaysPut (the
+  arithmetic above), anUnchangedHeightContributesNothing (height - previousHeight is already 0), and
+  aGrowthThenAShrinkCancelOut (a property of subtraction). They document the rule; they do not pin it.
+- ManualInputScreen.kt:177 still keeps the caller-side `if (scrollState.value > 0)` guard, so the
+  else-branch of anchoredScrollOffset is unreachable in production and its tests pin a dead path.
+- The counts 49/623 and 50/634 are not in any committed raw file; they came from the JUnit XML, which
+  is not committed. Stated here so the next reader knows where they came from.
+
+The suite count before this work was 49 classes
 and 623 tests; it is now 50 and 634, so the new file contributed 11 tests and nothing else changed
 count.
 
