@@ -89,6 +89,18 @@ class HistorySearchRowTest {
         notes = null,
     )
 
+    /** A note written with a dash, so a query of nothing but a dash has something to be held verbatim. */
+    private val dashedRow = HistoryItemEntity(
+        id = 10L,
+        rawAmount = RIAL.toString(),
+        rialAmount = RIAL,
+        tomanAmount = TOMAN,
+        tomanWords = "",
+        timestamp = 0L,
+        type = HistoryItemEntity.TYPE_MANUAL,
+        notes = "$NOTES_FA -",
+    )
+
     @Test
     fun aFigureCopiedOffTheCardFindsItsOwnRow() {
         val pasted = persianAmount(TOMAN)
@@ -154,6 +166,30 @@ class HistorySearchRowTest {
     fun aQueryOfNothingButMarksFindsNothing() {
         assertFalse(historyRowMatches(row, "٬", null))
         assertFalse(historyRowMatches(row, "…،", null))
+    }
+
+    /**
+     * B-35: a part of nothing but marks asks for no figure and no word, so it is skipped while any
+     * other part asks — «1485000 -» answers its row again. The skip is not a softening: a part that
+     * does ask and is not held still finds nothing.
+     */
+    @Test
+    fun aPartThatAsksForNothingIsSkippedNotDemanded() {
+        assertTrue("a dash was made a condition of its own", historyRowMatches(row, "$TOMAN -", null))
+        assertTrue(historyRowMatches(row, "${persianAmount(TOMAN)} -", null))
+        assertTrue(historyRowMatches(row, "${NOTES_FA.substringBefore(' ')} -", null))
+        assertFalse(historyRowMatches(row, "$TOMAN $RIAL_UNIT_FA -", null))
+    }
+
+    /**
+     * B-35 kept the verbatim comparison for the one case it belongs to: when no part asks for a figure
+     * or a word, the trimmed query as a whole is what a row has to hold literally — and a row that does
+     * hold it is answered, which a blanket rejection would not be.
+     */
+    @Test
+    fun aQueryWithNothingToAskIsStillComparedVerbatimToTheRow() {
+        assertTrue(historyRowMatches(dashedRow, "-", null))
+        assertFalse(historyRowMatches(row, "-", null))
     }
 
     /**

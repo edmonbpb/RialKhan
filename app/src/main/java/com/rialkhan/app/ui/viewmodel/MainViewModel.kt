@@ -1258,14 +1258,27 @@ internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilte
     if (query.isBlank()) return true
     val typed = query.trim()
     val parts = typed.split(' ', '\t', '\n', '\r').filter { it.isNotEmpty() }
-    if (parts.isEmpty()) return item.holdsText(typed)
-    return parts.all { historyPartMatches(item, it) }
+    val asked = parts.filter { historyPartAsksForAnything(it) }
+    if (asked.isEmpty()) return item.holdsText(typed)
+    return asked.all { historyPartMatches(item, it) }
 }
 
 /**
+ * Whether one part of a query asks for anything a row could hold: a run of digits, or a run of
+ * letters.
+ *
+ * The «-» of «1485000 -» names no figure and no word, and no row was written with it either, so as a
+ * mandatory condition it answered a query that used to find its row. It is skipped while any other
+ * part asks; only a query with nothing at all to ask is compared verbatim, marks and all.
+ */
+private fun historyPartAsksForAnything(part: String): Boolean = part.any { it.isDigit() || it.isLetter() }
+
+/**
  * One whitespace-separated part of a history query, satisfied on its own terms: its digit run as
- * exactly one of the row's two amounts, its runs of letters against the row's own words or note, and
- * a part that carries neither compared verbatim the way the whole query used to be.
+ * exactly one of the row's two amounts, and its runs of letters against the row's own words or note.
+ *
+ * [historyRowMatches] calls this only for a part that asks for something, so one of the two is never
+ * empty here, and the marks a part carries besides them are not a condition of their own.
  *
  * A digit run is compared as the figure it is, never as a run sitting inside a figure. 148500 is a
  * run inside 1485000 and inside 14850000, and a row whose amounts are those two answered a search for
@@ -1280,7 +1293,6 @@ internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilte
 private fun historyPartMatches(item: HistoryItemEntity, part: String): Boolean {
     val digits = PersianNumberUtil.toEnglishDigits(part).filter { it.isDigit() }
     val words = historyQueryWords(part)
-    if (digits.isEmpty() && words.isEmpty()) return item.holdsText(part)
     val amountIsThatFigure =
         item.rialAmount.toString() == digits || item.tomanAmount.toString() == digits
     return (digits.isEmpty() || amountIsThatFigure) && words.all { item.holdsText(it) }
