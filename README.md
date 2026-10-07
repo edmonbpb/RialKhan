@@ -45,7 +45,7 @@
 ---
 
 ## ساختار و نیازمندی‌های توسعه
-- **سیستم‌عامل هدف:** Android با `minSdk = 24`، `targetSdk = 36`، `compileSdk = 36.1` (`app/build.gradle.kts:10, 14-15`)
+- **سیستم‌عامل هدف:** Android با `minSdk = 24`، `targetSdk = 36`، `compileSdk = 36.1` (`app/build.gradle.kts:28,32,33`) و `versionName = "2.1.0"` / `versionCode = 2` (`:37-38`).
 - **زبان و رابط:** Kotlin 2.2.10، Jetpack Compose (BOM 2024.09.00)، Material 3، Room 2.7.0 با KSP، CameraX 1.5.0، ML Kit `text-recognition:16.0.1`، OkHttp 4.10.0، Gson 2.11.0
 - **ابزار بیلد:** Gradle با Kotlin DSL؛ پلاگین `com.android.application` نسخهٔ `9.1.1` و افزونهٔ `secrets` که `.env` را به `BuildConfig` می‌نگارد (`app/build.gradle.kts:1-6, 66-70`)
 - **کلید API:** `.env` (در `.gitignore`) با `GEMINI_API_KEY`؛ الگوی `AIza…` و الگوی نوین `AQ…` هر دو پذیرفته می‌شوند و کلید با Keystore مهر می‌شود (`UserApiKeyManager.kt:30-59`)
