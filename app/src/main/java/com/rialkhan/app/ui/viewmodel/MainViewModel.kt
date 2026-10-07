@@ -920,7 +920,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 source.request(DriveBackupProtocol.APP_DATA_SCOPE, activity)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
+                // B-36 — narrowed from `Throwable` to `Exception`: an `Error` (OOM, StackOverflow) is a
+                // fatal JVM condition that should reach logcat and crash the process, not be converted
+                // to a Persian string and continue. The token source already `runCatching`s inside,
+                // so the exceptions that can reach here are the `CancellationException` (rethrown above)
+                // and ordinary `IOException` / `SecurityException` — all `Exception`.
                 // A token phase that ends with no answer at all is still *said*, because the press
                 // already raised `busy` and only a published outcome lowers it again: swallowing this
                 // would leave the whole backup card disabled with nothing on screen to explain why.
