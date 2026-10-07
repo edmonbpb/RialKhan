@@ -1,14 +1,14 @@
 package com.rialkhan.app.ui.screens
 
-/**
- * T-26 — the two rules that pin the manual-converter scroll anchor, kept apart from Compose.
- *
- * The fix in the register lives inside [ManualInputScreen]'s body, where no JVM test can reach it: a
- * test could read the composable but never run it. These two functions hold the arithmetic, and only
- * the arithmetic, so the rules are exercised by ScrollAnchorTest by value instead of being trusted by
- * inspection. The screen still owns the state: the remembered height, the pending shift and the
- * scroll state itself all stay in the screen body, and nothing here remembers anything.
- */
+//
+// T-26 — the two rules that pin the manual-converter scroll anchor, kept apart from Compose.
+//
+// The fix in the register lives inside [ManualInputScreen]'s body, where no JVM test can reach it: a
+// test could read the composable but never run it. These two functions hold the arithmetic, and only
+// the arithmetic, so the rules are exercised by ScrollAnchorTest by value instead of being trusted by
+// inspection. The screen still owns the state: the remembered height, the pending shift and the
+// scroll state itself all stay in the screen body, and nothing here remembers anything.
+//
 
 /**
  * RULE A — what one re-measurement of the result cluster contributes to the pending shift.
