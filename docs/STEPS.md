@@ -58,3 +58,16 @@
 
 ## چطور دوباره بشمارید
 سطرهایِ بازِ `docs/ISSUES.md` را با `grep -n "^| [TBCA]-" docs/ISSUES.md` ببینید؛ برچسبِ `[ک]` یعنی «فقط در کد تأیید شده»، `[د]` یعنی «روی گوشی دیده شده». قدم‌های این فایل از همان سطرهایِ باز و بند‌هایِ بازِ چهار سند بیرون آمده‌اند، نه از حافظۀ نشست.
+
+**RECOUNT RECIPE, CORRECTED AND MEASURED 2026-10-08.** The `grep` above does NOT list only open rows — it lists
+every register row, and its `[TBCA]` class is Latin-only. Measured just now: it prints **80** lines, and the file
+really holds **80** id rows, of which **71** carry a ✅ and **9** are open. So using that command as an open-row
+list overstates by nine. Two commands that were run here and agree with each other:
+
+- `python tools/witness_audit.py docs/STEPS.md docs/ISSUES.md` → prints `closed rows 71`, `open rows 9`, plus the
+  witness counts, and fails (exit 1) if any closed row cites a file or test class that is not on disk.
+- counting id rows whose first cell lacks a ✅ → `80 total, 71 closed, 9 open`.
+
+For this ledger's own table, count rows whose first cell holds a two-digit id: **25 rows, 10 closed, 15 open**,
+and the summary sentence at the top of the file must equal that recount — it is derived from the table, not
+remembered. Anything that does not have a row here is written نامعلوم, never invented.
