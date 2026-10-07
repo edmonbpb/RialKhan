@@ -1204,20 +1204,44 @@ internal fun persianMoneyFa(value: Long): String = PersianNumberUtil.toPersianAm
  * A pasted amount is compared as digits. Until now the query was only glyph-translated, so the
  * grouping mark of «۱٬۴۸۵٬۰۰۰» — a figure the user can copy straight off the card — was matched
  * against a stored `rialAmount` that carries no mark at all, and searching for the number on the
- * screen found nothing. Words and notes still match verbatim, because there the punctuation is part
- * of what was typed.
+ * screen found nothing. Words and notes are still compared as typed — the glyph translation never
+ * touches them — because there the punctuation is part of what was written.
+ *
+ * The parts of a query are ANDed, never ORed: a row answers a query only when it holds *every* part
+ * of it — the digits in one of its two amounts, and each run of letters in its own words or its own
+ * note. A query whose figure matches was used to let the row through however different its text
+ * was, and in a money app a wrong amount offered as a search result is a wrong answer, not a close
+ * one. Two things follow from the same rule and are pinned by the tests: a query that carries
+ * neither digits nor letters has no parts to satisfy, so it is compared verbatim and finds nothing
+ * unless a row literally holds it; and a run of letters ends at a digit, so «b9probe» asks for «b»
+ * and «probe» and a note is read as the characters typed into it, never as «bprobe».
  */
 internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilter: String?): Boolean {
     if (typeFilter != null && item.type != typeFilter) return false
     if (query.isBlank()) return true
-    val digits = PersianNumberUtil.toEnglishDigits(query.trim()).filter { it.isDigit() }
-    return (
-        digits.isNotEmpty() &&
-            (item.rialAmount.toString().contains(digits) || item.tomanAmount.toString().contains(digits))
-        ) ||
-        item.tomanWords.contains(query, ignoreCase = true) ||
-        (item.notes?.contains(query, ignoreCase = true) == true)
+    val typed = query.trim()
+    val digits = PersianNumberUtil.toEnglishDigits(typed).filter { it.isDigit() }
+    val words = historyQueryWords(typed)
+    if (digits.isEmpty() && words.isEmpty()) return item.holdsText(typed)
+    val amountHoldsTheDigits =
+        item.rialAmount.toString().contains(digits) || item.tomanAmount.toString().contains(digits)
+    return (digits.isEmpty() || amountHoldsTheDigits) && words.all { item.holdsText(it) }
 }
+
+/**
+ * The runs of letters a history query asks for, in the order the user typed them.
+ *
+ * Anything that is not a letter ends a run and never joins two of them, so the digits of «b9probe»
+ * split it into «b» and «probe» rather than welding the letters into «bprobe» — a note is searched
+ * as the characters it was written with.
+ */
+internal fun historyQueryWords(query: String): List<String> = buildString {
+    for (ch in query) append(if (ch.isLetter()) ch else ' ')
+}.split(' ').filter { it.isNotEmpty() }
+
+/** One word of a query against the row's own text: the words it was stored with, or its note. */
+private fun HistoryItemEntity.holdsText(word: String): Boolean =
+    tomanWords.contains(word, ignoreCase = true) || notes?.contains(word, ignoreCase = true) == true
 
 /**
  * B-3 — one exported history row, pure and Android-free so a plain JVM test can pin *which* columns
