@@ -1,0 +1,24 @@
+# B-15 / B-16 re-measured on SM-A155F from the accessibility tree (host mtime of cur.xml: 13:13:55).
+# The build under test is app-debug.apk installed at 12:32 from the tree at commit 39c6adf.
+# Banner text lifted from the dump, not retyped:
+
+    ۴ تراکنش و ۱ تصویر به Drive فرستاده شد (حجم فایل ۴٬۴۴۳ بایت).
+
+# Counted over that exact string:
+    Persian digits (U+06F0..U+06F9)        6
+    ASCII digits (0-9)                     0
+    Persian thousands separator (U+066C)   1
+    Latin comma                            0
+    Latin full stop                        1
+
+# Every character above U+0600 plus any ASCII digit, with its code point:
+    ۴=U+06F4 ت=U+062A ر=U+0631 ا=U+0627 ک=U+06A9 ن=U+0646 ش=U+0634 و=U+0648 ۱=U+06F1 ت=U+062A ص=U+0635 و=U+0648 ی=U+06CC ر=U+0631 ب=U+0628 ه=U+0647 ف=U+0641 ر=U+0631 س=U+0633 ت=U+062A ا=U+0627 د=U+062F ه=U+0647 ش=U+0634 د=U+062F ح=U+062D ج=U+062C م=U+0645 ف=U+0641 ا=U+0627 ی=U+06CC ل=U+0644 ۴=U+06F4 ٬=U+066C ۴=U+06F4 ۴=U+06F4 ۳=U+06F3 ب=U+0628 ا=U+0627 ی=U+06CC ت=U+062A
+
+# Verdict:
+#   B-15: the sync-result banner is written with Persian figures on the phone, so the row keeps its
+#         closing and now carries a citable witness of its own.
+#   B-16: the tail note in the B-15 row claimed the thousands separator was still a Latin comma. Measured
+#         here it is U+066C, one occurrence, zero Latin commas -- that note is superseded, and the only
+#         Latin punctuation left in the line is the full stop and the file-size parentheses, which the row
+#         says were kept Latin on purpose.
+# The code path that produces it is SettingsScreen.kt:884-901 (describe()), which the B-15 row already names.
