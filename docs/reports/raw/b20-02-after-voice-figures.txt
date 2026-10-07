@@ -16,5 +16,5 @@ and the digits became U+06F0-U+06F9, which is what the rest of the app already d
 
 Instrumented suite on this same install: OK (9 tests) in 41.4s, run with am instrument.
 The suite wipes the owner's session on purpose; one tap on the Google door restored it
-(is_logged_in=true, is_guest_mode=false, account_email=sbedmon1@gmail.com) and the four history rows
+(is_logged_in=true, is_guest_mode=false, account_email=[the owner's own address -- withheld from the repository]) and the four history rows
 are still four. Database copied before the install: pre-b19/pre-b20.tar.

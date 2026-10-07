@@ -31,7 +31,7 @@ Cost of the run, stated plainly: the instrumented suite resets the signed-in sta
 (AppStateReset.kt deletes `rialkhan_auth_prefs`, the Firebase store files and the gms signin prefs), so
 the owner's session drops behind the app's own gate. One tap on «ورود با حساب گوگل» restored it — the
 picker did not even appear — and the prefs now read `is_logged_in=true`, `is_guest_mode=false`,
-`account_email=sbedmon1@gmail.com`.
+`account_email=[the owner's own address -- withheld from the repository]`.
 
 NOT measured this round: the OCR candidate chip itself. It is drawn only after a live receipt scan,
 which needs the camera and the owner holding a paper; the chip is therefore pinned by the JVM case
