@@ -1,0 +1,71 @@
+# B-35 — آیتم ۱۳ قرارداد، قدم ۰۲ دفترچۀ قدم‌ها: رقمِ جست‌وجو باید خودِ مبلغ باشد، نه چیزی داخلِ مبلغ
+
+تاریخ: ۲۰۲۶-۱۰-۰۷   |   اجراکننده: کنترلر (بیلد و آزمون دستِ خودش)
+دستگاه: هیچ. همه‌ی اندازه‌گیری روی JVM است و `androidTest` فقط کامپایل شد.
+
+## چه عوض شد
+
+چهار کامیت روی شاخۀ `worktree-agent-general-purpose-59f6b12e` (چکاوتِ جدا، همان‌طور که مالک خواسته):
+
+- `6e087a5` — `MainViewModel.kt:1300-1301`: `contains` رفت و جایش تطبیقِ کاملِ عدد نشست:
+  `item.rialAmount.toString() == digits || item.tomanAmount.toString() == digits`. تبدیلِ ارقامِ فارسی
+  و زدودنِ نشانهٔ هزارگان پیش از آن می‌ماند، پس چیزی که از کارت کپی می‌شود هنوز کار می‌کند.
+- `05df2c9` — قسمتِ بی‌رقم‌وبی‌حروف دیگر شرط نیست: `historyPartAsksForAnything` (:1278)
+  آن را وقتی که دستِ‌کمِ یک قسمتِ دیگر چیزی می‌خواهد کنار می‌گذارد؛ اگر هیچ قسمتی چیزی نخواهد،
+  همان پرسشِ trim‌شده کلمه‌به‌کلمه مقایسه می‌شود (رفتاری که B-34 سنجیده بود حفظ شد). شاخۀ
+  غیرقابل‌رسیدنِ `parts.isEmpty()` هم حذف شد.
+- `5ed3c88` — قرص‌ضدِ «یک رقم کافی نیست» با رقمی نوشته شد که واقعاً داخلِ ستونِ ریالِ ردیف است.
+- `cf4eff3` (کنترلر) — `HistoryPersistenceTest.kt`: دو پروبِ گوشی یادداشتِ خودِ‌شان را در
+  جعبۀ جست‌وجو تایپ می‌کردند و «b9probe» حالا یعنی «ردیفی با مبلغِ ۹ بده»، پس ردیفِ خودشان را
+  فیلتر می‌کردند. متنِ جست‌وجو به حروفِ همان یادداشت عوض شد (`SEARCH_PROBE` / `SEARCH_FILTER`)؛
+  آنچه در جدول ذخیره می‌شود همان «b9probe» می‌ماند.
+
+## یک آزمونِ خرابِ خودِ تحویل، که کنترلر پیدا کرد
+
+`twoFiguresNamedByOneQueryAreEachSatisfiedOnTheirOwn` می‌خواست رقمِ ردِشده چیزی «داخلِ ستون» باشد،
+ولی `WELD_RIAL / 10L` دقیقاً ستونِ تومانِ همان ردیف است (`340001200` همان `WELD_TOMAN`)؛ یعنی آن
+`assertFalse` با هر پیاده‌سازیِ درستی قرمز می‌شد. نخستین اجرایِ کاملِ این تحویل همین را قرمز کرد:
+`classes 48 tests 615 failures 1` — `the row's own figure let a run inside its other column through`.
+رقمِ ردِشده به `400012000` عوض شد (بدونِ رقمِ اوّلِ ستونِ ریال): داخلِ آن ستون هست، مبلغِ هیچ‌یکِ دو
+ستون نیست، و زیرِ قاعدهٔ کهنه قرمز می‌شود. این تصحیح را کنترلر نوشت چون دو سطر، تک‌فایل بود.
+
+## قرمزکردنِ عمدی ۲ بار، روی کدِ تولیدی
+
+حملهٔ آ — قاعدهٔ زیررشته برگردانده شد (`== digits` به `.contains(digits)`):
+
+```
+ATTACK-A tests ۲۲ failures ۳
+  FAIL twoFiguresNamedByOneQueryAreEachSatisfiedOnTheirOwn
+  FAIL aFigureInsideAnAmountIsNotThatAmount
+  FAIL aLatinNoteCodeIsSplitAtItsDigitAndOnlyItsLettersFindItsRow
+```
+
+حملهٔ ب — قسمتِ تنها-نشانه‌دار دوباره شرطِ اجباری شد (`val asked = parts` + `return item.holdsText(part)`):
+
+```
+ATTACK-B tests ۲۲ failures ۱
+  FAIL aPartThatAsksForNothingIsSkippedNotDemanded | a dash was made a condition of its own
+```
+
+هر دو حمله روی `MainViewModel.kt` و با `--tests com.rialkhan.app.ui.viewmodel.HistorySearchRowTest`.
+
+## برگرداندن و سبز
+
+```
+RESTORE IDENTICAL
+e177618608d1b3ff87f21241a5fd9df6ef00286eaee89c9e158cd2082bd70e7d  MainViewModel.kt
+BUILD SUCCESSFUL in 1m 57s
+GREEN classes ۴۸ tests ۶۱۵ failures ۰ errors ۰
+```
+
+`compileDebugAndroidTestKotlin` هم در همان اجرا سبز شد (۴۲ تسک)، پس `HistoryPersistenceTest` با
+متغیرهایِ تازه می‌سازد — ولی **اجرا نشد**.
+
+## چه چیزی این شاهد ثابت نمی‌کند
+
+- **جست‌وجو روی گوشیِ مالک دوبار دیده نشد.** دو پروبِ `HistoryPersistenceTest` از این تغییر به‌بعد
+  باید اجرا شوند؛ اجراکردنشان `resetSignedInState()` را صدا می‌زند، یعنی نشستِ گوگلِ مالک را پاک
+  می‌کند (سطرِ B-32)، پس با کپیِ دیتابیس و با تصمیمِ او انجام می‌شود.
+- **چسباندنِ عدد با صفرِ آغازین دیگر نمی‌یابد** (`01485000` ≠ `1485000`). این پیامدِ قاعدهٔ «خودِ مبلغ»
+  است؛ حروفِ پرسش سرِ جای خود کار می‌کنند و ردیفِ بدونِ آن رقمِ دراز پیدا نمی‌شود.
+- شمارشِ مجموعه ۴۸ کلاس و ۶۱۵ تست است (سه مورد بیشتر از ۶۱۲ پیشِ این تحویل).
