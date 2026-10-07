@@ -512,6 +512,84 @@ class ReceiptVisionScannerTest {
         assertTrue(reading.amountMayBeToman)
     }
 
+    // ---- ۸ب: شمارشِ رقیب و شاهدِ خام، همان‌طور که کاربر می‌خواند -------------------------------
+
+    /**
+     * B-27 — شمارشِ عددهای رقیب از قیفِ نمایشی می‌گذرد.
+     *
+     * این سطر از `limitationsFa` به `LimitationsPanel` در `ScanScreen.kt:651-652` می‌رسد، پس رقمِ آن
+     * چیزی است که کاربر روی صفحه می‌بیند. `rivals` یک `Int` خام بود، یعنی «3 عدد دیگر» در پیغامی
+     * که بقیه‌اش فارسی است، با رقمِ لاتین چاپ می‌شد.
+     */
+    @Test
+    fun theRivalCountIsWrittenInTheSameGlyphsAsTheAmount() {
+        val rival = OcrCandidate(amount = 20_000L, formattedText = "20,000", confidence = 70)
+        val scan = OcrResult(
+            primaryCandidate = OcrCandidate(amount = 2_500_000L, formattedText = "2,500,000", confidence = 90),
+            alternatives = List(3) { rival },
+            rawText = "فاکتور",
+        )
+
+        val line = assertRecognised(ReceiptVisionScanner.localReadingFrom(scan)).limitationsFa
+            .single { it.contains("قطعی نیست") }
+
+        assertTrue("شمارش از قیف نگذشته -> $line", line.contains(PersianNumberUtil.toPersianAmount(3L)))
+        assertFalse("رقمِ لاتین در جملهٔ فارسی مانده -> $line", line.any { it in '0'..'9' })
+        assertEquals("قیف باید سه را با رقمِ فارسی بنویسد", "\u06F3", PersianNumberUtil.toPersianAmount(3L))
+    }
+
+    /** شمارشِ دورقمی هم از همان قیف می‌گذرد؛ اگر نگذرد، سطر دو جور رقم کنار هم می‌گیرد. */
+    @Test
+    fun aTwoDigitRivalCountIsNotLeftInLatinFiguresEither() {
+        val rival = OcrCandidate(amount = 20_000L, formattedText = "20,000", confidence = 70)
+        val scan = OcrResult(
+            primaryCandidate = OcrCandidate(amount = 2_500_000L, formattedText = "2,500,000", confidence = 90),
+            alternatives = List(12) { rival },
+            rawText = "فاکتور",
+        )
+
+        val line = assertRecognised(ReceiptVisionScanner.localReadingFrom(scan)).limitationsFa
+            .single { it.contains("قطعی نیست") }
+
+        assertTrue("دورقمیِ شمارش از قیف نگذشته -> $line", line.contains(PersianNumberUtil.toPersianAmount(12L)))
+        assertFalse("رقمِ لاتین در جملهٔ فارسی مانده -> $line", line.any { it in '0'..'9' })
+    }
+
+    /** شاخهٔ بی‌رقیب هیچ سطرِ ابهامی نمی‌سازد؛ شمارشِ صفر، «صفر عدد دیگر» نیست. */
+    @Test
+    fun anUncontestedLocalReadBuildsNoRivalLine() {
+        val scan = OcrResult(
+            primaryCandidate = OcrCandidate(amount = 2_500_000L, formattedText = "2,500,000", confidence = 90),
+            rawText = "فاکتور",
+        )
+        val reading = assertRecognised(ReceiptVisionScanner.localReadingFrom(scan))
+
+        assertEquals(0, reading.alternativeNumberCount)
+        assertFalse(reading.limitationsFa.any { it.contains("قطعی نیست") })
+    }
+
+    /**
+     * B-27 — شاهدِ خامِ سیستم می‌ماند، ولی بندِ فارسی را نمی‌شکافد.
+     *
+     * خودِ `fallbackToLocal` این رشته را می‌سازد و به یک `Bitmap` و یک فراخوانیِ معلق نیاز دارد، پس
+     * روی JVM باز نیست؛ اینجا همان شکلِ جمله پین می‌شود: یک جملهٔ فارسیِ یکپارچه، و متنِ انگلیسیِ
+     * جدا و داخل پرانتز پس از آن. نه متنِ موتور حذف می‌شود نه چیزی به‌جای آن نوشته می‌شود — آن تنها
+     * چیزی است که می‌گوید چه افتاد.
+     */
+    @Test
+    fun theLocalEngineFailureKeepsTheRawWitnessInItsOwnParentheses() {
+        val english = "ML Kit model download failed: connection closed"
+        val shown = ReceiptVisionScanner.localEngineFailureFa(english)
+
+        assertTrue("شاهدِ خام دست‌نخورده نمانده -> $shown", shown.contains(english))
+        assertTrue("پاسخ با پرانتز بسته نمی‌شود -> $shown", shown.endsWith(")"))
+        val persianClause = shown.substringBefore('(')
+        assertFalse(
+            "واژهٔ انگلیسی وسطِ بندِ فارسی نشسته -> $persianClause",
+            persianClause.any { it.isLetter() && it.code < 0x0080 },
+        )
+    }
+
     // ---- ۹: پرامپت، قرارداد SPEC §2.1 بند ۲ و ۳ را می‌برد ------------------------------------
 
     @Test

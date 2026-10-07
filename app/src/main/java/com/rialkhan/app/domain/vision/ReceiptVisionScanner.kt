@@ -129,7 +129,7 @@ class ReceiptVisionScanner(
         } catch (error: Exception) {
             VisionScanResult.NoAmountFound(
                 engine = ReadingEngine.LocalMlKit,
-                detailFa = "موتور محلی هم به نتیجه نرسید: ${error.localizedMessage ?: error.message ?: "بدون جزئیات"}",
+                detailFa = localEngineFailureFa(error.localizedMessage ?: error.message ?: "بدون جزئیات"),
             )
         }
 
@@ -231,6 +231,17 @@ class ReceiptVisionScanner(
             "موتور محلی تنها گروه‌های رقم ASCII را از تصویر برمی‌دارد، پس مبلغ ممکن است شمارهٔ پیگیری یا عدد دیگری باشد نه مبلغ تراکنش.",
             "این خروجی باید با برچسب «دادهٔ محدود — موتور آفلاین» نمایش یابد، نه به‌عنوان OCR دقیق فارسی.",
         )
+
+        /**
+         * جملهٔ شکستِ موتور محلی: یک جملهٔ فارسیِ پایدار، و پس از آن شاهدِ خامِ سیستم، جدا و داخل
+         * پرانتز — همان شکلی که `GeminiClient` برای خطای مسیر می‌زند.
+         *
+         * متنِ انگلیسیِ موتور نه حذف می‌شود نه ترجمه؛ تنها چیزی است که می‌گوید چه افتاد. اما وسطِ
+         * جملهٔ فارسی نمی‌نشیند، چون صفحه‌خوان وسطِ یک بند زبان را عوض می‌کند و کاربر به‌جای
+         * توضیح، چند واژهٔ بی‌ترجمه را تمامِ پاسخ می‌بیند.
+         */
+        internal fun localEngineFailureFa(rawDetail: String): String =
+            "موتور محلی هم به نتیجه نرسید ($rawDetail)"
 
         /** دلیل هر رد شدنِ بینایی ماشین، به فارسی؛ تا هیچ شکستی به موفقیت خالی بدل نشود. */
         val UNAVAILABLE_MESSAGES_FA: Map<VisionUnavailableReason, String> = mapOf(
@@ -493,7 +504,7 @@ class ReceiptVisionScanner(
             val rivals = ocrResult.alternatives.size
             val limitations = LOCAL_ENGINE_LIMITATIONS_FA.toMutableList()
             if (rivals > 0) {
-                limitations += "موتور محلی علاوه بر مبلغ منتخب به $rivals عدد دیگر هم رسید؛ انتخاب یکی از آن‌ها قطعی نیست."
+                limitations += "موتور محلی علاوه بر مبلغ منتخب به ${PersianNumberUtil.toPersianAmount(rivals.toLong())} عدد دیگر هم رسید؛ انتخاب یکی از آن‌ها قطعی نیست."
             }
 
             val unitFa = primary.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
