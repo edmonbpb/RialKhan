@@ -1,0 +1,57 @@
+B-33 — is there any way to revoke an OAuth grant from the API this app migrated to?
+Measured 2026-10-07 by the controller, on the workstation, with no device and no account.
+
+WHY THIS WAS MEASURED
+The register row proposed the smallest honest work as: "do the revoke through Credential Manager
+(or Identity.getAuthorizationClient(...).revoke where the token was taken)". That sentence names an
+API. Nobody had checked the API exists. This file is the check.
+
+HOW
+Each artifact was pulled from the Gradle module cache, its classes.jar extracted, and every
+non-inner class listed by `jar tf` was fed to `javap` (all class names in one invocation, so the
+listing is the public signature rather than a name guess).
+
+MEASURED
+  com.google.android.gms:play-services-auth:21.1.1
+    125 non-inner classes listed; javap resolved 79, could not resolve 46.
+    revoke appears in exactly three:
+      com.google.android.gms.auth.api.signin.GoogleSignInApi
+      com.google.android.gms.auth.api.signin.GoogleSignInClient
+      com.google.android.gms.auth.api.signin.internal.zbd
+    All three belong to the legacy sign-in client this app moved away from.
+
+  com.google.android.gms:play-services-auth-base:18.0.10
+    310 non-inner classes listed; javap resolved 310. revoke appears in NONE of them.
+
+  androidx.credentials:credentials:1.5.0
+    156 non-inner classes listed; javap resolved all. revoke appears in NONE of them.
+
+  androidx.credentials:credentials-play-services-auth:1.5.0
+    15 non-inner classes listed; javap resolved all. revoke appears in NONE of them.
+
+  The modern identity client, read directly and in full:
+    $ javap -cp play-services-auth-21.1.1.jar \
+        com.google.android.gms.auth.api.identity.AuthorizationClient
+    public interface AuthorizationClient extends HasApiKey<...> {
+      AuthorizationResult getAuthorizationResultFromIntent(Intent) throws ApiException;
+      Task<AuthorizationResult> authorize(AuthorizationRequest);
+    }
+    Two methods. No revoke, no cache clear, no sign-out.
+
+WHAT THIS DOES NOT CLAIM
+- The 46 classes javap could not resolve in play-services-auth are all in the obfuscated
+  com.google.android.gms.internal.auth-api.zb* package. They were NOT read. No claim is made about
+  them, in either direction.
+- No claim is made about any other artifact on the classpath. Only the four above were measured.
+- No claim is made that revocation is impossible in general. It is possible over raw HTTPS to
+  Google's token endpoint; that is not an SDK call and it was not built or tested here.
+
+CONCLUSION
+The register row asks for a method that does not exist in the API the app migrated to. The legacy
+GoogleSignIn.revokeAccess() is the only revoke in the four artifacts measured, which is why
+GoogleSignInLauncher.kt still keeps it and why CredentialManagerClearStateTest pins that it
+stays. The row therefore cannot be closed by writing the proposed change.
+
+WHAT B-33 STILL OWNS
+The code question is answered above. What remains is the witness no code can supply: on the
+handset, sign out and confirm Drive actually answers 403 afterwards. That needs the device.
