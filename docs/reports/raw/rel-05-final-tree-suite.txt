@@ -92,7 +92,7 @@ xml files: 50 (one per test class)
 tests=634 failures=0 errors=0 skipped=0  -> passed=634
 all 50 files written inside 0.088 s (21:35:51.617Z .. 21:35:51.705Z), so every result is from this run and none is stale
 console line: "33 actionable tasks: 33 executed" -- --rerun-tasks, nothing served from cache
-longest class seen in the XML: com.rialkhan.app.PersianNumberUtilScaleTest tests=30
+largest class by test count: ReceiptVisionScannerTest 52, then GeminiProbeHonestyTest 31, PersianNumberUtilScaleTest 30, ReceiptOcrProcessorTest 30, GoogleDriveSyncRequestTest 28 (an earlier draft of this file named PersianNumberUtilScaleTest as the longest; that was read off a five-row sample instead of the full ranking and was wrong)
 newest class present: com.rialkhan.app.ui.screens.ScrollAnchorTest tests=11 failures=0
 meaning: this is the green baseline of the final tree. Any commit after this point makes the
 release build in rel-02/rel-03 stale and the build must be repeated from the new tree.
