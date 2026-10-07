@@ -24,8 +24,11 @@ import org.junit.Test
  * `driveSendStateFor` is the rule that closes it, and these tests ask the register's three questions
  * of it: is a press visible before the token answers, does every branch that ends the send give the
  * buttons back, and does a token phase without a token leave a reason to read. The first and the last
- * are also asked of the production source itself, because no value assertion can see the ORDER of two
- * statements — and order is exactly what this row is about. The instrument is the one
+ * are also asked of the production source itself: a value assertion reads the state the flag ended
+ * up in, not the sequence of writes that produced it. A collector on a `combine` of the two flows
+ * could tell the orders apart — the wrong one publishes `busy=false` while the outcome is still
+ * null — so the source check is a deliberate choice, not a proof that no value test could have seen
+ * the order. The instrument is the one
  * `PersianGroupingSeparatorTest.noDisplaySourceRestatesTheGroupingRule` already uses here.
  *
  * No Persian is typed in this file: the sentences are the ones the production code declares, imported
@@ -171,8 +174,10 @@ class DriveSendBusyStateTest {
     /**
      * B-36 — if the engine throws (a socket dies, Gson returns the wrong shape, a file read fails),
      * the card must still recover: the flag drops, a Failed outcome is published, and the next press
-     * starts clean. This stays a source check because ORDER is what the row is about, and it now
-     * follows the rule to where the rule lives:
+     * starts clean. A `combine` collector would separate the two orders  the wrong one publishes
+     * `busy=false` with a null outcome  so a value test could have done this; it stays a source
+     * check because ORDER is what the row is about, and it now follows the rule to where the rule
+     * lives:
      *  - [backupOutcomeOf] calls the engine inside a `try` and turns a throw into
      *    `SyncOutcome.Failed`, so the card has a reason to show;
      *  - `runBackup` takes its outcome from that seam and lowers the flag AFTER the call, so the

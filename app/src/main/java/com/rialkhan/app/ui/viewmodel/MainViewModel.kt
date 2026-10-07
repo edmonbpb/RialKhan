@@ -1443,8 +1443,12 @@ internal fun driveSendStateFor(phase: DriveSendPhase): DriveSendState = when (ph
  * executed. The catch lives here so the flag release stays below the call in `runBackup`, and so
  * a plain JVM test can call this function and watch what a throwing engine actually produces.
  *
- * Cancellation is deliberately not caught here: it is a coroutine being torn down, not a backup
- * that failed, so it keeps unwinding and takes the flag with it on purpose.
+ * Cancellation is deliberately not caught here, and the flag going down with it is not a leak. The
+ * only cancellation that can reach this is `viewModelScope` dying: AndroidX cancels it in
+ * `onCleared` and nothing else does, `runBackup` keeps no [Job] to cancel by hand, and the engine's
+ * one deadline is `withTimeoutOrNull`, which answers null instead of throwing. By then the
+ * ViewModel is being destroyed and nobody collects `isBackupBusy`; the flag is a per-instance flow
+ * that reads false again on the next ViewModel.
  */
 internal suspend fun backupOutcomeOf(action: suspend () -> SyncOutcome): SyncOutcome {
     return try {
