@@ -175,7 +175,7 @@ fun ManualInputScreen(
             // viewport to compensate for, and pushing them down would be a jump of its own.
             if (scrollState.value > 0) {
                 scrollState.animateScrollTo(
-                    (scrollState.value + shift).coerceIn(0, scrollState.maxValue)
+                    anchoredScrollOffset(scrollState.value, shift, scrollState.maxValue)
                 )
             }
         }
@@ -330,9 +330,7 @@ fun ManualInputScreen(
                     .onSizeChanged { size ->
                         val previousHeight = clusterHeightPx[0]
                         clusterHeightPx[0] = size.height
-                        if (previousHeight >= 0 && size.height != previousHeight) {
-                            clusterShift.intValue += size.height - previousHeight
-                        }
+                        clusterShift.intValue += scrollAnchorShift(previousHeight, size.height)
                     },
             ) {
                 // DEFECT 1 (PRD.md §4.2 «live conversion») — the result cluster is composed here,
