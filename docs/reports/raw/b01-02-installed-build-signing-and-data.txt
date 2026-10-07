@@ -1,0 +1,70 @@
+What the handset's RELEASE package really holds, and what installing the signed 2.1.0 would cost.
+Measured 2026-10-08 (host UTC 2026-10-07T23:53-23:55) by the controller over adb, READ-ONLY.
+No install, no uninstall, no clear-data, no tap. The UFI modem 6517e41c was not touched.
+Serial pinned for this run: R58X30GS9QJ (SM_A155F), confirmed by `adb devices -l` in the same window.
+
+COMMANDS AND RAW OUTPUT
+  $ adb -s R58X30GS9QJ shell pm path com.rialkhan.app
+    package:/data/app/~~tdG-N09Rn8Se3btZu2GZNQ==/com.rialkhan.app-Xri0lKBpGGZmlWu5OT2R8A==/base.apk
+
+  $ adb -s R58X30GS9QJ pull ".../base.apk"  ->  1 file pulled, 0 skipped. 64,702,544 bytes in 2.606s
+    sha256 of the pulled installed build: 709ff0ab12abaa5b41e897636a38bb51152dadd3cc90a6f05761d128ff8a8f13
+
+  $ apksigner.bat verify --print-certs C:\tmp\installed_2_0_0.apk        (exit 0)
+    Signer #1 certificate DN: CN=Android Debug, O=Android, C=US
+    Signer #1 certificate SHA-1 digest:   1d84956c1b348ba0e172767227b22f11126c5ec6
+    Signer #1 certificate SHA-256 digest: 80aac0ed457f949164fd1328644eaae622e179ae3e2c80c6e94432339b700f0e
+
+  our signed release artefact, for comparison (docs/reports/raw/rel-09-signed-release-reverify.txt):
+    app/build/outputs/apk/release/app-release.apk   59,506,669 bytes
+    sha256 7bffc85d77f04b782b890d13c88dbc3915ca3cf75dfa86c7e25fa0caa95aef50
+    Signer #1 certificate DN: CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+    Signer #1 certificate SHA-1 digest:   d2e86722162ebc85898366a6ac595aa243b6ee63
+
+  $ adb -s R58X30GS9QJ shell run-as com.rialkhan.app ls -l /data/data/com.rialkhan.app/shared_prefs
+    total 8
+    -rw-rw---- 1 u0_a384 u0_a384 108 2026-10-04 21:36 android.app.ActivityThread.IDS.xml
+    -rw-rw---- 1 u0_a384 u0_a384 213 2026-10-04 21:37 rialkhan_auth_prefs.xml
+  $ adb -s R58X30GS9QJ shell run-as com.rialkhan.app ls -l /data/data/com.rialkhan.app/databases
+    ls: /data/data/com.rialkhan.app/databases: No such file or directory
+  $ adb -s R58X30GS9QJ shell run-as com.rialkhan.app.rkdev ls -l /data/data/com.rialkhan.app.rkdev/databases
+    total 492
+    -rw-rw---- 1 u0_a1094 u0_a1094  49152 2026-10-07 10:40 rialkhan.db
+    -rw-rw---- 1 u0_a1094 u0_a1094  32768 2026-10-07 17:59 rialkhan.db-shm
+    -rw-rw---- 1 u0_a1094 u0_a1094 420272 2026-10-07 17:59 rialkhan.db-wal
+
+WHAT THIS SETTLES, AND ONE THING IT RETRACTS
+
+1. THE SIGNING KEYS DIFFER, SO STEP 26 IS NOT AN UPDATE INSTALL.
+   The build on the phone is signed by the Android Studio DEBUG key (CN=Android Debug, SHA-1 1d84956c...);
+   ours is the upload key (CN=RialKhan, SHA-1 d2e86722...). Android refuses a signature mismatch with
+   INSTALL_FAILED_UPDATE_INCOMPATIBLE, so `adb install -r` of app-release.apk over com.rialkhan.app cannot
+   succeed. The only route is uninstall-then-install. That is a change of plan, not a change of blocker:
+   step 26 was already waiting on the owner's yes.
+
+2. RETRACTION of the warning I gave the owner ("this install is irreversible because no 2.0.0 artefact
+   exists on disk and their data would go"). Both halves were wrong or over-stated, and the measurement
+   above is what says so:
+   - a 2.0.0 artefact DOES exist again: it was pulled off the handset, sha256 709ff0ab..., so the previous
+     build can be put back, which is what an irreversible action would not allow.
+   - the release package holds NO DATABASE at all - the databases/ directory does not exist - so an
+     uninstall of com.rialkhan.app deletes no conversion history, because there is none on that package.
+   What an uninstall really removes is listed above and is small: the two shared_prefs files, one of which
+   is the app's own login-state record (rialkhan_auth_prefs.xml). The cost is therefore "sign in once
+   again in the release app", not "lose your data". The Google account on the phone is not touched, and
+   the test data lives on the SEPARATE dev package (com.rialkhan.app.rkdev), which step 26 does not install
+   over and does not uninstall.
+
+3. ATTRIBUTION FIX for docs/reports/raw/step03-05-device-state.txt item 2. That file inferred that the
+   owner's session "is gone" because rialkhan_auth_prefs.xml was missing from the DEV package's shared_prefs.
+   The listing above shows the file is present and untouched on the RELEASE package, dated 2026-10-04 21:37,
+   and b31-04 - which read `is_logged_in=true` from it - never names which package it looked in. So the
+   session never vanished; the two packages have separate data directories and the dev build never had a
+   session file of its own. The blocker of steps 03/04/05 is unchanged in substance (the dev build has no
+   signed-in account, so the Drive probe refuses at its own access gate) but the REASON is now correct:
+   nothing was lost, the dev variant simply was never signed in.
+
+WHERE THE ONE COPY OF THE OLD BUILD SITS: C:\tmp\installed_2_0_0.apk, a temp directory on this machine,
+recreated only by the pull command above. It is not inside the repository (64 MB binary, and the repo must
+not carry a build signed by someone else's debug key). If it should be kept durably, that is the owner's
+call and their choice of location.

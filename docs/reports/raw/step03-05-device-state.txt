@@ -36,6 +36,13 @@ WHAT THESE NUMBERS CHANGE
    stored owner session that made that measurement possible is gone. The one remaining blocker of
    steps 03/04/05 is therefore exactly one thing: the owner signs in once in the dev build.
    Nothing in this run attempted to read or restore a credential; only the file NAME was listed.
+   >>> CORRECTED 2026-10-08, kept visible rather than deleted: the inference in this item is WRONG.
+   A later read-only listing (docs/reports/raw/b01-02-installed-build-signing-and-data.txt) shows
+   rialkhan_auth_prefs.xml present and untouched at 2026-10-04 21:37 in the RELEASE package
+   (com.rialkhan.app), and b31-04 never names which package it read. The session did not vanish; the
+   dev package simply has its own data directory and was never signed in. The blocker of steps 03/04/05
+   is unchanged - the dev build holds no signed-in account, so the Drive probe stops at its own access
+   gate - but the reason is "never signed in on this variant", not "the session was lost".
 3. The release identity com.rialkhan.app is still versionName=2.0.0 / versionCode=1, installed
    2026-10-04 21:36:29. That is row B-1 / step 26 unchanged, and it waits on the signed 2.1.0
    package, which waits on the two keystore passwords.
