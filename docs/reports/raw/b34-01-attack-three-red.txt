@@ -1,0 +1,19 @@
+# B-34 falsification witness
+#
+# The controller ran this attack at 13:07 host time, after commit 936d9e7:
+#   cp MainViewModel.kt  ->  tmp/mvm_new.kt            (sha256 bfa3444411c04aa8...)
+#   git checkout -- app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt   (back to the pre-fix rule)
+#   ./gradlew :app:testDebugUnitTest --tests com.rialkhan.app.ui.viewmodel.HistorySearchRowTest
+#   cp tmp/mvm_new.kt  ->  MainViewModel.kt           (sha verified equal again)
+#
+# Result read out of app/build/test-results/.../HistorySearchRowTest.xml during the broken run:
+#   tests=19 failures=3, and the three names were:
+#     twoFiguresNamedByOneQueryAreEachSatisfiedOnTheirOwn
+#     theTwoFiguresOfOneCardWithItsUnitWordBetweenThemFindThatCard
+#     twoFiguresStillRespectTheTypeChip
+# After the restore the unfiltered suite read 47 classes / 603 tests / 0 failures / 0 errors / 0 skipped.
+#
+# Limitation, stated so this file is not over-read: the XML of the red run was overwritten by the green
+# run that followed it, so the three names above come from the controller's captured console output of that
+# run, not from a retained XML. The attack is repeatable with the two commands above; B-35 records that one
+# of the three pins is weak in a different way (the unsatisfied figure it uses is not even a substring).

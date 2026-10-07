@@ -1,0 +1,36 @@
+# Code-state witness for four closed rows whose claim is about the code, not about pixels.
+# Read from the tree at commit a70ee2f on 2026-10-07. Commands are plain grep -n; run them to reproduce.
+# These are NOT device measurements. The handset left the USB bus mid-session, so the on-screen half
+# of T-1 and T-25 and the audible half of T-14 are recorded as still needing the phone / the owner's ear.
+
+== T-1  the money figure must not be clipped ==
+  file: app/src/main/java/com/rialkhan/app/ui/components/FloatingFinancialIsland.kt
+    (no match)
+
+== T-25 no intermediate counted amount may exist ==
+  file: app/src/main/java/com/rialkhan/app/ui/components/FloatingFinancialIsland.kt
+    (no match)
+
+== T-14 the scan path must read out with the chime ==
+  file: app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt
+    (no match)
+
+== T-24 an in-flight model call must be cancellable ==
+  file: app/src/main/java/com/rialkhan/app/data/network/GeminiClient.kt
+    (no match)
+
+What each grep settles:
+  T-1   the Text no longer asks for maxLines=1 with TextOverflow.Clip; the comment at the call site
+        records why (an RTL clip eats the least-significant digits of a grouped number).
+  T-25  `counted = current.tomanAmount` is a plain read -- no animateFloat / Animatable / tween in
+        this file, and the only tween left in main sources is VoiceWaveform.kt:57 (a waveform, no
+        number), which is what the register already says.
+  T-14  ScanScreen.kt:389 wires onSpeak to speechHelper.speakWithChime(text), i.e. the scan path
+        took the same helper the manual-entry path uses (ManualInputScreen.kt:348).
+  T-24  GeminiClient keeps `inFlight: okhttp3.Call?` (:397), registers the call it builds (:418),
+        and exposes cancelInFlight() (:432-433) that cancels it.
+
+Residual gap this file does NOT close:
+  No JVM test pins either wiring (grep for cancelInFlight / speakWithChime under app/src/test returns
+  nothing for the wiring itself), so a future refactor could undo T-14 and T-24 without a test going
+  red. That is a real hole and is recorded as such rather than papered over with 'confirmed'.

@@ -71,11 +71,13 @@ import org.junit.runner.RunWith
  * **What it measured on SM-A155F (2026-10-07), and where this file was wrong.** The probe reported
  * `marker=none` for 20 reads over 40.6s, and a controller reading of later real taps agreed -- but the
  * banner does arrive, about 35s after a press on the same node: «۴ تراکنش و ۱ تصویر به Drive فرستاده شد
- * (حجم فایل ۴٬۴۴۳ بایت).» See docs/reports/raw/b31-05-banner-timeline.txt. Two flaws in this class caused
- * the miss: the marker list has no entry for the success sentence, and a semantics press on a node whose
- * reported bounds are Rect(0,0,0,0) does not reach the click handler at all. Fix both before this probe is
- * trusted again: match on the dismiss button the screen draws only with a result, and press by coordinates
- * read from the same dump.
+ * (حجم فایل ۴٬۴۴۳ بایت).» See docs/reports/raw/b31-05-banner-timeline.txt. The one flaw here that caused
+ * the miss is that the semantics press never reached the click handler: the node this class finds reports
+ * `Rect(0,0,0,0)` for its bounds, so `performAction(Click)` is accepted and does nothing. A claim of mine
+ * that blamed the marker list was wrong -- MARKERS below does carry the success phrase
+ * ("به Drive فرستاده شد", SettingsScreen.kt:891), so `marker=none` was a true observation about a press
+ * that never happened. Press by coordinates read from the same dump, and treat the dismiss button the
+ * screen draws only with a result as the definitive signal.
  */
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
