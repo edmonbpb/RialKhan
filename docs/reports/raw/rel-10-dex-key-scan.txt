@@ -15,3 +15,13 @@ absence of detection. The 2 are BuildConfig's field and its use site, as C-1 alr
 
 Artefacts scanned: the signed release of tree cbe34d2 (sha256 7bffc85d..., see rel-09) and the debug build on disk
 from earlier today. Neither was rebuilt for this check.
+
+SABOTAGE RUN - the guard was made red on purpose before it was trusted (key value never printed)
+  three throwaway zips were built in C:/temp/dexscan_sabotage, each holding one classes.dex, then deleted:
+    app-release-sabotage.apk   dex = PRE + key + | + key + POST   ->  key_occurrences=2   FAIL     exit=1
+    app-release-clean.apk      dex = no key                       ->  key_occurrences=0   ok       exit=0
+    app-debug-sabotage.apk     dex = key once, debug-shaped name   ->  key_occurrences=1   ok       exit=0
+  Reading of the three: the scanner counts (2 and 1 are not defaults), it fails a release that carries the key,
+  and it does NOT fail a debug build that is allowed to carry it. Each output line was also checked for the key
+  itself: key_leaked=false in all three, so the tool cannot become the thing it is looking for.
+  Fixture files were removed after the run; this file is the only record.
