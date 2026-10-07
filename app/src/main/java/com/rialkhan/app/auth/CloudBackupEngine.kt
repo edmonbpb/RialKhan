@@ -398,7 +398,12 @@ class CloudBackupEngine(
             ?: throw IOException("ساختار فایل پشتیبان قابل خواندن نیست.")
     }
 
-    /** The data exactly as it stands now, sealed with this *device's* key — the cloud key stays off it. */
+    /**
+     * The data exactly as it stands now, sealed with this *device's* key — the cloud key stays off it.
+     *
+     * The write is the whole job here; the reap beside it is housekeeping and cannot refuse the
+     * restore on its behalf.
+     */
     private suspend fun snapshotLocalFile(): File? {
         val json = runCatching { gson.toJson(readPayload()) }.getOrNull() ?: return null
         val key = runCatching { BackupDeviceKey.obtain() }.getOrNull() ?: return null
@@ -406,17 +411,33 @@ class CloudBackupEngine(
             BackupEnvelopeCodec.seal(key, json.toByteArray(Charsets.UTF_8))
         }.getOrNull() ?: return null
         val target = File(backupDir, "$SNAPSHOT_PREFIX${System.currentTimeMillis()}$SNAPSHOT_SUFFIX")
-        return runCatching { target.writeBytes(envelope); target }
+        val written = runCatching { target.writeBytes(envelope); target }
             .getOrElse {
                 target.delete()
                 null
-            }
+            } ?: return null
+        pruneOlderSnapshots(justWritten = target.name)
+        return written
+    }
+
+    /**
+     * Reaps every snapshot except the newest [SNAPSHOT_KEEP] and the copy this restore is about to
+     * name in its outcome.
+     *
+     * The leftovers [pruneStaleSnapshots] reports are dropped rather than surfaced: a snapshot that
+     * will not go costs a few kilobytes of the user's own storage, while an error raised from here
+     * would cost them the restore they already confirmed. This lane has no logger to hand the count
+     * to, so the rule is pinned by a plain JVM test over the two pure functions below.
+     */
+    private fun pruneOlderSnapshots(justWritten: String) {
+        pruneStaleSnapshots(
+            listNames = { backupDir.listFiles()?.map { file: File -> file.name } ?: emptyList() },
+            deleteName = { name -> File(backupDir, name).delete() },
+            keepName = justWritten,
+        )
     }
 
     private companion object {
-        const val SNAPSHOT_PREFIX = "pre_restore_"
-        const val SNAPSHOT_SUFFIX = ".rkb"
-
         const val NO_KEY_YET_FA =
             "این حساب هنوز کلیدِ پشتیبان ندارد؛ کلید با نخستین «ارسال به Drive» در همان درایو ساخته " +
                 "می‌شود و تا آن زمان هیچ فایلی باز نمی‌شود."
@@ -433,4 +454,74 @@ class CloudBackupEngine(
             "از داده‌های فعلی نسخهٔ احتیاطی ساخته نشد؛ بازیابی پیش از نوشتن به این کپی نیاز دارد، " +
                 "پس هیچ چیزی عوض نشد."
     }
+}
+
+/** A pre-restore snapshot's name: this constant, the write millisecond, then [SNAPSHOT_SUFFIX]. */
+const val SNAPSHOT_PREFIX = "pre_restore_"
+
+/** The extension a snapshot shares with the backup document, because both live in the same folder. */
+const val SNAPSHOT_SUFFIX = ".rkb"
+
+/**
+ * How many of the newest snapshots a handset keeps. Each one is a whole sealed copy of the user's
+ * financial history, so the count is a ceiling on duplicated history, not on file names: three
+ * leaves a mistaken restore more than the single previous state to go back to.
+ */
+internal const val SNAPSHOT_KEEP = 3
+
+/**
+ * The names a pruning pass may delete, oldest first. No Android, no files, no clock: the keep-N rule
+ * is the only place a snapshot is ever destroyed, so it lives where a plain JUnit test can reach it.
+ *
+ * Only a name made of [SNAPSHOT_PREFIX] + digits + [SNAPSHOT_SUFFIX] is a candidate, so the backup
+ * document, a receipt picture and anything this app did not name are never returned. The newest
+ * [keep] stay, ordered by the millisecond *in the name* and never by modification time — the sealed
+ * bytes need this handset's Keystore key to open, so a date the name does not carry is a date
+ * nothing has. A name whose millisecond cannot be read is kept: a file the app cannot date is not a
+ * file it may delete. A negative [keep] asks for less than nothing and reaps nothing.
+ */
+internal fun snapshotsToPrune(names: List<String>, keep: Int = SNAPSHOT_KEEP): List<String> {
+    if (keep < 0) return emptyList()
+    val dated: List<Pair<String, Long>> = names.distinct()
+        .mapNotNull { name: String -> snapshotTimestampOf(name)?.let { millis: Long -> name to millis } }
+    val oldestFirst = dated.sortedBy { entry: Pair<String, Long> -> entry.second }
+    // kotlin-stdlib 2.2.10 carries no `dropRight`: the newest `keep` are held back by counting from
+    // the front of the name-ordered list instead.
+    return oldestFirst.take(maxOf(0, oldestFirst.size - keep))
+        .map { entry: Pair<String, Long> -> entry.first }
+}
+
+/**
+ * The millisecond a snapshot name claims, or null for every name this pass must not act on: not a
+ * snapshot at all, or a timestamp too garbled, too wide for a `Long`, or too negative to be a date.
+ */
+private fun snapshotTimestampOf(name: String): Long? {
+    if (!name.startsWith(SNAPSHOT_PREFIX) || !name.endsWith(SNAPSHOT_SUFFIX)) return null
+    val digits = name.removePrefix(SNAPSHOT_PREFIX).removeSuffix(SNAPSHOT_SUFFIX)
+    return digits.toLongOrNull()?.takeIf { it >= 0L }
+}
+
+/**
+ * Deletes what [snapshotsToPrune] names and returns the names that survived: a refusal from the
+ * listing, a throw from either side of it, and a `delete()` that answered false are all reported and
+ * none of them is raised. The snapshot is a safety net for the restore, so cleanup must never be
+ * able to turn a working restore into an error.
+ *
+ * [keepName] names the copy the caller just wrote. A clock the user moved backwards can date it
+ * older than a snapshot already on the disk, and the file the outcome hands the user has to exist.
+ */
+internal fun pruneStaleSnapshots(
+    listNames: () -> List<String>,
+    deleteName: (String) -> Boolean,
+    keepName: String? = null,
+    keep: Int = SNAPSHOT_KEEP,
+): List<String> {
+    val names = runCatching(listNames).getOrNull() ?: return emptyList()
+    val leftovers = mutableListOf<String>()
+    snapshotsToPrune(names, keep).forEach { name ->
+        if (name == keepName) return@forEach
+        val gone = runCatching { deleteName(name) }.getOrDefault(false)
+        if (!gone) leftovers += name
+    }
+    return leftovers
 }

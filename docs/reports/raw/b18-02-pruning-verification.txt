@@ -1,0 +1,34 @@
+B-18 — what was verified for the snapshot reap, and how it went red first (2026-10-07)
+
+Sequence, stated in order because the middle of it is the useful part:
+1. The implementer added the reap and reported, among other things, that it had checked that
+   `dropRight` exists in Kotlin 2.2.10. It does not. `:app:compileDebugKotlin` and
+   `:app:compileReleaseKotlin` both failed with four errors on one line
+   (`CloudBackupEngine.kt:486:41 Unresolved reference 'dropRight'`, then `it` unresolved, then
+   the compiler offering the suspend `Flow.first()`).
+2. The controller settled the existence question without a build: reading
+   `kotlin-stdlib-2.2.10.jar` entry by entry, the string `dropRight` occurs in 0 classes,
+   while `dropLast` and `takeLast` are present in `kotlin/collections/CollectionsKt___CollectionsKt.class`.
+3. A second implementer replaced the call with `take(maxOf(0, oldestFirst.size - keep))` over a
+   name-ordered list, wrote the element types out so the chain no longer leans on inference, and
+   left every test assertion untouched.
+4. Full JVM suite after that: 44 classes / 560 tests / failures=0 errors=0 skipped=0, and
+   `compileReleaseKotlin` green. The new class `PreRestoreSnapshotPruningTest` ran: 12 tests, 0 failures.
+
+Why the reap cannot reach the real backup (measured, not assumed): `files/backups` is written by
+exactly two places in the module — `CloudBackupEngine.kt:413` (`pre_restore_<millis>.rkb`) and
+`GoogleDriveSyncManager.kt:434-435` (`rialkhan_latest.rkb`, `rialkhan_latest.json`). Those three
+name shapes are the whole contents. `snapshotsToPrune` only accepts `pre_restore_` + digits +
+`.rkb`, and the test `theBackupDocumentAndEveryUnrelatedFileAreNeverCandidates` puts
+`rialkhan_latest.json` in the listing to pin it.
+
+Not exercised, deliberately: the reap was NOT triggered on the owner's phone. That would mean planting
+fake files in the app's private `files/backups` and letting real code delete them; the only asset at
+risk if the selection rule is wrong is the user's own backup. The selection rule is pinned by the 12
+JVM cases instead, including a delete that returns false, a listing that throws, and a clock moved
+backwards so the just-written file is older than a neighbour.
+
+One nuance the second implementer reported and left alone, recorded so nobody "fixes" it silently:
+`toLongOrNull()` also accepts a leading `+`, so a name like `pre_restore_+5.rkb` would be a
+candidate even though the KDoc says digits. The app's own writer uses `System.currentTimeMillis()`,
+which never emits `+`, so the case is unreachable — fixing it would change a return value.
