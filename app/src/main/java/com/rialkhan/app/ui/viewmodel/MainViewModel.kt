@@ -1242,16 +1242,20 @@ internal fun persianMoneyFa(value: Long): String = PersianNumberUtil.toPersianAm
  * screen found nothing. Words and notes are still compared as typed — the glyph translation never
  * touches them — because there the punctuation is part of what was written.
  *
- * The parts of a query are ANDed, never ORed: a row answers a query only when it holds *every* part
- * of it — the digits in one of its two amounts, and each run of letters in its own words or its own
- * note. A part means one whitespace-separated piece of what was typed, and [historyPartMatches]
- * satisfies each of them alone rather than one string made of all of them.
+ * The parts of a query are ANDed, never ORed: a row answers a query only when every part of it that
+ * asks for something is satisfied — [historyPartMatches] takes each whitespace-separated piece alone
+ * rather than one string made of all of them, its digits as one whole amount of the row's two and
+ * each run of letters from the row's own words or its own note. A part that names neither a figure
+ * nor a word asks for nothing a row could hold, so [historyPartAsksForAnything] leaves it out.
  * A query whose figure matches was used to let the row through however different its text
  * was, and in a money app a wrong amount offered as a search result is a wrong answer, not a close
- * one. Two things follow from the same rule and are pinned by the tests: a query that carries
- * neither digits nor letters has no parts to satisfy, so it is compared verbatim and finds nothing
- * unless a row literally holds it; and a run of letters ends at a digit, so «b9probe» asks for «b»
- * and «probe» and a note is read as the characters typed into it, never as «bprobe».
+ * one. The same rule now runs the other way, and three things follow from it and are pinned by the
+ * tests: a run of digits *inside* an amount is not that amount, so 148500 does not answer a row whose
+ * figures are 1485000 and 14850000; a query with no asking part at all has nothing left to satisfy,
+ * so the trimmed query is compared verbatim and finds nothing unless a row literally holds it; and a
+ * run of letters ends at a digit, so «b9probe» asks for «b» and «probe» and a note is read as the
+ * characters typed into it, never as «bprobe» — while its digit run asks, alone, for a row whose
+ * amount is nine.
  */
 internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilter: String?): Boolean {
     if (typeFilter != null && item.type != typeFilter) return false
@@ -1268,7 +1272,7 @@ internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilte
  * letters.
  *
  * The «-» of «1485000 -» names no figure and no word, and no row was written with it either, so as a
- * mandatory condition it answered a query that used to find its row. It is skipped while any other
+ * mandatory condition it silenced a query that used to find its row. It is skipped while any other
  * part asks; only a query with nothing at all to ask is compared verbatim, marks and all.
  */
 private fun historyPartAsksForAnything(part: String): Boolean = part.any { it.isDigit() || it.isLetter() }

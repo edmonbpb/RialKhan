@@ -214,6 +214,10 @@ class HistorySearchRowTest {
      * to hold them, so a query naming two figures asked for the weld of the two and no amount is it.
      * The two figures named here are the row's own two columns, so the split is what answers them and
      * their weld is nothing.
+     *
+     * The rejected figure of the last case is `340001200`: a run inside the row's own Rial column and
+     * the amount of neither column — the only version of that pin that fails on a substring rule,
+     * because a figure the row does not hold at all is rejected by any implementation.
      */
     @Test
     fun twoFiguresNamedByOneQueryAreEachSatisfiedOnTheirOwn() {
@@ -222,8 +226,8 @@ class HistorySearchRowTest {
         assertTrue("naming $WELD_RIAL and $WELD_TOMAN found nothing", historyRowMatches(weldRow, persian, null))
         assertTrue(historyRowMatches(weldRow, latin, null))
         assertFalse(
-            "one satisfied figure was letting the row through on its own",
-            historyRowMatches(weldRow, "$FIRST_FIGURE ${SECOND_FIGURE + 1_000L}", null),
+            "the row's own figure let a run inside its other column through",
+            historyRowMatches(weldRow, "$WELD_RIAL ${WELD_RIAL / 10L}", null),
         )
     }
 
