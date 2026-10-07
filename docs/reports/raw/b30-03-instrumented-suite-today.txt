@@ -1,0 +1,31 @@
+B-30 / T-37 - the whole instrumented suite re-run on today's build (2026-10-07, SM-A155F
+R58X30GS9QJ, com.rialkhan.app.rkdev, versionName 2.1.0)
+
+Command (never connectedDebugAndroidTest, which uninstalls the app and destroyed the owner's data
+once):
+    adb -s R58X30GS9QJ shell am instrument -w \
+        com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner
+
+Raw tail:
+    com.rialkhan.app.AccessGateTest:...
+    com.rialkhan.app.CopyBadgeExpiryTest:.
+    com.rialkhan.app.HistoryPersistenceTest:..
+    com.rialkhan.app.MoneyConversionTest:...
+    com.rialkhan.app.util.ChimeTrackInitProbeTest:.
+
+    Time: 41.674
+
+    OK (10 tests)
+
+Why this run was owed: the register's device claim was measured on an older APK, and two things in
+today's tree touch that path - sign-out now also calls CredentialManager.clearCredentialState (the
+AccessGateTest cases exercise sign-out), and ChimePlayer's static-track gate changed. Both green.
+
+Before the run the .rkdev databases were copied with their WAL and SHM sidecars to
+Desktop/rial-kahn-device-backup/b30-pre-instrument-2026-10-07/rkdev-databases.tar
+(49,152 + 416,152 + 32,768 bytes).
+
+After the run, by hand over adb: the app opened on the login door (the suite clears the session on
+purpose), one tap on the Google door restored it with no account picker, and the backup tab of
+settings reads the signed-in line with the owner's own address - deliberately not copied here. The
+history tab still reports ۴ saved rows, and the newest one renders ۱۴۸٬۵۰۰۰ with ۱۴٬۸۵۰٬۰۰۰ beside it, both grouped with U+066C. The app was force-stopped afterwards.
