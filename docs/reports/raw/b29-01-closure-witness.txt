@@ -1,4 +1,4 @@
-B-29 - closed with a mechanical witness, 2026-07-08
+B-29 - closed with a mechanical witness, 2026-10-07
 
 THE ROW ASKED FOR
   no closed row may lack a reproducible reference; per row, add a test name or a witness path;

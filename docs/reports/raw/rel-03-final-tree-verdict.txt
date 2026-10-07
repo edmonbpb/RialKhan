@@ -1,4 +1,4 @@
-Step 08 - release package from the current tree, 2026-07-08
+Step 08 - release package from the current tree, 2026-10-07
 Measured by the controller. Build belongs to the controller alone, run once, no agent involved.
 
 HALF (a), MINE, DONE
