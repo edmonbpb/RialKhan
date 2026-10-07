@@ -206,6 +206,18 @@ dependencies {
   implementation(libs.firebase.auth)
   implementation(libs.play.services.auth)
 
+  // T-37 — Credential Manager, for the one operation this door could actually move: forgetting the
+  // local record of the account on sign-out (`CredentialManager.clearCredentialState`). Measured in the
+  // local cache, `credentials:1.5.0` carries no sign-in request type at all (no class whose name
+  // contains "SignIn" in its `classes.jar`), so the picker itself stays on `play-services-auth` above
+  // and that library is not removable: `GoogleSignInLauncher` and `GoogleDriveTokenSource` both call
+  // into it. Every transitive the two AARs ask for is already in
+  // `~/.gradle/caches/modules-2/files-2.1/` (biometric 1.1.0, annotation 1.8.1, googleid 1.1.0,
+  // play-services-identity-credentials 16.0.0-alpha02, -auth-blockstore 16.4.0, -fido 21.0.0), which is
+  // why this resolves with no network.
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

@@ -3,8 +3,9 @@ package com.rialkhan.app.auth
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
@@ -40,9 +41,43 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [GoogleDriveTokenSource] asks — that is why [GoogleIdentityOutcome.SignedIn] unlocks the app and
  * buys no backup on its own.
  *
- * `GoogleSignIn` is deprecated upstream in favour of Credential Manager, and it is used here
- * deliberately: one consent from this class grants both the id token Firebase needs and the
- * `drive.appdata` scope, without adding a library beyond `play-services-auth`.
+ * T-37 — the two halves of this door moved apart, because Credential Manager replaces one of them and
+ * not the other. Measured against the artifacts this machine really holds, under
+ * `~/.gradle/caches/modules-2/files-2.1/` (`androidx.credentials/` and
+ * `com.google.android.libraries.identity.googleid/`):
+ *  - the local-record half has a replacement and uses it. `credentials:1.5.0` exposes
+ *    `CredentialManager.clearCredentialState(ClearCredentialStateRequest)`, and [signOut] now runs that
+ *    beside the legacy clear — see [signOut] for why the legacy clear stays, and [revokeGrants] for what
+ *    clearing state does not do.
+ *  - the picker half has no drop-in replacement, and it is worth being exact about what is missing,
+ *    because the two halves are missing different things. `credentials` genuinely carries no sign-in
+ *    request type: `BeginSignInRequest` is absent from the top-level `androidx.credentials` package of all
+ *    three cached versions (1.2.0-rc01, 1.3.0, 1.5.0), and 1.5.0's top level is 39 names, all of them
+ *    create/get/prepare/clear types plus `GetPasswordOption`, `GetPublicKeyCredentialOption`,
+ *    `GetCustomCredentialOption`, `GetDigitalCredentialOption`, `GetRestoreCredentialOption`.
+ *  - an id token, though, does not need that type. `googleid:1.1.1` is cached, and its `classes.jar` holds
+ *    ten classes: `GetSignInWithGoogleOption`, `GetGoogleIdOption`, `GoogleIdTokenCredential`,
+ *    `GoogleIdTokenParsingException`, and the `Builder`/`Companion` nesting of the first three.
+ *    `GetSignInWithGoogleOption` extends `GetCustomCredentialOption`, which extends `CredentialOption`, so
+ *    the cached `GetCredentialRequest.Builder.addCredentialOption(CredentialOption)` accepts it, and
+ *    `GoogleIdTokenCredential.getIdToken()` is the token. `credentials-play-services-auth:1.5.0` already
+ *    names that route — `CredentialProviderPlayServicesImpl$Companion` reaches
+ *    `GetSignInWithGoogleOption`, and `CredentialProviderBeginSignInController` reaches
+ *    `GoogleIdTokenCredential` and `GoogleIdTokenCredential$Builder`. So a picker moved onto Credential
+ *    Manager is buildable on this machine; the missing piece is a dependency line, not a class.
+ *    `gradle/libs.versions.toml` pins `googleid = "1.1.1"` and declares the module, `app/build.gradle.kts`
+ *    never implements it, and `credentials-play-services-auth`'s own POM puts googleid at
+ *    `<scope>runtime</scope>` rather than a compile scope, so nothing hands those classes to this module
+ *    at compile time today.
+ *
+ * So the picker stays on `GoogleSignIn` for a reason about consent, not about availability.
+ * [signInOptions] asks `requestIdToken(webClientId)` and
+ * `requestScopes(Scope(DriveBackupProtocol.APP_DATA_SCOPE))` in one prompt, so a single consent buys both
+ * the id token Firebase trades and the `drive.appdata` grant `GoogleDriveTokenSource` spends.
+ * `GetSignInWithGoogleOption` has no parameter for a scope — its Builder's only setters are
+ * `setHostedDomainFilter` and `setNonce` — and `GetGoogleIdOption`'s has none either, so moving the picker
+ * onto the cached classes would split one consent into two, or take the token and leave the backup engine
+ * without the scope. That trade is a later item's to make, and the phone is its only witness.
  */
 class GoogleSignInLauncher(
     context: Context,
@@ -75,6 +110,14 @@ class GoogleSignInLauncher(
      * no force-consent flag. When Drive refuses a cached token with 403, the only way to make Google
      * ask the person again is to revoke what the app holds. That signs this device out of the
      * remembered account, which is why the settings screen says so instead of doing it quietly.
+     *
+     * T-37 — Credential Manager is not a twin for this call. The `CredentialManager` in the cached
+     * `credentials:1.5.0` has five operations and none of them revokes: `getCredential`,
+     * `prepareGetCredential`, `createCredential`, `clearCredentialState`, `createSettingsPendingIntent`.
+     * `clearCredentialState` forgets what the *app's own* credential store holds; it does not go back to
+     * Google and withdraw an OAuth grant, which is the only thing that makes Google ask again. So the
+     * legacy `revokeAccess()` below stays, deprecated and suppressed: replacing it with a call that does
+     * something else would make the 403 recovery look fixed while the grant is still in Google's hands.
      */
     suspend fun revokeGrants() {
         val clientId = webClientId() ?: return
@@ -124,16 +167,30 @@ class GoogleSignInLauncher(
     }
 
     /**
-     * Drops the Firebase session and the picker's local record of the account.
+     * Drops the Firebase session and both local records of the account this device can hold.
      *
      * `revokeAccess` is not called: logging out ends this session, it does not withdraw the OAuth
      * grant the user gave this app, which a later sign-in would then have to ask for again.
      * Never throws — signing out of nothing is not a fault worth reporting.
+     *
+     * T-37 — the Credential Manager step is *added beside* the legacy one, not instead of it, and the
+     * reason is a measurement rather than a hedge: this door has only ever signed in through
+     * `GoogleSignIn`, so the record the picker reads back on the next tap is the legacy client's.
+     * `clearCredentialState` erases the credential store of whichever provider answers (the framework
+     * provider on a new enough device, per `CredentialProviderFactory.getBestAvailableProvider`), and
+     * whether that provider holds anything for this app at all is what no JVM test here can see — the
+     * phone is the only witness. Dropping the legacy step would therefore have been the silent loss of
+     * «the picker no longer remembers the address», which is exactly what a logout promises.
      */
-    @Suppress("DEPRECATION") // legacy path kept on purpose; see the class comment
+    @Suppress("DEPRECATION") // the legacy record clear above; the class comment says why it stays
     suspend fun signOut() {
         runCatching { FirebaseAuth.getInstance().signOut() }
         // Bounded, because a logout that never finishes is as stuck as one that throws.
+        runCatching {
+            withTimeoutOrNull(SIGN_OUT_WAIT_MS) {
+                CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+            }
+        }
         runCatching {
             withTimeoutOrNull(SIGN_OUT_WAIT_MS) {
                 val options = webClientId()?.let(::signInOptions) ?: GoogleSignInOptions.DEFAULT_SIGN_IN
@@ -142,40 +199,43 @@ class GoogleSignInLauncher(
         }
     }
 
-    @Suppress("DEPRECATION") // GoogleSignInAccount is part of the legacy path
     private suspend fun outcomeFromIntent(data: Intent?): GoogleIdentityOutcome {
         if (data == null) return GoogleIdentityOutcome.Cancelled
-        val account = runCatching { signedInAccount(data) }
+        // Two strings rather than the account object: the legacy type stops inside
+        // [legacyAccountStrings], so nothing below it can read a field this door has not decided about.
+        val strings = runCatching { legacyAccountStrings(data) }
         return mapSignInResult(
-            email = account.getOrNull()?.email,
-            idToken = account.getOrNull()?.idToken,
-            isCancellation = account.canceled(),
-            errorMessage = account.exceptionOrNull()?.let { it.localizedMessage ?: it.message },
+            email = strings.getOrNull()?.first,
+            idToken = strings.getOrNull()?.second,
+            isCancellation = strings.canceled(),
+            errorMessage = strings.exceptionOrNull()?.let { it.localizedMessage ?: it.message },
         ).let { preliminary ->
             // Only an address Firebase itself accepted may unlock the app.
             if (preliminary !is GoogleIdentityOutcome.SignedIn) preliminary
-            else withFirebaseSession(preliminary.email, account.getOrNull())
+            else withFirebaseSession(preliminary.email, strings.getOrNull()?.second)
         }
     }
 
-    @Suppress("DEPRECATION") // legacy path kept on purpose; see the class comment
-    private suspend fun signedInAccount(data: Intent): GoogleSignInAccount =
-        GoogleSignIn.getSignedInAccountFromIntent(data).awaitResult()
+    /** The picker's answer, reduced to the two fields the door reads: the address and its id token. */
+    @Suppress("DEPRECATION") // the only reader of a legacy picker Intent that exists here
+    private suspend fun legacyAccountStrings(data: Intent): Pair<String?, String?> =
+        GoogleSignIn.getSignedInAccountFromIntent(data).awaitResult().let { it.email to it.idToken }
 
     /** The exchange this class exists for: Google's id token in, a Firebase user out. */
-    @Suppress("DEPRECATION") // GoogleSignInAccount is part of the legacy path
     private suspend fun withFirebaseSession(
         googleEmail: String,
-        account: GoogleSignInAccount?,
+        idToken: String?,
     ): GoogleIdentityOutcome {
-        val idToken = account?.idToken
-        if (idToken.isNullOrBlank()) return GoogleIdentityOutcome.Failed(NO_ID_TOKEN_FA)
+        // The gate [mapSignInResult] just ran, run again here because this is the line that opens the
+        // socket: an empty credential must never be sent to Firebase from any caller.
+        val token = (idTokenExchange(idToken) as? IdTokenExchange.With)?.idToken
+            ?: return GoogleIdentityOutcome.Failed(NO_ID_TOKEN_FA)
         // Bounded: this is one socket to Google, and a blocked network must free the screen rather
         // than leave it spinning on a spinner for a session that is never coming.
         val session = runCatching {
             withTimeoutOrNull(FIREBASE_WAIT_MS) {
                 FirebaseAuth.getInstance()
-                    .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
+                    .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
                     .awaitResult()
             }
         }
@@ -231,7 +291,8 @@ internal fun isIdentityConfigured(webClientId: String?): Boolean = !webClientId.
  * reading of the same data; Google's own text is kept inside [GoogleIdentityOutcome.Failed] rather
  * than rephrased, because a reason the app invented is not a reason. An address becomes
  * [GoogleIdentityOutcome.SignedIn] only together with an id token — without one Firebase cannot be
- * reached at all, and nothing may unlock.
+ * reached at all, and nothing may unlock. The token rule itself is [idTokenExchange]'s, not this
+ * function's, because the socket boundary has to run the same one.
  */
 internal fun mapSignInResult(
     email: String?,
@@ -242,9 +303,37 @@ internal fun mapSignInResult(
     isCancellation -> GoogleIdentityOutcome.Cancelled
     !errorMessage.isNullOrBlank() -> GoogleIdentityOutcome.Failed(errorMessage)
     email.isNullOrBlank() -> GoogleIdentityOutcome.Failed(NO_EMAIL_FROM_GOOGLE_FA)
-    idToken.isNullOrBlank() -> GoogleIdentityOutcome.Failed(NO_ID_TOKEN_FA)
+    idTokenExchange(idToken) is IdTokenExchange.Missing -> GoogleIdentityOutcome.Failed(NO_ID_TOKEN_FA)
     else -> GoogleIdentityOutcome.SignedIn(email)
 }
+
+/** What the door may do with the id token Google handed over. */
+internal sealed class IdTokenExchange {
+
+    /** A token with bytes in it, handed on unchanged: the only state that buys a Firebase session. */
+    data class With(val idToken: String) : IdTokenExchange()
+
+    /** Null or blank — there is nothing to exchange, and the gate stays shut. */
+    data object Missing : IdTokenExchange()
+}
+
+/**
+ * The whole rule for "is this id token something Firebase may be asked with", owned once because two
+ * boundaries need it: [mapSignInResult] uses it to refuse the *claim*, and
+ * [GoogleSignInLauncher.withFirebaseSession] uses it to refuse the *socket*. A rule written twice here
+ * is a rule that drifts into "the claim is refused but the socket is opened anyway" — which is the one
+ * shape of this door that could send an empty credential to Google.
+ *
+ * Blank means absent, and nothing else is judged: a present token is passed through byte for byte.
+ * This class has no witness for what a valid Google id token looks like — no length, no dot count, no
+ * prefix is asserted anywhere in this repo — and refusing a real token on an invented shape would turn
+ * a working sign-in into a Persian error message about a token the person was just given.
+ *
+ * Unproven without a handset, and deliberately so: whether the picker ever reports an account whose
+ * token field is blank. The refusal is written for the outcome, not for a case measured on a device.
+ */
+internal fun idTokenExchange(idToken: String?): IdTokenExchange =
+    idToken?.takeIf { it.isNotBlank() }?.let(IdTokenExchange::With) ?: IdTokenExchange.Missing
 
 /** True when the picker reported the person backing out rather than an error they did not cause. */
 private fun Result<*>.canceled(): Boolean =
