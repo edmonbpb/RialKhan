@@ -36,3 +36,21 @@ PROVENANCE AND WHAT IS SUPERSEDED
   docs/reports/raw/rel-07-signed-release-verify.txt) predates the comment correction and is superseded by this file.
   rel-05 recorded 634 tests for the pre-deletion tree; the current count is above and comes from this run.
   Nothing was published, uploaded, or installed on the handset.
+
+HOW TO REPRODUCE THIS ARTEFACT (no secret appears below; the values come from the owner file)
+  1) load the owner credential file into the shell, then fill the second name the build also accepts:
+       set -a; . /c/Users/edmon/Desktop/rial-kahn-keystore/credentials.env; set +a
+       export STORE_PASSWORD="$KEYSTORE_PASSWORD"      # build.gradle.kts:53 accepts either name
+  2) one invocation, so the suite count and the signed artefact come from the same tree:
+       ./gradlew.bat :app:testDebugUnitTest :app:assembleRelease --rerun-tasks
+     expect BUILD SUCCESSFUL and app/build/outputs/apk/release/app-release.apk (NOT the -unsigned name)
+  3) verify with the tool, from its own directory, because the path holds a space:
+       cd "/c/Users/edmon/AppData/Local/Android/Sdk/build-tools/36.0.0"
+       cp "<repo>/app/build/outputs/apk/release/app-release.apk" /c/temp/rk_release.apk
+       cmd //c "apksigner.bat verify --verbose --print-certs C:\temp\rk_release.apk"
+     expect exit 0, Verifies, v2 true, certificate SHA-1 d2e86722162ebc85898366a6ac595aa243b6ee63
+  4) count the suite from the XML, never the console:
+       classes 50, tests 632, failures 0, errors 0, skipped 0
+
+  Why step 3 copies the file first: cmd.exe cannot quote a batch path containing spaces reliably, and the
+  repository path has a space. Two commands in this session failed that way before the copy was used.
