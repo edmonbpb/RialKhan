@@ -68,3 +68,16 @@ DRIFT CHECK (run again any time; the claim is only as good as this command)
       docs/reports/raw/rel-09-signed-release-reverify.txt
   live artefact sha256 7bffc85d77f04b782b890d13c88dbc3915ca3cf75dfa86c7e25fa0caa95aef50  == the value this file records: yes
   So the signed package on disk still belongs to the final tree: nothing that feeds the APK has moved.
+
+PROVENANCE COMMIT (measured, so the artefact names its own tree)
+  apk mtime        2026-10-07T22:54:26.335Z
+  build-log mtime  2026-10-07T22:55:11.749Z
+  tree commit      cbe34d2   committed 2026-10-07T22:55:24.000Z
+                   "the inert-test claim itself needed falsifying: two cases really are inert and go, the third bites and stays"
+  tree object      40595ae44a595f1cef8e98bd6ca6b410b69ae409
+  That commit touched 5 files: app/src/main/java/com/rialkhan/app/ui/screens/ScrollAnchor.kt.
+  The build finished about a minute BEFORE cbe34d2 was committed; the source state gradle read is the state that
+  commit records, so the artefact corresponds to tree cbe34d2. The drift check above shows nothing since has moved a
+  release input. Re-run either claim at any time:
+       git show -s --format=%T cbe34d2
+       git diff --name-only cbe34d2..HEAD -- app/src/main
