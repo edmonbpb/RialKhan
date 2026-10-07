@@ -1,7 +1,10 @@
 package com.rialkhan.app.auth
 
 import android.util.Log
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rialkhan.app.MainActivity
@@ -76,8 +80,10 @@ import org.junit.runner.RunWith
  * `Rect(0,0,0,0)` for its bounds, so `performAction(Click)` is accepted and does nothing. A claim of mine
  * that blamed the marker list was wrong -- MARKERS below does carry the success phrase
  * ("به Drive فرستاده شد", SettingsScreen.kt:891), so `marker=none` was a true observation about a press
- * that never happened. Press by coordinates read from the same dump, and treat the dismiss button the
- * screen draws only with a result as the definitive signal.
+ * that never happened. So the press below is aimed at the centre of a node that reports a real
+ * rectangle, a run whose press was never confirmed is logged as inconclusive rather than as a missing
+ * banner, and the dismiss button the screen draws only with a result is the primary marker with the
+ * sentence kept as the secondary one.
  */
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
@@ -246,6 +252,7 @@ class DriveSendResultTest {
             freshCount = 0,
             stuckReads = 0,
             readToken = baseline.errorToken,
+            dismissSeen = false,
         )
         val baselineTexts = baseline.texts.toSet()
 
@@ -266,23 +273,28 @@ class DriveSendResultTest {
         )
         rule.onAllNodes(send)[0].assertIsEnabled()
 
-        val pressToken = pressThroughSemantics(send)
-        Log.i(TAG, "press=$pressToken on \"$DRIVE_SEND\"")
+        // The press is the step that silently did nothing: a node reporting Rect(0,0,0,0) accepts
+        // performClick() and taps the top-left corner, so the press is accepted and delivered nowhere.
+        // The target's own bounds decide whether anything is pressed at all.
+        val target = findPressTarget(send)
+        val press = pressTheRealButton(target)
+        Log.i(TAG, "press=${press.token} on \"$DRIVE_SEND\"")
 
-        val log = pollForOutcome(baselineTexts)
+        val log = pollForOutcome(baselineTexts, baseline.bannerCount)
         assertTrue(
             "every poll must emit its line: announced=${log.pollsAnnounced} logged=${log.pollsLogged}",
             log.pollsAnnounced == log.pollsLogged && log.pollsLogged > 0,
         )
         assertTrue(
             "the poll gave up after ${log.lastElapsedMs}ms of a ${POLL_BUDGET_MS}ms budget without finding anything",
-            log.markerLabel != null || log.lastElapsedMs >= POLL_BUDGET_MS / 2,
+            log.markerLabel != null || log.dismissSeen || log.lastElapsedMs >= POLL_BUDGET_MS / 2,
         )
         Log.i(
             TAG,
             "end polls=${log.pollsLogged} elapsed=${log.lastElapsedMs}ms " +
-                "marker=${log.markerLabel ?: "none"} stuckReads=${log.stuckReads}",
+                "dismiss=${log.dismissSeen} marker=${log.markerLabel ?: "none"} stuckReads=${log.stuckReads}",
         )
+        Log.i(TAG, "verdict=${verdict(press, log)}")
     }
 
     // ---- navigation ---------------------------------------------------------------------------
@@ -363,34 +375,98 @@ class DriveSendResultTest {
     }.getOrNull()
 
     /**
-     * Issues `performClick()` through semantics and reports what came back rather than what it proved:
-     * the press itself is what B-31 cannot separate from a tap that missed, so a timeout here is a
-     * finding for the log, not a reason to stop polling.
+     * Picks the node to tap by its own rectangle, never by its position in a list.
+     *
+     * The clickable node this class has always matched reports `Rect(0,0,0,0)` on this handset, and the
+     * centre of that rectangle is (0,0): the press is accepted and lands at the top-left corner. So
+     * every candidate is measured and only a rectangle with a real width and height may become the tap
+     * point. The unmerged label is a legitimate candidate rather than a guess — it is the `Text` inside
+     * the very `TextButton` that carries the click action (SettingsScreen.kt:816-826), so its centre is
+     * inside that button.
      */
-    private fun pressThroughSemantics(send: SemanticsMatcher): String {
-        val future = clickWorker.submit(Callable { rule.onAllNodes(send)[0].performClick() })
+    private fun findPressTarget(clickable: SemanticsMatcher): PressTarget? {
+        val labelled = hasText(DRIVE_SEND, substring = false)
+        val candidates = listOf(
+            Triple("merged clickable", clickable, false),
+            Triple("unmerged clickable", clickable, true),
+            Triple("merged label", labelled, false),
+            Triple("unmerged label", labelled, true),
+        )
+        val seen = StringBuilder()
+        candidates.forEach { (from, matcher, unmerged) ->
+            val nodes = runCatching {
+                rule.onAllNodes(matcher, useUnmergedTree = unmerged).fetchSemanticsNodes()
+            }.getOrElse { emptyList<SemanticsNode>() }
+            nodes.forEach { seen.append(" $from=").append(it.boundsInRoot) }
+            val node = nodes.firstOrNull { hasArea(it.boundsInRoot) }
+            if (node != null) {
+                Log.i(TAG, "press target=$from bounds=${node.boundsInRoot} candidates=${seen.toString().trim()}")
+                return PressTarget(node.boundsInRoot.center, from)
+            }
+        }
+        Log.i(TAG, "press target=none; every candidate reported an unusable bounds ->${seen.toString().trim()}")
+        return null
+    }
+
+    /** A rectangle a tap can land on; Compose reports `Rect(0,0,0,0)` for a node that was never placed. */
+    private fun hasArea(bounds: Rect): Boolean = bounds.width > 0f && bounds.height > 0f
+
+    /**
+     * Taps that centre through the root, whose local coordinates are the ones `boundsInRoot` is measured
+     * in. No target means no press at all: the log then says the send was never asked, which is a
+     * different fact from the banner not appearing.
+     */
+    private fun pressTheRealButton(target: PressTarget?): Press {
+        if (target == null) {
+            return Press("refused: no node carrying \"$DRIVE_SEND\" reports a usable bounds", false)
+        }
+        val point = target.center
+        val future = clickWorker.submit(Callable { rule.onRoot().performTouchInput { click(point) } })
         return runCatching {
             future.get(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            "done"
+            Press("done at (${point.x.toInt()},${point.y.toInt()}) on the ${target.from} node", true)
         }.getOrElse { error ->
             future.cancel(true)
-            error.javaClass.simpleName.ifBlank { error.javaClass.name }
+            // The gesture is injected before the wait for idleness that follows it, so a timeout here
+            // does not prove the tap was lost: it says the tap was issued and the UI never went idle.
+            Press(
+                "issued at (${point.x.toInt()},${point.y.toInt()}) on the ${target.from} node, " +
+                    "unconfirmed: ${error.javaClass.simpleName.ifBlank { error.javaClass.name }}",
+                false,
+            )
         }
     }
 
-    // ---- polling --------------------------------------------------------------------------------
+    /**
+     * What the log is allowed to conclude. A run that delivered no confirmed press says nothing about
+     * the send: it is not "no banner", it is "nothing was asked", so it is named inconclusive and keeps
+     * its reason.
+     */
+    private fun verdict(press: Press, log: PollLog): String = when {
+        log.dismissSeen ->
+            "banner: the screen drew the dismiss button, so an outcome reached the UI"
+        log.markerLabel != null ->
+            "banner: an outcome sentence reached the screen without its dismiss button"
+        !press.confirmed ->
+            "inconclusive: ${press.token}"
+        else ->
+            "press confirmed but no dismiss button and no outcome sentence in ${log.lastElapsedMs}ms"
+    }
 
-    private fun pollForOutcome(baselineTexts: Set<String>): PollLog {
+    // ---- polling ------------------------------------------------------------------------------
+
+    private fun pollForOutcome(baselineTexts: Set<String>, baselineDismiss: Int): PollLog {
         val startedAt = System.currentTimeMillis()
         var announced = 0
         var logged = 0
         var stuck = 0
         var elapsed = 0L
         var marker: String? = null
+        var dismiss = false
 
         while (true) {
             elapsed = System.currentTimeMillis() - startedAt
-            if (elapsed >= POLL_BUDGET_MS) return PollLog(announced, logged, elapsed, marker, stuck)
+            if (elapsed >= POLL_BUDGET_MS) return PollLog(announced, logged, elapsed, marker, stuck, dismiss)
             announced++
 
             // Once two reads could not complete, the app's main thread is provably busy; further submits
@@ -401,14 +477,18 @@ class DriveSendResultTest {
             if (read == null && attempted) stuck++
             val texts = read?.texts ?: emptyList()
             val fresh = texts.filterNot { it in baselineTexts }
+            // The dismiss button is composed only inside `outcome?.let { }` (SettingsScreen.kt:795-800),
+            // so its presence is the structural proof that a SyncOutcome reached the screen whatever its
+            // wording; the outcome sentences stay as the secondary marker under it.
+            if (read != null && read.bannerCount > baselineDismiss) dismiss = true
             val freshMarker = firstMarker(fresh)
             val anyMarker = firstMarker(texts)
-            logRead(elapsed, announced, read, freshMarker, anyMarker, fresh.size, stuck, readToken)
+            logRead(elapsed, announced, read, freshMarker, anyMarker, fresh.size, stuck, readToken, dismiss)
             logged++
             // The last read is what @After acts on, so one timeout that a later read recovers from does
             // not leave the activity running.
             readerStuck = read == null
-            if (freshMarker != null) return PollLog(announced, logged, elapsed, freshMarker, stuck)
+            if (dismiss || freshMarker != null) return PollLog(announced, logged, elapsed, freshMarker, stuck, dismiss)
             Thread.sleep(POLL_INTERVAL_MS)
         }
     }
@@ -425,13 +505,14 @@ class DriveSendResultTest {
         freshCount: Int,
         stuckReads: Int,
         readToken: String,
+        dismissSeen: Boolean,
     ) {
         Log.i(
             TAG,
             "poll#$poll elapsed=${elapsedMs}ms " +
                 "node=${read?.sendCount ?: -1} enabled=${read?.sendEnabledCount ?: -1} " +
                 "click=${read?.sendClickableCount ?: -1} bounds=${read?.boundsToken ?: "unreadable"} " +
-                "dismiss=${read?.bannerCount ?: -1} fresh=$freshCount " +
+                "dismiss=${read?.bannerCount ?: -1} dismissSeen=$dismissSeen fresh=$freshCount " +
                 "marker=${markerFresh ?: "none"} markerAny=${markerAnywhere ?: "none"} " +
                 "read=$readToken stuckReads=$stuckReads",
         )
@@ -498,5 +579,12 @@ class DriveSendResultTest {
         val lastElapsedMs: Long,
         val markerLabel: String?,
         val stuckReads: Int,
+        val dismissSeen: Boolean,
     )
+
+    /** A node with a rectangle a tap can land on, and which of the candidate matchers it came from. */
+    private class PressTarget(val center: Offset, val from: String)
+
+    /** What a press attempt did, as opposed to what was asked of it: the reason is what the log keeps. */
+    private class Press(val token: String, val confirmed: Boolean)
 }
