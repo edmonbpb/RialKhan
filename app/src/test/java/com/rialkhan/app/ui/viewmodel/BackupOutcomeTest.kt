@@ -104,6 +104,39 @@ class BackupOutcomeTest {
         )
     }
 
+
+    /**
+     * The catch must stay `Exception`. An `Error` is a fatal JVM condition, not a backup that failed,
+     * and widening the arm back to `Throwable` would swallow it into a Persian banner with nothing in
+     * the log to say a process died - the exact un-pinned widening this register row was filed for.
+     *
+     * Without this case all five siblings stayed green under that mutation, which the read-only review
+     * checked by widening the catch itself.
+     */
+    @Test
+    fun anErrorIsNotSwallowedByTheSeam() {
+        val thrown = assertThrows(StackOverflowError::class.java) {
+            runBlocking { backupOutcomeOf { throw StackOverflowError("the stack gave out") } }
+        }
+
+        assertEquals("the stack gave out", thrown.message)
+    }
+
+    /**
+     * The reason has to carry the engine's own words. A Persian sentence with the cause deleted still
+     * reads "the backup did not happen" and tells the person nothing they cannot already see; the
+     * reviewer measured that dropping the interpolation leaves every case green.
+     */
+    @Test
+    fun theReasonCarriesTheEngineMessage() = runTest {
+        val outcome = backupOutcomeOf { throw IllegalStateException("the engine refused to run") }
+
+        assertTrue(
+            "the cause has to survive into the banner, got: ${(outcome as SyncOutcome.Failed).reasonFa}",
+            outcome.reasonFa.contains("the engine refused to run"),
+        )
+    }
+
     private companion object {
         /** The Arabic block, where Persian letters live; named by codepoint so nothing is pasted. */
         const val ARABIC_BLOCK_BEGIN = 0x0600

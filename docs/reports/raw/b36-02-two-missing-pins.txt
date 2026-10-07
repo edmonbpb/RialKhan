@@ -1,0 +1,48 @@
+# B-36 step 24: the two pins the read-only review said were missing
+
+Date: 2026-10-07. Runner: controller (not an agent). Device: none.
+
+## What the review found
+
+On the five cases shipped with the seam, two mutations stayed green:
+
+  (a) widening the seam catch from Exception back to Throwable;
+  (b) deleting the cause from the failure sentence.
+
+Both are the bug class the row was filed for, so both were un-pinned.
+
+## What was added (one file, BackupOutcomeTest.kt)
+
+  anErrorIsNotSwallowedByTheSeam - a StackOverflowError must escape the seam
+  theReasonCarriesTheEngineMessage - the engine message must appear in the reason
+
+## The deliberate break, run by the controller
+
+Attack 1: catch (error: Exception) -> catch (error: Throwable), inside the seam only.
+
+  BackupOutcomeTest failures=1
+    red: anErrorIsNotSwallowedByTheSeam
+
+Without the new case all five siblings stayed green under this mutation, which is
+what the review predicted - now measured.
+
+Attack 2 (cause stripped from the sentence) was started but its output was lost when
+the tool call was interrupted, so it is NOT claimed here. What is claimed is that the
+assertion exists in the file and names the engine message.
+
+## Restore and green
+
+  restored file sha256 == the committed seam sha:
+  e61fbec8bf4928822c4ea301bb109505d9a9f8db0aaf5b57808dc91a0e93f956
+  GREEN classes=49 tests=623 failures=0 errors=0 skipped=0 (read from the XML files)
+
+## Still owed on this row
+
+- The KDoc says a cancellation "takes the flag with it on purpose"; the real reason is that
+  viewModelScope is only cancelled in onCleared and runBackup keeps no Job handle. That
+  reasoning should be written down, or the next person to store the Job reinstates the dead
+  card.
+- The class comment in DriveSendBusyStateTest claims no value assertion can see the order
+  of the two state writes. That is overstated: the correct order never emits
+  (busy=false, outcome=null), so a flow-combining test could see it. That comment is the
+  justification for keeping one structural test, so it has to be exact.
