@@ -62,6 +62,7 @@ import com.rialkhan.app.ui.components.RadioDot
 import com.rialkhan.app.ui.components.SectionCard
 import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.VoiceCustomizationSheet
+import com.rialkhan.app.ui.components.formatVoiceValue
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppFontColorPreference
@@ -574,7 +575,7 @@ private fun AssistantTab(
 
     SectionCard(title = "صدای دستیار") {
         var rate by remember(prefs.voiceRate) { mutableStateOf(prefs.voiceRate) }
-        Text("سرعت بیان: ${"%.1f".format(rate)} برابر", fontSize = fs(13), color = palette.onSurface)
+        Text("سرعت بیان: ${formatVoiceValue(rate, decimals = 1)} برابر", fontSize = fs(13), color = palette.onSurface)
         SliderRow(value = rate, onValueChange = { rate = it }, onCommit = { viewModel.setVoiceRate(it) })
 
         VoiceSheetRow(
@@ -649,7 +650,7 @@ private fun VoiceSheetRow(
                     color = palette.onSurface,
                 )
                 Text(
-                    text = "زیروبمی ${"%.1f".format(pitch)} و سرعت ${"%.1f".format(rate)} — زنگ آزمایش و خوانش نمونه",
+                    text = "زیروبمی ${formatVoiceValue(pitch, decimals = 1)} و سرعت ${formatVoiceValue(rate, decimals = 1)} — زنگ آزمایش و خوانش نمونه",
                     fontSize = fs(11),
                     color = palette.onSurfaceVariant,
                     lineHeight = fs(16),

@@ -1,0 +1,20 @@
+B-20 — the voice figures on the same screen, before and after (SM-A155F, com.rialkhan.app.rkdev)
+
+BEFORE (04:47, build of 03:37) — read with uiautomator:
+  سرعت بیان: 1.0 برابر
+  زیروبمی 1.0 و سرعت 1.0 — زنگ آزمایش و خوانش نمونه
+  sheet: 1.00 / 1.00 / پیش‌نمایش: مبلغ با زیروبمی 1.00 و سرعت 1.00 برابر خوانده می‌شود.
+
+AFTER (05:00, build of this round) — the same two places:
+  سرعت بیان: ۱٫۰ برابر
+  زیروبمی ۱٫۰ و سرعت ۱٫۰ — زنگ آزمایش و خوانش نمونه
+  sheet: پیش‌نمایش: مبلغ با زیروبمی ۱٫۰۰ و سرعت ۱٫۰۰ برابر خوانده می‌شود.
+  every Latin-digit string on that screen, counted by the dump: 0
+
+Precision did not change: the settings row keeps one decimal, the sheet keeps two. The dot became U+066B
+and the digits became U+06F0-U+06F9, which is what the rest of the app already does.
+
+Instrumented suite on this same install: OK (9 tests) in 41.4s, run with am instrument.
+The suite wipes the owner's session on purpose; one tap on the Google door restored it
+(is_logged_in=true, is_guest_mode=false, account_email=sbedmon1@gmail.com) and the four history rows
+are still four. Database copied before the install: pre-b19/pre-b20.tar.

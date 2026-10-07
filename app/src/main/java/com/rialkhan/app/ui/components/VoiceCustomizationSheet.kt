@@ -276,8 +276,20 @@ private fun SheetSlider(
     }
 }
 
-/** Latin digits and a dot, so the readout matches the rest of the UI instead of the OS locale. */
-private fun formatVoiceValue(value: Float): String = String.format(Locale.US, "%.2f", value)
+/**
+ * The one place a pitch or rate float becomes the figure a user reads.
+ *
+ * `Locale.US` is inside the `String.format` because that is what guarantees the *machine* string
+ * carries a dot and not the device's comma; the glyph and separator mapping of
+ * [persianDecimalDigits] runs on the result, after it. Left to the device locale, `%.1f` on a
+ * fa/AR handset answers with Arabic-Indic glyphs *and* a comma decimal, so the same setting reached
+ * the user differently per device.
+ *
+ * [decimals] is only how many places a site already showed - two beside the sliders, one on the
+ * settings row - never a re-rounding of the value.
+ */
+internal fun formatVoiceValue(value: Float, decimals: Int = 2): String =
+    persianDecimalDigits(String.format(Locale.US, "%.${decimals}f", value))
 
 private fun clampTo(value: Float, range: ClosedFloatingPointRange<Float>): Float =
     if (value < range.start) range.start else if (value > range.endInclusive) range.endInclusive else value
