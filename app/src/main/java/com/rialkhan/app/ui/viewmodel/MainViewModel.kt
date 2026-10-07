@@ -1209,7 +1209,9 @@ internal fun persianMoneyFa(value: Long): String = PersianNumberUtil.toPersianAm
  *
  * The parts of a query are ANDed, never ORed: a row answers a query only when it holds *every* part
  * of it — the digits in one of its two amounts, and each run of letters in its own words or its own
- * note. A query whose figure matches was used to let the row through however different its text
+ * note. A part means one whitespace-separated piece of what was typed, and [historyPartMatches]
+ * satisfies each of them alone rather than one string made of all of them.
+ * A query whose figure matches was used to let the row through however different its text
  * was, and in a money app a wrong amount offered as a search result is a wrong answer, not a close
  * one. Two things follow from the same rule and are pinned by the tests: a query that carries
  * neither digits nor letters has no parts to satisfy, so it is compared verbatim and finds nothing
@@ -1220,9 +1222,26 @@ internal fun historyRowMatches(item: HistoryItemEntity, query: String, typeFilte
     if (typeFilter != null && item.type != typeFilter) return false
     if (query.isBlank()) return true
     val typed = query.trim()
-    val digits = PersianNumberUtil.toEnglishDigits(typed).filter { it.isDigit() }
-    val words = historyQueryWords(typed)
-    if (digits.isEmpty() && words.isEmpty()) return item.holdsText(typed)
+    val parts = typed.split(' ', '\t', '\n', '\r').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return item.holdsText(typed)
+    return parts.all { historyPartMatches(item, it) }
+}
+
+/**
+ * One whitespace-separated part of a history query, satisfied on its own terms: its digits against
+ * either of the row's two amounts, its runs of letters against the row's own words or note, and a
+ * part that carries neither compared verbatim the way the whole query used to be.
+ *
+ * The digits of one part never join those of the next. They used to be taken out of the whole query
+ * at once, so a query naming 12000 and 34000 asked a single amount to hold the ten-digit weld of
+ * both, and no amount does — naming two figures returned nothing even from a row that held each of
+ * them. Every part still has to be answered, so this is a finer split and not an OR — a query of two
+ * figures where the row holds only one of them still finds nothing.
+ */
+private fun historyPartMatches(item: HistoryItemEntity, part: String): Boolean {
+    val digits = PersianNumberUtil.toEnglishDigits(part).filter { it.isDigit() }
+    val words = historyQueryWords(part)
+    if (digits.isEmpty() && words.isEmpty()) return item.holdsText(part)
     val amountHoldsTheDigits =
         item.rialAmount.toString().contains(digits) || item.tomanAmount.toString().contains(digits)
     return (digits.isEmpty() || amountHoldsTheDigits) && words.all { item.holdsText(it) }
