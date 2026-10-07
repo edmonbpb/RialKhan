@@ -1,0 +1,20 @@
+wgate-01 falsification - the gate must be able to fail
+Run 2026-10-07 by the controller. The agent that wrote tools/witness_audit.py hit its 150-call
+ceiling before committing, so this file was verified by hand rather than taken on its word.
+
+STATE 1, register untouched:
+  python tools\witness_audit.py        -> exit 0
+  closed rows 70   open rows 10   raw paths 45   class names 33   pointing at nothing 0
+  This agrees with the controller's own independent count taken earlier the same day
+  (70 closed; 43 raw paths and 32 class names, none missing). The two counts differ only
+  because this walk and that one were run at different points in the same day's commits.
+
+STATE 2, a lie planted in a closed row (row B-2):
+  appended  `docs/reports/raw/planted-never-written.txt`  to its evidence cell
+  python tools\witness_audit.py        -> exit 1
+  B-2      line 59   UNRESOLVED (raw=1 class=1)
+  references pointing at nothing    1
+  The register was then restored byte-identical and re-verified as such.
+
+What this proves: a closed row that names a witness which was never written turns the gate
+red. That is the property B-29 asked for and had no way to enforce.
