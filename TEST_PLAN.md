@@ -107,15 +107,15 @@
 # بیلد بستهٔ نصبی
 ./gradlew :app:assembleDebug
 ```
-- **آنچه روی دیسک هست:** **۴۴ کلاس آزمون** با **۵۶۰ متد** در `app/src/test/java/com/rialkhan/app/`. به‌جای بازنویسیِ فهرستِ نام‌ها در این سند (که هر دور کهنه می‌شود)، نامِ هر کلاس از خودِ گزارش Gradle خوانده می‌شود: `ls app/build/test-results/testDebugUnitTest/`. سه کلاسِ تازۀ آن دور: `PersianGroupingSeparatorTest` (رقم و نشانۀ هزارگانِ نمایشی)، `HistorySearchRowTest` (جست‌وجوی تاریخچه با مبلغِ کپی‌شده از صفحه)، و `InvoiceHistorySaveTest` (ذخیرۀ جمعِ فاکتور با یادداشت). تازه‌ترین‌ها به ترتیبِ زمانِ نوشتن روی دیسک، با شمارشی که از همان XML خوانده شد: `PreRestoreSnapshotPruningTest` (۱۲ — قاعدۀ «سه کپیِ تازه می‌ماند»، سطر B-18)، `VoiceFigureGlyphTest` (۴ — رقمِ فارسی و «٫» در شیتِ صدا، سطر B-20)، `SpeechVisibilityTest` (۴ — بلوک `<queries>` و دیدۀ «خوانش نمونه»، سطرهای T-13 و T-22)، و `HistorySearchRowTest` (۶ — سطر B-17).
-- **آخرین نتیجهٔ ثبت‌شده:** اجرای ۲۰۲۶-۱۰-۰۷ در `app/build/test-results/testDebugUnitTest/` — **۵۶۰ آزمون، `failures="0" errors="0" skipped="0"`.** **نتیجهٔ مورد انتظار از اجرای تازه:** همان ۵۶۰ آزمون سبز با `BUILD SUCCESSFUL`.
+- **آنچه روی دیسک هست:** **۴۷ کلاس آزمون** با **۵۹۰ متد** در `app/src/test/java/com/rialkhan/app/`، و **۸ فایلِ instrumented** با **۱۱ متد** در `app/src/androidTest/java/com/rialkhan/app/`. به‌جای بازنویسیِ فهرستِ نام‌ها در این سند (که هر دور کهنه می‌شود)، نامِ هر کلاس از خودِ گزارش Gradle خوانده می‌شود: `ls app/build/test-results/testDebugUnitTest/`.
+- **آخرین نتیجهٔ ثبت‌شده:** اجرایِ ۱۴۰۵/07/۱۵ در `app/build/test-results/testDebugUnitTest/` — **۵۹۰ آزمون، `failures=0 errors=0 skipped=0`**، و همان روز روی گوشی: `OK (۱۰ tests)` برای ردیفِ instrumented (`docs/reports/raw/b30-03-instrumented-suite-today.txt`). **نتیجهٔ مورد انتظار از اجرایِ تازه:** همان ۵۹۰ آزمونِ سبز با `BUILD SUCCESSFUL`.
 - **دو هشدار صداقت:** (۱) Robolectric در `app/build.gradle.kts:173` اعلام شده ولی **هیچ تستی از آن استفاده نمی‌کند** — نامش تنها در کامنت‌ها می‌آید (یازده فایل)؛ پس «استک تست = Robolectric» گفتن درست نیست و استکِ واقعی JUnit4-on-JVM است. (۲) از این دور یک ردیفِ **دستگاهی** هم هست: شش فایل (چهار فایلِ آزمون و دو کمک) و **نه متد** در `app/src/androidTest/java/com/rialkhan/app/` که با `adb shell am instrument -w -e class <کلاس> com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner` روی SM-A155F سبز شدند (`OK (9 tests)`). این فرمان عمداً جای `:app:connectedDebugAndroidTest` نشسته است: گریدل در پایانِ آن اجرا بستۀ `.rkdev` را از گوشی **برمی‌دارد** و دادهٔ واقعیِ کاربر با آن می‌رود.
 
 ---
 
 ## ۶. شکاف‌های آزمون (Open Gaps)
 1. **سنجش روی دستگاه:** بندهای ۲ تا ۴ دستی‌اند و هنوز دستی اجرا نشده‌اند؛ دوربین، TTS، پخش زنگ و چیدمان تبلت روی گوشی سنجیده نشده‌اند.
-2. **پیمایش خودکار UI:** نه تست instrumented وجود دارد و نه Robolectric به کار رفته است (بند ۵).
+2. **پیمایش خودکار UI:** حالا وجود دارد — ۱۱ متدِ instrumented در ۸ فایل، از راهِ `adb shell am instrument` (هرگز `connectedDebugAndroidTest`، که برنامه را پاک می‌کند). پوششش هنوز همهٔ سناریوهایِ بند ۲ تا ۴ این سند نیست، و Robolectric همچنان در هیچ آزمونی به کار نمی‌رود (بند ۵).
 3. **پروب زندهٔ مدل:** آیا `gemini-2.5-flash` با کلید تازه صدا زده می‌شود، در این مخزن نتیجهٔ ثبت‌شده‌ای ندارد؛ `GeminiClient.listAvailableModels` برای پاسخ به همین پرسش هست (`GeminiClient.kt:181, 196-204`).
 4. **باز کردن فایلِ محلیِ گوشیِ دیگر:** مسیر `BackupSealMismatchException` روی دستگاه واقعی آزموده نشده است. امروز این تنها برای فایلِ `.rkb` است (که عمداً دستگاه‌بند می‌ماند)، چون نسخۀ Drive با کلیدِ همان حساب مهر می‌شود و رفت‌وبرگشتش روی یک گوشی با همان حساب سنجیده شد.
 5. **درِ گوگل:** تا پنج گام بند ۶.۱ `TASKS.md` انجام نشود، سناریوی «ورود با حساب گوگل» اصلاً قابل آزمون نیست.
