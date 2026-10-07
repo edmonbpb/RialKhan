@@ -75,9 +75,13 @@ PROVENANCE COMMIT (measured, so the artefact names its own tree)
   tree commit      cbe34d2   committed 2026-10-07T22:55:24.000Z
                    "the inert-test claim itself needed falsifying: two cases really are inert and go, the third bites and stays"
   tree object      40595ae44a595f1cef8e98bd6ca6b410b69ae409
-  That commit touched 5 files: app/src/main/java/com/rialkhan/app/ui/screens/ScrollAnchor.kt.
-  The build finished about a minute BEFORE cbe34d2 was committed; the source state gradle read is the state that
-  commit records, so the artefact corresponds to tree cbe34d2. The drift check above shows nothing since has moved a
+  That commit touched 5 files; exactly one of them feeds the APK - app/src/main/java/com/rialkhan/app/ui/screens/
+  ScrollAnchor.kt, the comment correction the build was waiting for. The other four are ledger and raw files.
+  The build ran 22:45:50Z to 22:54:26Z and cbe34d2 was committed at 22:55:24Z, about a minute after it. The source
+  state gradle read is the state that commit records - nothing edited that file in between - so the artefact is
+  tree cbe34d2. Two lines in the build log prove the compiler saw that state rather than a cached one:
+       > Task :app:compileReleaseKotlin        (no UP-TO-DATE, no FROM-CACHE)
+       78 actionable tasks: 78 executed       (--rerun-tasks, so this run cached nothing) The drift check above shows nothing since has moved a
   release input. Re-run either claim at any time:
        git show -s --format=%T cbe34d2
        git diff --name-only cbe34d2..HEAD -- app/src/main
