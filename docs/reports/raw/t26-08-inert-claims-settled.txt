@@ -1,0 +1,73 @@
+T-26 — the "three of the eleven tests cannot fail" claim, settled by breaking production twice
+Measured 2026-10-07 (host UTC) by the controller. Builds belong to the controller alone; one run at
+a time; no agent involved. Raw: t26-05-mutant-abs.txt, t26-06-mutant-drop-inequality.txt,
+t26-07-after-inert-removal.txt. Every count below is read from the JUnit XML under
+app/build/test-results/testDebugUnitTest/, not from the Gradle console.
+
+WHY THIS WAS DONE AT ALL
+The read-only review that closed T-26 wrote that three of the eleven tests "cannot fail as written".
+That sentence was a claim, and the register had already been burned once by a claim of mine that the
+log contradicted. So each of the three was tested against a deliberate production break instead of
+against my reasoning.
+
+MUTANT M1 — magnitude kept, sign dropped
+  ScrollAnchor.kt:29   height - previousHeight   ->   (height - previousHeight).let { if (it < 0) -it else it }
+  run: gradlew :app:testDebugUnitTest            BUILD FAILED in 5m 4s
+  suite from XML: classes 50, tests 634, failures 2
+  the two that went red, read from the XML:
+      aGrowthThenAShrinkCancelOut
+      aRealShrinkAccumulatesItsNegativeDifference
+
+  => aGrowthThenAShrinkCancelOut DOES bite. The recorded claim that it "cannot fail" was wrong. A test
+  that asserts grown + shrunk == 0 is killed by any mutation that loses the sign, which is exactly the
+  bug the row was about. It stays.
+
+MUTANT M2 — the unchanged-height clause deleted
+  ScrollAnchor.kt:29   if (previousHeight >= 0 && height != previousHeight)   ->   if (previousHeight >= 0)
+  run: gradlew :app:testDebugUnitTest            BUILD SUCCESSFUL in 4m 15s
+  suite from XML: classes 50, tests 634, failures 0
+
+  => Two things follow, and the second one is about production, not about tests.
+  1. anUnchangedHeightContributesNothing stayed green under the only mutation that deletes the rule it
+     is supposed to pin. It cannot fail. It goes.
+  2. The clause `height != previousHeight` is unobservable in production: when the two heights are
+     equal the difference is already 0, so no input can tell the two versions apart. The clause is
+     kept (removing logic that costs nothing is churn, and it documents intent for the next reader),
+     but nobody should believe a test pins it. None does.
+
+ALREADY MEASURED, REUSED RATHER THAN RE-RUN
+  atTheTopANegativeShiftAlsoStaysPut was already shown inert by t26-02: removing the skip-at-top guard
+  made exactly ONE test fail (atTheTopANonZeroShiftStaysPut, 634 tests / 1 failed) and the negative-shift
+  case stayed green, because (0 + -n).coerceIn(0, max) is 0 whatever the guard does. It goes.
+  Citation note: t26-02 prints "ScrollAnchorTest.kt:66", which was that assertion's line in the
+  eleven-test file. After this deletion the same assertion is at line 60, so a future reader who
+  greps for line 66 will find a comment, not the assert.
+
+WHAT CHANGED IN THE TREE
+  app/src/test/.../ScrollAnchorTest.kt  eleven tests -> nine. Deleted:
+      atTheTopANegativeShiftAlsoStaysPut   (inert per t26-02)
+      anUnchangedHeightContributesNothing  (inert per M2)
+  app/src/main/.../ScrollAnchor.kt        byte-for-byte back to the committed version. The restore was
+      verified with `git diff --numstat` -> no output, i.e. zero changed lines, after each mutant. The
+      first restore attempt reported a sha256 mismatch and that was MY measurement error: the hash was
+      taken across a line-ending difference (git show emits LF, the working tree is CRLF with
+      core.autocrlf=true), not across content. `git diff` is the check that answers the question asked.
+
+A DEFECT IN MY OWN EDITING, KEPT VISIBLE
+The first attempt at deleting the two test blocks cut from the `fun` line and left both `@Test`
+annotations behind, producing a file with 11 `@Test` markers and 9 test functions. `git restore` plus
+a cut that starts one line earlier fixed it; the check that catches it is "is the line after every
+@Test a fun line", which now returns none.
+
+WHAT IS NOT CLAIMED
+No device behaviour was re-measured here. The unreachable else-branch of anchoredScrollOffset through
+ManualInputScreen.kt:177 is untouched — that guard also avoids calling animateScrollTo() with a zero
+move, which is not the same thing as the arithmetic guard inside the function, so deleting it would be
+a behaviour change, not a simplification.
+
+FINAL GREEN RUN, fresh, not from cache
+  gradlew :app:testDebugUnitTest      BUILD SUCCESSFUL in 2m 54s   (33 tasks: 6 executed, 1 from cache, 26 up-to-date)
+  from XML: classes 50, tests 632, failures 0, errors 0, skipped 0
+  ScrollAnchorTest itself: tests="9" failures="0" errors="0"
+  all 50 result files written inside 182 ms, so the suite ran once for this number
+  the two deleted cases account for the 634 -> 632 drop; no production file changed in this step

@@ -34,12 +34,6 @@ class ScrollAnchorTest {
     }
 
     @Test
-    fun anUnchangedHeightContributesNothing() {
-        assertEquals(0, scrollAnchorShift(previousHeight = 480, height = 480))
-        assertEquals(0, scrollAnchorShift(previousHeight = 0, height = 0))
-    }
-
-    @Test
     fun aRealGrowthAccumulatesItsPositiveDifference() {
         assertEquals(240, scrollAnchorShift(previousHeight = 480, height = 720))
     }
@@ -64,11 +58,6 @@ class ScrollAnchorTest {
     fun atTheTopANonZeroShiftStaysPut() {
         // Nothing above the viewport to compensate for, so the offset does not move at all.
         assertEquals(0, anchoredScrollOffset(current = 0, shift = 240, maxValue = 2000))
-    }
-
-    @Test
-    fun atTheTopANegativeShiftAlsoStaysPut() {
-        assertEquals(0, anchoredScrollOffset(current = 0, shift = -240, maxValue = 2000))
     }
 
     @Test
