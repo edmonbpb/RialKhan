@@ -11,6 +11,7 @@ import com.rialkhan.app.auth.GoogleDriveSyncManager
 import com.rialkhan.app.auth.GoogleDriveTokenSource
 import com.rialkhan.app.auth.GoogleSignInLauncher
 import com.rialkhan.app.auth.SyncOutcome
+import com.rialkhan.app.auth.authorizeFailedFa
 import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
@@ -55,6 +56,7 @@ import com.rialkhan.app.util.LiveVoicePhase
 import com.rialkhan.app.util.SpeechHelper
 import com.rialkhan.app.util.ThemePreferencesManager
 import com.rialkhan.app.util.UserApiKeyManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -903,29 +905,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * refused with 403 produced the same message on every press with nothing to do about it. Asking
      * here means a consent page Google already offers reaches the screen instead of being thrown
      * away, and [activity] is what makes starting that page possible at all.
+     *
+     * B-31 — the press is published before the token is asked for. Measured on the owner's handset:
+     * one press put its banner on the screen about 35 s later and another had no banner 4 m 22 s
+     * later, and the token question alone is bounded by [GoogleDriveTokenSource.AUTHORIZE_WAIT_MS].
+     * Until this line moved, `isBackupBusy` was raised only inside [runBackup] — after the token had
+     * answered — so a send that was running looked exactly like a button that does nothing.
      */
     fun pushBackupToDrive(activity: Activity? = null) {
         val source = driveTokenSource as? GoogleDriveTokenSource ?: return runBackup { cloudBackup.push() }
+        publishDriveSend(DriveSendPhase.Pressed)
         viewModelScope.launch {
-            when (val ask = source.request(DriveBackupProtocol.APP_DATA_SCOPE, activity)) {
-                is GoogleDriveTokenSource.TokenRequest.Ready -> runBackup { cloudBackup.push() }
+            val ask = try {
+                source.request(DriveBackupProtocol.APP_DATA_SCOPE, activity)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                // A token phase that ends with no answer at all is still *said*, because the press
+                // already raised `busy` and only a published outcome lowers it again: swallowing this
+                // would leave the whole backup card disabled with nothing on screen to explain why.
+                GoogleDriveTokenSource.TokenRequest.Refused(
+                    authorizeFailedFa(failure.localizedMessage ?: failure.javaClass.simpleName),
+                )
+            }
+            when (ask) {
+                is GoogleDriveTokenSource.TokenRequest.Ready -> {
+                    publishDriveSend(DriveSendPhase.TokenReady)
+                    runBackup { cloudBackup.push() }
+                }
                 is GoogleDriveTokenSource.TokenRequest.NeedsConsent -> {
                     // Twice, then stop: a person who declines the consent page must not have it
                     // reopened on every press of a button they are not touching.
                     if (driveConsentLaunches < 2) {
                         driveConsentLaunches += 1
                         _driveConsent.value = ask.consent
-                        _backupOutcome.value = SyncOutcome.Skipped(DRIVE_CONSENT_ASKED_FA)
+                        publishDriveSend(DriveSendPhase.ConsentOffered)
                     } else {
-                        _backupOutcome.value = SyncOutcome.Skipped(DRIVE_CONSENT_DECLINED_FA)
+                        publishDriveSend(DriveSendPhase.ConsentExhausted)
                     }
                 }
                 is GoogleDriveTokenSource.TokenRequest.Refused ->
-                    _backupOutcome.value = SyncOutcome.Failed(ask.reasonFa)
+                    publishDriveSend(DriveSendPhase.TokenRefused(ask.reasonFa))
                 GoogleDriveTokenSource.TokenRequest.NoSession ->
-                    _backupOutcome.value = SyncOutcome.Skipped(DRIVE_NO_SESSION_FA)
+                    publishDriveSend(DriveSendPhase.NoSession)
             }
         }
+    }
+
+    /**
+     * One phase of a Drive send, published through the one rule the settings screen already binds to:
+     * [isBackupBusy] feeds the button spinner and [backupOutcome] feeds the result banner, so nothing
+     * new has to be read on screen for an in-flight send to be visible.
+     */
+    private fun publishDriveSend(phase: DriveSendPhase) {
+        val state = driveSendStateFor(phase)
+        _isBackupBusy.value = state.busy
+        _backupOutcome.value = state.outcome
     }
 
     /** The consent page Google offered, consumed by the settings screen once it is started. */
@@ -1309,14 +1344,68 @@ internal fun apiKeyStoreDecision(value: String): ApiKeyStoreDecision = when {
 }
 
 /** T-38 — Google wants a second look at the app-folder permission; the screen starts what it offers. */
-private const val DRIVE_CONSENT_ASKED_FA =
+internal const val DRIVE_CONSENT_ASKED_FA =
     "گوگل برای این پوشهٔ درایو یک بارِ دیگر اجازه می‌خواهد؛ پنجرهٔ اجازه باز می‌شود و پس از پاسخِ شما، " +
         "ارسال خودکار ادامه می‌یابد."
 
 /** What the card says once the consent page has been offered and refused twice. */
-private const val DRIVE_CONSENT_DECLINED_FA =
+internal const val DRIVE_CONSENT_DECLINED_FA =
     "پنجرهٔ اجازهٔ گوگل بسته شد و «ارسال به Drive» انجام نشد؛ هیچ فایلی در ابر ساخته یا عوض نشد. " +
         "هر وقت خواستید دوباره «ارسال به Drive» را بزنید."
 
-private const val DRIVE_NO_SESSION_FA =
+internal const val DRIVE_NO_SESSION_FA =
     "نشست گوگل بسته نیست؛ برای فرستادن به Drive اول با حساب گوگل وارد شوید."
+
+/**
+ * B-31 — the phases one Drive send passes through, and what each of them puts on the screen.
+ *
+ * The gap this closes is the one B-24 closed for the chime: a slow operation with no visible state of
+ * its own. The press is a phase of its own because the token question in front of the push can take
+ * [GoogleDriveTokenSource.AUTHORIZE_WAIT_MS] to answer, and the four answers the token source gives
+ * are phases too — each one ends the token phase, and only [TokenReady] hands the work on.
+ */
+internal sealed class DriveSendPhase {
+
+    /** The user pressed. Nothing has been asked of Google yet, and that is what the screen must say. */
+    data object Pressed : DriveSendPhase()
+
+    /** Google returned a token; the push runs now and owns the busy flag from here. */
+    data object TokenReady : DriveSendPhase()
+
+    /** Google wants the person's answer first, and the page it offered is startable. */
+    data object ConsentOffered : DriveSendPhase()
+
+    /** The same page has been offered twice and the person has not granted it. */
+    data object ConsentExhausted : DriveSendPhase()
+
+    /** The token phase ended with no token, with the reason its answer gave — quoted as-is. */
+    data class TokenRefused(val reasonFa: String) : DriveSendPhase()
+
+    /** There is no session, so there is no account a backup could belong to. */
+    data object NoSession : DriveSendPhase()
+}
+
+/** The two facts [SettingsScreen] reads for one phase: the spinner flag and the result banner. */
+internal data class DriveSendState(val busy: Boolean, val outcome: SyncOutcome?)
+
+/**
+ * The rule, with no Android and no coroutine in it, so the register's three questions about a Drive
+ * send have answers a JVM test can ask: is a press visible before the token answers, does every
+ * branch that ends the send lower the flag again, and is a token phase without a token *said*?
+ *
+ * The second question is the load-bearing one. While `busy` is true every button on the backup card
+ * is disabled, so a phase that ends the send without lowering it leaves the card dead until the app
+ * restarts — a worse silence than the one this row was filed for.
+ */
+internal fun driveSendStateFor(phase: DriveSendPhase): DriveSendState = when (phase) {
+    DriveSendPhase.Pressed, DriveSendPhase.TokenReady ->
+        DriveSendState(busy = true, outcome = null)
+    DriveSendPhase.ConsentOffered ->
+        DriveSendState(busy = false, outcome = SyncOutcome.Skipped(DRIVE_CONSENT_ASKED_FA))
+    DriveSendPhase.ConsentExhausted ->
+        DriveSendState(busy = false, outcome = SyncOutcome.Skipped(DRIVE_CONSENT_DECLINED_FA))
+    is DriveSendPhase.TokenRefused ->
+        DriveSendState(busy = false, outcome = SyncOutcome.Failed(phase.reasonFa))
+    DriveSendPhase.NoSession ->
+        DriveSendState(busy = false, outcome = SyncOutcome.Skipped(DRIVE_NO_SESSION_FA))
+}

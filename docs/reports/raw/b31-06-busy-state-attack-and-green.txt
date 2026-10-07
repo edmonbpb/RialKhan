@@ -1,0 +1,97 @@
+# B-31 — قدم ۲۶: حالت «در حال فرستادن» ساخته شد و با قرمزکردن عمدی آزموده شد
+
+تاریخ: ۲۰۲۶-۱۰-۰۷   |   اجراکننده: کنترلر (بیلد و آزمون دست خودش بود)
+دستگاه: هیچ. همه‌ی این شاهد روی JVM گرفته شد؛ چیزی روی گوشی اجرا نشد.
+
+## چه عوض شد
+
+سه فایل:
+
+1. `app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt`
+   - `pushBackupToDrive()` دیگر بین «زدن دکمه» و «گرفتن توکن» هیچ وضعیتی را بی‌صدا نمی‌گذارد:
+     بی‌درنگ `DriveSendPhase.Pressed` را منتشر می‌کند (`_isBackupBusy = true`) و بعد توکن را می‌خواهد.
+   - هر شاخه‌ای که ارسال را تمام می‌کند یک فاز خودش را منتشر می‌کند: `TokenReady`,
+     `ConsentOffered`, `ConsentExhausted`, `TokenRefused`, `NoSession`.
+   - مسیر توکن در `try/catch` است؛ `CancellationException` دوباره پرتاب می‌شود، هر خطای دیگر به
+     `TokenRefused` تبدیل می‌شود — پس هیچ شاخه‌ای پرچم شلوغی را بالا نمی‌گذارد و پایین نمی‌آورد.
+   - تابع خالص `driveSendStateFor(phase)` + دو نوع `internal` (`DriveSendPhase`, `DriveSendState`)
+     اضافه شد تا تست JVM بتواند بدون ViewModel جدول فاز→وضعیت را بخواند.
+2. `app/src/main/java/com/rialkhan/app/auth/GoogleDriveTokenSource.kt`
+   - فقط visibility: `internal companion object`، و `authorizeFailedFa(...)` / `AUTHORIZE_TIMED_OUT_FA`
+     از `private` به `internal`. رفتار عوض نشد.
+3. `app/src/test/java/com/rialkhan/app/ui/viewmodel/DriveSendBusyStateTest.kt` (جدید، ۹ آزمون)
+
+## قرمزکردن عمدی (اثبات اینکه آزمون‌ها واقعی‌اند)
+
+تنها یک واژه در کدِ تولیدی عوض شد — سطر ۱۴۰۲:
+
+```
+    DriveSendPhase.Pressed, DriveSendPhase.TokenReady ->
+-       DriveSendState(busy = true, outcome = null)
++       DriveSendState(busy = false, outcome = null)
+```
+
+دستور:
+
+```
+./gradlew :app:testDebugUnitTest --rerun-tasks --tests "com.rialkhan.app.ui.viewmodel.DriveSendBusyStateTest"
+```
+
+خروجی همان اجرا، مستقیم از `app/build/test-results/testDebugUnitTest/TEST-com.rialkhan.app.ui.viewmodel.DriveSendBusyStateTest.xml`:
+
+```
+tests="9" failures="3" errors="0" skipped="0"
+  FAIL  onlyThePressAndThePushHoldTheCardClosed
+        java.lang.AssertionError: expected exactly the press and the push to keep the buttons closed, got [] expected:<[Pressed, TokenReady]> but was:<[]>
+  pass  aTokenPhaseThatTimesOutLeavesAReasonAnyoneCanRead
+  FAIL  aTokenInHandStaysBusyBecauseThePushIsTheWork
+        java.lang.AssertionError: the push is what the user waited for; it may not look finished
+  pass  noTokenPhaseThatEndsWithoutATokenIsSwallowed
+  pass  eachEndingPhaseCarriesItsOwnDeclaredSentence
+  pass  thePushThatTookTheFlagGivesItBackAfterItsResult
+  pass  thePressIsPublishedBeforeTheTokenIsAskedFor
+  FAIL  aPressIsBusyAndClaimsNoResultYet
+        java.lang.AssertionError: the button the user just pressed must show the send running
+  pass  everyTokenBranchThatEndsTheSendGivesTheButtonsBack
+```
+
+سه آزمون قرمز شد، نه یکی: آزمونِ فهرستِ فازهای شلوغ، آزمونِ «زدن دکمه شلوغ است»، و آزمونِ «فازِ
+توکنِ آماده هنوز شلوغ است». همین نشان می‌دهد جدول فاز→وضعیت واقعاً خوانده می‌شود و یکی‌یکی
+نوشته نشده. sha256 فایلِ دست‌کاری‌شده: `acca9fdffcd1cd3175142cc942ecd5196679e84b3997f982e6da1c57325fd781`
+
+## برگرداندن و سبز
+
+فایل از نسخه‌ی پیشِ حمله برگردانده شد:
+
+```
+$ cmp /tmp/MainViewModel.pristine.kt app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt
+RESTORE IDENTICAL
+$ sha256sum app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt
+9553e85ed40bf22fee19469993434719ad602526f599ae0b8c18e541fe3b3e5c
+```
+
+سپس کل مجموعه‌ی واحد، بدون فیلتر و با `--rerun-tasks`:
+
+```
+BUILD SUCCESSFUL in 1m 51s
+classes 48  tests 612  failures 0  errors 0  skipped 0
+```
+
+عددها از سرصفحه‌ی هر ۴۸ فایل XML جداخوانده شد، نه از خروجِ Gradle. پیش از این تحویل
+مجموعه ۴۷ کلاس / ۶۰۳ آزمون بود؛ ۹ آزمونِ تازه همان ۶۱۲ را می‌سازد.
+
+گیت یکپارچگی متن فارسی روی هر سه فایلِ دست‌خورده:
+
+```
+--- 0 finding(s) in 3 file(s)
+```
+
+## چه چیزی این شاهد ثابت نمی‌کند
+
+- **صفحه روی گوشی دوبار دیده نشد.** چیزی که اندازه‌گیری‌شده جدول فاز→وضعیت و پرچم `busy` است.
+  اینکه کاربر روی گوشیِ مالک هنگام گرفتن توکن اسپینرِ `BackupButton` را می‌بیند، از این اجرا شهادت
+  نداریم؛ مشاهده‌ی زمانِ واقعی (۳۵ ثانیه تا بنر) در `b31-05-banner-timeline.txt` است و آن
+  پیش از این تغییر ثبت شد.
+- **مسیر واقعی Drive دوباره نرفته شد.** فازهای `ConsentOffered` / `TokenRefused` در تست با ورودیِ
+  ساختگی ساخته می‌شوند؛ اینکه گوگل واقعاً کدام را می‌دهد به نشستِ مالک بند است (`b31-02`).
+- **`androidx.credentials` (قدم ۲ / مایل ۲)** هنوز سبز نشده؛ این تحویل به آن دست نزید.

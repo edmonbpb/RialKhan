@@ -131,7 +131,7 @@ class GoogleDriveTokenSource(context: Context) : DriveTokenSource {
         return Identity.getAuthorizationClient(context).authorize(builder.build()).awaitResult()
     }
 
-    private companion object {
+    internal companion object {
         /** How long the provider is given to answer before the sync is told there is no token. */
         const val AUTHORIZE_WAIT_MS = 25_000L
     }
@@ -183,10 +183,17 @@ private const val NO_CONSENT_FA =
     "صفحهٔ اجازهٔ گوگل در دسترس نبود؛ برای فعال شدن «ارسال به Drive» یک بار با «ورود با حساب " +
         "گوگل» پیش بروید تا اجازهٔ drive.appdata را بخواهیم."
 
-private fun authorizeFailedFa(reason: String?): String =
+/**
+ * A token that never arrived, with the fault named in Google's own words.
+ *
+ * `internal` rather than file-private because [com.rialkhan.app.ui.viewmodel.MainViewModel] answers a
+ * token phase that threw with this same sentence: the two faults are one state for the user — no
+ * token, nothing written to the cloud — and a second wording would be a second promise to keep true.
+ */
+internal fun authorizeFailedFa(reason: String?): String =
     "توکن Drive از گوگل گرفته نشد: ${reason ?: "خطای ناشناخته"}. " +
         "هیچ فایلی در ابر ساخته یا عوض نشد."
 
-private const val AUTHORIZE_TIMED_OUT_FA =
+internal const val AUTHORIZE_TIMED_OUT_FA =
     "گوگل تا مهلت معادل ۲۵ ثانیه توکن Drive را نداد؛ پشتیبان‌گیری متوقف شد و هیچ فایلی به " +
         "درایو فرستاده نشد."

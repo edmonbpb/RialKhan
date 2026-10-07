@@ -1,0 +1,223 @@
+package com.rialkhan.app.ui.viewmodel
+
+import com.rialkhan.app.auth.AUTHORIZE_TIMED_OUT_FA
+import com.rialkhan.app.auth.GoogleDriveTokenSource
+import com.rialkhan.app.auth.SyncOutcome
+import com.rialkhan.app.domain.engine.PersianNumberUtil
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * B-31 — a Drive send has to say it is running, and has to stop saying it when it stops.
+ *
+ * Measured on the owner's SM-A155F (`docs/reports/raw/b31-05-banner-timeline.txt`): a real press put
+ * its banner on the screen about 35 s later, and a second press had nothing on screen 4 m 22 s later.
+ * The banner is not the defect — the gap between the press and the banner is, and it was empty
+ * because `isBackupBusy` was raised only inside `runBackup`, i.e. after the token had answered, while
+ * the token question alone is bounded by [GoogleDriveTokenSource.AUTHORIZE_WAIT_MS].
+ *
+ * `driveSendStateFor` is the rule that closes it, and these tests ask the register's three questions
+ * of it: is a press visible before the token answers, does every branch that ends the send give the
+ * buttons back, and does a token phase without a token leave a reason to read. The first and the last
+ * are also asked of the production source itself, because no value assertion can see the ORDER of two
+ * statements — and order is exactly what this row is about. The instrument is the one
+ * `PersianGroupingSeparatorTest.noDisplaySourceRestatesTheGroupingRule` already uses here.
+ *
+ * No Persian is typed in this file: the sentences are the ones the production code declares, imported
+ * by name, so a reworded promise cannot be hidden behind a copy a test keeps agreeing with itself.
+ */
+class DriveSendBusyStateTest {
+
+    /** The phases that keep the send running: the press, and the push the press handed off to. */
+    private val holdingPhases = listOf(DriveSendPhase.Pressed, DriveSendPhase.TokenReady)
+
+    /** The four branches a token answer can end the send with. */
+    private val endingPhases = listOf(
+        DriveSendPhase.ConsentOffered,
+        DriveSendPhase.ConsentExhausted,
+        DriveSendPhase.TokenRefused(AUTHORIZE_TIMED_OUT_FA),
+        DriveSendPhase.NoSession,
+    )
+
+    private val allPhases = holdingPhases + endingPhases
+
+    @Test
+    fun aPressIsBusyAndClaimsNoResultYet() {
+        val state = driveSendStateFor(DriveSendPhase.Pressed)
+
+        assertTrue("the button the user just pressed must show the send running", state.busy)
+        assertNull("a press is not a result; printing one would be the old lie", state.outcome)
+    }
+
+    /**
+     * `Ready` does not release: it hands the send to `runBackup`, which is the branch that uploads.
+     * Releasing here would stop the spinner in the middle of the push — the same emptiness this row
+     * was filed for, a token answer later. `thePushThatTookTheFlagGivesItBackAfterItsResult`
+     * pins the other half: the flag the hand-off keeps is lowered once the result exists.
+     */
+    @Test
+    fun aTokenInHandStaysBusyBecauseThePushIsTheWork() {
+        val state = driveSendStateFor(DriveSendPhase.TokenReady)
+
+        assertTrue("the push is what the user waited for; it may not look finished", state.busy)
+        assertNull(state.outcome)
+    }
+
+    @Test
+    fun everyTokenBranchThatEndsTheSendGivesTheButtonsBack() {
+        endingPhases.forEach { phase ->
+            assertFalse("$phase ends the send and must not leave the card disabled", driveSendStateFor(phase).busy)
+        }
+    }
+
+    /**
+     * The half that makes the release matter: while `busy` is true `BackupButton` disables all four
+     * rows of the backup card, so an ending phase that keeps the flag leaves the card dead until the
+     * app restarts — a longer and quieter failure than the silence B-31 was filed for.
+     */
+    @Test
+    fun onlyThePressAndThePushHoldTheCardClosed() {
+        val holding = allPhases.filter { driveSendStateFor(it).busy }
+
+        assertEquals("expected exactly the press and the push to keep the buttons closed, got $holding",
+            listOf(DriveSendPhase.Pressed, DriveSendPhase.TokenReady), holding)
+    }
+
+    @Test
+    fun noTokenPhaseThatEndsWithoutATokenIsSwallowed() {
+        endingPhases.forEach { phase ->
+            val outcome = driveSendStateFor(phase).outcome
+            assertNotNull("$phase ended the token phase, so it has to be said on the card", outcome)
+            val reason = reasonFaOf(outcome!!)
+            assertFalse("$phase would print an empty banner", reason.isBlank())
+            assertTrue("the reason has to be the Persian sentence, not an exception string: $reason",
+                reason.any { it.code in ARABIC_BLOCK_BEGIN..ARABIC_BLOCK_END })
+        }
+    }
+
+    /** Each ending phase carries the sentence the ViewModel declares for it, byte for byte. */
+    @Test
+    fun eachEndingPhaseCarriesItsOwnDeclaredSentence() {
+        assertEquals(DRIVE_CONSENT_ASKED_FA, reasonFaOf(driveSendStateFor(DriveSendPhase.ConsentOffered).outcome))
+        assertEquals(DRIVE_CONSENT_DECLINED_FA, reasonFaOf(driveSendStateFor(DriveSendPhase.ConsentExhausted).outcome))
+        assertEquals(DRIVE_NO_SESSION_FA, reasonFaOf(driveSendStateFor(DriveSendPhase.NoSession).outcome))
+    }
+
+    /**
+     * The register's third question. The timeout is the answer the token source gives when the
+     * provider never replies ([GoogleDriveTokenSource.request] turns
+     * `withTimeoutOrNull(AUTHORIZE_WAIT_MS)` into this very literal), and it has to reach the screen
+     * as a reason rather than as the end of the coroutine.
+     *
+     * The bound is checked two ways: the sentence must quote the wait in the digits the app displays —
+     * a message naming 25 s while the code waits 60 s is the stale-promise shape this register keeps
+     * filing — and the refusal must NOT be marked `tokenRejected`, because Drive was never reached and
+     * the 403 reset that flag drives would revoke grants over a timeout.
+     */
+    @Test
+    fun aTokenPhaseThatTimesOutLeavesAReasonAnyoneCanRead() {
+        val state = driveSendStateFor(DriveSendPhase.TokenRefused(AUTHORIZE_TIMED_OUT_FA))
+
+        assertFalse("a timeout ends the send", state.busy)
+        val failure = state.outcome
+        assertTrue("a refused token phase is a failure the card shows in red, got $failure",
+            failure is SyncOutcome.Failed)
+        assertEquals(AUTHORIZE_TIMED_OUT_FA, (failure as SyncOutcome.Failed).reasonFa)
+        assertFalse("no Drive answer was seen, so this is not the 403 that revokes grants", failure.tokenRejected)
+
+        val seconds = PersianNumberUtil.toPersianDigits(
+            (GoogleDriveTokenSource.AUTHORIZE_WAIT_MS / 1_000L).toString(),
+        )
+        assertTrue("the timeout sentence must name the wait it names ($seconds): $AUTHORIZE_TIMED_OUT_FA",
+            AUTHORIZE_TIMED_OUT_FA.contains(seconds))
+    }
+
+    @Test
+    fun thePushThatTookTheFlagGivesItBackAfterItsResult() {
+        val runBackup = bodyOf("fun runBackup(")
+
+        val published = runBackup.indexOf("_backupOutcome.value = outcome")
+        val released = runBackup.indexOf("_isBackupBusy.value = false")
+        assertTrue("the flag goes up at the start of the push", runBackup.contains("_isBackupBusy.value = true"))
+        assertTrue("no result publish or no release in the push, so it never gives the card back",
+            published >= 0 && released >= 0)
+        assertTrue("the flag drops before the result is published, so the card flashes empty",
+            released > published)
+    }
+
+    /**
+     * B-31 in one line: the press must be published before the token is asked for. Moving the publish
+     * below `source.request(` reproduces the measured defect exactly, and setting the flag by hand
+     * here instead of through `driveSendStateFor` puts a second, unpinned busy rule in the same path.
+     */
+    @Test
+    fun thePressIsPublishedBeforeTheTokenIsAskedFor() {
+        val push = bodyOf("fun pushBackupToDrive(")
+
+        val pressed = push.indexOf("publishDriveSend(DriveSendPhase.Pressed)")
+        val asksForToken = push.indexOf("source.request(")
+        assertTrue("the press is not published, so nothing on screen says it is running", pressed >= 0)
+        assertTrue("the token ask is not readable in the source, so this test would judge nothing", asksForToken >= 0)
+        assertTrue("the token is awaited first, so the press itself stays invisible", pressed < asksForToken)
+        assertFalse("busy is written outside driveSendStateFor, so no phase rule covers the press",
+            push.contains("_isBackupBusy.value"))
+    }
+
+    private fun reasonFaOf(outcome: SyncOutcome?): String = when (outcome) {
+        is SyncOutcome.Failed -> outcome.reasonFa
+        is SyncOutcome.Skipped -> outcome.reasonFa
+        else -> error("a Drive send that ended must publish Failed or Skipped, got $outcome")
+    }
+
+    /**
+     * The body of one function of the production ViewModel, comment lines dropped and braces matched.
+     * The sources are a tree inside the module, so this reads them from disk; nothing here runs
+     * Android, Robolectric or a device.
+     */
+    private fun bodyOf(signature: String): String {
+        val code = mainViewModelSource().readText()
+        val start = code.indexOf(signature)
+        assertTrue("no $signature in the file this test reads", start >= 0)
+        val open = code.indexOf('{', start)
+        var cursor = open
+        var depth = 0
+        while (cursor < code.length) {
+            val char = code[cursor]
+            if (char == '{') depth++
+            if (char == '}') {
+                depth--
+                if (depth == 0) break
+            }
+            cursor++
+        }
+        return code.substring(open + 1, cursor)
+            .lineSequence()
+            .map { it.trim() }
+            .filterNot { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
+            .joinToString("\n")
+    }
+
+    private fun mainViewModelSource(): File {
+        val fromModule = File("src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt")
+        val fromRoot = File("app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt")
+        return when {
+            fromModule.isFile -> fromModule
+            fromRoot.isFile -> fromRoot
+            else -> throw IllegalStateException(
+                "no MainViewModel.kt under ${System.getProperty("user.dir")} — this test would " +
+                    "otherwise pass by reading nothing",
+            )
+        }
+    }
+
+    private companion object {
+        /** The Arabic block, where Persian letters live; named by codepoint so nothing is pasted. */
+        const val ARABIC_BLOCK_BEGIN = 0x0600
+        const val ARABIC_BLOCK_END = 0x06FF
+    }
+}
