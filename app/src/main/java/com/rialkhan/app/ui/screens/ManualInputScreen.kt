@@ -161,9 +161,10 @@ fun ManualInputScreen(
     // pushed the bento tiles, the quick chips, the zero keys and the keypad down by roughly a
     // viewport. Holding the same offset while content above grows shows the user content from
     // further up the page, which on the SM-A155F read exactly as «the list jumped back to the top».
-    // The cluster's measured height is therefore remembered and the offset moved by exactly the
-    // difference, so the rows below it stay under the finger while the result stays where
-    // DEFECT 1 put it: right under the unit toggle.
+    // That “difference, then move by it” is no longer restated here. `scrollAnchorShift` answers
+    // what a re-measurement contributes and `anchoredScrollOffset` answers where the offset lands;
+    // both are top-level functions in ScrollAnchor.kt, so a plain JVM test can execute them. This
+    // block keeps only the state that feeds the two of them.
     val scrollState = rememberScrollState()
     val clusterHeightPx = remember { intArrayOf(-1) }
     val clusterShift = remember { mutableIntStateOf(0) }
