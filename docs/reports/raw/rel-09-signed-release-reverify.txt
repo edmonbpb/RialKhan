@@ -1,0 +1,38 @@
+Step 08 re-verified on the FINAL tree (after the ScrollAnchor.kt comment correction). Measured 2026-10-07 host UTC by the controller; builds are the controller's alone, one at a time.
+
+gradle exit=0   raw: docs/reports/raw/rel-08-final-tree-suite-and-signed-build.txt
+
+UNIT SUITE, counted from the JUnit XML rather than the console:
+  classes 50   tests 632   failures 0   errors 0   skipped 0
+  all 50 result files written inside 76.689453125 ms -> one fresh run (--rerun-tasks)
+
+RELEASE ARTEFACT:
+  app/build/outputs/apk/release/app-release.apk   59506669 bytes   mtime 2026-10-07T22:54:26.335Z
+  sha256 7bffc85d77f04b782b890d13c88dbc3915ca3cf75dfa86c7e25fa0caa95aef50
+
+apksigner.bat verify --verbose --print-certs   exit=0
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+Signer #1 certificate SHA-256 digest: f9afc39051cdaa7ccecd93305eeb6d456b8290d53a286810e8799ab272ba1b96
+Signer #1 certificate SHA-1 digest: d2e86722162ebc85898366a6ac595aa243b6ee63
+Signer #1 certificate MD5 digest: b62bc6f55c9ae2ce80505f39ea991cbb
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: 7bb41f9cfd605cf2596c7a114ad290ef745e76efb581479d907bdb3f9dc733a9
+Signer #1 public key SHA-1 digest: 5051232677120590613338fb9f1ad2e23e5b6915
+Signer #1 public key MD5 digest: d3ecba872a35d284ce2f7711bc41e827
+
+PROVENANCE AND WHAT IS SUPERSEDED
+  Certificate SHA-1 d2e86722162ebc85898366a6ac595aa243b6ee63 is the value register row C-1 already carries, so the
+  row and this artefact agree rather than the row being the only claim.
+  The previous signed artefact (sha256 cd59acb48470abcc70f1839652e2e7714539b3841ffb6cb683fd1ffa517bb276, recorded in
+  docs/reports/raw/rel-07-signed-release-verify.txt) predates the comment correction and is superseded by this file.
+  rel-05 recorded 634 tests for the pre-deletion tree; the current count is above and comes from this run.
+  Nothing was published, uploaded, or installed on the handset.
