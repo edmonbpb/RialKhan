@@ -1,0 +1,66 @@
+Step 08 — is the release package reachable from this machine, and is it signed?
+Measured 2026-10-07 by the controller. No device, no account. No build was started for this file.
+
+A FIRST MEASUREMENT THAT WAS WRONG, RECORDED ON PURPOSE
+The first pass listed the APK META-INF/ directory, found no MANIFEST.MF, no .RSA and no .SF, and
+concluded the artefact was unsigned. That conclusion was WRONG and is kept here because the error
+is instructive: APK Signature Scheme v2 and v3 store their signature in the APK Signing Block
+between the last entry and the central directory, not in META-INF. Only v1 (JAR signing) puts
+anything in META-INF. Checking META-INF cannot decide whether a modern APK is signed.
+
+THE CORRECT MEASUREMENT
+  apksigner verify --verbose --print-certs app-release.apk
+  build-tools 36.0.0, exit code 0
+
+  file                app/build/outputs/apk/release/app-release.apk
+  size                59,303,816 bytes
+  sha256              63bf03582a266af797ad2e58f3a843a595f46970b913a2d116cf7bcaf79aaeca
+  mtime               2026-10-07T02:01:59Z
+  verifies            YES
+  v1 (JAR)            false
+  v2 (APK Sig v2)     true
+  v3, v3.1, v4        false
+  signers             1
+  certificate DN      CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+  certificate SHA-1   d2e86722162ebc85898366a6ac595aa243b6ee63
+  certificate SHA-256 f9afc39051cdaa7ccecd93305eeb6d456b8290d53a286810e8799ab272ba1b96
+  key                 RSA 2048
+
+That SHA-1 is the one already recorded against row C-1 of the register, so the register row and
+the artefact agree rather than the row being the only claim.
+
+WHAT THIS MEANS FOR STEP 08
+The signing half is not blocked. A signed release package exists and verifies. What is still owed
+is the part the definition of done actually names: a package built from the FINAL tree. This
+artefact predates it (mtime 02:01:59Z, before the commits landed later the same day).
+
+A rebuilt package needs the release signing inputs app/build.gradle.kts reads:
+  KEYSTORE_PATH, STORE_PASSWORD (or KEYSTORE_PASSWORD), KEY_PASSWORD (or KEYSTORE_KEY_PASSWORD)
+A release signing config is created only when the keystore file exists and both passwords are
+present; otherwise the build is deliberately green-but-unsigned, which is the B-28 path.
+Measured in the controller shell on 2026-10-07: all five variables unset, and the only keystores
+in the tree are debug identities (debug.keystore, rk-debug.keystore).
+
+BUT THE RELEASE KEYSTORE IS ON THIS DISK, OUTSIDE THE TREE
+A filesystem sweep of Desktop and .android for *.jks and *.keystore found, besides the debug ones:
+
+  C:/Users/edmon/Desktop/rial-kahn-keystore/rialkhan-upload.jks   2730 bytes
+
+The name matches the upload identity the release config expects and the keystore is outside the
+repository, which is how it was meant to be kept. So the missing material is NOT the keystore.
+What is missing is its two passwords, which are the owner secret and are deliberately not stored
+here or in the environment. No attempt was made to open, read or guess it: reading someone else
+credential is out of bounds on this project.
+
+That narrows step 08 (b) to a single fact: two passwords, supplied at build time as
+STORE_PASSWORD and KEY_PASSWORD, with KEYSTORE_PATH pointing at the .jks above.
+
+SO STEP 08 SPLITS AS:
+  (a) build the release package from the final tree. Needs the tree to stop moving, then one
+      build, then a re-verify of the fresh file. Achievable here.
+  (b) sign that fresh package. Needs the release keystore and its two passwords present at build
+      time. The signed artefact above proves that material existed on this machine earlier the
+      same day; it is not in the environment now. Providing it is the owner action.
+
+Until (a) and (b) both happen on one tree, the third clause of the definition of done is open.
+It is open as a build-time input, not as an impossibility.

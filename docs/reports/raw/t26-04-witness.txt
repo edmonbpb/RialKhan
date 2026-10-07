@@ -1,0 +1,47 @@
+T-26 — the scroll anchor is now executed by a test, not merely read by one.
+Measured 2026-10-07 by the controller on the workstation. No device was involved.
+
+THE DEFECT BEING CLOSED
+Row T-26 was one of two closed rows with no witness that executes anything. The fix it describes
+lived inside the body of the ManualInputScreen composable, so a test could read the source but
+never run it. That is why the row had only ever been confirmed by inspection.
+
+WHAT LANDED
+Three commits, from a worktree, cherry-picked onto master unchanged:
+  30cd09f  lift the arithmetic into ScrollAnchor.kt
+  57c8468  pin both rules by value in ScrollAnchorTest.kt
+  f4c2011  point the screen comment at the functions (comments only)
+Behaviour on screen is unchanged: the same two expressions, moved out of the composable and
+called from the same two places. The skip-at-zero condition was kept, not refactored away.
+
+THE FALSIFICATION — THIS IS THE PART THAT MATTERS
+A test that has never failed proves nothing, so the rule was broken on purpose and the suite run.
+
+  break applied: RULE B lost its guard at the top of the scroll
+    before   if (current > 0) (current + shift).coerceIn(0, maxValue) else current
+    after    (current + shift).coerceIn(0, maxValue)
+
+  with the break in place:
+    classes 50   tests 634   failures 1   errors 0
+    the failing test:  ScrollAnchorTest.atTheTopANegativeShiftAlsoStaysPut
+    raw output: docs/reports/raw/t26-02-break-red.txt
+
+  restored byte-identical to the pre-break file, then run again:
+    classes 50   tests 634   failures 0   errors 0
+    raw output: docs/reports/raw/t26-03-after-restore.txt
+
+One test caught it and it is the correct one: a removed guard at the top changes exactly the case
+where the offset is zero and the shift is negative. The suite count before this work was 49 classes
+and 623 tests; it is now 50 and 634, so the new file contributed 11 tests and nothing else changed
+count.
+
+A NOTE ON A FALSE START, KEPT SO IT IS NOT REPEATED
+The first attempt to get a red run used a --tests filter and failed with "No tests found for given
+includes". That is a build failure, not a failing test, and it would have looked like a red run to a
+careless reader. The evidence in t26-02 is from a full-suite run, not from the filter.
+
+WHAT IS NOT CLAIMED
+- No device ran. That the anchor feels right under a finger on the SM-A155F is still unmeasured
+  and stays unmeasured until the handset is back on the bus.
+- The composable still holds the state and the two call sites. Only the arithmetic is pinned.
+- Nothing here says the original fix was ever wrong on screen; it says the rule is now executed.
