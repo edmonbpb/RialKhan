@@ -1,0 +1,47 @@
+adb -s R58X30GS9QJ shell am instrument -w -r -e class com.rialkhan.app.auth.DriveSendResultTest com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner
+exit=0
+
+INSTRUMENTATION_STATUS: class=com.rialkhan.app.auth.DriveSendResultTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.rialkhan.app.auth.DriveSendResultTest:
+INSTRUMENTATION_STATUS: test=theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.rialkhan.app.auth.DriveSendResultTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: the bottom bar never appeared, so the gate is shut — this probe must not open a door, because the guest door ends the owner's session
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.auth.DriveSendResultTest.openBackupSection(DriveSendResultTest.kt:315)
+	at com.rialkhan.app.auth.DriveSendResultTest.theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(DriveSendResultTest.kt:243)
+
+INSTRUMENTATION_STATUS: stream=
+Error in theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(com.rialkhan.app.auth.DriveSendResultTest):
+java.lang.AssertionError: the bottom bar never appeared, so the gate is shut — this probe must not open a door, because the guest door ends the owner's session
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.auth.DriveSendResultTest.openBackupSection(DriveSendResultTest.kt:315)
+	at com.rialkhan.app.auth.DriveSendResultTest.theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(DriveSendResultTest.kt:243)
+
+INSTRUMENTATION_STATUS: test=theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 22.491
+There was 1 failure:
+1) theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(com.rialkhan.app.auth.DriveSendResultTest)
+java.lang.AssertionError: the bottom bar never appeared, so the gate is shut — this probe must not open a door, because the guest door ends the owner's session
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.auth.DriveSendResultTest.openBackupSection(DriveSendResultTest.kt:315)
+	at com.rialkhan.app.auth.DriveSendResultTest.theSendNodeIsPressedThroughSemanticsAndItsOutcomeIsLoggedNotJudged(DriveSendResultTest.kt:243)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

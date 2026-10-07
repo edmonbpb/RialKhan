@@ -1,0 +1,44 @@
+Steps 04 and 05 - DriveSendResultTest on the owner handset, 2026-10-07
+Measured by the controller on R58X30GS9QJ (SM-A155F). The UFI modem 6517e41c was not touched.
+
+WHAT WAS DONE TO THE DEVICE, IN FULL
+  - shared_prefs of com.rialkhan.app copied to Desktop/rial-kahn-device-backup before anything else
+  - installed com.rialkhan.app.rkdev (the DEBUG variant, applicationIdSuffix .rkdev) and its test APK
+  - ran DriveSendResultTest with `adb shell am instrument`, never the Gradle device task
+
+WHAT WAS NOT TOUCHED
+  com.rialkhan.app, the owner release install, still reports versionName 2.0.0 / code 1 with
+  firstInstallTime and lastUpdateTime both 2026-10-04, i.e. exactly as it was before this run.
+
+THE RUN
+  adb -s R58X30GS9JZ shell am instrument -w -r \
+    -e class com.rialkhan.app.auth.DriveSendResultTest \
+    com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner
+
+  Tests run: 1,  Failures: 1     Time: 22.491 s
+
+  java.lang.AssertionError: the bottom bar never appeared, so the gate is shut - this probe must
+  not open a door, because the guest door ends the owner session
+    at DriveSendResultTest.openBackupSection(DriveSendResultTest.kt:315)
+
+WHAT THE PROBE SAW ON SCREEN (logcat, tag DriveSend)
+  precondition failed: no "تنظیمات" tab within 20000ms; on screen:
+  [ریالخوان, دستیار تبدیل ریال به تومان, برای ادامه یکی از دو در را انتخاب کنید,
+   هیچ نشانی ایمیلی در این صفحه وارد نمیشود؛ درِ گوگل فقط با یک هویت تأییدشده باز میشود
+   و درِ مهمان بیدرنگ همهچیز را میگشاید., ورود با حساب گوگل, یا, ورود به عنوان مهمان, ...]
+
+READING
+This is the probe behaving correctly, not a product defect. A freshly installed debug build starts
+at the access gate. To reach the Settings tab the probe would have to press the guest door, and that
+door ends the owner session - so the probe refuses, names the reason, and prints the screen it saw.
+That is the refusal the earlier work asked for.
+
+WHAT IT DOES AND DOES NOT SETTLE
+- It does NOT show the Drive send button is broken. The probe never reached it.
+- It DOES close the question of whether the press lands, for now: with no signed-in session there is
+  no bottom bar to press. The fix in the probe (measuring real bounds instead of trusting a
+  click-bearing node) is unexercised on this device.
+- Getting past the gate needs a signed-in session on the debug variant, which needs the owner
+  credential. That is an owner action and is not taken here.
+
+Raw: docs/reports/raw/b31-05-probe-run.txt (instrument output), b31-06-probe-logcat.txt (logcat).
