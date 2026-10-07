@@ -1,0 +1,24 @@
+B-1 witness — dumpsys package on the owner handset, 2026-10-07
+serial R58X30GS9QJ (SM-A155F), the only permitted device; the UFI modem 6517e41c was not touched
+
+  adb -s R58X30GS9QJ shell dumpsys package com.rialkhan.app
+
+    versionName = 2.0.0
+    versionCode = 1
+    flags      =  DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP KILL_AFTER_RESTORE 
+
+  what the source declares (app/build.gradle.kts):
+    versionCode = 2
+    versionName = "2.1.0"
+
+RESULT: the installed package still reports 2.0.0 / code 1, while the source declares 2.1.0 / code 2.
+The installed build PREDATES the current source tree. That is not a contradiction in the code; it
+is a stale install on the handset.
+
+WHAT THIS DOES AND DOES NOT SETTLE
+- It does NOT show a version-string bug. The register row B-1 claimed the app version disagreed
+  with the documents; measured against the source, the source agrees with the documents.
+- It DOES give the witness B-1 was owed, and it explains why it was owed: nobody has installed a
+  2.1.0 build on this handset. Until step 08 builds and installs the release package, this row
+  cannot close on its own terms.
+- The device was left exactly as found. No install, no data change, no force-stop.
