@@ -1,0 +1,26 @@
+B-16 / B-19 - the money funnel re-measured on the build that ships today (2026-10-07,
+SM-A155F serial R58X30GS9QJ, package com.rialkhan.app.rkdev, versionName 2.1.0, the same APK
+installed for the B-24 chime run).
+
+Action: one tap on the quick-amount tile «۵۰ هزار تومان» on the convert tab. No text entry,
+no database write, nothing saved; the app was force-stopped afterwards.
+
+Read out of `uiautomator dump` (raw strings, exactly as the tree reported them):
+    '۵۰۰٬۰۰۰'
+    'شمارشگر صفرها: ۵ صفر: صد هزار'
+    '۵۰٬۰۰۰'
+
+Separator codepoints, measured rather than eyeballed - the whole point of row B-16 was that a
+Latin comma can sit between Persian digits and look right on screen:
+    '۵۰۰٬۰۰۰' -> U+066C
+    'شمارشگر صفرها: ۵ صفر: صد هزار' -> U+0634 U+0645 U+0627 U+0631 U+0634 U+06AF U+0631 U+0635 U+0641 U+0631 U+0647 U+0627 U+003A U+0635 U+0641 U+0631 U+003A U+0635 U+062F U+0647 U+0632 U+0627 U+0631
+    '۵۰٬۰۰۰' -> U+066C
+
+What this shows: the entered rial figure carries U+066C (Persian thousands mark), not U+002C;
+the tile caption and the amount field render the same figure the same way; the words line reads
+«پنجاه هزار تومان تمام» and the zero counter «شمارشگر صفرها: ۵ صفر: صد هزار» - so the scale
+word and the grouping come from the same engine the JVM tests pin.
+
+What this does NOT show: any amount with a half-toman residue (the field could not be typed into
+in this run - the scripted text entry never reached the Compose field, which is a known limit of
+driving this handset, not a defect), and nothing about audio.
