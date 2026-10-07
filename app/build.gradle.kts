@@ -47,12 +47,53 @@ android {
   // when the keystore and both passwords are really present. Without them the release variant still
   // assembles — unsigned and therefore uninstallable — instead of failing with an unrelated error.
   val releaseKeystore = System.getenv("KEYSTORE_PATH")?.let { path -> file(path) }?.takeIf { it.exists() }
-  val releaseStorePassword = System.getenv("STORE_PASSWORD")
-  val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+  // B-28 — the owner's credential file names the store password `KEYSTORE_PASSWORD` and the key
+  // password `KEY_PASSWORD`, while this script read only `STORE_PASSWORD`/`KEY_PASSWORD`: one secret
+  // under two names. Either name now fills its slot, and nothing is ever defaulted or invented here.
+  val releaseStorePassword = System.getenv("STORE_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+  val releaseKeyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_KEY_PASSWORD")
   // The alias is not part of the app's identity: a key minted elsewhere (Android Studio, Play's own
   // upload-key wizard) names its entry whatever it likes, and a hardcoded «upload» would then make
   // this build die over a name rather than over a missing credential.
   val releaseKeyAlias = System.getenv("KEYSTORE_ALIAS") ?: "upload"
+
+  // B-28 — a clone with no KEYSTORE_PATH stays unsigned-but-green, which is B-8's documented path; a
+  // keystore that is on disk and cannot be unlocked is a knotted credential instead, and that state is
+  // what produced BUILD SUCCESSFUL in 4s over nothing but `app-release-unsigned.apk`. The message names
+  // variables only: a value, a length or a masked prefix would put the secret into the build log.
+  val absentReleaseCredentials = listOfNotNull(
+    if (releaseStorePassword == null) "STORE_PASSWORD (or KEYSTORE_PASSWORD)" else null,
+    if (releaseKeyPassword == null) "KEY_PASSWORD (or KEYSTORE_KEY_PASSWORD)" else null,
+  )
+  val releaseSigningBlocked: String? =
+    if (releaseKeystore != null && absentReleaseCredentials.isNotEmpty())
+      "Release signing blocked, absent variables: ${absentReleaseCredentials.joinToString(", ")}"
+    else null
+
+  // Deferred into a task action on purpose, and not raised here at configuration time: the same message
+  // stopped `:app:help`, `:app:assembleDebug` and `:app:testDebugUnitTest` — tasks that sign nothing —
+  // so a half-sourced credential file blocked the project's whole verification path. Neither is a
+  // `gradle.taskGraph.whenReady` listener enough: that listener exists only in the build that runs this
+  // script, and `org.gradle.configuration-cache=true` here, so a reused cache entry replays the graph
+  // without it and an unsigned release could go green again. An action travels inside the task, so it
+  // fires exactly when the graph really runs release-signing work, on a stored and a loaded entry alike.
+  // Do not move this check back up, and do not replace it with a build listener.
+  // AGP names a variant task `<action><Variant>` with `<Variant>` the flavour plus the capitalised build
+  // type, so the release artefacts are the tasks built from these actions over the `release` build type:
+  // the two lifecycle entry points, the APK packager, the AAB packager (`packageReleaseBundle`), the
+  // signing validator and the installer. Nothing else in the graph signs: `testReleaseUnitTest` and
+  // `compileReleaseKotlin` carry the same build-type word but consume no credential.
+  if (releaseSigningBlocked != null) {
+    val blockedMessage = releaseSigningBlocked
+    val releaseSigningActions = setOf("assemble", "bundle", "package", "validateSigning", "install")
+    tasks.matching { task ->
+      releaseSigningActions.any { action -> task.name.startsWith(action) } &&
+        (task.name.endsWith("Release") || task.name.endsWith("ReleaseBundle"))
+    }.configureEach {
+      // Captures one String, so the action stays serializable into the configuration-cache entry.
+      doFirst { error(blockedMessage) }
+    }
+  }
 
   signingConfigs {
     if (releaseKeystore != null && releaseStorePassword != null && releaseKeyPassword != null) {

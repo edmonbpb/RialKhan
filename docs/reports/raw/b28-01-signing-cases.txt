@@ -1,0 +1,41 @@
+B-28 — four release-signing cases, measured on real builds (2026-10-07, controller's own runs)
+
+The knot: app/build.gradle.kts read only STORE_PASSWORD, while the owner's credential file
+Desktop/rial-kahn-keystore/credentials.env names the same secret KEYSTORE_PASSWORD. Sourcing that file
+therefore left releaseKeystore != null and releaseStorePassword == null, the signing config was never
+created, and `assembleRelease` printed BUILD SUCCESSFUL while producing only app-release-unsigned.apk.
+
+KS = C:/Users/edmon/Desktop/rial-kahn-keystore/rialkhan-upload.jks
+
+A) KEYSTORE_PATH="$KS", both passwords absent, `./gradlew :app:assembleRelease`
+     FAILURE: Build failed with an exception.
+     > Release signing blocked, absent variables: STORE_PASSWORD (or KEYSTORE_PASSWORD), KEY_PASSWORD (or KEYSTORE_KEY_PASSWORD)
+     BUILD FAILED in 8s
+   The message names variables only — no value, no length, no path.
+
+B) Same half-set environment, work that signs nothing:
+     `./gradlew :app:testDebugUnitTest --dry-run` -> BUILD SUCCESSFUL in 2s
+     `./gradlew :app:compileDebugKotlin`          -> BUILD SUCCESSFUL in 3s
+     `./gradlew -q help`                          -> no "Release signing blocked" text
+   This is the second round of the item. The first round failed at CONFIGURATION time, and the
+   controller measured that it broke :app:testDebugUnitTest too; the check is now attached to the
+   release-signing tasks themselves (assemble*/bundle*/package*/validateSigning*/install* ending in
+   Release), so a half-sourced credential can no longer silence the test suite.
+
+C) No credential environment at all (KEYSTORE_PATH, KEYSTORE_PASSWORD, STORE_PASSWORD, KEY_PASSWORD
+   all unset), `./gradlew :app:assembleRelease` -> BUILD SUCCESSFUL in 5s, output:
+     app/build/outputs/apk/release/app-release-unsigned.apk
+   Unchanged on purpose: this is B-8's documented path for a clone with no credentials.
+
+D) credentials.env sourced as-is with STORE_PASSWORD explicitly removed (so only the file's own names
+   are present), `./gradlew :app:assembleRelease` -> BUILD SUCCESSFUL in 6s
+     app/build/outputs/apk/release/app-release.apk   59,303,816 bytes
+   `java -jar .../build-tools/36.0.0/lib/apksigner.jar verify --print-certs` on that file:
+     Signer #1 certificate DN: CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+     Signer #1 certificate SHA-1 digest: d2e86722162ebc85898366a6ac595aa243b6ee63
+   which is the upload key recorded in this register (Firebase has that SHA-1 registered).
+
+Not measured: whether a Play-side re-upload is needed (no upload was made), and the task names
+`packageRelease` / `packageReleaseBundle` / `validateSigningRelease` that the predicate also matches —
+they were read out of AGP's bytecode by the implementer, not observed in a run; cases A-D above are the
+ones actually exercised.
