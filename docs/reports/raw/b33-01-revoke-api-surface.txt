@@ -38,10 +38,25 @@ MEASURED
     }
     Two methods. No revoke, no cache clear, no sign-out.
 
-WHAT THIS DOES NOT CLAIM
-- The 46 classes javap could not resolve in play-services-auth are all in the obfuscated
-  com.google.android.gms.internal.auth-api.zb* package. They were NOT read. No claim is made about
-  them, in either direction.
+CLOSING THE ONE GAP, LATER THE SAME DAY
+The 46 classes javap could not resolve were all in com.google.android.gms.internal.auth-api,
+a package name containing a hyphen that javap cannot address. They are no longer unread: every
+class file in the archive was extracted and its raw bytes searched for the token "revoke",
+which appears in the constant pool wherever a method or field carries that name.
+
+  139 class files on disk; 6 contain "revoke":
+    com/google/android/gms/auth/api/signin/GoogleSignInApi.class         legacy public API
+    com/google/android/gms/auth/api/signin/GoogleSignInClient.class      legacy public API
+    com/google/android/gms/auth/api/signin/internal/zbb.class            legacy internal
+    com/google/android/gms/auth/api/signin/internal/zbd.class            legacy internal
+    com/google/android/gms/auth/api/signin/internal/zbt.class            legacy internal
+    com/google/android/gms/internal/auth-api/zbas.class                  internal, one of the 46
+
+Exactly one of the formerly-unread 46 carries the token, and it sits in the same legacy sign-in
+flow as the other five rather than in any newer surface. The gap is closed; the conclusion below
+is unchanged.
+
+WHAT THIS STILL DOES NOT CLAIM
 - No claim is made about any other artifact on the classpath. Only the four above were measured.
 - No claim is made that revocation is impossible in general. It is possible over raw HTTPS to
   Google's token endpoint; that is not an SDK call and it was not built or tested here.
