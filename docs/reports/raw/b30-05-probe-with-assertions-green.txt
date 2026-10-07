@@ -1,0 +1,12 @@
+
+com.rialkhan.app.AccessGateTest:...
+com.rialkhan.app.CopyBadgeExpiryTest:.
+com.rialkhan.app.HistoryPersistenceTest:..
+com.rialkhan.app.MoneyConversionTest:...
+com.rialkhan.app.util.ChimeTrackInitProbeTest:.
+
+Time: 32.56
+
+OK (10 tests)
+
+

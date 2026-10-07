@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.max
@@ -31,14 +32,20 @@ import kotlin.math.max
 @RunWith(AndroidJUnit4::class)
 class ChimeTrackInitProbeTest {
 
+    /** The state the cell that just ran reported, kept for the assertions below. */
+    private var stateOfThisCell: String = "none"
+
     /**
-     * One probe pass per (mode x rate x buffer strategy x usage pair). The only assertion is that the
-     * probe reached and logged every cell of that matrix — it says nothing about sound, which no code
-     * path here can observe.
+     * One probe pass per (mode x rate x buffer strategy x usage pair). The cell count is a guard, not a
+     * finding: probe() returns 1 on every path, so it cannot fail. The three checks after it read the states
+     * back — a state outside the platform set, no static cell reporting STATE_NO_STATIC_DATA (2), or no
+     * stream cell reporting STATE_INITIALIZED (1) means the premise B-30 was closed on has moved. None of them
+     * says anything about sound, which no code path here can observe.
      */
     @Test
     fun everyTrackConfigurationIsBuiltAndItsInitialStateLogged() {
         var logged = 0
+        val seen = mutableListOf<Pair<String, String>>()
 
         for (mode in Modes) {
             for (rate in Rates) {
@@ -57,6 +64,7 @@ class ChimeTrackInitProbeTest {
                     val requested = strategy.resolve(minBuffer, dataBytes)
                     for (usage in Usages) {
                         logged += probe(rate, mode, usage, minBuffer, requested)
+                        seen += mode.label to stateOfThisCell
                     }
                 }
             }
@@ -66,6 +74,23 @@ class ChimeTrackInitProbeTest {
             "the probe must log exactly one line per matrix cell before the numbers mean anything",
             Modes.size * Rates.size * BufferStrategies.size * Usages.size,
             logged,
+        )
+
+        // The three checks below are the ones that can actually fail, and they are the ones the
+        // register leans on: `logged == cells` cannot fail, because probe() returns 1 on every path.
+        val states = seen.map { it.second }.toSet()
+        assertTrue(
+            "a state outside {0,1,2,none} means the probe read something the platform does not define: " + states,
+            states.all { it == "0" || it == "1" || it == "2" || it == "none" },
+        )
+        assertTrue(
+            "B-30 rests on a static track reporting STATE_NO_STATIC_DATA (2); if no cell says 2 any " +
+                "more, that premise has moved and the row must be re-measured: " + seen,
+            seen.filter { it.first == Modes[0].label }.any { it.second == "2" },
+        )
+        assertTrue(
+            "a stream track reporting 1 is the control that makes the 2 above meaningful: " + seen,
+            seen.filter { it.first == Modes[1].label }.any { it.second == "1" },
         )
     }
 
@@ -119,6 +144,7 @@ class ChimeTrackInitProbeTest {
             }
         }
 
+        stateOfThisCell = stateToken
         Log.i(
             TAG,
             "rate=$rate mode=${mode.label} usage=${usage.label} minBuffer=$minBuffer " +

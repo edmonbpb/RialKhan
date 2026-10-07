@@ -1,0 +1,21 @@
+
+com.rialkhan.app.util.ChimeTrackInitProbeTest:
+Error in everyTrackConfigurationIsBuiltAndItsInitialStateLogged(com.rialkhan.app.util.ChimeTrackInitProbeTest):
+java.lang.AssertionError: B-30 rests on a static track reporting STATE_NO_STATIC_DATA (2); if no cell says 2 any more, that premise has moved and the row must be re-measured: [(static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1)]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.util.ChimeTrackInitProbeTest.everyTrackConfigurationIsBuiltAndItsInitialStateLogged(ChimeTrackInitProbeTest.kt:86)
+
+
+Time: 0.506
+There was 1 failure:
+1) everyTrackConfigurationIsBuiltAndItsInitialStateLogged(com.rialkhan.app.util.ChimeTrackInitProbeTest)
+java.lang.AssertionError: B-30 rests on a static track reporting STATE_NO_STATIC_DATA (2); if no cell says 2 any more, that premise has moved and the row must be re-measured: [(static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (static, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1), (stream, 1)]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.util.ChimeTrackInitProbeTest.everyTrackConfigurationIsBuiltAndItsInitialStateLogged(ChimeTrackInitProbeTest.kt:86)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
