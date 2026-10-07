@@ -2,22 +2,23 @@ package com.rialkhan.app.auth
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.rialkhan.app.R
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -25,59 +26,48 @@ import kotlinx.coroutines.withTimeoutOrNull
  * PRD.md §4.5 — the real Google door: the system picker, then a Firebase session for the address
  * Google actually vouched for.
  *
- * Two halves, because the picker is an Activity result and a coroutine must not sit waiting on one:
- *  - [signInIntent] gives the screen something to launch through `rememberLauncherForActivityResult`,
- *    and [finishSignIn] turns the returned [Intent] into a [GoogleIdentityOutcome].
- *  - [requestIdentity] is the same flow as one call, for a caller that would rather not wire the
- *    result itself. It starts the picker and waits for [finishSignIn] to hand the answer over; a
- *    result that never arrives is reported as a failure, never as a session.
+ * The picker is one suspending call. [requestIdentity] asks Credential Manager for an id token and
+ * hands it to [withFirebaseSession]; no Activity result is involved, so there is no handoff slot and no
+ * host that has to route a result back — the coroutine sits inside the picker's own page
+ * (`credentials-play-services-auth` starts its `HiddenActivity` from the Context passed in) and ends
+ * when that page ends. Dismissing the page arrives here as [GetCredentialCancellationException], which
+ * is [GoogleIdentityOutcome.Cancelled] and not a fault, so nothing waits on a timeout the person could
+ * run past.
  *
- * Nothing here fabricates an identity: [GoogleIdentityOutcome.SignedIn] comes back only after a
- * non-blank email arrived from Google **and** Firebase accepted the credential. A blank address, a
- * missing id token or a refused session all end as [GoogleIdentityOutcome.Failed] or
- * [GoogleIdentityOutcome.Cancelled], and the gate stays shut.
+ * Nothing here fabricates an identity: [GoogleIdentityOutcome.SignedIn] comes back only after
+ * Firebase accepted the credential **and** named an address for it. The address is read off the Firebase
+ * user, not off the picker's account object: measured in `googleid:1.1.1`, `GoogleIdTokenCredential`
+ * exposes `getId`, `getIdToken`, `getDisplayName`, `getGivenName`, `getFamilyName`, `getPhoneNumber` and
+ * `getProfilePictureUri` and has no e-mail getter at all. So the address the gate stores is the one
+ * Firebase decoded out of the token it just validated — the same field the previous build preferred when
+ * it had both. A payload with no id token, a token with no bytes in it and a refused session all end as
+ * [GoogleIdentityOutcome.Failed], and the gate stays shut.
  *
  * An address is still only identity. The `drive.appdata` token is a separate question, which
  * [GoogleDriveTokenSource] asks — that is why [GoogleIdentityOutcome.SignedIn] unlocks the app and
  * buys no backup on its own.
  *
- * T-37 — the two halves of this door moved apart, because Credential Manager replaces one of them and
- * not the other. Measured against the artifacts this machine really holds, under
- * `~/.gradle/caches/modules-2/files-2.1/` (`androidx.credentials/` and
- * `com.google.android.libraries.identity.googleid/`):
- *  - the local-record half has a replacement and uses it. `credentials:1.5.0` exposes
- *    `CredentialManager.clearCredentialState(ClearCredentialStateRequest)`, and [signOut] now runs that
- *    beside the legacy clear — see [signOut] for why the legacy clear stays, and [revokeGrants] for what
- *    clearing state does not do.
- *  - the picker half has no drop-in replacement, and it is worth being exact about what is missing,
- *    because the two halves are missing different things. `credentials` genuinely carries no sign-in
- *    request type: `BeginSignInRequest` is absent from the top-level `androidx.credentials` package of all
- *    three cached versions (1.2.0-rc01, 1.3.0, 1.5.0), and 1.5.0's top level is 39 names, all of them
- *    create/get/prepare/clear types plus `GetPasswordOption`, `GetPublicKeyCredentialOption`,
- *    `GetCustomCredentialOption`, `GetDigitalCredentialOption`, `GetRestoreCredentialOption`.
- *  - an id token, though, does not need that type. `googleid:1.1.1` is cached, and its `classes.jar` holds
- *    ten classes: `GetSignInWithGoogleOption`, `GetGoogleIdOption`, `GoogleIdTokenCredential`,
- *    `GoogleIdTokenParsingException`, and the `Builder`/`Companion` nesting of the first three.
- *    `GetSignInWithGoogleOption` extends `GetCustomCredentialOption`, which extends `CredentialOption`, so
- *    the cached `GetCredentialRequest.Builder.addCredentialOption(CredentialOption)` accepts it, and
- *    `GoogleIdTokenCredential.getIdToken()` is the token. `credentials-play-services-auth:1.5.0` already
- *    names that route — `CredentialProviderPlayServicesImpl$Companion` reaches
- *    `GetSignInWithGoogleOption`, and `CredentialProviderBeginSignInController` reaches
- *    `GoogleIdTokenCredential` and `GoogleIdTokenCredential$Builder`. So a picker moved onto Credential
- *    Manager is buildable on this machine; the missing piece is a dependency line, not a class.
- *    `gradle/libs.versions.toml` pins `googleid = "1.1.1"` and declares the module, `app/build.gradle.kts`
- *    never implements it, and `credentials-play-services-auth`'s own POM puts googleid at
- *    `<scope>runtime</scope>` rather than a compile scope, so nothing hands those classes to this module
- *    at compile time today.
- *
- * So the picker stays on `GoogleSignIn` for a reason about consent, not about availability.
- * [signInOptions] asks `requestIdToken(webClientId)` and
- * `requestScopes(Scope(DriveBackupProtocol.APP_DATA_SCOPE))` in one prompt, so a single consent buys both
- * the id token Firebase trades and the `drive.appdata` grant `GoogleDriveTokenSource` spends.
- * `GetSignInWithGoogleOption` has no parameter for a scope — its Builder's only setters are
- * `setHostedDomainFilter` and `setNonce` — and `GetGoogleIdOption`'s has none either, so moving the picker
- * onto the cached classes would split one consent into two, or take the token and leave the backup engine
- * without the scope. That trade is a later item's to make, and the phone is its only witness.
+ * T-37 / T-38 — what still runs on the deprecated classes, and why it stays there:
+ *  - [revokeGrants] and [signOut] call `GoogleSignIn` through [signInOptions]. Credential Manager has no
+ *    revocation twin: `credentials:1.5.0` exposes `getCredential`, `prepareGetCredential`,
+ *    `createCredential`, `clearCredentialState` and `createSettingsPendingIntent`, and none of them
+ *    withdraws an OAuth grant. And a device that signed in through `GoogleSignIn` before this change
+ *    holds its record in the legacy client, which `clearCredentialState` cannot erase. See [revokeGrants]
+ *    and [signOut] for what each of those costs.
+ *  - the `drive.appdata` grant no longer rides on sign-in, and that is a measured fact rather than a
+ *    hope: `GetSignInWithGoogleOption.Builder` takes the server client id and its only other setters are
+ *    `setHostedDomainFilter` and `setNonce` — there is no scope parameter to ask with. The scope is asked
+ *    where it is spent instead: [GoogleDriveTokenSource] names `DriveBackupProtocol.APP_DATA_SCOPE` on
+ *    the `authorize()` call itself (auth/GoogleDriveTokenSource.kt:124), a missing grant comes back as a
+ *    resolution that becomes [GoogleDriveTokenSource.TokenRequest.NeedsConsent]
+ *    (auth/GoogleDriveTokenSource.kt:112-116), `MainViewModel.pushBackupToDrive` publishes that
+ *    consent (ui/viewmodel/MainViewModel.kt:912-921) and the settings screen starts it with a
+ *    `StartIntentSenderForResult` (ui/screens/SettingsScreen.kt:691-694). A backup therefore never runs on
+ *    a scope the app did not get: until the person answers that page, the engine gets a null token and
+ *    reports [SyncOutcome.Skipped].
+ *  - `minSdk 24` still holds, because every Credential Manager call here sits inside `runCatching`: a
+ *    handset whose provider cannot answer gets [GoogleIdentityOutcome.Failed] carrying the provider's own
+ *    reason, never a crash.
  */
 class GoogleSignInLauncher(
     context: Context,
@@ -86,22 +76,12 @@ class GoogleSignInLauncher(
 
     private val appContext = context.applicationContext
 
-    /** One open picker at a time: the slot is taken while the account page is on screen. */
-    private val pickerHandoff = AtomicReference<CompletableDeferred<GoogleIdentityOutcome>?>(null)
-
     /**
-     * True only when a web client id is really readable. `requestIdToken` needs it, so without one no
-     * sign-in can even be attempted and the screen keeps showing [GoogleIdentityOutcome.NotConfigured]
-     * wording.
+     * True only when a web client id is really readable. `GetSignInWithGoogleOption` is built with it as
+     * its server client id, so without one no sign-in can even be attempted and the screen keeps showing
+     * [GoogleIdentityOutcome.NotConfigured] wording.
      */
     override val isConfigured: Boolean get() = isIdentityConfigured(webClientId())
-
-    /** The picker Intent, or null while no web client id exists or the client could not be built. */
-    @Suppress("DEPRECATION") // legacy path kept on purpose; see the class comment
-    fun signInIntent(): Intent? = webClientId()?.let { clientId ->
-        runCatching { GoogleSignIn.getClient(appContext, signInOptions(clientId)).signInIntent }
-            .getOrNull()
-    }
 
     /**
      * T-38 — take the app's grants back to Google so the next request cannot be answered from cache.
@@ -125,46 +105,62 @@ class GoogleSignInLauncher(
     }
 
     /**
-     * Starts the picker and returns the outcome it produces.
+     * Runs the picker and returns the outcome it produces, as one suspending call.
      *
-     * Prefer [signInIntent] plus [finishSignIn]: this call needs `startActivityForResult`, which the
-     * platform deprecated, and it depends on the host routing its result back here.
+     * The request is built inside the `runCatching` on purpose: a provider that cannot answer, a
+     * service version this handset does not carry, and a payload that cannot be parsed all leave here as
+     * [GoogleIdentityOutcome.Failed] with the provider's own words, and never as an exception in a
+     * composable.
      */
-    @Suppress("DEPRECATION") // startActivityForResult, and the sign-in classes reached through it
     override suspend fun requestIdentity(activity: Activity?): GoogleIdentityOutcome {
         if (activity == null) return GoogleIdentityOutcome.Failed(NO_HOST_FA)
-        if (!isConfigured) return GoogleIdentityOutcome.NotConfigured
-        val intent = signInIntent() ?: return GoogleIdentityOutcome.Failed(PICKER_UNAVAILABLE_FA)
+        val clientId = webClientId() ?: return GoogleIdentityOutcome.NotConfigured
 
-        val handoff = CompletableDeferred<GoogleIdentityOutcome>()
-        if (!pickerHandoff.compareAndSet(null, handoff)) {
-            return GoogleIdentityOutcome.Failed(SIGN_IN_BUSY_FA)
+        val answer = runCatching {
+            CredentialManager.create(activity).getCredential(activity, pickerRequest(clientId))
         }
-        val started = runCatching { activity.startActivityForResult(intent, REQUEST_SIGN_IN) }.isSuccess
-        if (!started) {
-            pickerHandoff.set(null)
-            return GoogleIdentityOutcome.Failed(PICKER_START_FAILED_FA)
-        }
-        return try {
-            withTimeoutOrNull(PICKER_WAIT_MS) { handoff.await() }
-                ?: GoogleIdentityOutcome.Failed(NO_PICKER_RESULT_FA)
-        } finally {
-            pickerHandoff.set(null)
+        val failure = answer.exceptionOrNull()
+        // A cancelled caller stays cancelled, the way GoogleDriveTokenSource.request decides it
+        // (auth/GoogleDriveTokenSource.kt:93-94): the screen that walked away from this coroutine is not
+        // a fault the provider reported, and reporting it as one would show a Persian error nobody caused.
+        if (failure is CancellationException) throw failure
+        return when (
+            val payload = payloadFromCredential(
+                idToken = answer.getOrNull()?.let(::idTokenOf),
+                isCancellation = failure is GetCredentialCancellationException,
+                errorMessage = failure?.suppliedReason(),
+            )
+        ) {
+            is CredentialPayload.Ended -> payload.outcome
+            // Only an address Firebase itself accepted may unlock the app.
+            is CredentialPayload.Exchangeable -> withFirebaseSession(
+                googleEmail = null,
+                idToken = payload.idToken,
+            )
         }
     }
 
     /**
-     * Converts the picker's result [data] and releases a [requestIdentity] call that is waiting.
-     *
-     * A null Intent means nothing came back from the account page. That is a choice the person made,
-     * so it is [GoogleIdentityOutcome.Cancelled] and never a signed-in state.
+     * The one option the request may carry: `credentials-play-services-auth` rejects a request whose
+     * options are not exactly one `GetSignInWithGoogleOption` ("GetSignInWithGoogleOption cannot be
+     * combined with other options."), so no password or passkey option is ever added beside it, and no
+     * `filterByAuthorizedAccounts` flag exists on this option — the page it shows is Google's own account
+     * chooser, which offers an address this app has never seen.
      */
-    suspend fun finishSignIn(data: Intent?): GoogleIdentityOutcome {
-        val outcome = runCatching { outcomeFromIntent(data) }
-            .getOrElse { GoogleIdentityOutcome.Failed(unexpectedFa(it)) }
-        pickerHandoff.get()?.complete(outcome)
-        return outcome
-    }
+    private fun pickerRequest(webClientId: String): GetCredentialRequest =
+        GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build())
+            .build()
+
+    /**
+     * The id token the payload carries, or null when it carries none. The read is googleid's own
+     * [GoogleIdTokenCredential.createFrom], which throws for a payload with no token field; catching it
+     * here is what keeps "no token" and "a token with bytes in it" the two states [payloadFromCredential]
+     * decides on, instead of a parse failure escaping as a crash.
+     */
+    private fun idTokenOf(response: GetCredentialResponse): String? = runCatching {
+        GoogleIdTokenCredential.createFrom(response.credential.data).idToken
+    }.getOrNull()
 
     /**
      * Drops the Firebase session and both local records of the account this device can hold.
@@ -199,35 +195,13 @@ class GoogleSignInLauncher(
         }
     }
 
-    private suspend fun outcomeFromIntent(data: Intent?): GoogleIdentityOutcome {
-        if (data == null) return GoogleIdentityOutcome.Cancelled
-        // Two strings rather than the account object: the legacy type stops inside
-        // [legacyAccountStrings], so nothing below it can read a field this door has not decided about.
-        val strings = runCatching { legacyAccountStrings(data) }
-        return mapSignInResult(
-            email = strings.getOrNull()?.first,
-            idToken = strings.getOrNull()?.second,
-            isCancellation = strings.canceled(),
-            errorMessage = strings.exceptionOrNull()?.let { it.localizedMessage ?: it.message },
-        ).let { preliminary ->
-            // Only an address Firebase itself accepted may unlock the app.
-            if (preliminary !is GoogleIdentityOutcome.SignedIn) preliminary
-            else withFirebaseSession(preliminary.email, strings.getOrNull()?.second)
-        }
-    }
-
-    /** The picker's answer, reduced to the two fields the door reads: the address and its id token. */
-    @Suppress("DEPRECATION") // the only reader of a legacy picker Intent that exists here
-    private suspend fun legacyAccountStrings(data: Intent): Pair<String?, String?> =
-        GoogleSignIn.getSignedInAccountFromIntent(data).awaitResult().let { it.email to it.idToken }
-
     /** The exchange this class exists for: Google's id token in, a Firebase user out. */
     private suspend fun withFirebaseSession(
-        googleEmail: String,
+        googleEmail: String?,
         idToken: String?,
     ): GoogleIdentityOutcome {
-        // The gate [mapSignInResult] just ran, run again here because this is the line that opens the
-        // socket: an empty credential must never be sent to Firebase from any caller.
+        // The gate [payloadFromCredential] just ran, run again here because this is the line that opens
+        // the socket: an empty credential must never be sent to Firebase from any caller.
         val token = (idTokenExchange(idToken) as? IdTokenExchange.With)?.idToken
             ?: return GoogleIdentityOutcome.Failed(NO_ID_TOKEN_FA)
         // Bounded: this is one socket to Google, and a blocked network must free the screen rather
@@ -246,16 +220,23 @@ class GoogleSignInLauncher(
                 if (error == null) FIREBASE_TIMED_OUT_FA else firebaseFailedFa(error.suppliedReason()),
             )
         }
-        // Firebase's own address wins when it carries one: it is what the live session really holds.
-        return GoogleIdentityOutcome.SignedIn(user.email?.takeIf { it.isNotBlank() } ?: googleEmail)
+        // The address is Firebase's, never the caller's guess: Credential Manager's payload carries no
+        // e-mail field at all (the class comment cites the measured getter list), so on the picker route
+        // `googleEmail` is null and this is the only source. A session that names no address cannot be
+        // stored as an account, so it is refused rather than recorded under a blank one.
+        val address = user.email?.takeIf { it.isNotBlank() } ?: googleEmail?.takeIf { it.isNotBlank() }
+            ?: return GoogleIdentityOutcome.Failed(NO_EMAIL_FROM_GOOGLE_FA)
+        return GoogleIdentityOutcome.SignedIn(address)
     }
 
     @Suppress("DEPRECATION") // legacy path kept on purpose; see the class comment
     private fun signInOptions(webClientId: String): GoogleSignInOptions =
         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestIdToken(webClientId)
-            // Asking for the app-data scope here means one consent covers identity and backup, so the
-            // person is never asked twice for the same permission.
+            // The app-data scope is named here because `revokeAccess()` acts on the scopes of the client
+            // built with these options: dropping it would leave [revokeGrants] revoking less than the app
+            // holds. It buys no consent on the picker route any more — the class comment says where the
+            // scope is asked for now.
             .requestScopes(Scope(DriveBackupProtocol.APP_DATA_SCOPE))
             .requestEmail()
             .build()
@@ -264,12 +245,6 @@ class GoogleSignInLauncher(
     private fun webClientId(): String? = runCatching { webClientIdProvider() }.getOrNull()
 
     private companion object {
-        /** The request code the host sees in `onActivityResult`; the two-step path ignores it. */
-        const val REQUEST_SIGN_IN = 0x2911
-
-        /** How long a picker the person may still be choosing inside is worth waiting for. */
-        const val PICKER_WAIT_MS = 180_000L
-
         /** The one socket to Firebase, bounded so a blocked network cannot hold the screen open. */
         const val FIREBASE_WAIT_MS = 25_000L
 
@@ -307,6 +282,43 @@ internal fun mapSignInResult(
     else -> GoogleIdentityOutcome.SignedIn(email)
 }
 
+/** What the Credential Manager payload may be used for, decided before any socket is opened. */
+internal sealed class CredentialPayload {
+
+    /** Google handed over an id token with bytes in it, so Firebase may be asked for a session. */
+    data class Exchangeable(val idToken: String) : CredentialPayload()
+
+    /** Nothing may be exchanged; this is the outcome the screen shows. */
+    data class Ended(val outcome: GoogleIdentityOutcome) : CredentialPayload()
+}
+
+/**
+ * The picker's payload, reduced to a decision, with no Android and no socket in it.
+ *
+ * It is [mapSignInResult] minus the address rule, and the address rule is the part that genuinely moved:
+ * `GoogleIdTokenCredential` carries no e-mail field, so no payload can be asked for one and an outcome
+ * naming one would be invented here. The order otherwise matches it exactly — the person backing out
+ * outranks every other reading of the same answer (Credential Manager reports a dismissed page as a
+ * cancellation *with* a message, so checking the message first would turn a choice into a fault), Google's
+ * own text is kept rather than rephrased, and a token with no bytes in it is treated as absent because
+ * there is then nothing to exchange. The token rule itself stays [idTokenExchange]'s, so the two
+ * boundaries cannot drift apart.
+ */
+internal fun payloadFromCredential(
+    idToken: String?,
+    isCancellation: Boolean,
+    errorMessage: String?,
+): CredentialPayload = when {
+    isCancellation -> CredentialPayload.Ended(GoogleIdentityOutcome.Cancelled)
+    !errorMessage.isNullOrBlank() -> CredentialPayload.Ended(GoogleIdentityOutcome.Failed(errorMessage))
+    else -> when (val token = idTokenExchange(idToken)) {
+        is IdTokenExchange.With -> CredentialPayload.Exchangeable(token.idToken)
+        is IdTokenExchange.Missing -> CredentialPayload.Ended(
+            GoogleIdentityOutcome.Failed(NO_ID_TOKEN_FA),
+        )
+    }
+}
+
 /** What the door may do with the id token Google handed over. */
 internal sealed class IdTokenExchange {
 
@@ -335,10 +347,6 @@ internal sealed class IdTokenExchange {
 internal fun idTokenExchange(idToken: String?): IdTokenExchange =
     idToken?.takeIf { it.isNotBlank() }?.let(IdTokenExchange::With) ?: IdTokenExchange.Missing
 
-/** True when the picker reported the person backing out rather than an error they did not cause. */
-private fun Result<*>.canceled(): Boolean =
-    (exceptionOrNull() as? ApiException)?.statusCode == CommonStatusCodes.CANCELED
-
 /** The generated resource, read safely: no `google-services.json` means no id, not a crash. */
 private fun safeWebClientId(context: Context): String? = runCatching {
     context.applicationContext.getString(R.string.default_web_client_id)
@@ -357,19 +365,6 @@ internal suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine 
 private const val NO_HOST_FA =
     "صفحهٔ میزبان در دسترس نیست؛ انتخاب حساب گوگل به یک Activity نیاز دارد و هیچ نشستی ساخته نشد."
 
-private const val PICKER_UNAVAILABLE_FA =
-    "صفحهٔ انتخاب حساب گوگل ساخته نشد؛ نه نشستی ساخته شد و هیچ داده‌ای به گوگل فرستاده نشد."
-
-private const val PICKER_START_FAILED_FA =
-    "صفحهٔ انتخاب حساب باز نشد؛ هیچ نشستی ساخته نشد. دوباره امتحان کنید."
-
-private const val NO_PICKER_RESULT_FA =
-    "نتیجهٔ انتخاب حساب به برنامه نرسید، پس هیچ نشستی ساخته نشد. اگر صفحهٔ گوگل را بستید، " +
-        "دوباره وارد شوید."
-
-private const val SIGN_IN_BUSY_FA =
-    "یک درخواست ورود از پیش باز است؛ تا آن بسته نشود درخواست دومی فرستاده نمی‌شود."
-
 private const val NO_EMAIL_FROM_GOOGLE_FA =
     "گوگل هیچ نشانی ایمیلی تأییدشده برنگرداند؛ بدون نشانی که راستی‌آزمایی شده باشد چیزی باز " +
         "نمی‌شود."
@@ -381,9 +376,6 @@ private fun Throwable.suppliedReason(): String = localizedMessage ?: message ?: 
 private fun firebaseFailedFa(reason: String): String =
     "هویت گوگل تأیید شد اما نشست فایربیس ساخته نشد: $reason. " +
         "هیچ چیزی باز نشده است، چون هیچ نشستی وجود ندارد."
-
-private fun unexpectedFa(error: Throwable): String =
-    "درخواست حساب گوگل کامل نشد: ${error.suppliedReason()}"
 
 /** Google answered with an account but no id token, so no Firebase session can be built from it. */
 private const val NO_ID_TOKEN_FA =

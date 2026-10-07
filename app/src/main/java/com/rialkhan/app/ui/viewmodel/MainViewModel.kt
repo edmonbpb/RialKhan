@@ -2,7 +2,6 @@ package com.rialkhan.app.ui.viewmodel
 
 import android.app.Activity
 import android.app.Application
-import android.content.Intent
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,7 +9,6 @@ import com.rialkhan.app.auth.CloudBackupEngine
 import com.rialkhan.app.auth.DriveBackupProtocol
 import com.rialkhan.app.auth.GoogleDriveSyncManager
 import com.rialkhan.app.auth.GoogleDriveTokenSource
-import com.rialkhan.app.auth.GoogleIdentityOutcome
 import com.rialkhan.app.auth.GoogleSignInLauncher
 import com.rialkhan.app.auth.SyncOutcome
 import com.rialkhan.app.data.local.AppDatabase
@@ -95,9 +93,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * reads; nothing here claims a session the picker did not hand back.
      *
      * Identity and permission are two separate questions, and this type is deliberately the concrete
-     * launcher rather than the [com.rialkhan.app.auth.GoogleIdentityLauncher] interface: the two-step
-     * path ([googleSignInIntent] then [finishGoogleSignIn]) and [logoutUser]'s real sign-out both
-     * live outside that interface.
+     * launcher rather than the [com.rialkhan.app.auth.GoogleIdentityLauncher] interface: [logoutUser]'s
+     * real sign-out and the T-38 grant reset (`revokeGrants()`, used in `runBackup`) are the two calls
+     * that live outside that interface.
      *
      * What a successful sign-in buys is an address, and an address is what unlocks the app
      * ([AccessStateManager.signInWith]). It buys no backup: the `drive.appdata` bearer token is a
@@ -379,31 +377,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accessManager.signInWith(accountEmail)
         landOnFirstScreenAfterUnlock()
     }
-
-    /**
-     * The account-picker [Intent], or null when this build cannot open the door at all (no web
-     * client id) or Google's client refused to construct one.
-     *
-     * Two steps rather than one because the picker answers through an Activity result and a
-     * coroutine must not sit waiting on one: [com.rialkhan.app.auth.GoogleIdentityLauncher.requestIdentity]
-     * starts the same page but needs the host to route `onActivityResult` back into it, which nothing
-     * in this app does, so from a Compose screen it could only ever time out. That path is gone from
-     * here rather than kept as a door that always closes on the person walking through it; the screen
-     * launches this intent and returns the data to [finishGoogleSignIn].
-     */
-    fun googleSignInIntent(): Intent? = googleIdentityLauncher.signInIntent()
-
-    /**
-     * What the picker really produced, passed through unchanged: a cancellation stays
-     * [GoogleIdentityOutcome.Cancelled], a refusal stays [GoogleIdentityOutcome.Failed], and only a
-     * verified address reaches [GoogleIdentityOutcome.SignedIn].
-     *
-     * This deliberately does not unlock anything. [onGoogleSignedIn] is the one writer of the gate,
-     * so the caller that shows the result is also the caller that decides — and a result this function
-     * did not actually earn can never reach it by accident.
-     */
-    suspend fun finishGoogleSignIn(data: Intent?): GoogleIdentityOutcome =
-        googleIdentityLauncher.finishSignIn(data)
 
     private fun landOnFirstScreenAfterUnlock() {
         if (_currentScreen.value == AppScreen.LOGIN) _currentScreen.value = AppScreen.MANUAL

@@ -1,8 +1,6 @@
 package com.rialkhan.app.ui.screens
 
 import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,25 +67,22 @@ import kotlinx.coroutines.launch
  * (TASKS.md فاز ۶، وظیفه ۶.۲ و ۶.۳؛ TEST_PLAN.md §3.1).
  *
  * Two doors, no third way in:
- * - «ورود با حساب گوگل» starts [MainViewModel.googleSignInIntent] through the platform's own
- *   `StartActivityForResult` launcher and hands whatever comes back to
- *   [MainViewModel.finishGoogleSignIn], which renders the Persian sentence
- *   [com.rialkhan.app.auth.messageFa] owns for that outcome. A page the person walked out of
- *   reports `RESULT_CANCELED` with no Intent, and no Intent is read as a choice — never as a
- *   session, never as a crash. When the build has no web client id the reason is shown up front
- *   instead of making the person tap a dead button to discover it, and no account state is written
- *   in any of these branches.
+ * - «ورود با حساب گوگل» calls `googleIdentityLauncher.requestIdentity` with the hosting Activity, which
+ *   runs Google's account page inside Credential Manager and answers with the outcome the screen
+ *   renders through the Persian sentence [com.rialkhan.app.auth.messageFa] owns. A page the person walked
+ *   out of answers as a cancellation, which is read as their choice — never as a session, never as a
+ *   crash. When the build has no web client id the reason is shown up front instead of making the person
+ *   tap a dead button to discover it, and no account state is written in any of these branches.
  * - «ورود به عنوان مهمان» is a single tap that calls [onGuestContinued], so TEST_PLAN.md §3.1
  *   holds without a confirmation dialog in the way.
  *
- * The old single-call path is gone rather than left in place: the launcher's own
- * `requestIdentity` starts the same page through the deprecated `startActivityForResult` and then
- * waits for a host to route the result back into it. Nothing in this app does, so from a Compose
- * screen it could only ever time out, and a spinner that always ends in a failure message is worse
- * than no spinner.
+ * Nothing here waits on an Activity result any more. The `rememberLauncherForActivityResult` this screen
+ * registered was the picker's other half — an Intent out, a result Intent back — and Credential Manager
+ * delivers the same answer to the calling coroutine, so the launcher and the `Intent` it carried are
+ * gone rather than kept beside a path no screen uses.
  *
- * The busy ring is cleared on every way out of the picker — a session, a refusal, a cancellation,
- * and a button press that never got an Intent to launch.
+ * The busy ring is cleared on every way out of the picker — a session, a refusal, a cancellation —
+ * and it never goes up on a door this build cannot open.
  *
  * Deliberately absent: an email field. The previous build typed any address into one and then
  * announced a signed-in account, and nothing here reintroduces that path.
@@ -105,25 +101,12 @@ fun LoginScreen(
     val palette = LocalThemeColors.current
     val scope = rememberCoroutineScope()
     val isConfigured = viewModel.googleIdentityLauncher.isConfigured
+    // Read during composition, not inside the click: a CompositionLocal has no reader once the tap has
+    // happened. Credential Manager starts its own page from this host, so without one the door reports a
+    // failure and never a session.
+    val host = LocalContext.current as? Activity
     var isRequesting by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<GoogleIdentityOutcome?>(null) }
-
-    // Owned by the composition, so the result arrives where the state that waits for it lives and no
-    // Activity has to forward anything.
-    val accountPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        scope.launch {
-            // Only an intent the platform called RESULT_OK is offered as a possible session; a
-            // cancelled page hands the launcher a null, which is its own Cancelled answer.
-            val settled = viewModel.finishGoogleSignIn(
-                result.data.takeIf { result.resultCode == Activity.RESULT_OK },
-            )
-            isRequesting = false
-            outcome = settled
-            if (settled is GoogleIdentityOutcome.SignedIn) onSignedIn(settled.email)
-        }
-    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -156,20 +139,21 @@ fun LoginScreen(
                         onClick = {
                             if (isRequesting) return@Button
                             outcome = null
-                            // The flag goes up only beside a launch that is certain to happen, so a
-                            // press that produced no Intent can never leave the ring waiting for a
-                            // result that does not exist.
-                            val intent = viewModel.googleSignInIntent()
-                            if (intent == null) {
-                                outcome = if (isConfigured) {
-                                    GoogleIdentityOutcome.Failed(PickerUnavailableFa)
-                                } else {
-                                    GoogleIdentityOutcome.NotConfigured
-                                }
+                            // An unconfigured door is answered before anything is awaited, so the ring
+                            // never goes up on a request that cannot be made at all.
+                            if (!isConfigured) {
+                                outcome = GoogleIdentityOutcome.NotConfigured
                                 return@Button
                             }
                             isRequesting = true
-                            accountPicker.launch(intent)
+                            scope.launch {
+                                // One call both shows Google's page and waits for it. The ring comes down
+                                // on every way out: a session, a refusal, a cancellation.
+                                val settled = viewModel.googleIdentityLauncher.requestIdentity(host)
+                                isRequesting = false
+                                outcome = settled
+                                if (settled is GoogleIdentityOutcome.SignedIn) onSignedIn(settled.email)
+                            }
                         },
                         enabled = !isRequesting,
                         modifier = Modifier
@@ -268,15 +252,6 @@ fun LoginScreen(
 
 /** SPEC.md §4.1 — the main content container limit, so the gate does not stretch on a tablet. */
 private val LoginContentMaxWidth = 760.dp
-
-/**
- * A web client id is present but Google's picker page still could not be built (no Play Services,
- * or a client that refused). A fault the person did not cause, so it reads as one and no session is
- * implied by it.
- */
-private const val PickerUnavailableFa =
-    "شناسهٔ برنامه تنظیم شده است اما صفحهٔ انتخاب حساب ساخته نشد؛ هیچ نشستی ساخته نشد و " +
-        "برنامه قفل می‌ماند."
 
 /** The word mark. Text carries the name for TalkBack, so the glyph is decorative. */
 @Composable

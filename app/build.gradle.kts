@@ -206,17 +206,20 @@ dependencies {
   implementation(libs.firebase.auth)
   implementation(libs.play.services.auth)
 
-  // T-37 — Credential Manager, for the one operation this door could actually move: forgetting the
-  // local record of the account on sign-out (`CredentialManager.clearCredentialState`). Measured in the
-  // local cache, `credentials:1.5.0` carries no sign-in request type at all (no class whose name
-  // contains "SignIn" in its `classes.jar`), so the picker itself stays on `play-services-auth` above
-  // and that library is not removable: `GoogleSignInLauncher` and `GoogleDriveTokenSource` both call
-  // into it. Every transitive the two AARs ask for is already in
-  // `~/.gradle/caches/modules-2/files-2.1/` (biometric 1.1.0, annotation 1.8.1, googleid 1.1.0,
+  // T-37 — Credential Manager owns the picker now: `GetSignInWithGoogleOption` asks Google for an id
+  // token for this web client id, and `googleid` is the module that carries it. `credentials:1.5.0` has
+  // no sign-in request type of its own (measured: no class whose name contains "SignIn" in its
+  // `classes.jar`), and `credentials-play-services-auth` puts googleid at `<scope>runtime</scope>` in its
+  // own POM, so the option classes are only on this module's compile path when declared here.
+  // `play-services-auth` above is still not removable: `GoogleSignInLauncher.revokeGrants` and `signOut`
+  // revoke and clear the legacy record through `GoogleSignIn`, and `GoogleDriveTokenSource` calls the
+  // Authorization API inside it. Every transitive these three ask for is already in
+  // `~/.gradle/caches/modules-2/files-2.1/` (biometric 1.1.0, annotation 1.8.1, googleid 1.1.0 and 1.1.1,
   // play-services-identity-credentials 16.0.0-alpha02, -auth-blockstore 16.4.0, -fido 21.0.0), which is
   // why this resolves with no network.
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
