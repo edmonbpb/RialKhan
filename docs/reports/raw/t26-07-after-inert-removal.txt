@@ -75,3 +75,12 @@ w: file:///C:/Users/edmon/Desktop/rial%20kahn%20repo-qoder/app/src/test/java/com
 BUILD SUCCESSFUL in 2m 54s
 33 actionable tasks: 6 executed, 1 from cache, 26 up-to-date
 Configuration cache entry reused.
+
+=== COUNTS TAKEN FROM THE JUNIT XML, NOT FROM THE CONSOLE ===
+xml dir: app/build/test-results/testDebugUnitTest
+xml files: 50   tests=632 failures=0 errors=0 skipped=0
+all 50 files written inside 181.999755859375 ms -> one run, nothing stale
+ScrollAnchorTest itself: <testsuite name="com.rialkhan.app.ui.screens.ScrollAnchorTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-10-07T22:06:07.730Z" hostname="DESKTOP-A0P8CR6" time="0.002">
+console lines: BUILD SUCCESSFUL / 33 actionable tasks: 6 executed, 1 from cache, 26 up-to-date
+  the task that ran from cache is :app:compileDebugKotlin, and that is EVIDENCE the restored source
+  hashed back to the committed pre-mutant version; :app:testDebugUnitTest itself executed.

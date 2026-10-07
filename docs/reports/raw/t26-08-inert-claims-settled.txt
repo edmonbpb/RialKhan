@@ -65,9 +65,16 @@ ManualInputScreen.kt:177 is untouched — that guard also avoids calling animate
 move, which is not the same thing as the arithmetic guard inside the function, so deleting it would be
 a behaviour change, not a simplification.
 
-FINAL GREEN RUN, fresh, not from cache
+FINAL GREEN RUN (the wording here was corrected after the read-only review caught my own overstatement)
   gradlew :app:testDebugUnitTest      BUILD SUCCESSFUL in 2m 54s   (33 tasks: 6 executed, 1 from cache, 26 up-to-date)
-  from XML: classes 50, tests 632, failures 0, errors 0, skipped 0
+  the 1 from cache is :app:compileDebugKotlin, not the test task; :app:testDebugUnitTest executed
+  from XML: classes 50, tests 632, failures 0, errors 0, skipped 0 (now also recorded inside
+  docs/reports/raw/t26-07-after-inert-removal.txt, which is the file the ledger cites)
   ScrollAnchorTest itself: tests="9" failures="0" errors="0"
   all 50 result files written inside 182 ms, so the suite ran once for this number
   the two deleted cases account for the 634 -> 632 drop; no production file changed in this step
+
+CORRECTION ADDED AFTER THE REVIEW
+  My earlier line in this file said "FINAL GREEN RUN, fresh, not from cache" while the very next line
+  recorded "1 from cache". Both cannot be true. The accurate statement is above: the test task executed,
+  the Kotlin compile task was served from cache.

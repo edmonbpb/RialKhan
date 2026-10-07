@@ -18,10 +18,13 @@ package com.rialkhan.app.ui.screens
  * @param height the height just measured.
  *
  * The first measurement must contribute nothing: there is no earlier height to difference against,
- * and inventing one would move the offset before the user has seen anything. An unchanged height
- * likewise contributes nothing, so a recomposition that re-reports the same size cannot accumulate a
- * phantom shift. Only a real growth or shrink yields its signed difference, which the caller adds to
- * the pending shift.
+ * and inventing one would move the offset before the user has seen anything. Only a real growth or
+ * shrink yields its signed difference, which the caller adds to the pending shift.
+ *
+ * The `height != previousHeight` clause is not observable: when the two heights are equal the
+ * difference is already 0. Deleting it was measured on 2026-10-08 (docs/reports/raw/t26-06-mutant-drop-
+ * inequality.txt) and reddened no test at all, so it is kept only to state intent for the next reader —
+ * no test pins it, and none can.
  *
  * @return the signed height difference to accumulate, or 0 when there is nothing to accumulate.
  */
