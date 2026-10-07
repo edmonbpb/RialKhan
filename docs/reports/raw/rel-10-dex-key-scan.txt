@@ -1,0 +1,17 @@
+Step 08 / C-1 - the embedded-key count on the SIGNED final-tree package. Measured 2026-10-07 (host UTC) by the controller.
+
+A DEFECT FOUND WHILE DOING THIS: the register row C-1 cites a scanner named dex_key_scan, and no such file existed
+in tools/ (git ls-files tools/ returns rtl_integrity.py and witness_audit.py only). So the closed row's witness was not
+reproducible by a stranger. tools/dex_key_scan.py is committed now, and it prints counts only - never the key.
+
+$ python tools/dex_key_scan.py <release> <debug>
+app/build/outputs/apk/release/app-release.apk   size=59506669   key_occurrences=0   ok
+app/build/outputs/apk/debug/app-debug.apk       size=71556790   key_occurrences=2   ok
+exit=0
+
+WHY THE DEBUG NUMBER MATTERS: a scanner that reports 0 everywhere would pass this check while being blind. The debug
+variant is the one that is allowed to carry the key, and it reports 2, so the release 0 is a measurement and not an
+absence of detection. The 2 are BuildConfig's field and its use site, as C-1 already reasoned.
+
+Artefacts scanned: the signed release of tree cbe34d2 (sha256 7bffc85d..., see rel-09) and the debug build on disk
+from earlier today. Neither was rebuilt for this check.
