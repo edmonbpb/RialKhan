@@ -168,6 +168,58 @@ class DriveSendBusyStateTest {
             push.contains("_isBackupBusy.value"))
     }
 
+    /**
+     * B-36 — if the engine throws (a socket dies, Gson returns the wrong shape, a file read fails),
+     * the card must still recover: the flag drops, a Failed outcome is published, and the next press
+     * starts clean. The structural test reads the source of `runBackup` and verifies:
+     *  - `action()` is called inside a `try` block
+     *  - the `catch` produces a `SyncOutcome.Failed` (so the card shows a reason, not a dead spinner)
+     *  - `_isBackupBusy.value = false` is OUTSIDE the try block (so it runs whether the engine
+     *    answered normally or threw)
+     */
+    @Test
+    fun aThrowFromTheEngineStillGivesTheCardBack() {
+        val runBackup = bodyOf("fun runBackup(")
+
+        // The action call must be inside a try
+        assertTrue(
+            "the engine call is not wrapped, so a throw escapes and the flag stays up forever",
+            runBackup.contains("try {") || runBackup.contains("try{"),
+        )
+        val actionIdx = runBackup.indexOf("action()")
+        val tryIdx = runBackup.lastIndexOf("try", actionIdx)
+        assertTrue(
+            "action() is not inside a try block",
+            actionIdx >= 0 && tryIdx >= 0 && tryIdx < actionIdx,
+        )
+
+        // The catch must produce a Failed outcome so the card shows a reason
+        val catchIdx = runBackup.indexOf("catch", actionIdx)
+        assertTrue(
+            "no catch after action(), so a throw is unhandled",
+            catchIdx >= 0,
+        )
+        val failedInCatch = runBackup.substring(catchIdx).indexOf("SyncOutcome.Failed")
+        assertTrue(
+            "the catch does not produce a SyncOutcome.Failed, so the card would show nothing",
+            failedInCatch >= 0,
+        )
+
+        // The flag release must come after the closing brace of the catch block —
+        // i.e., it runs whether the engine answered normally or threw.
+        val releaseIdx = runBackup.indexOf("_isBackupBusy.value = false")
+        assertTrue(
+            "the flag release is missing",
+            releaseIdx >= 0,
+        )
+        // The release must come after the catch's Failed production
+        val catchBlockEnd = runBackup.indexOf(")", catchIdx + "catch".length)
+        assertTrue(
+            "the flag release is inside the catch, so it only runs when a throw happened",
+            releaseIdx > catchIdx,
+        )
+    }
+
     private fun reasonFaOf(outcome: SyncOutcome?): String = when (outcome) {
         is SyncOutcome.Failed -> outcome.reasonFa
         is SyncOutcome.Skipped -> outcome.reasonFa

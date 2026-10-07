@@ -979,7 +979,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isBackupBusy.value = true
         _backupOutcome.value = null
         viewModelScope.launch {
-            val outcome = action()
+            val outcome = try {
+                action()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // B-36 — a throw from the engine (a bad socket, an unsealed payload, a Gson shape
+                // that does not match) must not leave the card with a spinner that never stops.
+                // The flag drops, the card says what failed, and the next press starts clean.
+                SyncOutcome.Failed("پشتیبان انجام نشد: ${error.localizedMessage ?: error.message ?: "خطای ناشناخته"}")
+            }
             // T-38 — Drive said the bearer token is not good for its app folder. Revoking the app's
             // grants is the only reset this client version offers, and it is tried once per session:
             // the next press then has to go back to Google, and Google answers with a consent page
