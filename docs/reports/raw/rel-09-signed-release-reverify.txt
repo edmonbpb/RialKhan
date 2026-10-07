@@ -54,3 +54,5 @@ HOW TO REPRODUCE THIS ARTEFACT (no secret appears below; the values come from th
 
   Why step 3 copies the file first: cmd.exe cannot quote a batch path containing spaces reliably, and the
   repository path has a space. Two commands in this session failed that way before the copy was used.
+
+STEP 1 VERIFIED 2026-10-08 without rebuilding: sourcing the file into a subshell yields all five names set (KEYSTORE_PATH 61 chars, KEYSTORE_ALIAS 15, KEYSTORE_PASSWORD 24, KEY_PASSWORD 24, STORE_PASSWORD 24), the 61-char path reports as an existing file, and STORE_PASSWORD equals KEYSTORE_PASSWORD. Only lengths were printed; no value appeared anywhere.
