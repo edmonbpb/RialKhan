@@ -1,0 +1,33 @@
+# B-29: two closed rows that were measured in files, not in a test, given a citable witness
+# Run from the repository root on 2026-10-07. Every number below is the literal output.
+
+== T-33: the destructive migration fallback must not be callable ==
+
+  $ grep -n "fallbackToDestructiveMigration" app/src/main/java/com/rialkhan/app/data/local/AppDatabase.kt
+85:                // No `fallbackToDestructiveMigration(dropAllTables = true)` here, on purpose: that line
+  That single hit is a COMMENT (line 85) explaining why the call was removed; a naive
+  `grep -c` returns 1 and would look like a regression, so the real check is the call site:
+
+  $ grep -n "\.fallbackToDestructiveMigration(" app/src/main/java/com/rialkhan/app/data/local/AppDatabase.kt
+  (no output: 0 call sites)
+  The hand-written migration and its registration:
+
+  $ grep -n "Migration(1, 2)\|addMigrations" app/src/main/java/com/rialkhan/app/data/local/AppDatabase.kt
+49:        val MIGRATION_1_2 = object : Migration(1, 2) {
+89:                .addMigrations(MIGRATION_1_2)
+105:            .addMigrations(MIGRATION_1_2)
+
+== B-1: the package must say the version the documents name ==
+
+  $ sed -n '37,38p' app/build.gradle.kts
+    versionCode = 2
+    versionName = "2.1.0"
+  The documents now carry the same pair, in their own words:
+    PRD.md:108 and TASKS.md:84 -- both name versionName 2.1.0 / versionCode 2 at
+    app/build.gradle.kts:37-38 (the lines below are their literal text, Persian included).
+8. **شمارهٔ نسخه خواندنی است** (بسته‌شدۀ B-1): `versionName = "2.1.0"` و `versionCode = 2` در `app/build.gradle.kts:37-38`، همان ۲٫۱٫۰ که عنوانِ این سند می‌گوید. این بند پیش‌تر `2.0.0` را در خطِ ۱۷ نقل می‌کرد؛ بازخوانده شد و اصلاح گشت.
+8. **شمارهٔ نسخه خواندنی شد:** `versionName = "2.1.0"` و `versionCode = 2` در `app/build.gradle.kts:37-38`، هم‌خط با عنوانِ اسناد. (بند ۸ِ پیشین `2.0.0` را نقل می‌کرد.)
+  Device check that the installed package agrees (run by the controller with adb, on SM-A155F):
+    adb shell dumpsys package com.rialkhan.app.rkdev | grep -E "versionName|versionCode"
+      versionCode=2 minSdk=24 targetSdk=36
+      versionName=2.1.0
