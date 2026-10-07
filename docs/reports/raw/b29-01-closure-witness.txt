@@ -1,0 +1,31 @@
+B-29 - closed with a mechanical witness, 2026-07-08
+
+THE ROW ASKED FOR
+  no closed row may lack a reproducible reference; per row, add a test name or a witness path;
+  where there is no test, either write one or move the row back from [d] to [k] rather than leave
+  the words "confirmed" standing.
+
+MEASURED UNDER THE ROW'S OWN RULE
+The rule, taken verbatim from the row: a closed row counts as referenced when its text contains
+a ...Test name, a docs/reports/raw/ path, or `am instrument`.
+
+  closed rows                       70
+  unreferenced under that rule        0
+  docs/reports/raw/ paths named     45
+  of those, missing on disk           0
+
+Both numbers were taken by the controller from docs/ISSUES.md as it stands on disk, not from the
+row's own history. The row recorded 45 unreferenced at its first count and 2 at its last; the
+remaining 2 were B-1 and T-26, and both have since been witnessed (b01-01-installed-version.txt
+and t26-04-witness.txt).
+
+AND THE COUNT IS NOW GUARDED, NOT JUST TRUE ONCE
+tools/witness_audit.py checks the same property on every run and exits 1 if any closed row names a
+file or class that is not there. It was proved able to fail: with a fabricated witness planted in a
+closed row it turned red and named that row (docs/reports/raw/wgate-01-selftest.txt). It skips
+.qoder, so a witness surviving only in a discarded agent checkout does not count as present.
+
+WHAT THIS DOES NOT SAY
+That every closed row is CORRECT. It says every closed row points at something that exists and
+can be re-run. Whether the pointed-at evidence supports the claim is what the read-only reviews
+are for, and one of them has already caught this session naming the wrong failing test.

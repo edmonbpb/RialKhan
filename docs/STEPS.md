@@ -3,7 +3,7 @@
 منبعِ شمارش: `docs/ISSUES.md` (سطرهای باز)، بند‌های بازِ `PRD.md` / `SPEC.md` / `TASKS.md` / `TEST_PLAN.md`، و فهرستِ کارِ همان نشست. هیچ قدمی از روی حدس نوشته نشده؛ اگر چیزی روشن نبود، «نامعلوم» نوشته شده.
 
 ## جمعِ کل
-**از ۱۶ قدمِ باقی‌مانده: ۵ دستِ من، ۷ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.** (۸ قدم بسته شده: ۰۱، ۰۲، ۰۷، ۲۱، ۲۲، ۲۳، ۲۴ و ۲۵؛ پایینِ همین جدول.)
+**از ۱۶ قدمِ باقی‌مانده: ۵ دستِ من، ۷ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.**  (۹ قدم بسته شده: ۰۱، ۰۲، ۰۷، ۲۱، ۲۲، ۲۳، ۲۴، ۲۵ و ۲۷؛ پایینِ همین جدول.)
 
 ## تعریفِ «تمام شد» که در این فهرست جا نیفتد
 هر قدم یا باید با شاهدِ قابلِ بازتولید بسته شده باشد، یا صریحاً «منتظرِ مالک» / «بیرون از این سیستم» خورده باشد؛ **و** بستهٔ انتشار از همان درختِ نهایی ساخته، امضا و دوباره راستی‌آزمایی شده باشد. تا هر سه، «تمام شد» اعلام نمی‌شود.
@@ -36,6 +36,7 @@
 |✅ ۲۳| ~~قرص رفتاری برای B-36: درزی قابل فراخوانی برای عمل پرتاب کننده، و یک آزمون `runTest` که همان عمل را اجرا کند — چون آزمون فعلی فقط متن کد را می سنجد، نه رفتار را~~ — **closed 2026-10-07**: the catch moved into a callable seam and five JVM cases execute it; the deliberate break reddened 3 of 5 (`docs/reports/raw/b36-01-behavioural-pin-attack.txt`)| من (تیم) |none left|
 |✅ ۲۴| ~~دو آزمونِ بدهدکار در سطر B-36: یک آزمون که بگردهدهارد بفودد، یک دمادنِ از دلیل حذدف‌شده در پیام بماند؛ ویک نماندندهان در خطراشن از نستند اصلاح شود~~ — **closed 2026-10-07**: two cases added (an Error must escape the seam, the engine message must reach the banner). Widening the catch back to Throwable left all five old cases green and reddened only the new one. Suite 49 classes / 623 tests / 0 failures| من (تیم) |none for the pins; the KDoc about cancellation and the overstated order comment are still owed as comment fixes|‌کاندهای تا دفاعل برای دادهاد
 | ✅ ۲۵ | ~~T-26: the scroll-anchor arithmetic had only ever been read, never executed. Now `ScrollAnchor.kt` holds it and `ScrollAnchorTest` runs it — بسته شد ۲۰۲۶-۱۰-۰۷: 50 classes / 634 tests / 0 failures; removing the skip-at-zero guard turns exactly one test red (`atTheTopANonZeroShiftStaysPut`), and restoring it byte-identically returns 0. Raw: `t26-02-break-red.txt`, `t26-03-after-restore.txt`.~~ | من (تیم) | بنتهامه: هر تغییری در خود بسته شده |
+| ✅ ۲۷ | ~~B-29: بسته شد ۲۰۲۶-۱۰-۰۷. harvested from the register on this date and found to have NO step at all, which is why it never closed. Measured under its own rule: 0 of 70 closed rows unreferenced, all 45 named raw paths present on disk. Now enforced by `tools/witness_audit.py`, proved able to fail. Witness `docs/reports/raw/b29-01-closure-witness.txt`.~~ | من (تیم) | بنتهامه |
 
 ## بسته‌شدگانِ همین فهرست
 - **قدم ۲۲** (۲۰۲۶-۱۰-۰۷) — دو پروبِ `HistoryPersistenceTest` روی SM-A155F (سریالِ قفل‌شدهٔ `R58X30GS9QJ`) با `am instrument` سبز شدند: `OK (2 tests)` در ۱۶٫۸ ثانیهٔ واقعیِ کار، با اقتدارِ `com.rialkhan.app.rkdev.test` (پسوندِ debug)؛ شاهد خام در `docs/reports/raw/step22-historypersistence-4d08be2-*.txt` و لاگِ کرشِ خلوشکشتهٔ کنارِ آن. این دستگاه پیش از اجرا دیتابیسِ مالک را نداشت (`databases/` نبود)، پس تاریخچۀ واقعیِ او دست‌نخورده ماند و نشستِ گوگلش با `resetSignedInState` در `@Before` برداشته شد.
