@@ -1,0 +1,20 @@
+# قدم ۲۰ -- reachability of the pinned model's endpoint, measured from this host
+# Pinned id read from the code: `GeminiClient.kt:281` -> DEFAULT_MODEL = "gemini-2.5-flash".
+# No key was sent with any of these requests and none exists in this file: the point was to ask
+# only whether Google's front door answers, not whether the model is granted to us.
+
+  GET  /v1beta/models                      -> 403 0.934136s 172.217.113.4   (403 = the API answers unregistered callers)
+  POST /v1beta/models/gemini-2.5-flash:generateContent -> 403 0.726507s 172.217.113.4
+
+  error body of that POST: {   "error": {     "code": 403,     "message": "Method doesn't allow unregistered callers (callers without established identity). Please use API Key or other form of API consumer identity to call this API.",     "status": "PERMISSION_DENIED"   } }
+
+# What this settles:
+#   The host reaches generativelanguage.googleapis.com over TLS in well under a second and Google's
+#   own gateway replies, so "the model is unreachable from here" is not true of this machine.
+#   Nothing in this repository claims the edge is blocked; the note lives in the operator's own
+#   memory of this machine, and these two numbers are recorded so the claim is not repeated as fact.
+#   Both requests were made with no key, so nothing was spent.
+# What it does NOT settle:
+#   Whether gemini-2.5-flash exists, is enabled, and answers for the key in use -- every one of
+#   those needs a key, and the embedded key in the build is test-only. That half is the owner's
+#   (قدم ۱۵ and the cost-ceiling row already sit on their key).
