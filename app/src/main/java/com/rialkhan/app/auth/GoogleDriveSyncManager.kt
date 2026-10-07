@@ -379,13 +379,29 @@ class BackupKeyUnavailableException(cause: Throwable?) : IOException(
 )
 
 /**
- * The device-bound AES key for backups.
+ * The device-bound AES key for the sealed copies this app can only ever open on this handset.
  *
  * Deliberately a different Keystore alias from the Gemini key: rotating or clearing one must not
- * silently destroy the other. The key is non-exportable and never leaves this handset, which is
- * why a Drive copy made on device A cannot be opened on device B — restoring there needs the
- * payload re-sealed with device B's own key. Nothing in this app does that re-sealing yet, so a
- * cross-device restore honestly reports [BackupSealMismatchException].
+ * silently destroy the other.
+ *
+ * What this key seals is the local backup file (`rialkhan_latest.rkb`, written by `sealedEnvelope`
+ * and read back by `payloadFromBytes`) and the `pre_restore_<millis>.rkb` snapshot
+ * [CloudBackupEngine] takes before a restore rewrites the rows. Keystore material is
+ * non-exportable, so both open only here: a copy handed to a second handset would need the payload
+ * re-sealed with that handset's own key, nothing in this app re-seals, and those reads honestly
+ * report [BackupSealMismatchException].
+ *
+ * What this key does *not* seal is the Drive copy. [CloudBackupEngine] seals the backup document
+ * (`rialkhan_backup.rkb`) and every receipt picture beside it with the account's own AES key, kept
+ * as `rialkhan_key.rkk` in the same hidden app folder ([CloudDataKey]) — Keystore material cannot
+ * travel, so carrying is exactly what that second key is for. A handset signed into the same
+ * account therefore reads the cloud backup with no password and no re-sealing; what stays locked
+ * to one handset is a local file. [BackupSealMismatchException] is raised by both routes, so on
+ * the cloud route it means the account's key no longer matches its own document rather than
+ * "wrong handset".
+ *
+ * Unproven: no restore from Drive has ever been run on a second physical phone. Everything above
+ * is read from this code, not measured on two handsets.
  */
 object BackupDeviceKey {
 
