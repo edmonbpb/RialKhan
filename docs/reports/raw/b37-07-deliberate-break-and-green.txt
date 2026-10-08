@@ -1,0 +1,120 @@
+b37-07 — the deliberate break that proves the new guard test can fail
+======================================================================
+
+The rule under test: `geminiProbeOrSkipWhenNoKey(apiKey, requireKey, probe)` in
+`app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt` —
+`if (requireKey && apiKey.isBlank()) GeminiHealthStatus.Idle else probe()`.
+
+The break: that one line reduced to `probe()`, i.e. the guard deleted while the seam, the call
+sites and the test class stay exactly as they are. This is the mutation the register row B-37 names
+as the thing that must go red.
+
+Who typed it — stated plainly, because it is not me
+---------------------------------------------------
+The break appeared in the working tree at 01:08:38 while this session was between commands, with its
+own marker comment (`// DELIBERATE BREAK for the falsification run, reverted immediately`), and a
+task row «قدم ۲۹» had been opened by another concurrent session on this repo. I did not write that
+edit. What I did: pinned the file first (`md5 4c28a5f464f2727f9652391ca252c1d5`, one occurrence of
+the marker), ran the suite against the tree as I found it, and reverted it myself once the red had
+landed. The mutation is the one I had chosen for this experiment, so the measurement stands — but the
+hand that typed it is another session's, and that belongs in the record rather than in a cleaner story.
+
+The red run
+-----------
+`app/build/test-results/testDebugUnitTest/TEST-com.rialkhan.app.ui.viewmodel.GeminiProbeNoKeyGuardTest.xml`,
+written 01:26:52, parsed with `xml.etree.ElementTree` (a first read with a hand-written regex
+reported the whitespace case as green and missed one of the three failures — the parser was right,
+my pattern was not):
+
+    tests="9" failures="3" errors="0"
+      RED    aKeyTestWithNoKeyRunsNoProbeAndClaimsNoNetworkVerdict
+             java.lang.AssertionError: the keyless press reached the network — this is B-37
+      RED    aKeyTestWithAWhitespaceOnlyFieldRunsNoProbeToo
+             java.lang.AssertionError: a blank-looking field reached the network, so it probed with no header
+      RED    aKeylessPressHasNowhereToProbe
+             java.lang.IllegalStateException: the connectivity check was reached with no key stored
+      green  aKeyTestWithAKeyStillProbesOnceAndKeepsItsOwnAnswer
+      green  aRealKeysHonestTransportErrorIsNotSwallowedByTheGuard
+      green  aKeyTheStoreWouldRefuseStillProbes
+      green  theRouteProbeStillRunsKeyless
+      green  theNetworkProbeIsReachableOnlyThroughTheGuard
+      green  theKeyButtonAndTheRouteButtonNameTheirOwnPromises
+
+Three reds from one deletion, and the six cases that describe the paths which must NOT change stayed
+green — which is the other half of the requirement: a guard that reddens everything is a guard that
+was fitted over a broken claim, not over the defect.
+
+Back to green
+-------------
+The marker line was replaced by the original expression; `git diff --stat` returned to the reviewed
+shape (SettingsScreen 7 lines, MainViewModel 63), and the whole suite ran clean:
+
+    BUILD SUCCESSFUL in 1m 49s   (01:33, :app:testDebugUnitTest)
+    51 result files, 641 tests, failures=0, errors=0, skipped=0
+
+Counting note, measured before it was written down: 51 XMLs against 50 `*Test.kt` files looked like a
+stale artefact. It is not — `TypographyConfigTest` is a second class declared inside
+`ThemeContractTest.kt`, so 51 classes is the true figure and the 6 tests it carries are real.
+
+Reviewer's findings on this delivery, and what was done with them
+-----------------------------------------------------------------
+A read-only reviewer was put on the diff. Four of its findings were verified against the files by me
+before being acted on, and one was found to be about a claim I had not made:
+
+- VERIFIED and FIXED: the KDoc in `MainViewModel.kt` and the test class attributed "no Robolectric jar
+  resolves on this host" to `AccessStateManagerTest`. That file records only that no Robolectric test
+  exists in the suite yet (`AccessStateManagerTest.kt:13-17`). The measured statement —
+  `MavenArtifactFetcher` dies on a `SocketException` — is in `ReceiptMediaStoreTest.kt:26-27`. Both
+  comments now name the right witness and say what the other one actually says.
+- VERIFIED and FIXED: `AppNetworkManager.kt:431` cited `SPEC.md §2.3` for the keyless-route rule that
+  the new comments cite as `§5.3`. The heading is `### ۵.۳` at SPEC.md:164, so §2.3 was the stale one.
+- VERIFIED and FIXED (test-only): nothing pinned the two route callers that take the default. Setting
+  `requireKey = true` at `NetworkSettingsScreen.kt:159` or in `selectDnsMode` would have left all nine
+  cases green while deleting the only measurement a keyless sanctioned user has. A tenth case now
+  asserts one bare call in each place and no `requireKey` in that screen. The `= false` default pin was
+  also satisfiable by a comment; every text assertion in the class now runs through `codeOnly()`, which
+  drops comment lines first, and `bodyOf()` refuses a signature that matches more than once.
+- VERIFIED, NOT FIXED HERE, filed as B-41: writing `Idle` on a refused key test erases a route verdict
+  measured earlier in the same session, and both panels' `Idle` copy («هنوز آزمایی انجام نشده.» /
+  «هنوز آزمایشی انجام نشده است.») is a claim about history, so it becomes false. The mirror half of the
+  same field: `clearGeminiApiKey()` (`MainViewModel.kt:771..776`) drops the key and leaves the health
+  state standing. Neither is press-measured on the phone yet, and neither is answered by this diff.
+- NOT ACCEPTED: the reviewer's line that the class KDoc's «the seven cases before them run the rule
+  rather than read it» was a false count is right and it was corrected to six; but its suggestion that
+  `theRouteProbeStillRunsKeyless` is therefore a source-reading test understates it — the case runs the
+  rule with `requireKey = false` and a counting probe, and carries one wiring assertion on top.
+
+A second break, this one typed by me, for the tenth case
+--------------------------------------------------------
+The red run above is against the nine-case class. Accepting my own added case as a guard without
+breaking anything would be the mistake the register already names, so `NetworkSettingsScreen.kt:159`
+was changed to pass `requireKey = true` — the mutation the reviewer called a hole — and the class was
+run again:
+
+    tests=10 failures=1   (02:05:20, GRADLE_EXIT=1 read from the command, not from a pipe)
+      RED    theTwoRouteCallersNobodyElseChecksStillTakeTheDefault
+             AssertionError: the network tab's real-probe row must keep probing keyless
+      green  the other nine, every one of them
+
+Two facts come out of that, and the second is the one worth writing down: the new case can fail, and
+the nine that were already there cannot catch this mutation at all. A delivery that re-ran only the
+first break would have called the wiring covered while it was not. The break was reverted and the file
+returned to `viewModel.testActiveGeminiConnection()`.
+
+What the first re-run of the hardened class actually said
+--------------------------------------------------------
+It did not run. The background notification reported "exit code 0", which was `tail`'s status, not
+Gradle's — the pipeline swallowed it. The log's first line was
+`e: ...GeminiProbeNoKeyGuardTest.kt:185:45 Unresolved reference 'readText'` and the build ended
+`BUILD FAILED in 7m 58s`, with the result XML untouched. It was caught only because the artifact's
+mtime was checked instead of the notification. Fixed (a `.readText()` on something that already
+returns text), and the re-run gave `tests="10" failures="0" errors="0"` at 02:01:53 with the exit code
+read from the command itself.
+
+The final full suite, unfiltered
+--------------------------------
+    BUILD SUCCESSFUL in 44s   (02:06:51, GRADLE_EXIT=0)
+    51 result files, all rewritten in that run, 642 tests, failures=0, errors=0, skipped=0
+
+51 classes against 50 `*Test.kt` files is not a stale artefact: `TypographyConfigTest` is a second
+class declared inside `ThemeContractTest.kt`. The count was checked that way before being written.

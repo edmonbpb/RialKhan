@@ -706,10 +706,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun testActiveGeminiConnection() {
+    /**
+     * B-37 — the live-probe button on the AI settings tab promises to test the KEY, and on a build
+     * that ships no key it went to the network anyway and came back with a DNS verdict
+     * (`docs/reports/raw/qa-99-walkthrough-summary.txt`), sending the user off to diagnose resolvers
+     * over a fact this class already knows: there is no key to test.
+     *
+     * [requireKey] is what separates the two promises this one function has been asked to keep. The
+     * AI tab's key test passes true and must not open a socket when there is nothing to test. The
+     * route probe answers false — the settings ping row passes it by name, while the network tab's
+     * real-probe row and the re-measure [selectDnsMode] runs take it from this default — because
+     * SPEC.md §5.3 deliberately reads a *keyless* answer as route evidence (400/404/403-all-but-geo
+     * prove the path is open), and a sanctioned user with no key is exactly the person who needs that
+     * measurement. Guarding those too would have traded one dishonest banner for three dead buttons,
+     * which is B-4 in a new coat.
+     *
+     * The decision is a seam rather than an `if` here because no JVM test can construct this class
+     * (no Robolectric jar resolves on this host, as `ReceiptMediaStoreTest` records — measured there,
+     * while `AccessStateManagerTest` only records that no Robolectric test exists in the suite yet), and a
+     * source-text test stays green when the code never runs — the lesson of B-36.
+     * [geminiProbeOrSkipWhenNoKey] is the rule; a test hands it a probe that records being reached.
+     */
+    fun testActiveGeminiConnection(requireKey: Boolean = false) {
         viewModelScope.launch {
             _geminiHealth.value = GeminiHealthStatus.Checking
-            _geminiHealth.value = networkManager.checkGeminiConnectivity(_geminiApiKey.value)
+            // B-37 — the guard runs before a socket opens. Both writes happen in one undispatched run
+            // of this body, so a refused key test never renders the `Checking` state: a StateFlow
+            // collector resumes only after the body returns, and by then the value is already the
+            // no-probe one.
+            _geminiHealth.value = geminiProbeOrSkipWhenNoKey(_geminiApiKey.value, requireKey) {
+                networkManager.checkGeminiConnectivity(_geminiApiKey.value)
+            }
         }
     }
 
@@ -1367,6 +1394,39 @@ internal fun apiKeyStoreDecision(value: String): ApiKeyStoreDecision = when {
     GeminiKeyFormat.validate(value) is ApiKeyValidation.Valid -> ApiKeyStoreDecision.STORE
     else -> ApiKeyStoreDecision.KEEP_STORED
 }
+
+/**
+ * B-37 — the one rule the «test the key with a live probe» press obeys: no key, no probe.
+ *
+ * The blank arm is the whole defect. `AppNetworkManager.checkGeminiConnectivity` is written to probe
+ * *keyless* on purpose (it adds the `x-goog-api-key` header only `if (apiKey.isNotBlank())`) because
+ * a keyless answer is still route evidence under SPEC.md §5.3 — right for the network tab's sweep,
+ * useless as the verdict of a button that says it tests a key. On the signed release build the
+ * packaged key is the empty string (`buildConfigField("String", "GEMINI_API_KEY", "\"\"")`), so every
+ * press of that button measured DNS and reported a transport error as if it were the key's answer.
+ *
+ * `requireKey` is how the caller says which promise it is keeping: false leaves the route probe
+ * exactly as it was, keyless and all.
+ *
+ * A whitespace-only field counts as no key for the same reason the manager counts it so: it sends no
+ * header, so the probe would be keyless in every sense but the label.
+ *
+ * `GeminiHealthStatus.Idle` is reused rather than a new sealed case because it already means "no
+ * probe has run" and both screens answer it honestly (`SettingsScreen.HealthSummary`,
+ * `NetworkSettingsScreen.HealthPanel`), while the `ApiKeyValidation.Empty` notice — the copy that
+ * already says the key is missing — sits directly above the button in the same card. So no second
+ * banner is invented. A new case would instead break three exhaustive `when`s — those two plus
+ * `GeminiProbeHonestyTest.verdictOf` — for no extra truth.
+ *
+ * No path but the refused one is touched: with a probe allowed to run, its own answer comes back
+ * unchanged, including an honest transport error. No Android in it, so a plain JVM test can pin it down.
+ */
+internal suspend fun geminiProbeOrSkipWhenNoKey(
+    apiKey: String,
+    requireKey: Boolean,
+    probe: suspend () -> GeminiHealthStatus,
+): GeminiHealthStatus =
+    if (requireKey && apiKey.isBlank()) GeminiHealthStatus.Idle else probe()
 
 /** T-38 — Google wants a second look at the app-folder permission; the screen starts what it offers. */
 internal const val DRIVE_CONSENT_ASKED_FA =

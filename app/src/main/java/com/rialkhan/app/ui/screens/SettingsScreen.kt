@@ -417,7 +417,8 @@ private fun NetworkTab(viewModel: MainViewModel) {
         }
         TextButton(
             modifier = Modifier.heightIn(min = MinTouchTarget),
-            onClick = { viewModel.testActiveGeminiConnection() },
+            // B-37 — this row probes the ROUTE, so it stays keyless on purpose (SPEC.md §5.3).
+            onClick = { viewModel.testActiveGeminiConnection(requireKey = false) },
         ) {
             Text("اجرای تست پینگ زنده", color = palette.primary, fontSize = fs(13))
         }
@@ -558,7 +559,9 @@ private fun AssistantTab(
         Row(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
             TextButton(
                 modifier = Modifier.heightIn(min = MinTouchTarget),
-                onClick = { viewModel.testActiveGeminiConnection() },
+                // B-37 — this button says it tests the KEY, so requireKey = true: with no key stored
+                // the press must not open a socket and must not answer with a network verdict.
+                onClick = { viewModel.testActiveGeminiConnection(requireKey = true) },
             ) {
                 Text("آزمایش کلید با پروب زنده", color = palette.primary, fontSize = fs(13))
             }

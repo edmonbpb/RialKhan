@@ -429,7 +429,7 @@ class AppNetworkManager(
     }
 
     suspend fun checkGeminiConnectivity(apiKey: String = ""): GeminiHealthStatus = withContext(Dispatchers.IO) {
-        // SPEC.md §2.3 — always probe the documented model list endpoint. Without a key Google
+        // SPEC.md §5.3 — always probe the documented model list endpoint. Without a key Google
         // answers 403 "API key not valid", which proves the route is open; only a body naming a
         // location/geography restriction is a sanction. The key rides in a header, never in the URL.
         val request = Request.Builder()
