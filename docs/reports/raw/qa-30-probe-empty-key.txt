@@ -1,0 +1,40 @@
+dump: qa-30-probe-result.xml  bytes=24335  nodes=67
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=945,551     ظاهر                         [810,468][1080,634]
+  [ 1] View             center=675,551     شبکه                         [540,468][810,634]
+  [ 2] View             center=135,551     پشتیبان‌گیری                 [0,468][270,634]
+  [ 3] EditText         center=540,1007    کلید API                     [90,916][990,1099]
+  [ 4] View             center=157,1019    (no text under it)           [90,952][225,1087]
+  [ 5] View             center=779,1577    آزمایش کلید با پروب زنده     [568,1510][990,1645]
+  [ 6] View             center=438,1577    حذف کلید                     [332,1510][545,1645]
+  [ 7] View             center=78,169      (no text under it)           [11,102][146,237]
+  [ 8] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [ 9] View             center=761,2093    تبدیل دستی                   [663,2012][860,2174]
+  [10] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [11] View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=928,364     تنظیمات
+  TextView       ctr=945,551     ظاهر
+  TextView       ctr=675,551     شبکه
+  TextView       ctr=405,551     هوش مصنوعی
+  TextView       ctr=135,551     پشتیبان‌گیری
+  TextView       ctr=844,757     کلید API جِمینای
+  TextView       ctr=540,836     مدل gemini-2.5-flash با کلید خود شما؛ روی همین دستگاه رمزنگاری و ذخیره می‌شود.
+  TextView       ctr=864,1019    کلید API
+  View           ctr=158,1020    [desc] نمایش یا پنهان‌سازی کلید
+  TextView       ctr=540,1181    قالب‌های پذیرفته‌شده: «AIza» با ۳۹ نویسه، یا کلید تازهٔ «AQ» نقطه‌دار با ۴۰ تا ۵۳ نویسه.
+  TextView       ctr=612,1292    کلید فعال
+  TextView       ctr=162,1292    بدون کلید
+  TextView       ctr=503,1415    بدون کلید، دستیار پاسخ نمی‌دهد.
+  TextView       ctr=779,1577    آزمایش کلید با پروب زنده
+  TextView       ctr=438,1577    حذف کلید
+  TextView       ctr=503,1811    خطای انتقال شبکه (هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳): 178.22.1
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

@@ -1,0 +1,63 @@
+dump: qa-15-keypad-save.xml  bytes=28979  nodes=82
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=872,403     ۱                            [720,308][1024,498]
+  [ 1] View             center=540,403     ۲                            [388,308][692,498]
+  [ 2] View             center=208,403     ۳                            [56,308][360,498]
+  [ 3] View             center=872,621     ۴                            [720,526][1024,716]
+  [ 4] View             center=540,621     ۵                            [388,526][692,716]
+  [ 5] View             center=208,621     ۶                            [56,526][360,716]
+  [ 6] View             center=872,839     ۷                            [720,744][1024,934]
+  [ 7] View             center=540,839     ۸                            [388,744][692,934]
+  [ 8] View             center=208,839     ۹                            [56,744][360,934]
+  [ 9] View             center=913,1031    (no text under it)           [803,962][1024,1100]
+  [10] View             center=664,1031    ۰                            [554,962][775,1100]
+  [11] View             center=415,1031    ۰۰                           [305,962][526,1100]
+  [12] View             center=166,1031    (no text under it)           [56,962][277,1100]
+  [13] EditText         center=540,1214    یادداشت (اختیاری)            [56,1123][1024,1306]
+  [14] View             center=540,1419    ذخیره در تاریخچه             [56,1340][1024,1498]
+  [15] EditText         center=540,1893    درصد تخفیف                   [101,1807][979,1980]
+  [16] View             center=78,169      (no text under it)           [11,102][146,237]
+  [17] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [18] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [19] View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+  [20] View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  View           ctr=872,403     [desc] ۱
+  TextView       ctr=872,403     ۱
+  View           ctr=540,403     [desc] ۲
+  TextView       ctr=540,403     ۲
+  View           ctr=208,403     [desc] ۳
+  TextView       ctr=208,403     ۳
+  View           ctr=872,621     [desc] ۴
+  TextView       ctr=872,621     ۴
+  View           ctr=540,621     [desc] ۵
+  TextView       ctr=540,621     ۵
+  View           ctr=208,621     [desc] ۶
+  TextView       ctr=208,621     ۶
+  View           ctr=872,839     [desc] ۷
+  TextView       ctr=872,839     ۷
+  View           ctr=540,839     [desc] ۸
+  TextView       ctr=540,839     ۸
+  View           ctr=208,839     [desc] ۹
+  TextView       ctr=208,839     ۹
+  View           ctr=914,1031    [desc] پاک کردن کامل ورودی
+  View           ctr=664,1031    [desc] ۰
+  TextView       ctr=664,1031    ۰
+  View           ctr=415,1031    [desc] ۰۰
+  TextView       ctr=415,1031    ۰۰
+  View           ctr=167,1031    [desc] حذف آخرین رقم
+  TextView       ctr=813,1226    یادداشت (اختیاری)
+  TextView       ctr=500,1419    ذخیره در تاریخچه
+  TextView       ctr=606,1634    کارت پیش‌فاکتور پیشرفته
+  TextView       ctr=466,1721    تخفیف درصدی، ارزش افزوده ۱۰٪، دسته‌بندی هزینه و متن قابل اشتراک
+  TextView       ctr=816,1910    درصد تخفیف
+  TextView       ctr=191,1911    ٪
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

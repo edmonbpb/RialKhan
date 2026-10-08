@@ -1,0 +1,28 @@
+dump: qa-42-scan-screen.xml  bytes=18369  nodes=51
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=731,1268    (no text under it)           [664,1201][799,1336]
+  [ 1] View             center=540,1268    (no text under it)           [450,1178][630,1358]
+  [ 2] View             center=540,1504    انتخاب تصویر رسید از گالری   [56,1437][1024,1572]
+  [ 3] View             center=78,169      (no text under it)           [11,102][146,237]
+  [ 4] View             center=761,2093    تبدیل دستی                   [663,2012][860,2174]
+  [ 5] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [ 6] View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+  [ 7] View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  ImageView      ctr=692,376     [desc] اسکن رسید
+  TextView       ctr=495,376     اسکن رسید
+  TextView       ctr=540,463     رسید را در کادر قرار دهید یا از گالری انتخاب کنید
+  View           ctr=732,1269    [desc] روشن کردن فلاش
+  View           ctr=540,1268    [desc] عکس گرفتن از رسید
+  View           ctr=787,1504    [desc] انتخاب از گالری
+  TextView       ctr=492,1504    انتخاب تصویر رسید از گالری
+  TextView       ctr=540,1769    پس از گرفتنِ عکس یا انتخابِ تصویر، مبلغ اصلی رسید همین‌جا اعلام می‌شود.
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=982,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

@@ -1,0 +1,48 @@
+dump: qa-26-settings.xml  bytes=25845  nodes=72
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=675,551     شبکه                         [540,468][810,634]
+  [ 1] View             center=405,551     هوش مصنوعی                   [270,468][540,634]
+  [ 2] View             center=135,551     پشتیبان‌گیری                 [0,468][270,634]
+  [ 3] View             center=845,940     خودکار (سیستم)               [700,873][990,1008]
+  [ 4] View             center=511,940     شب (Dark OLED)               [345,873][677,1008]
+  [ 5] View             center=206,956     روز (ارگونومیک)              [90,873][322,1040]
+  [ 6] View             center=773,1605    شب                           [557,1418][990,1793]
+  [ 7] View             center=306,1605    شب                           [90,1418][523,1793]
+  [ 8] View             center=773,1903    شب                           [557,1827][990,1980]
+  [ 9] View             center=306,1903    شب                           [90,1827][523,1980]
+  [10] View             center=78,169      (no text under it)           [11,102][146,237]
+  [11] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [12] View             center=761,2093    تبدیل دستی                   [663,2012][860,2174]
+  [13] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [14] View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=928,364     تنظیمات
+  TextView       ctr=945,551     ظاهر
+  TextView       ctr=675,551     شبکه
+  TextView       ctr=405,551     هوش مصنوعی
+  TextView       ctr=135,551     پشتیبان‌گیری
+  TextView       ctr=853,757     حالت روز و شب
+  TextView       ctr=775,814     مستقل از پوسته؛ سه‌حالته و خودکار
+  TextView       ctr=845,922     خودکار (سیستم)
+  TextView       ctr=511,922     شب (Dark OLED)
+  TextView       ctr=206,956     روز (ارگونومیک)
+  TextView       ctr=718,1098    پیروی از حالت روز و شب سیستم‌عامل اندروید
+  TextView       ctr=871,1302    پوستهٔ ظاهری
+  TextView       ctr=752,1359    هشت پوسته، هرکدام با طرح شب و روز
+  TextView       ctr=638,1531    شب
+  TextView       ctr=863,1625    شیشه‌ای مات
+  TextView       ctr=773,1717    پنل‌های سَرمه‌ای با هاله‌های نوری شناور، پوسته پیش‌فرض
+  TextView       ctr=171,1531    شب
+  TextView       ctr=373,1625    نرم‌برجسته لمسی
+  TextView       ctr=306,1717    کلیدهای فیزیکی با سایهٔ دوگانهٔ روشن و تیره
+  TextView       ctr=638,1926    شب
+  TextView       ctr=171,1926    شب
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

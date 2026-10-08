@@ -1,0 +1,32 @@
+dump: qa-21-search-0000.xml  bytes=18957  nodes=53
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] EditText         center=540,612     0000                         [56,532][1024,692]
+  [ 1] View             center=123,612     (no text under it)           [56,545][191,680]
+  [ 2] View             center=870,794     همه                          [716,727][1024,862]
+  [ 3] View             center=539,794     اسکن                         [386,727][693,862]
+  [ 4] View             center=209,794     دستی                         [56,727][363,862]
+  [ 5] View             center=78,169      (no text under it)           [11,102][146,237]
+  [ 6] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [ 7] View             center=761,2093    تبدیل دستی                   [663,2012][860,2174]
+  [ 8] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [ 9] View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=925,376     تاریخچه
+  TextView       ctr=815,458     هنوز چیزی ذخیره نشده است
+  EditText       ctr=540,612     0000
+  View           ctr=957,613     [desc] جستجو
+  View           ctr=124,613     [desc] پاک کردن جستجو
+  TextView       ctr=870,794     همه
+  TextView       ctr=539,794     اسکن
+  TextView       ctr=209,794     دستی
+  TextView       ctr=540,1326    تاریخچه خالی است
+  TextView       ctr=540,1469    مبالغ تبدیل‌شده را ذخیره کنید تا اینجا نمایش داده شوند. می‌توانید جستجو کنید یا بر اساس 
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

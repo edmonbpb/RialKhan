@@ -1,0 +1,79 @@
+Full GUI walkthrough of the signed release build on the owner's handset, 2026-10-08, by the controller.
+Package com.rialkhan.app, versionName 2.1.0 / versionCode 2 (installed in docs/reports/raw/b01-03-install-and-state.txt).
+Device R58X30GS9QJ (SM_A155F), Android 15-ish, 1080x2340. Every screen claim below comes from a uiautomator
+hierarchy dump saved beside this file as qa-*.xml plus qa-*.txt, read through tools/qa_screen.py. No account was
+touched: the run entered through «ورود به عنوان مهمان» and never opened the Google chooser.
+
+WHAT WAS VERIFIED, WITH THE WITNESS
+  auth door (qa-01)            title, both doors, the "no address is typed on this screen" line, the
+                               difference-between-paths expander. 2 clickable containers exist; the first
+                               reading that said "nothing is clickable" was my filter hiding label-less
+                               parents, not a defect.
+  guest entry (qa-02/03)       one tap on the lower door reaches the app; no section is locked in guest mode.
+  converter, money rule        tapping «۵۰ هزار تومان» yields amount ۵۰۰۰۰۰ ریال, result ۵۰٬۰۰ تومان,
+  (qa-08)                      zero-counter «۵ صفر: صد هزار», words «پنجاه هزار تومان تمام». The x10 rule and
+                               the words formatter are right on the release build, on real hardware.
+  keypad + chips + tiles       (qa-14, qa-15) all four quick tiles, five "+add" chips, six zero-keys up to
+                               «+۱۵ صفر کادریلیون», digits ۱..۹, ۰, ۰۰, «پاک کردن کامل ورودی», the note field,
+                               «ذخیره در تاریخچه», and the pre-invoice card's «درصد تخفیف» field all render.
+  save -> history              (qa-16..qa-18) after one tap on save, history header reads «۱ مورد ذخیره شده»
+                               and the row carries date «۲۰۲۶/۱۰/۰۸ ۲۰:۱۶», tag «دستی», ۵۰٬۰۰ تومان,
+                               ۵۰۰۰۰۰ ریال and the words line. Persistence is visible on the release build
+                               even though run-as cannot confirm it there.
+  search, B-35 rule            "50000" matches (it IS the toman amount); "0000", a strict substring of both
+  (qa-20, qa-21)               amounts, returns «تاریخچه خالی است». Clearing the filter brings the row back,
+                               so nothing was deleted by the search.
+  settings, appearance         four section tabs, tri-state theme with «خودکار (سیستم)», eight skins each
+                               showing its night variant (qa-26).
+  settings, AI, no key         «کلید فعال: بدون کلید», «بدون کلید، دستیار پاسخ نمی‌دهد.», the accepted
+  (qa-28)                      key shapes, and «هنوز آزمایی انجام نشده.» - the release build really ships no
+                               key, as app/build.gradle.kts:122 promises.
+  assistant, refusal path      one message sent: counter «۱ پیام», the user bubble, «مبلغ مرجع: ۵۰۰٬۰۰۰ ریال»
+  (qa-38)                      injected from the last conversion, and the banner «کلید API جِمینای تعریف نشده
+                               است. لطفاً در بخش تنظیمات کلید معتبر وارد کنید.» with بستن and پاک‌سازی.
+                               Sending with an EMPTY field adds nothing (counter stayed at ۱).
+  receipt scan, no key         the preview is live (camera service logged CONNECT for our package), the
+  (qa-42, qa-45)               shutter fires, and the result is «بینایی ماشین قابل مشاوره نبود» plus
+                               «کلید API جِمینا ذخیره نشده است؛ برای خوانش دقیق رسید آن را در تنظیمات وارد
+                               کنید.» - a distinct, actionable reason, not a silent failure.
+  backup section in guest      local rkb backup with make/restore buttons, and the Drive block says plainly
+  (last dump)                  «هنوز با هیچ حساب گوگلی وارد نشده‌اید؛ تا «ورود با حساب گوگل» انجام نشود
+                               پشتیبان ابری باز نمی‌شود».
+  crash and ANR sweep          logcat crash buffer: 0 lines naming the package across the whole run.
+                               /data/anr holds only files dated 2026-10-01, before this build existed.
+
+ONE REAL FINDING - register row B-37
+  «آزمایش کلید با پروب زنده» on the AI settings screen runs even when no key exists, and its verdict is a
+  network error: «خطای انتقال شبکه (هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳):
+  178.22.122.100, 185.51.200.2) — تأخیر اندازه‌گیری‌شده 5920ms، اتصال به گوگل اثبات نشده است.» (qa-30).
+  The button says it tests the KEY; it tested the network, and the user is sent off to diagnose DNS. The
+  screen already knows better - the same composable renders «بدون کلید، دستیار پاسخ نمی‌دهد.» from
+  ApiKeyValidation.Empty (SettingsScreen.kt:548) - and the handler drops that fact:
+  onClick -> viewModel.testActiveGeminiConnection() (SettingsScreen.kt:561), which calls
+  checkGeminiConnectivity(_geminiApiKey.value) with no empty-key branch (MainViewModel.kt). Fix is one guard
+  and one falsifier: with no key the probe must answer "nothing to test", and a test must go red if the
+  network path is reached while the key is empty.
+
+THREE SUSPICIONS I RAISED AND THEN REFUTED BY MEASURING - kept here so nobody re-litigates them
+  1. "the save button is missing, so history can never fill". False. It is far down the scroll column
+     (ManualInputScreen.kt:504); the first two dumps simply stopped at the viewport edge.
+  2. "the camera leaks after leaving the scan screen". False, and my instrument was wrong: I counted the
+     string "Device 0 is open", which lives in the camera service's historical event log. The state list
+     reads `Active Camera Clients: []` and the log shows CONNECT 20:43:28 then DISCONNECT 20:47:43 for our
+     package. Released.
+  3. "the تنظیمات tab is dead". False: the soft keyboard was up, so the nav bar sat behind it and my tap
+     hit the IME. With the keyboard dismissed the same tap navigates.
+  A fourth reading was right but for the wrong reason: the 13-px-tall "clickable strips" on the converter
+  are the amount field clipped by the scroll viewport, visible in full once scrolled. Not a defect.
+
+WHAT THIS RUN COULD NOT COVER, AND WHY
+  Google sign-in, Drive send, and the cloud restore path: they need the owner's account. The rule is not to
+  touch accounts, so the doors were left closed and the app's own guest copy says what stays locked.
+  Whether the chime is AUDIBLE, and whether TalkBack reads the new labels: these need the owner's ears.
+  The assistant and receipt paths END TO END: this network cannot resolve the pinned DNS servers right now
+  (measured above, 5920 ms and no answer), so even a key would not have completed. The app's behaviour under
+  that condition is what was actually tested, and it behaved.
+  Private-state witnesses on this build: run-as refuses, because a release build is not debuggable. Claims
+  about persistence here rest on the screen and on dumpsys, one witness each, and are labelled as such.
+  The run ended while the backup button was being aimed at: the handset had moved to com.android.settings
+  (the owner picked it up). The guard checked focus and sent nothing there.

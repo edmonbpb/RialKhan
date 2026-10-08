@@ -1,0 +1,41 @@
+dump: qa-13-converter-scrolled.xml  bytes=22438  nodes=63
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=779,305     ریال                         [546,260][1013,351]
+  [ 1] View             center=301,305     تومان                        [67,260][535,351]
+  [ 2] View             center=709,936     (no text under it)           [642,869][777,1004]
+  [ 3] View             center=540,936     (no text under it)           [473,869][608,1004]
+  [ 4] View             center=371,936     (no text under it)           [304,869][439,1004]
+  [ 5] View             center=179,1351    (no text under it)           [112,1284][247,1419]
+  [ 6] View             center=78,169      (no text under it)           [11,102][146,237]
+  [ 7] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [ 8] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [ 9] View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+  [10] View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=779,287     ریال
+  TextView       ctr=301,287     تومان
+  TextView       ctr=540,542     تومان
+  TextView       ctr=773,667     ۵۰٬۰۰۰
+  TextView       ctr=540,806     پنجاه هزار تومان تمام
+  View           ctr=710,937     [desc] کپی
+  TextView       ctr=709,1026    کپی
+  View           ctr=541,937     [desc] پخش صوت
+  TextView       ctr=540,1026    پخش صوت
+  View           ctr=372,937     [desc] اشتراک
+  TextView       ctr=372,1026    اشتراک
+  TextView       ctr=807,1351    معادل سازی قطعی
+  View           ctr=180,1352    [desc] کپی در کلیپ‌بورد
+  TextView       ctr=847,1557    ۵۰٬۰۰۰
+  TextView       ctr=540,1660    تومان
+  TextView       ctr=793,1794    معادل رسمی ریال:
+  TextView       ctr=264,1794    ۵۰۰٬۰۰۰ ریال
+  TextView       ctr=540,1936    مبلغ به حروف: پنجاه هزار تومان تمام
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

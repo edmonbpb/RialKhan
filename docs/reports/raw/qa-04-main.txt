@@ -1,0 +1,36 @@
+dump: qa-04-main.xml  bytes=19505  nodes=54
+
+TAPPABLE (clickable or long-clickable):
+  View             center=779,1080    ریال                         [546,1013][1013,1148]
+  View             center=301,1080    تومان                        [67,1013][535,1148]
+  View             center=793,1838    ۵۰ هزار تومان                [563,1733][1024,1944]
+  View             center=309,1838    ۱۰۰ هزار تومان               [79,1733][540,1944]
+  View             center=793,1973    (no text under it)           [563,1967][1024,1980]
+  View             center=309,1973    (no text under it)           [79,1967][540,1980]
+  View             center=78,169      (no text under it)           [11,102][146,237]
+  View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+  View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=540,376     تبدیل دستی
+  TextView       ctr=540,463     مبلغ را با کیپد یا صفحه‌کلید وارد کنید
+  TextView       ctr=939,711     ۰
+  TextView       ctr=556,875     ریال
+  TextView       ctr=779,1080    ریال
+  TextView       ctr=301,1080    تومان
+  TextView       ctr=540,1343    برای مشاهده معادل، ابتدا مبلغی وارد کنید
+  TextView       ctr=834,1533    داشبورد مقادیر سریع
+  TextView       ctr=540,1650    برچسب کاشی‌ها تومان است و مبلغ انتخاب‌شده ریال: یک میلیون تومان می‌شود ده میلیون ریال
+  TextView       ctr=793,1808    ۵۰ هزار تومان
+  TextView       ctr=793,1874    ۵۰۰٬۰۰۰ ریال
+  TextView       ctr=309,1808    ۱۰۰ هزار تومان
+  TextView       ctr=309,1874    ۱٬۰۰۰٬۰۰۰ ریال
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

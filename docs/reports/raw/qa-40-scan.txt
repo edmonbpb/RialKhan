@@ -1,0 +1,37 @@
+dump: qa-40-scan.xml  bytes=21873  nodes=61
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=156,394     پاک‌سازی                     [56,327][256,462]
+  [ 1] View             center=165,634     بستن                         [84,567][247,702]
+  [ 2] View             center=933,1627    (no text under it)           [866,1560][1001,1695]
+  [ 3] View             center=967,1866    (no text under it)           [900,1799][1035,1934]
+  [ 4] EditText         center=545,1866    پیام خود را بنویسید...       [219,1786][872,1946]
+  [ 5] View             center=118,1866    (no text under it)           [45,1793][191,1939]
+  [ 6] View             center=78,169      (no text under it)           [11,102][146,237]
+  [ 7] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [ 8] View             center=761,2093    تبدیل دستی                   [663,2012][860,2174]
+  [ 9] View             center=320,2093    تاریخچه                      [221,2012][419,2174]
+  [10] View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=789,343     دستیار مالی هوشمند
+  TextView       ctr=987,413     ۱ پیام
+  TextView       ctr=791,464     دستیار ۱۰ پیام اخیر را به خاطر می‌سپارد
+  TextView       ctr=156,394     پاک‌سازی
+  TextView       ctr=633,634     کلید API جِمینای تعریف نشده است. لطفاً در بخش تنظیمات کلید معتبر وارد کنید.
+  TextView       ctr=165,634     بستن
+  TextView       ctr=940,833     salam
+  TextView       ctr=850,905     مبلغ مرجع: ۵۰۰٬۰۰۰ ریال
+  TextView       ctr=597,820     ش
+  View           ctr=934,1628    [desc] شروع مکالمهٔ صوتی
+  TextView       ctr=654,1565    حالت صوتی خاموش است
+  View           ctr=968,1867    [desc] افزودن تصویر فیش
+  TextView       ctr=661,1865    پیام خود را بنویسید...
+  View           ctr=118,1866    [desc] ارسال پیام
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات

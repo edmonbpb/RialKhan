@@ -1,0 +1,45 @@
+dump: qa-22-filter-cleared.xml  bytes=25592  nodes=72
+
+TAPPABLE (clickable or long-clickable):
+  [ 0] View             center=393,407     (no text under it)           [326,340][461,475]
+  [ 1] View             center=258,407     (no text under it)           [191,340][326,475]
+  [ 2] View             center=123,407     (no text under it)           [56,340][191,475]
+  [ 3] EditText         center=540,612     جستجو در مبلغ، حروف و یادداش [56,532][1024,692]
+  [ 4] View             center=870,794     همه                          [716,727][1024,862]
+  [ 5] View             center=539,794     اسکن                         [386,727][693,862]
+  [ 6] View             center=209,794     دستی                         [56,727][363,862]
+  [ 7] View             center=847,1394    کپی مبلغ                     [716,1327][979,1462]
+  [ 8] View             center=168,1394    (no text under it)           [101,1327][236,1462]
+  [ 9] View             center=78,169      (no text under it)           [11,102][146,237]
+  [10] View             center=981,2093    اسکن فیش                     [883,2012][1080,2174]
+  [11] View             center=761,2093    تبدیل دستی                   [663,2012][860,2174]
+  [12] View             center=541,2092    دستیار هوشمند                [442,1989][640,2196]
+  [13] View             center=99,2093     تنظیمات                      [0,2012][198,2174]
+
+TEXT ON SCREEN:
+  TextView       ctr=925,376     تاریخچه
+  TextView       ctr=897,458     ۱ مورد ذخیره شده
+  View           ctr=394,408     [desc] خروجی متنی و کپی
+  View           ctr=259,408     [desc] اشتراک‌گذاری متن تاریخچه
+  View           ctr=124,408     [desc] پاک کردن همه تاریخچه
+  View           ctr=957,613     [desc] جستجو
+  TextView       ctr=599,612     جستجو در مبلغ، حروف و یادداشت…
+  TextView       ctr=870,794     همه
+  TextView       ctr=539,794     اسکن
+  TextView       ctr=209,794     دستی
+  TextView       ctr=867,986     دستی
+  TextView       ctr=205,986     ۲۰۲۶/۱۰/۰۸ ۲۰:۱۶
+  TextView       ctr=889,1108    ۵۰٬۰۰۰
+  TextView       ctr=737,1130    تومان
+  TextView       ctr=888,1200    ۵۰۰٬۰۰۰ ریال
+  TextView       ctr=836,1272    پنجاه هزار تومان تمام
+  View           ctr=922,1394    [desc] کپی مبلغ
+  TextView       ctr=816,1394    کپی مبلغ
+  View           ctr=169,1395    [desc] حذف این مورد
+  TextView       ctr=931,170     ریال‌خوان
+  View           ctr=79,170      [desc] خروج از حساب
+  TextView       ctr=981,2138    اسکن فیش
+  TextView       ctr=762,2138    تبدیل دستی
+  TextView       ctr=541,2138    دستیار هوشمند
+  TextView       ctr=320,2138    تاریخچه
+  TextView       ctr=99,2138     تنظیمات
