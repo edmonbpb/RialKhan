@@ -1,0 +1,65 @@
+login-01 — the owner's sign-in failed on the cellular route and opened on the tunnelled one
+===========================================================================================
+
+Date: 2026-10-09, ~02:20 device time. Package: signed release 2.1.0 (versionCode 2),
+com.rialkhan.app, on SM-A155F / R58X30GS9QJ. The owner pressed «ورود با حساب گوگل» himself.
+
+Privacy: the account address is not written in this file, in the register, or in any raw artefact
+under `docs/reports/raw/`. The screen that names it was read into `C:\tmp\drive.xml`, outside the
+repository, and every address-shaped string was replaced before anything was printed. One dump in
+this folder (`login-01-error.xml`, `login-02-after-vpn.xml`) carries no address — measured: zero
+email-shaped strings — and the signed-in card was never copied in.
+
+What the screen said
+--------------------
+The Google step worked. The Firebase step did not, and the banner said so in these words
+(`docs/reports/raw/login-01-error.xml`, the node at bounds [79,1590]…, 1826 characters long):
+
+    ورود با گوگل کامل نشد: هویت گوگل تأیید شد اما نشست فایربیس ساخته نشد:
+    An internal error has occurred. [ Json conversion failed! Failed to parse error for string
+    [<!DOCTYPE html>… <title>Error 403 (Forbidden)!!1</title> …
+    Your client does not have permission to get URL
+    <code>/identitytoolkit/v3/relyingparty/verifyAssertion</code> from this server. ] ]
+    هیچ چیزی باز نشده است، چون هیچ نشستی وجود ندارد.
+
+So the sentence the user reads is Google's own HTML page, poured into a Persian banner.
+
+Why it failed — measured, not guessed
+-------------------------------------
+- The request that failed is Firebase Auth's `verifyAssertion`, sent by the Firebase SDK itself.
+- At that moment the handset's default network was `MOBILE[LTE]` on `rmnet0`, address
+  `21.118.99.4/24`, capabilities `…&NOT_VPN&VALIDATED…` — cellular, no tunnel.
+- The same three URLs asked from this laptop answered **404** in ~1 s
+  (`identitytoolkit.googleapis.com/identitytoolkit/v3/relyingparty/verifyAssertion`,
+  `identitytoolkit.googleapis.com/v3/relyingparty/verifyAssertion`,
+  `www.googleapis.com/identitytoolkit/v3/relyingparty/verifyAssertion`). A 404 is "no such page";
+  the handset got a 403, which is "you may not have this". Same path, two answers, two egress IPs.
+- The app's own anti-sanction layer cannot cover this. Its DNS override is attached to the OkHttp
+  client the app builds — `AppNetworkManager.kt:358` `.dns(antiSanctionDns)` — and nothing sets a
+  global proxy or a default `ProxySelector` anywhere in `app/src/main/java`. Firebase talks on its
+  own stack, so the one request that must reach Google is the one outside this app's route.
+
+What fixed it
+-------------
+The owner turned on his own tunnel. Measured on the handset afterwards:
+
+    638: tun1  inet 10.158.185.100/32 scope global tun1
+    default dev tun1 table 1638 proto static scope link
+    13000: from all fwmark 0xc03ac/0xcffff lookup 1638
+
+i.e. a policy-routed tunnel carrying marked traffic. He then pressed the button again, and the
+settings card now reads «نشست گوگل با نشانی <نشانیِ حسابِ مالک> باز است؛ فرستادن و بازیابی تنها در
+پوشهٔ پنهانِ همین حساب انجام می‌شود…» — the guest line («هنوز با هیچ حساب گوگلی وارد نشده‌اید») is
+gone. Session open, confirmed from the screen, address withheld.
+
+Two things this incident settles
+--------------------------------
+1. Every cloud row that was waiting on the owner's account is waiting on the account *reachable
+   through a tunnel*, not on the account alone. A sanctioned user who signs in without one gets a
+   403 page, not an explanation.
+2. The door's promise that «درِ گوگل فقط با یک هویت تأییدشده باز می‌شود» is true and now proven on a
+   real release build for the first time: the identity step, the token exchange and the Firebase
+   session all completed end to end on the handset.
+
+Filed from this incident: B-42 (the sign-in path is outside the app's anti-sanction route and the
+app does not say so) and B-43 (the failure banner pastes Google's raw HTML into the UI).
