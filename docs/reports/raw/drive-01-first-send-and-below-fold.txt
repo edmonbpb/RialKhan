@@ -1,0 +1,57 @@
+drive-01 — the first real Drive send on the signed build, found only below the fold
+==================================================================================
+
+Date: 2026-10-09, 03:01 and 03:04 device time. Package: signed release 2.1.0 (versionCode 2),
+com.rialkhan.app, SM-A155F / R58X30GS9QJ. Google session open (see `login-01-firebase-403-and-tunnel.txt`).
+Owner's words before the run: «بله ارسال به گوگل درایو را انجام بده» — the send was authorised.
+
+Privacy: the account address is not in this file. Screens were read into `C:\tmp\*.xml`, outside the
+repository, and every address-shaped string was masked before anything was printed. No raw dump of a
+signed-in screen was copied into `docs/reports/raw/`.
+
+What was pressed
+----------------
+Settings → «پشتیبان‌گیری» → «ارسال به Drive». The button was located by label, not by memory: the
+label «ارسال به Drive» sits at y=1411 x=741..956 and the clickable node above it centres at 848,1439,
+read from the same dump that produced the tap. «بازیابی از Drive» is the node at 846,1608 — deliberately
+not touched, because that one replaces the local database.
+Before the first press the tunnel was confirmed up: `tun1 inet 10.85.0.5/32` with
+`default dev tun1 table 1638`, and the notification shade read «VPN Connected — Connected to USA - Dallas».
+Each gesture re-checked `mCurrentFocus` and would have refused if the foreground were not ours. It was ours.
+
+What the screen said — and where
+--------------------------------
+For 60 seconds after the press, the visible tree held no result at all: six dumps over that minute
+showed only the card, the two buttons and the session line. The result existed the whole time; it was
+composed below the fold. After scrolling once, at the end of the tab:
+
+    ۰ تراکنش و ۰ تصویر به Drive فرستاده شد (حجم فایل ۱۴۰ بایت).
+    بستن پیام
+
+That is row B-38 reproduced on the Drive path, not just the local-backup path: every outcome banner in
+this tab is built after the Drive card, so a press on this screen cannot be seen without scrolling.
+The first press at 03:01 and the second at 03:04 each produced one such send; two empty envelopes were
+uploaded. Both presses are mine, on the owner's authorised instruction, and both are reported here.
+
+Is the zero true?
+-----------------
+Cross-checked against the source rather than believed: تاریخچه was opened and reads «هنوز چیزی ذخیره
+نشده است» / «تاریخچه خالی است», with the empty-state sentence «می‌توانید جستجو کنید یا بر اساس اسکن و
+دستی فیلتر کنید». So ۰ تراکنش is not a lost count — the database really is empty on this package. The
+release build is a separate app from the `.rkdev` one that holds the owner's own rows, which is exactly
+why the figure is zero and why it is honest.
+
+What this run does NOT prove
+----------------------------
+That the bytes arrived in Drive. The app writes no log line for the upload, so `logcat` cannot confirm
+it — the only lines from our process in that window are SurfaceFlinger frame notes — and reading the
+account itself would need the owner's consent flow, which is his, not mine. The sentence «فرستاده شد»
+is the app's own claim about its own work. The independent witness for that half is step ۱۹: restore
+on a second handset and show the same envelope coming back. Until then this row records the press, the
+banner and the empty-history cross-check, and says plainly that delivery is unproven.
+
+What is now unblocked
+---------------------
+The session itself. Everything that was waiting on «یک بار وارد شدن با گوگل» can be measured: the
+Drive card names the account instead of the guest refusal, and the send path ran end to end without a
+crash, without a token-consent dialog, and without the 403 that blocked the sign-in an hour earlier.
