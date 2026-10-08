@@ -1,0 +1,68 @@
+Step 26 / B-1 executed: the signed 2.1.0 is now the installed release package. Measured 2026-10-08 by the
+controller. Device: R58X30GS9QJ (SM_A155F), re-derived from `adb devices -l` in this run. The UFI modem
+6517e41c was not touched. The owner asked for the install in this session; the cost was measured and
+reported first (docs/reports/raw/b01-02-installed-build-signing-and-data.txt).
+
+PRE-FLIGHT, before any state change
+  mWakefulness=Awake   isKeyguardShowing=false   mCurrentFocus=Window{... com.azangoo.adhan/...MainActivity}
+  -> focus was a THIRD-PARTY app, so no tap was aimed from it.
+  clock: host_epoch=1791474410  device_epoch=1791474410  difference=0 seconds
+  (an earlier reading of a session banner suggested the handset was hours off; the two epochs say it is not.
+   The banner was the wrong instrument, not the phone.)
+  device timezone Asia/Tehran; settings global auto_time = 0.
+
+ROLLBACK PATH PREPARED FIRST, because the action is not reversible by the app alone
+  mkdir C:\Users\edmon\Desktop\rial-kahn-rollback
+  copy C:\tmp\installed_2_0_0.apk -> rial-kahn-rollback\2.0.0-debug-signed.apk
+  sha256 after copy: 709ff0ab12abaa5b41e897636a38bb51152dadd3cc90a6f05761d128ff8a8f13  (64,702,544 bytes)
+  = the build that was on the phone, pulled off it in the previous round. Reinstalling it is one adb command.
+  State snapshot taken before the uninstall (run-as still worked, the old build was debuggable):
+    android.app.ActivityThread.IDS.xml   108 B  md5 0715fa59f5547953a4787881d25d264b
+    rialkhan_auth_prefs.xml              213 B  md5 336b92fda01b2421591936d90f7f5271
+  No databases/ directory existed on that package, so there was no conversion data to preserve. The two files
+  above are the whole of what the uninstall removed. They were deliberately NOT copied off the handset: one of
+  them carries the owner's account address, and restoring a half-restored session is worse than a clean sign-in.
+
+THE CHANGE ITSELF
+  $ adb -s R58X30GS9QJ uninstall com.rialkhan.app            -> Success
+  $ adb -s R58X30GS9QJ install -r app/build/outputs/apk/release/app-release.apk
+                                                             -> Performing Streamed Install / Success
+  (An update install was never possible: the phone's 2.0.0 carries CN=Android Debug / SHA-1 1d84956c..., ours
+   carries CN=RialKhan / SHA-1 d2e86722..., so Android refuses the signature mismatch. Uninstall first.)
+
+WHAT IS ON THE PHONE NOW, read back rather than assumed
+  dumpsys package com.rialkhan.app:
+    versionCode=2   versionName=2.1.0   minSdk=24  targetSdk=36
+    firstInstallTime=2026-10-08 19:17:20   lastUpdateTime=2026-10-08 19:17:20
+  -> the acceptance shape B-1 asked for ("dumpsys shows the same 2.1.0") is met, and the stale 2.0.0 / code 1
+     that b01-01 recorded is gone.
+  The installed bytes are OUR bytes: base.apk pulled off the device is 59,506,669 B with
+    sha256 7bffc85d77f04b782b890d13c88dbc3915ca3cf75dfa86c7e25fa0caa95aef50
+  equal to app/build/outputs/apk/release/app-release.apk, and apksigner on the pulled file reports
+    Verifies   v2 scheme: true   Signer #1 DN: CN=RialKhan, OU=App, O=RialKhan, L=Tehran, C=IR
+    certificate SHA-1 d2e86722162ebc85898366a6ac595aa243b6ee63
+  Process is up (pidof -> 6272) and the crash buffer holds 0 lines for the package.
+
+PERMISSIONS CHANGED ON THE DEVICE - reported unprompted, as required
+  android.permission.CAMERA        User 0: granted=true   (set by `pm grant`, not by a dialog)
+  android.permission.RECORD_AUDIO  User 0: granted=true   (set by `pm grant`, not by a dialog)
+  A first reading looked like one grant and one refusal; it was TWO USERS. User 0 is the owner's profile and
+  holds both grants; User 95 is a cloned profile (Secure Folder) and was left at granted=false, untouched.
+  No other app, permission or setting was modified. Nothing was cleared, no reboot, no resize.
+
+WHAT THIS BUILD DOES NOT ALLOW, and why the QA walk is not finished
+  $ run-as com.rialkhan.app id   ->  run-as: package not debuggable: com.rialkhan.app
+  So on the release package there is no private-state witness: persistence claims can only come from dumpsys
+  and from what the hierarchy actually shows. The debug variant (com.rialkhan.app.rkdev, already 2.1.0) keeps
+  run-as and the instrumented probes, and it is the only package that carries a model key - the release build
+  ships GEMINI_API_KEY as an empty string by design (app/build.gradle.kts:122), so the AI and receipt sections
+  on the release app are expected to say "no key" until the owner types their own in Settings.
+
+WHERE IT STOPPED, and that is not an oversight
+  The first uiautomator dump came back 24,743 bytes with 0 nodes of ours, twice: the display was showing
+  Samsung's charging overlay ("97% Charging paused to protect your battery"), not the app. `KEYCODE_WAKEUP`
+  (224 - wakes only, never sleeps) was sent to get a real screen; the state then read
+    mWakefulness=Awake   isKeyguardShowing=true
+  i.e. the phone went to its lock screen. Per the standing device rule the run STOPPED there: no input of any
+  kind was sent to the keyguard, and nothing software-side recovers a biometric lock. The screen-by-screen
+  walkthrough resumes when the owner unlocks the phone.
