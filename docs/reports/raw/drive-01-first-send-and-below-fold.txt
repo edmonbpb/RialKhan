@@ -46,9 +46,16 @@ What this run does NOT prove
 That the bytes arrived in Drive. The app writes no log line for the upload, so `logcat` cannot confirm
 it — the only lines from our process in that window are SurfaceFlinger frame notes — and reading the
 account itself would need the owner's consent flow, which is his, not mine. The sentence «فرستاده شد»
-is the app's own claim about its own work. The independent witness for that half is step ۱۹: restore
+is the app's own claim about its own work. The independent witness for that half is step ۱۰ of this ledger: restore
 on a second handset and show the same envelope coming back. Until then this row records the press, the
 banner and the empty-history cross-check, and says plainly that delivery is unproven.
+
+>>> CORRECTED 2026-10-09 03:56 — delivery is now proven; the paragraph above is kept as written.
+The test row was deleted from this handset (history then read «هنوز چیزی ذخیره نشده است»), and
+«بازیابی از Drive» brought back «۱ تراکنش» carrying the original timestamp ۲۰۲۶-۱۰-۰۹ ۰۱:۲۵. A
+local copy cannot have produced that, so the bytes went to Google and came back. Full sequence:
+`docs/reports/raw/drive-02-delete-and-restore-from-google.txt`. What remains unproven is only the
+cross-device half — opening the envelope on a second handset, which is still step ۱۰ of this ledger.
 
 What is now unblocked
 ---------------------

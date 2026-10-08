@@ -1,0 +1,53 @@
+drive-02 — the row was deleted here and came back from Google, which is the witness drive-01 lacked
+==================================================================================================
+
+Date: 2026-10-09, 03:52–03:56 device time. Signed release 2.1.0 (versionCode 2), com.rialkhan.app,
+SM-A155F / R58X30GS9QJ, Google session open, owner's tunnel up. The owner authorised this exact
+sequence twice: «اره» to «اجازه می‌دهی همان یک ردیفِ آزمایشیِ خودم را پاک کنم و بعد بازیابی از Drive
+بزنم؟». Screens were read outside the repository and every address-shaped string masked; the account
+address is not in this file.
+
+The sequence, with what the screen said at each step
+----------------------------------------------------
+1. 03:27 — one test row created in the release app by the label-driven tap tool: «۵۰ هزار تومان» →
+   «ذخیره در تاریخچه» → history reads «۱ مورد ذخیره شده», row stamped ۲۰۲۶-۱۰-۰۹ ۰۱:۲۵.
+2. 03:27:52 — «ارسال به Drive» pressed. After scrolling, the banner: «۱ تراکنش و ۰ تصویر به Drive
+   فرستاده شد (حجم فایل ۳۰۶ بایت).» (was 140 bytes with zero rows).
+3. 03:52 — «پاک کردن همه تاریخچه» → «بله، پاک کن». History then reads «هنوز چیزی ذخیره نشده است».
+   The local database holds nothing.
+4. 03:54:37 — «بازیابی از Drive» → dialog «تراکنش‌ها، گفت‌وگو و عکس‌های این گوشی با نسخهٔ Drive
+   جایگزین می‌شوند. پیش از نوشتن، یک کپی از داده‌های فعلی در حافظهٔ خصوصی …» → «بله، بازیابی کن».
+5. ~30 s later, below the fold as usual: «بازیابی انجام شد: ۱ تراکنش، ۰ پیام و ۰ تصویر.» and a line
+   naming the pre-restore snapshot path under the app's own private `files/backups/`.
+6. History: «۱ مورد ذخیره شده», and the row carries the **same timestamp** ۲۰۲۶-۱۰-۰۹ ۰۱:۲۵ — it is
+   the same record, not a re-entry.
+
+Why this is the witness, not the banner
+---------------------------------------
+`docs/reports/raw/drive-01-first-send-and-below-fold.txt` ended by saying plainly that delivery was
+unproven: the app logs nothing about the upload, and the Drive web UI cannot see this folder because
+the file is written with `"parents": ["appDataFolder"]` (`GoogleDriveSyncManager.kt:108`), which the
+ordinary Drive page does not list. That sentence stands as written at the time, and this one replaces
+it.
+
+The proof is the ordering, not the message: the row was deleted from this device, the device held
+zero transactions, and one came back with its original timestamp. A local copy cannot have produced
+that — the only place it could come from is the file the same phone uploaded at 03:27. So the bytes
+reached Google's servers and came back.
+
+What this still does not prove
+------------------------------
+Cross-device restore. Step ۱۰ of `docs/STEPS.md` asks for the envelope to be opened on a *second* handset, which is the
+only way to test the claim that the data key stored beside it lets another phone decrypt it without a
+password. What is proven here is the upload, the download, the parse and the import on one device —
+the four things that had never been pressed end to end on the signed package.
+
+The pre-restore snapshot is also a real behaviour worth naming: the app copied the current data
+before overwriting it, so the destructive dialog was honest in one direction and safer than its own
+warning implied.
+
+State left on the handset
+-------------------------
+The release app still holds the one test row (۵۰ هزار تومان / ۵۰۰۰ ریال, stamped ۰۱:۲۵) — it is the
+restored copy, created by me, not the owner's data. Nothing else was changed. The Google session is
+left open by the owner's choice. Say the word and I delete the row again.
