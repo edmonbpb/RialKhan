@@ -8,7 +8,7 @@
 - Everything else open in docs/ISSUES.md maps to a numbered row above: B-11/B-12 to 11, B-32 to 04, B-33 to 03, C-2 to 13, C-4 to 14, T-18 to 12.
 
 ## جمعِ کل
-**از ۱۵ قدمِ باقی‌مانده: ۱ دستِ من، ۱۰ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.**  (۱۱ قدم بسته شده: ۰۱، ۰۲، ۰۷، ۰۸، ۲۱، ۲۲، ۲۳، ۲۴، ۲۵، ۲۶ و ۲۷؛ پایینِ همین جدول.) این شمارش ۲۰۲۶-۱۰-۰۸ از دوباره‌خوانیِ همان جدول است. هفت سطرِ ۱۰ تا ۱۶ در ستونِ صاحبِ کار «مالک» نوشته شده بود و به «منتظرِ مالک» عوض شد، چون هیچ‌کدام کاری از من نمی‌خواهد؛ پس ستونِ «دستِ من» از ۴ به ۰ رسید و «منتظرِ مالک» از ۷ به ۱۱.
+**از ۱۸ قدمِ باقی‌مانده: ۴ دستِ من، ۱۰ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.**  (۱۱ قدم بسته شده: ۰۱، ۰۲، ۰۷، ۰۸، ۲۱، ۲۲، ۲۳، ۲۴، ۲۵، ۲۶ و ۲۷؛ پایینِ همین جدول.) این شمارش ۲۰۲۶-۱۰-۰۹ از دوباره‌خوانیِ همان جدول است. هفت سطرِ ۱۰ تا ۱۶ در ستونِ صاحبِ کار «مالک» نوشته شده بود و به «منتظرِ مالک» عوض شد، چون هیچ‌کدام کاری از من نمی‌خواهد؛ پس ستونِ «دستِ من» از ۴ به ۰ رسید و «منتظرِ مالک» از ۷ به ۱۱.
 
 ## تعریفِ «تمام شد» که در این فهرست جا نیفتد
 هر قدم یا باید با شاهدِ قابلِ بازتولید بسته شده باشد، یا صریحاً «منتظرِ مالک» / «بیرون از این سیستم» خورده باشد؛ **و** بستهٔ انتشار از همان درختِ نهایی ساخته، امضا و دوباره راستی‌آزمایی شده باشد. تا هر سه، «تمام شد» اعلام نمی‌شود.
@@ -43,6 +43,9 @@
 | ✅ ۲۵ | ~~T-26: the scroll-anchor arithmetic had only ever been read, never executed. Now `ScrollAnchor.kt` holds it and `ScrollAnchorTest` runs it — بسته شد ۲۰۲۶-۱۰-۰۷: 50 classes / 634 tests / 0 failures; removing the skip-at-zero guard turns exactly one test red (`atTheTopANonZeroShiftStaysPut`), and restoring it byte-identically returns 0. Raw: `t26-02-break-red.txt`, `t26-03-after-restore.txt`.~~ | من (تیم) | نمانده: هر تغییری در خود بسته شده  - CORRECTED 2026-10-08 by measurement: two of the three tests the review called inert really are and are deleted (suite now 50 classes / 632 tests / 0 failures, fresh run in `t26-07-after-inert-removal.txt`); the third, `aGrowthThenAShrinkCancelOut`, does go red when the sign is dropped, so it stays. Mutant account: `t26-08-inert-claims-settled.txt`.|
 | ✅ ۲۷ | ~~B-29: بسته شد ۲۰۲۶-۱۰-۰۷. harvested from the register on this date and found to have NO step at all, which is why it never closed. Measured under its own rule: 0 of 70 closed rows unreferenced, all 59 named raw paths present on disk. Now enforced by `tools/witness_audit.py`, proved able to fail. Witness `docs/reports/raw/b29-01-closure-witness.txt`.~~ | من (تیم) | نمانده |
 |۲۹| B-37: پروبِ «آزمایش کلید» روی بستهٔ امضاشده در گوشیِ مالک، با وجود «بدون کلید»، خطای دی‌ان‌اس برگرداند — چه چیزی مانده: یک نگهبانِ اولِ `testActiveGeminiConnection()` که با کلیدِ تهی هیچ درخواستِ شبکه‌ای نزند، و یک آزمون که با برداشتنِ آن نگهبان **قرمز** شود | من (تیم) | بی‌مانع؛ نه گوشی لازم دارد نه نشستِ مالک |
+|۳۰| B-38: بنرِ «ساخت فایل پشتیبان» زیرِ کارتِ «حساب گوگل و Drive» و بیرونِ دید می‌نشیند، پس یک لمسِ دکمه هیچ چیزی روی صفحه تغییر نمی‌دهد (شاهد: `docs/reports/raw/qa-48-device-second-pass.txt`) — چه چیزی مانده: بنر را به همان کارتِ پشتیبانِ محلی برسان، یا بعد از نوشتنِ نتیجه به آن اسکرول کن، و نگهبانِ ساختاری که با جداشدنِ بنر از کارت **قرمز** شود | من | نمانده |
+|۳۱| B-39: وعدهٔ درِ ورود «حالت مهمان … هیچ داده‌ای به گوگل فرستاده نمی‌شود» با مسیرِ صدا در تضاد است — روی این دستگاه تشخیص از سرویسِ آنلاینِ گوگل انجام می‌شود چون بستهٔ آفلاینِ fa-IR نیست (`error 12`) — چه چیزی مانده: یک سطرِ روشن در شیتِ صدا که پیش از بازکردنِ میکروفن بگوید صدا کجا می‌رود، و تصحیحِ همان وعده با دوبارۀ همان سنجشِ `logcat` | من | تصمیمِ مالک لازم است فقط برای یک چیز: گوش‌دادنِ آنلاین در حالت مهمان مجاز بماند یا این مسیر خاموش شود |
+|۳۲| B-40: همهمۀ اتاق به‌عنوانِ پرسشِ کاربر در گفتگو ثبت می‌شود، بی‌کلیدِ فعال و بی‌پاسخ («یس یس یس یس»، «توقف صدای شما»، شمارش ۱ → ۲ → ۳ بی‌سخنِ کسی) — چه چیزی مانده: `SpeechHelper.kt:204` نتیجه را به «کلیدِ فعال + نتیجهٔ کاملِ موتور» مشروط کند، و آزمونِ قرمزشدنیِ همان شرط | من | نمانده |
 
 ## بسته‌شدگانِ همین فهرست
 - **قدم ۲۲** (۲۰۲۶-۱۰-۰۷) — دو پروبِ `HistoryPersistenceTest` روی SM-A155F (سریالِ قفل‌شدهٔ `R58X30GS9QJ`) با `am instrument` سبز شدند: `OK (2 tests)` در ۱۶٫۸ ثانیهٔ واقعیِ کار، با اقتدارِ `com.rialkhan.app.rkdev.test` (پسوندِ debug)؛ شاهد خام در `docs/reports/raw/step22-historypersistence-4d08be2-*.txt` و لاگِ کرشِ خلوشکشتهٔ کنارِ آن. این دستگاه پیش از اجرا دیتابیسِ مالک را نداشت (`databases/` نبود)، پس تاریخچۀ واقعیِ او دست‌نخورده ماند و نشستِ گوگلش با `resetSignedInState` در `@Before` برداشته شد.
@@ -69,6 +72,6 @@ list overstates by nine. Two commands that were run here and agree with each oth
   witness counts, and fails (exit 1) if any closed row cites a file or test class that is not on disk.
 - counting id rows whose first cell lacks a ✅ → `80 total, 71 closed, 9 open`.
 
-For this ledger's own table, count rows whose first cell holds a two-digit id: **25 rows, 10 closed, 15 open**,
+For this ledger's own table, count rows whose first cell holds a two-digit id: **29 rows, 11 closed, 18 open**,
 and the summary sentence at the top of the file must equal that recount — it is derived from the table, not
 remembered. Anything that does not have a row here is written نامعلوم, never invented.
