@@ -32,6 +32,7 @@ import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.network.GeminiHistoryTurn
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.ProxyType
+import com.rialkhan.app.data.network.keyRemovedVerdictVoidedFa
 import com.rialkhan.app.data.repository.ChatRepository
 import com.rialkhan.app.data.repository.ChatRepositoryImpl
 import com.rialkhan.app.data.repository.HistoryRepository
@@ -768,11 +769,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * B-41 — deleting the key also retires the verdict that key was measured with, so the panel cannot
+     * keep advertising a capability this device no longer holds. The stored value is read before the
+     * field is blanked because after that write there is no way left to tell a held key from a device
+     * that never had one, and only the first has a verdict to void.
+     */
     fun clearGeminiApiKey() {
+        val removedKey = _geminiApiKey.value
         apiKeyManager.clear()
         _geminiApiKey.value = ""
         _apiKeyValidation.value = ApiKeyValidation.Empty
         _isGeminiApiKeyFieldStored.value = true
+        _geminiHealth.value = geminiHealthAfterKeyRemoval(_geminiHealth.value, removedKey)
     }
 
     // ---- assistant --------------------------------------------------------
@@ -1411,12 +1420,12 @@ internal fun apiKeyStoreDecision(value: String): ApiKeyStoreDecision = when {
  * A whitespace-only field counts as no key for the same reason the manager counts it so: it sends no
  * header, so the probe would be keyless in every sense but the label.
  *
- * `GeminiHealthStatus.Idle` is reused rather than a new sealed case because it already means "no
- * probe has run" and both screens answer it honestly (`SettingsScreen.HealthSummary`,
- * `NetworkSettingsScreen.HealthPanel`), while the `ApiKeyValidation.Empty` notice — the copy that
- * already says the key is missing — sits directly above the button in the same card. So no second
- * banner is invented. A new case would instead break three exhaustive `when`s — those two plus
- * `GeminiProbeHonestyTest.verdictOf` — for no extra truth.
+ * B-41 — the refused arm answers with `NoKeyToTest`, not with `Idle`. `Idle` is the case both panels
+ * render as "no test has ever run", so a refusal wearing it deleted a route measurement that had
+ * really been taken; the refusal was honest, the erasure was not. The other shape the register offered
+ * — leave the field alone and let the `ApiKeyValidation.Empty` row above the button be the feedback —
+ * is provably inert, because that row is already on screen whenever no key is stored, so the press
+ * would change nothing visible anywhere, which is row B-38 rather than a fix of it.
  *
  * No path but the refused one is touched: with a probe allowed to run, its own answer comes back
  * unchanged, including an honest transport error. No Android in it, so a plain JVM test can pin it down.
@@ -1426,7 +1435,25 @@ internal suspend fun geminiProbeOrSkipWhenNoKey(
     requireKey: Boolean,
     probe: suspend () -> GeminiHealthStatus,
 ): GeminiHealthStatus =
-    if (requireKey && apiKey.isBlank()) GeminiHealthStatus.Idle else probe()
+    if (requireKey && apiKey.isBlank()) GeminiHealthStatus.NoKeyToTest() else probe()
+
+/**
+ * B-41 — the mirror half of the same field: a verdict must not outlive the key it was measured with.
+ * [removedKey] is what the store held a moment before the delete, and it is the whole question,
+ * because a `Connected` from the keyless route sweep belongs to no key and survives deleting one.
+ * Red and neutral states are left standing for the reason B-37 left the route probe alone: SPEC.md
+ * §5.3 treats a sanction and a transport failure as route evidence a keyless user still needs, and
+ * voiding those would trade this row for that one.
+ */
+internal fun geminiHealthAfterKeyRemoval(
+    current: GeminiHealthStatus,
+    removedKey: String,
+): GeminiHealthStatus =
+    if (removedKey.isNotBlank() && current is GeminiHealthStatus.Connected) {
+        GeminiHealthStatus.NoKeyToTest(keyRemovedVerdictVoidedFa())
+    } else {
+        current
+    }
 
 /** T-38 — Google wants a second look at the app-folder permission; the screen starts what it offers. */
 internal const val DRIVE_CONSENT_ASKED_FA =

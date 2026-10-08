@@ -435,6 +435,9 @@ private fun HealthSummary(health: GeminiHealthStatus) {
         is GeminiHealthStatus.Error -> health.message to NoticeTone.Blocked
         GeminiHealthStatus.Checking -> "در حال سنجش…" to NoticeTone.Idle
         GeminiHealthStatus.Idle -> "هنوز آزمایی انجام نشده." to NoticeTone.Idle
+
+        // B-41 — the refusal carries its own wording instead of borrowing `Idle`'s history claim.
+        is GeminiHealthStatus.NoKeyToTest -> health.message to NoticeTone.Idle
     }
     NoticeBanner(text = text, tone = tone)
 }

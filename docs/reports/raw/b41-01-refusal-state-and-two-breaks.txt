@@ -1,0 +1,62 @@
+b41-01 — a refusal of its own, and the two breaks that show the new cases can fail
+==================================================================================
+
+Change applied from the agent's worktree (`wt-b41-gemini-health-refusal`, commit f439a53) into the
+main checkout with `git cherry-pick -n`; the applied diffstat matched the reported one exactly
+(6 files, 201 insertions, 15 deletions). No build or device command was run by the agent; every
+number below is from a run taken here.
+
+What the change is
+------------------
+`GeminiHealthStatus.NoKeyToTest(message)` — a sealed case of its own, carrying its wording, so the
+refusal cannot be spelled as a claim about history by either panel. `geminiProbeOrSkipWhenNoKey`
+returns it on a refused key press instead of `Idle`. The mirror half is
+`geminiHealthAfterKeyRemoval(current, removedKey)`: deleting a stored key retires only a `Connected`
+verdict, and only when the store really held one, because a keyless route measurement belongs to no
+key and `SanctionBlocked`/`Error` are route evidence SPEC.md §5.3 says a keyless user still needs.
+Both renderers map the new case to `health.message` rather than to a sentence they already had.
+
+Green, before any break
+-----------------------
+    :app:testDebugUnitTest (forced with --rerun, 03:45)
+    51 classes, 648 tests, failures=0, errors=0, every result XML written in that run
+    GeminiProbeNoKeyGuardTest: 16 tests, 0 failures
+
+Break 1 — the refusal put back to `Idle`
+----------------------------------------
+`MainViewModel.kt:1438` changed from `GeminiHealthStatus.NoKeyToTest()` to `GeminiHealthStatus.Idle`.
+
+    tests=16 failures=4   (03:35, GRADLE_EXIT=1 read from the command, not from a pipe)
+      RED  aRefusedPressIsNotShownAsNeverTested          "a refused press published the never-tested case again"
+      RED  aKeyTestWithNoKeyRunsNoProbeAndClaimsNoNetworkVerdict
+      RED  aKeyTestWithAWhitespaceOnlyFieldRunsNoProbeToo
+      RED  aKeylessPressHasNowhereToProbe
+      green  the other twelve
+
+Four reds, and they are the four the agent named: the new case plus the three older cases it had to
+retarget because they used to pin `Idle` as the right answer. The twelve that stayed green are the
+paths the row says must not change.
+
+Break 2 — the "was a key actually held" test deleted
+----------------------------------------------------
+`geminiHealthAfterKeyRemoval` reduced to `if (current is GeminiHealthStatus.Connected)`, dropping
+`removedKey.isNotBlank() &&`.
+
+    tests=16 failures=1   (03:40, GRADLE_EXIT=1)
+      RED  deletingAKeyThatWasNeverThereLeavesTheRouteVerdictStanding
+           "a keyless route measurement belongs to no key, so deleting one cannot retire it"
+      green  the other fifteen
+
+One red, exactly the predicted one, and it is the interesting shape: the mutation makes the app
+quietly throw away the only route evidence a keyless sanctioned user has, and nothing else in the
+suite notices. That is the failure mode B-37 was filed for, arriving from the opposite direction.
+
+Both breaks were reverted; `git diff` against the index came back with zero files, so what is
+committed is byte-identical to what ran green at 03:45.
+
+What is still open on this row
+------------------------------
+The acceptance sentence asks for the sequence to be *pressed* on a handset: a measured route probe,
+then a refused key test, then both panels checked for the refusal's own wording. The installed
+release package predates this change, so that needs a new build and a reinstall — the same single
+device step that row B-37 still owes. One build covers both.

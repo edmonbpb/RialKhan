@@ -438,5 +438,6 @@ class GeminiProbeHonestyTest {
         is GeminiHealthStatus.Error -> status.verdict
         GeminiHealthStatus.Idle -> GeminiProbeVerdict.TransportError
         GeminiHealthStatus.Checking -> GeminiProbeVerdict.TransportError
+        is GeminiHealthStatus.NoKeyToTest -> GeminiProbeVerdict.TransportError
     }
 }

@@ -170,6 +170,21 @@ enum class GeminiProbeVerdict {
 sealed class GeminiHealthStatus {
     object Idle : GeminiHealthStatus()
     object Checking : GeminiHealthStatus()
+
+    /**
+     * B-41 — the key test has no answer to show, and says so about the press that just happened
+     * rather than about history. `Idle` means "nothing has ever been tested", which is a claim about
+     * the past a refused press knows nothing about, so it cannot be reused as the refusal.
+     *
+     * The wording travels with the state instead of living in the panels because the same refusal has
+     * to read the same way on the AI tab and on the network tab; two per-screen strings is the shape
+     * that let `Idle` deny a measurement in two places at once.
+     */
+    data class NoKeyToTest(
+        val message: String =
+            "کلیدی ذخیره نبود؛ این لمس چیزی را اندازه‌گیری نکرد و شبکه را نسنجید.",
+    ) : GeminiHealthStatus()
+
     data class Connected(
         val latencyMs: Long,
         val message: String = "ارتباط با سرور گوگل جِمینای برقرار و بدون تحریم است",
@@ -190,6 +205,14 @@ sealed class GeminiHealthStatus {
         val verdict: GeminiProbeVerdict = GeminiProbeVerdict.TransportError,
     ) : GeminiHealthStatus()
 }
+
+/**
+ * B-41 — what the banner says once the key a green verdict was measured with has been deleted. The
+ * measurement is not denied — it happened — it simply no longer belongs to anything on the device.
+ * Kept here rather than in the panels so the AI tab and the network tab cannot disagree.
+ */
+fun keyRemovedVerdictVoidedFa(): String =
+    "کلید ذخیره‌شده پاک شد؛ نتیجهٔ پروبی که با آن اندازه‌گیری شده بود دیگر مدرک نیست."
 
 /** Short Persian name of a failure bucket; shared so the health card and the assistant never disagree. */
 fun probeFailureLabelFa(verdict: GeminiProbeVerdict): String = when (verdict) {

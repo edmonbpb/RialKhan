@@ -318,6 +318,10 @@ private fun HealthPanel(health: GeminiHealthStatus) {
             "در حال ارسال پروب واقعی به اندپوینت رسمی مدل‌های جِمینای…" to NoticeTone.Idle
 
         GeminiHealthStatus.Idle -> "هنوز آزمایشی انجام نشده است." to NoticeTone.Idle
+
+        // B-41 — the refusal speaks for itself instead of borrowing the `Idle` sentence above, which
+        // denied a route measurement this panel had really taken. Its wording comes with the state.
+        is GeminiHealthStatus.NoKeyToTest -> health.message to NoticeTone.Idle
     }
     NoticeBanner(text = text, tone = tone)
 }

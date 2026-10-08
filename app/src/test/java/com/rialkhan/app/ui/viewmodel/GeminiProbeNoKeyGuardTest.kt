@@ -2,10 +2,12 @@ package com.rialkhan.app.ui.viewmodel
 
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.network.GeminiProbeVerdict
+import com.rialkhan.app.data.network.keyRemovedVerdictVoidedFa
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,16 +28,25 @@ import org.junit.Test
  * only that no Robolectric test exists in the suite yet. So the call site
  * gets wiring checks of its own ([theNetworkProbeIsReachableOnlyThroughTheGuard] and
  * [theKeyButtonAndTheRouteButtonNameTheirOwnPromises], the instrument `DriveSendBusyStateTest` already
- * uses), and the six cases before them run the rule rather than read it.
+ * uses), and the callable cases before them run the rule rather than read it.
  *
  * [theRouteProbeStillRunsKeyless] is the other half of the row and the reason the rule takes
  * `requireKey` at all: four call sites share this probe, three of them route measurements whose
  * keyless answer SPEC.md §5.3 reads as evidence on purpose, and a guard that swallowed those would
  * have traded one dishonest banner for three dead buttons — B-4 in a new coat.
  *
- * No Persian is typed into the assertions: `GeminiHealthStatus.Idle` is the state being asserted and
- * the screens' own copy is not restated here, so a reworded promise cannot hide behind a copy a test
- * keeps agreeing with itself.
+ * B-41 — the guard closed the row above and opened another one of its own: its refused arm published
+ * `GeminiHealthStatus.Idle`, and `Idle` is the case both panels read as a claim about history —
+ * nothing has ever been tested — so a keyless press deleted a route measurement that had genuinely been
+ * taken. The refusal was honest; the erasure was not. [aRefusedPressIsNotShownAsNeverTested] pins the
+ * refusal to a sealed case of its own, and the three cases after it pin the
+ * mirror half of the same field — a verdict may not outlive the key it was measured with — which
+ * [geminiHealthAfterKeyRemoval] decides and [theDeleteButtonWritesTheHealthFieldThroughTheRemovalRule]
+ * wires to the delete button.
+ *
+ * No Persian is typed into the assertions: the refusal is asserted as a case, and its wording is
+ * compared only against the wording production builds for that case, so a reworded promise cannot hide
+ * behind a copy a test keeps agreeing with itself.
  */
 class GeminiProbeNoKeyGuardTest {
 
@@ -62,8 +73,8 @@ class GeminiProbeNoKeyGuardTest {
         }
 
         assertFalse("the keyless press reached the network — this is B-37", probeReached)
-        assertEquals("a keyless press must publish the state that means no probe ran",
-            GeminiHealthStatus.Idle, status)
+        assertEquals("a keyless press must publish the state that means this press ran no probe",
+            GeminiHealthStatus.NoKeyToTest(), status)
         assertFalse("a keyless press may not be shown as a network error", status is GeminiHealthStatus.Error)
     }
 
@@ -83,7 +94,7 @@ class GeminiProbeNoKeyGuardTest {
         }
 
         assertFalse("a blank-looking field reached the network, so it probed with no header", probeReached)
-        assertEquals(GeminiHealthStatus.Idle, status)
+        assertEquals(GeminiHealthStatus.NoKeyToTest(), status)
     }
 
     /**
@@ -97,7 +108,7 @@ class GeminiProbeNoKeyGuardTest {
             error("the connectivity check was reached with no key stored")
         }
 
-        assertSame(GeminiHealthStatus.Idle, status)
+        assertEquals(GeminiHealthStatus.NoKeyToTest(), status)
     }
 
     /**
@@ -254,6 +265,123 @@ class GeminiProbeNoKeyGuardTest {
             1, countOf(screen, "testActiveGeminiConnection(requireKey = false)"))
         assertEquals("no settings button may call the probe without saying which promise it keeps",
             0, countOf(screen, "testActiveGeminiConnection()"))
+    }
+
+    /**
+     * B-41, the refusal half — a press that was turned down answers with a case of its own, never with
+     * `Idle`. The scenario is the one read off the code: the network tab's real probe has published a
+     * measured `Connected`, then the AI tab's key button is pressed with nothing stored. B-37's refusal
+     * is still what this test proves first, and it does so structurally: the probe is handed an answer
+     * and the assertion is that this answer is not what got published, so a guard that had opened the
+     * socket would fail here before the wording is ever reached.
+     */
+    @Test
+    fun aRefusedPressIsNotShownAsNeverTested() = runTest {
+        val alreadyMeasured = GeminiHealthStatus.Connected(
+            latencyMs = 412L,
+            verdict = GeminiProbeVerdict.RouteOpenUnknownPath,
+        )
+
+        val status = geminiProbeOrSkipWhenNoKey("", requireKey = true) { alreadyMeasured }
+
+        assertTrue("a refused press published the never-tested case again, which both panels read as " +
+            "a claim about history", status is GeminiHealthStatus.NoKeyToTest)
+        assertNotEquals("the refusal must not be the state the panels spell as nothing ever having run",
+            GeminiHealthStatus.Idle, status)
+        assertNotEquals("the refusal overwrote the banner with the measurement it refused to take",
+            alreadyMeasured, status)
+        val refusal = status as GeminiHealthStatus.NoKeyToTest
+        assertTrue("the refused state carries no wording of its own, so a panel has to invent some",
+            refusal.message.isNotBlank())
+    }
+
+    /**
+     * B-41, mirror half — a green verdict may not outlive the key it was measured with. Deleting the
+     * key moves the banner to the refusal case with the deletion's own sentence; returning `current`
+     * from [geminiHealthAfterKeyRemoval] reddens this case.
+     */
+    @Test
+    fun deletingAKeyStripsTheVerdictThatWasMeasuredWithIt() {
+        val after = geminiHealthAfterKeyRemoval(aProbedAnswer, removedKey = aKey)
+
+        assertTrue("the panel still advertises the green answer of a key that no longer exists",
+            after is GeminiHealthStatus.NoKeyToTest)
+        assertEquals("the delete borrows the refused-press sentence instead of naming what happened",
+            GeminiHealthStatus.NoKeyToTest(keyRemovedVerdictVoidedFa()), after)
+    }
+
+    /**
+     * The verdict the deleted key never owned survives the deletion. [aProbedAnswer] is the same shape
+     * the keyless route sweep publishes, and `removedKey.isNotBlank()` is the only thing telling it from
+     * an answer a stored key produced — drop that test and pressing delete on a device that never held
+     * a key silently takes away the route evidence SPEC.md §5.3 says its reader still needs.
+     */
+    @Test
+    fun deletingAKeyThatWasNeverThereLeavesTheRouteVerdictStanding() {
+        val after = geminiHealthAfterKeyRemoval(aProbedAnswer, removedKey = "")
+
+        assertSame("a keyless route measurement belongs to no key, so deleting one cannot retire it",
+            aProbedAnswer, after)
+    }
+
+    /**
+     * Only the green claim is key-backed. `SanctionBlocked` and `Error` describe the route, not the
+     * credential, and the sanctioned user with no stored key is exactly the reader B-37 refused to
+     * silence — voiding their banner on a delete would trade this row back for that one. `Idle` has no
+     * measurement to retire, and a refusal already is the answer.
+     */
+    @Test
+    fun deletingAKeyRetiresOnlyTheClaimThatNamedTheKey() {
+        val states = listOf(
+            GeminiHealthStatus.Idle,
+            GeminiHealthStatus.Checking,
+            GeminiHealthStatus.SanctionBlocked(latencyMs = 300L),
+            GeminiHealthStatus.Error(message = "measured, not invented"),
+            GeminiHealthStatus.NoKeyToTest(),
+        )
+
+        for (state in states) {
+            assertSame("only a green verdict names the key; the rest are route evidence",
+                state, geminiHealthAfterKeyRemoval(state, removedKey = aKey))
+        }
+    }
+
+    /**
+     * The rule is worth nothing if the delete button does not route the field through it, so the call
+     * site is pinned the way the probe's already is: the banner has to be written from the rule, handed
+     * the key the store held a moment before. Deleting that write reddens the first two assertions;
+     * blanking the field before reading it back reddens the last two, and leaves the rule unable to
+     * tell a held key from a device that never had one.
+     */
+    @Test
+    fun theDeleteButtonWritesTheHealthFieldThroughTheRemovalRule() {
+        val body = bodyOf("fun clearGeminiApiKey(")
+
+        assertTrue("the banner keeps advertising a verdict whose key has been deleted",
+            body.contains("_geminiHealth.value = geminiHealthAfterKeyRemoval("))
+        assertTrue("the rule is not told which key was removed",
+            body.contains("geminiHealthAfterKeyRemoval(_geminiHealth.value, removedKey)"))
+        val read = body.indexOf("val removedKey = _geminiApiKey.value")
+        val blanked = body.indexOf("_geminiApiKey.value = ")
+        assertTrue("the key the rule is handed is never read from the field at all", read >= 0)
+        assertTrue("the field is blanked before the key is read, so the rule always sees a blank key",
+            read < blanked)
+    }
+
+    /**
+     * Exhaustiveness is the compiler's guard, not this test's — a sealed case missing from a `when`
+     * stops the build. What no compiler catches is the cheap way to satisfy it: mapping the new case to
+     * a sentence the panel already had, which is exactly how B-41 came to be written. So each panel is
+     * required to render the state's own message and nothing else.
+     */
+    @Test
+    fun eachPanelRendersTheRefusalsOwnMessageAndNotASentenceItAlreadyHad() {
+        val needle = "is GeminiHealthStatus.NoKeyToTest -> health.message"
+
+        assertEquals("the AI tab does not render the refusal's own wording",
+            1, countOf(codeOf("ui/screens/SettingsScreen.kt"), needle))
+        assertEquals("the network tab does not render the refusal's own wording",
+            1, countOf(codeOf("ui/screens/NetworkSettingsScreen.kt"), needle))
     }
 
     private fun countOf(haystack: String, needle: String): Int = haystack.split(needle).size - 1
