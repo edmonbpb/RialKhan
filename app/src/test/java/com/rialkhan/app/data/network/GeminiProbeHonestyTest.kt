@@ -75,8 +75,8 @@ class GeminiProbeHonestyTest {
     /** The sentence's statement that the API layer never answered. */
     private val notFromApiLayerFa = "\u0646\u0631\u0633\u06cc\u062f\u0647 \u0627\u0633\u062a"
 
-    /** The cause is undetermined. */
-    private val causeUndeterminedFa = "\u0646\u0645\u06cc\u200c\u062a\u0648\u0627\u0646 \u062a\u0639\u06cc\u06cc\u0646 \u06a9\u0631\u062f"
+    /** B-42 — the one action row B-42 asks this sentence to name, carried as codepoints sliced off production. */
+    private val tunnelActionFa = "\u062a\u0648\u0646\u0644/\u0641\u06cc\u0644\u062a\u0631\u0634\u06a9\u0646 \u062e\u0648\u062f \u0631\u0627 \u0631\u0648\u0634\u0646 \u06a9\u0646"
 
     /** Connectivity is not proven. */
     private val connectivityNotProvenFa = "\u0627\u062b\u0628\u0627\u062a \u0646\u0634\u062f\u0647"
@@ -229,14 +229,15 @@ class GeminiProbeHonestyTest {
     }
 
     /**
-     * The indeterminate sentence has to hold its line: it names the missing API layer and refuses
-     * both claims. Needles are escapes read off AppNetworkManager.kt, never retyped here.
+     * B-42 retargeted this guard: the sentence has to name what was seen AND the one action the
+     * measurement showed works, while still refusing the conclusions such a body cannot support.
+     * Needles are escapes read off AppNetworkManager.kt, never retyped here.
      */
     @Test
     fun theIndeterminateWordingRefusesBothClaims() {
         val message = (classifyGeminiProbe(403, edgeHtmlBody, measured) as GeminiHealthStatus.Error).message
         assertTrue("must say the API layer never answered", message.contains(notFromApiLayerFa))
-        assertTrue("must say the cause cannot be determined", message.contains(causeUndeterminedFa))
+        assertTrue("B-42: a refusal the user cannot act on is not a refusal; the sentence must name the tunnel the measurement showed working", message.contains(tunnelActionFa))
         assertTrue("must keep the connectivity disclaimer", message.contains(connectivityNotProvenFa))
         assertFalse("must not claim an open route", message.contains(routeOpenClaimFa))
         assertFalse("must not claim a refused key", message.contains(keyRefusedClaimFa))
