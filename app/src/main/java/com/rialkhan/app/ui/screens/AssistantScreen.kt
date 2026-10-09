@@ -68,11 +68,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.rialkhan.app.ui.components.LiveVoicePanel
+import com.rialkhan.app.ui.components.VoiceWaveform
 import com.rialkhan.app.util.ImageEncoder
 import com.rialkhan.app.util.LiveVoicePhase
 import kotlinx.coroutines.Dispatchers
@@ -227,17 +228,6 @@ fun AssistantScreen(
                 }
             }
 
-            LiveVoicePanel(
-                phase = voicePhase,
-                level = voiceLevel,
-                lastTranscript = heardTranscript,
-                errorMessage = if (micDenied) "اجازهٔ دسترسی به میکروفون داده نشد." else voiceError,
-                onToggle = {
-                    if (microphoneIsOpen(voicePhase)) stopVoice() else openMicrophone()
-                },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
             if (microphoneIsOpen(voicePhase)) {
                 StopListeningButton(
                     onClick = stopVoice,
@@ -264,6 +254,13 @@ fun AssistantScreen(
                 hasAttachedImage = pendingImage != null,
                 onAttachImage = { receiptPicker.launch("image/*") },
                 onRemoveImage = { viewModel.attachReceiptImage(null) },
+                voicePhase = voicePhase,
+                voiceLevel = voiceLevel,
+                heardTranscript = heardTranscript,
+                voiceMessage = if (micDenied) "اجازهٔ دسترسی به میکروفون داده نشد." else voiceError,
+                onVoiceToggle = {
+                    if (microphoneIsOpen(voicePhase)) stopVoice() else openMicrophone()
+                },
             )
         }
     }
@@ -332,28 +329,17 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
     val palette = LocalThemeColors.current
     val isUser = message.role == ChatMessageEntity.ROLE_USER
 
+    // B-51 — the letter avatars are gone, and nothing was put in their place: the owner asked for the
+    // «AI» and «ش» marks above the bubbles to be removed, not re-skinned. Which edge the bubble is
+    // painted on is what tells the two speakers apart now, so that rule lives in `messageBubbleEdge`
+    // rather than in an inline `if` the next layout change can flip.
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.Start else Arrangement.End
+        horizontalArrangement = when (messageBubbleEdge(isUser)) {
+            BubbleEdge.Start -> Arrangement.Start
+            BubbleEdge.End -> Arrangement.End
+        },
     ) {
-        if (!isUser) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(palette.primary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "AI",
-                    fontSize = fs(11),
-                    fontWeight = FontWeight.Bold,
-                    color = palette.primary
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-
         GlassCard(
             modifier = Modifier.widthIn(max = 300.dp),
             shape = RoundedCornerShape(
@@ -404,24 +390,6 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
                         color = palette.onSurfaceVariant
                     )
                 }
-            }
-        }
-
-        if (isUser) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(palette.secondary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "ش",
-                    fontSize = fs(13),
-                    fontWeight = FontWeight.Bold,
-                    color = palette.secondary
-                )
             }
         }
     }
@@ -521,6 +489,11 @@ private fun ChatInputBar(
     hasAttachedImage: Boolean,
     onAttachImage: () -> Unit,
     onRemoveImage: () -> Unit,
+    voicePhase: LiveVoicePhase,
+    voiceLevel: Float,
+    heardTranscript: String?,
+    voiceMessage: String?,
+    onVoiceToggle: () -> Unit,
 ) {
     val palette = LocalThemeColors.current
 
@@ -549,6 +522,35 @@ private fun ChatInputBar(
                     Text("حذف", color = palette.errorColor, fontSize = fs(12))
                 }
             }
+        }
+
+        // B-51 — what the strip used to carry that was never a control stays painted, but only while
+        // there is something to paint: the bars the recognizer drives (TASKS.md §5.3), what the ear
+        // heard, and the failure the owner has to see. None of it is a full-width band any more, and
+        // none of it is a second button for a job the row below already does.
+        if (microphoneIsOpen(voicePhase)) {
+            VoiceWaveform(
+                level = voiceLevel,
+                active = true,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            if (!heardTranscript.isNullOrBlank()) {
+                Text(
+                    text = heardTranscript,
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant,
+                    maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
+        if (!voiceMessage.isNullOrBlank()) {
+            Text(
+                text = voiceMessage,
+                fontSize = fs(11),
+                color = palette.errorColor,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
         }
 
         Row(
@@ -591,6 +593,25 @@ private fun ChatInputBar(
             maxLines = 4
         )
 
+        // B-51 — the voice key moved here, next to send, which is where the owner asked for it. The
+        // target is still the MinTouchTarget floor the accessibility audit holds, still the same two
+        // labels it announced itself with inside the strip, and still the same single toggle: one tap
+        // opens the microphone, one tap ends the session.
+        IconButton(
+            onClick = onVoiceToggle,
+            modifier = Modifier.size(MinTouchTarget),
+        ) {
+            Icon(
+                imageVector = if (microphoneIsOpen(voicePhase)) {
+                    Icons.Rounded.Stop
+                } else {
+                    Icons.Rounded.Mic
+                },
+                contentDescription = voiceToggleContentDescription(voicePhase),
+                tint = if (microphoneIsOpen(voicePhase)) palette.errorColor else palette.primary,
+            )
+        }
+
         IconButton(
             onClick = onSend,
             enabled = input.isNotBlank() && !isLoading,
@@ -622,9 +643,9 @@ private fun ChatInputBar(
 /**
  * T-23 — the stop control the register asked for, in words.
  *
- * [LiveVoicePanel] already carries a microphone/stop icon, but an icon with no label is what let the
- * defect read as "no way out": the user had to work out which half of a toggle a small glyph was
- * while the recognizer kept re-arming itself. Shown for every non-idle phase, because during
+ * The composer row's voice key (B-51) carries a microphone/stop icon, but an icon with no label is
+ * what let the defect read as "no way out": the user had to work out which half of a toggle a small
+ * glyph was while the recognizer kept re-arming itself. Shown for every non-idle phase, because during
  * THINKING and SPEAKING the ear is still scheduled to open again, so stopping is what the user needs
  * there too.
  */
@@ -651,7 +672,7 @@ private fun StopListeningButton(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "توقف مکالمهٔ صوتی",
+            text = VoiceKeyStopLabelFa,
             fontSize = fs(13),
             fontWeight = FontWeight.Bold,
         )
@@ -705,3 +726,39 @@ private val BOLD_MARKERS = Regex("""\*\*(.+?)\*\*""")
  * read this, so the two controls can never disagree about when the session is still open.
  */
 internal fun microphoneIsOpen(phase: LiveVoicePhase): Boolean = phase != LiveVoicePhase.IDLE
+
+/** Which edge of a message row the bubble is painted on; the row's only speaker cue since B-51. */
+internal enum class BubbleEdge { Start, End }
+
+/**
+ * B-51 — the edge a bubble sits on, kept apart from Compose so the one rule the avatar removal had to
+ * respect is testable on a plain JVM.
+ *
+ * The assistant answer keeps the end edge and the user question the start edge, which is what the
+ * screen reads as "their turn / my turn" now that the letters are gone. The whole screen is wrapped in
+ * an explicit RTL direction, so these two names are deliberately the row's own edges and not a side of
+ * the page: swapping them is exactly the flip the register says must not happen.
+ */
+internal fun messageBubbleEdge(isUser: Boolean): BubbleEdge =
+    if (isUser) BubbleEdge.Start else BubbleEdge.End
+
+/**
+ * B-51 — the two things the voice key says about itself, in the same words the strip used.
+ *
+ * The labels moved with the control rather than being rewritten for it: a key that announces a
+ * different job than the one it replaced is how a screen-reader user loses a feature nobody told them
+ * about. Kept as named values because the composer's icon and [StopListeningButton] must not be able
+ * to drift apart on the wording of the same action.
+ */
+private const val VoiceKeyStopLabelFa = "توقف مکالمهٔ صوتی"
+private const val VoiceKeyStartLabelFa = "شروع مکالمهٔ صوتی"
+
+/**
+ * B-51 — what the composer row's voice key announces, kept apart from Compose so the label the
+ * accessibility audit reads is a decision a plain JVM test can hold.
+ *
+ * Every phase answers, including IDLE: the strip put the description on its own `IconButton`, so
+ * moving the key out of the strip must not be the moment it went silent.
+ */
+internal fun voiceToggleContentDescription(phase: LiveVoicePhase): String =
+    if (microphoneIsOpen(phase)) VoiceKeyStopLabelFa else VoiceKeyStartLabelFa
