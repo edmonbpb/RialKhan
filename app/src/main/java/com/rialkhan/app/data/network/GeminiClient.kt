@@ -2,7 +2,9 @@ package com.rialkhan.app.data.network
 
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
+import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -272,7 +274,173 @@ fun isModelUnavailableResponse(code: Int, body: String, model: String): Boolean 
 /** The generateContent URL. No `?key=`: see [GEMINI_API_KEY_HEADER]. */
 fun geminiGenerateContentUrl(model: String): String = "$GEMINI_PROBE_ENDPOINT/$model:generateContent"
 
+// ---------------------------------------------------------------------------
+// B-49 — the busy server. Everything below is socket-free on purpose: the register's acceptance is
+// "with a synthetic 503 at least one retry is recorded", and no JVM test may open a socket or sleep
+// for real to prove it.
+// ---------------------------------------------------------------------------
+
+/**
+ * Google's own "we are busy" answers: `429`, `500`, `503`. Measured on the owner's handset
+ * (`docs/reports/raw/ph-00-receipt-gallery-and-the-token-ceiling.txt`): 4 of 8 receipt calls came back
+ * 503 and the app posted nothing afterwards, because only a 404 and the model-naming 400/403 were
+ * recognised here at all.
+ *
+ * A sanction is refused by the same laundering gate [isModelUnavailableResponse] applies: a page about
+ * the caller's region must never read as "just busy", because that would spend a wait budget on a block
+ * and then say the servers were the problem.
+ */
+fun isBusyServerError(code: Int, body: String): Boolean =
+    !isGeoSanctionResponse(body) && (code == 429 || code == 500 || code == 503)
+
+/** B-49 — the two fixed waits, in order: two seconds, then eight. A third retry is not scheduled. */
+val BUSY_RETRY_FIXED_WAIT_MILLIS = listOf(2_000L, 8_000L)
+
+/** B-49 — two retries after the first post, so one turn posts at most three times. */
+const val BUSY_RETRY_MAX_RETRIES = 2
+
+/** B-49 — the wall the waits hit for an ordinary chat turn, in milliseconds. */
+const val BUSY_RETRY_BUDGET_TEXT_MILLIS = 15_000L
+
+/** B-49 — the same wall for a receipt scan, which already holds the longer socket budget of T-30. */
+const val BUSY_RETRY_BUDGET_VISION_MILLIS = 30_000L
+
+/** B-49 — a `Retry-After` longer than this is not obeyed as written: no header may outlast the turn. */
+const val BUSY_RETRY_AFTER_CLAMP_SECONDS = 30L
+
+/**
+ * B-49 — the register's own promise to the user, and the label of the number it keeps. Both are read
+ * off `docs/ISSUES.md` row B-49 / this file rather than typed, and carried as codepoints, because this
+ * project's write channel has been measured silently restyle-ing Persian and dropping its digits.
+ */
+const val BUSY_SERVERS_TRYING_AGAIN_FA = "\u0633\u0631\u0648\u0631\u0647\u0627 \u0634\u0644\u0648\u063a\u200c\u0627\u0646\u062f\u060c \u062f\u0627\u0631\u0645 \u062a\u0644\u0627\u0634 \u0645\u06cc\u200c\u06a9\u0646\u0645"
+
+/** The word that makes the status code readable to the person holding the phone; see [BUSY_SERVERS_TRYING_AGAIN_FA]. */
+const val BUSY_CODE_LABEL_FA = "\u06a9\u062f"
+
+/** Pure: a `Retry-After` in seconds, or null unless the header is a plain non-negative number. */
+fun retryAfterSecondsOf(headerValue: String?): Long? =
+    headerValue?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
+
+/**
+ * B-49 — the whole wait policy in one decision, and the order is the point: an id Google says it does
+ * not have is answered by another id, never by three waits on the same dead one, so
+ * [isModelUnavailableResponse] is asked before busyness is. Null means "do not post again": the answer
+ * is what the user gets, with the attempts line naming every id touched.
+ */
+fun busyRetryWaitMillis(
+    code: Int,
+    body: String,
+    model: String,
+    retriesSoFar: Int,
+    elapsedMillis: Long,
+    retryAfterSeconds: Long?,
+    carriesImage: Boolean,
+): Long? {
+    if (isModelUnavailableResponse(code, body, model)) return null
+    if (!isBusyServerError(code, body)) return null
+    if (retriesSoFar >= BUSY_RETRY_MAX_RETRIES) return null
+    val clampMillis = BUSY_RETRY_AFTER_CLAMP_SECONDS * 1_000L
+    val wait = if (retryAfterSeconds != null) {
+        (retryAfterSeconds * 1_000L).coerceAtMost(clampMillis)
+    } else {
+        BUSY_RETRY_FIXED_WAIT_MILLIS.getOrNull(retriesSoFar) ?: return null
+    }
+    val budgetMillis = if (carriesImage) BUSY_RETRY_BUDGET_VISION_MILLIS else BUSY_RETRY_BUDGET_TEXT_MILLIS
+    return if (elapsedMillis + wait > budgetMillis) null else wait
+}
+
+/**
+ * B-49 — the loop, with the post and the wait both handed in so a test can count the posts and read the
+ * waits without a socket and without sleeping. Returns every answer in the order they arrived; the last
+ * one is what gets interpreted, and the count is what makes "tried again" a measurement instead of a
+ * promise.
+ */
+internal suspend fun postWhileGoogleIsBusy(
+    model: String,
+    carriesImage: Boolean,
+    sleep: suspend (Long) -> Unit,
+    clock: () -> Long = { System.currentTimeMillis() },
+    post: suspend () -> RawCall,
+): List<RawCall> {
+    val startedAt = clock()
+    val answers = mutableListOf(post())
+    while (true) {
+        val last = answers.last()
+        val wait = busyRetryWaitMillis(
+            code = last.code ?: return answers,
+            body = last.body,
+            model = model,
+            retriesSoFar = answers.size - 1,
+            elapsedMillis = clock() - startedAt,
+            retryAfterSeconds = last.retryAfterSeconds,
+            carriesImage = carriesImage,
+        ) ?: return answers
+        sleep(wait)
+        answers += post()
+    }
+}
+
+/**
+ * B-49 — the one sentence a busy server may produce for the screen. Google's own line ("This model is
+ * currently experiencing high demand") does not travel: the code is the technical thing the user can
+ * repeat, the reason stays in this register and in `logcat`, and the promise is the row's own wording.
+ */
+fun busyServersFa(code: Int, attempts: String): String =
+    "$BUSY_SERVERS_TRYING_AGAIN_FA ($BUSY_CODE_LABEL_FA$code) — $attempts"
+
+/**
+ * B-49 — the refusal for an answer that quotes nothing of its own: a busy server gets the busy sentence,
+ * a body the Gemini API layer never wrote gets the shared edge-page sentence, and [attempts] is the only
+ * detail handed to it — never the body. Null means the body was a documented error object, whose own
+ * `error.message` the caller may still quote.
+ */
+fun refusalSentenceFa(code: Int, body: String, attempts: String): String? = when {
+    isBusyServerError(code, body) -> busyServersFa(code, attempts)
+    !isGeminiApiJsonErrorBody(body) -> geminiRefusalOutsideApiLayerFa(code, attempts)
+    else -> null
+}
+
+/**
+ * W1 — the text of one candidate, or null when Google sent none. Cut out of `interpret` so "there was
+ * no text" is a case a test can run: an answer the ceiling cut mid-body still carries text, and telling
+ * those two apart is the whole of B-44 and W1.
+ */
+fun visibleTextOf(candidate: GeminiCandidate?): String? =
+    candidate?.content?.parts
+        ?.mapNotNull { it.text }
+        ?.joinToString(separator = "")
+        ?.takeIf { it.isNotBlank() }
+
+/**
+ * W1 — the sentence for a truncation reason, or null for any other reason. When thinking alone exhausts
+ * `maxOutputTokens` Google answers `LENGTH`/`MAX_TOKENS` and sends no text at all, and the user used to
+ * fall through to "the model answered with no text" — a sentence that names no ceiling. Handing back
+ * [ReceiptVisionScanner.truncatedAnswerProblemFa] is deliberate: one ceiling, one wording, no second copy
+ * of either the set or the sentence to drift away from the measurement.
+ */
+fun noTextCeilingSentenceFa(finishReason: String?): String? =
+    if (ReceiptVisionScanner.finishReasonTruncates(finishReason)) {
+        ReceiptVisionScanner.truncatedAnswerProblemFa(finishReason.orEmpty().trim())
+    } else {
+        null
+    }
+
 private val GEMINI_JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+/**
+ * One raw answer off the socket, as far as the retry policy cares. Internal rather than a private nested
+ * type because the register's acceptance for B-49 is "a retry is recorded", which no socket-free test can
+ * see unless an answer can be handed to the loop by hand.
+ */
+internal data class RawCall(
+    /** null when no HTTP status ever arrived; the reason is then in [transport]. */
+    val code: Int?,
+    val body: String,
+    val transport: Throwable? = null,
+    /** `Retry-After` in seconds, already parsed off the header (B-49). */
+    val retryAfterSeconds: Long? = null,
+)
 
 class GeminiClient(
     private val networkManager: AppNetworkManager,
@@ -333,9 +501,14 @@ class GeminiClient(
             return@withContext GeminiResult.Error("کلید API جِمینای تعریف نشده است. لطفاً در بخش تنظیمات کلید معتبر وارد کنید.")
         }
 
+        val carriesImage = imageBase64 != null
         val json = gson.toJson(buildFinancialRequest(prompt, imageBase64, imageMimeType, history))
         val tried = mutableListOf(model)
-        val first = postGenerate(apiKey, model, json, carriesImage = imageBase64 != null)
+        // B-49 — the first post plus whatever a busy server costs, and only then the model question: the
+        // id that Google is merely short-handed on is retried before anything is concluded about it,
+        // while `tried` still accumulates so the line naming every id touched stays truthful.
+        val round = postGenerateRetrying(apiKey, model, json, carriesImage)
+        val first = round.last()
 
         if (first.transport == null && isModelUnavailableResponse(first.code ?: 0, first.body, model)) {
             // Google itself says this id is unusable for this key. Ask the key which ids it has
@@ -349,13 +522,31 @@ class GeminiClient(
             }
             tried += replacement
             return@withContext interpret(
-                postGenerate(apiKey, replacement, json, carriesImage = imageBase64 != null),
+                postGenerateRetrying(apiKey, replacement, json, carriesImage).last(),
                 tried,
                 replacement,
             )
         }
 
         interpret(first, tried, model)
+    }
+
+    /**
+     * B-49 — one model, posted until Google stops saying it is busy. [delay] is handed to the loop and
+     * never reaches a test: the waits belong to production's clock, the counting to the test's fake, and
+     * no guard anywhere in this suite sleeps for real.
+     */
+    private suspend fun postGenerateRetrying(
+        apiKey: String,
+        model: String,
+        json: String,
+        carriesImage: Boolean,
+    ): List<RawCall> = postWhileGoogleIsBusy(
+        model = model,
+        carriesImage = carriesImage,
+        sleep = { millis -> delay(millis) },
+    ) {
+        postGenerate(apiKey, model, json, carriesImage = carriesImage)
     }
 
     private fun buildFinancialRequest(
@@ -442,7 +633,13 @@ class GeminiClient(
         inFlight = call
         try {
             call.execute().use { response ->
-                RawCall(code = response.code, body = response.body?.string().orEmpty())
+                // B-49 — the header is the only thing off the response that survives to the policy; the
+                // body never becomes banner text here.
+                RawCall(
+                    code = response.code,
+                    body = response.body?.string().orEmpty(),
+                    retryAfterSeconds = retryAfterSecondsOf(response.header("Retry-After")),
+                )
             }
         } finally {
             inFlight = null
@@ -475,8 +672,10 @@ class GeminiClient(
         } catch (_: Exception) {
             null
         }
-        // Whatever Google itself wrote; a generic sentence is only used when the body held none.
-        val apiMessage = parsed?.error?.message ?: body.take(240)
+        // Whatever Google itself wrote, and only what the API layer wrote: B-49 — a body that is
+        // HTML or gateway junk holds no sentence for a Persian UI, so it contributes nothing here
+        // and the status code is the whole of what the user is given.
+        val apiMessage = parsed?.error?.message ?: if (isGeminiApiJsonErrorBody(body)) body.take(240) else ""
 
         // A geographic block stays a block whatever the status line claimed, with the reason Google wrote.
         if (isGeoSanctionResponse(body)) {
@@ -487,10 +686,14 @@ class GeminiClient(
             )
         }
 
-        // A 403 whose body is not the documented API JSON error: neither "the key was refused" nor a
-        // sanction may be claimed, so the shared wording from the probe path is used verbatim.
-        if (code == 403 && !isGeminiApiJsonErrorBody(body)) {
-            return GeminiResult.Error(geminiRefusalOutsideApiLayerFa(code, attempts), httpCode = code)
+        // B-49 — the general form of the old 403-only gate: a busy server, or any answer whose body the
+        // Gemini API layer never wrote, gets the one Persian sentence such a body deserves and quotes
+        // nothing of its own. A documented `{"error":{…}}` object is the only body still allowed to
+        // supply words, and neither "the key was refused" nor a sanction may be claimed for the rest.
+        if (code !in 200..299) {
+            refusalSentenceFa(code, body, attempts)?.let { refusal ->
+                return GeminiResult.Error(refusal, httpCode = code)
+            }
         }
 
         if (code !in 200..299) {
@@ -514,10 +717,7 @@ class GeminiClient(
         // B-44 — read before the text decides anything, because an answer cut at the token ceiling
         // still carries text; that is precisely the case the format complaint used to swallow.
         val finishReason = candidates?.firstOrNull()?.finishReason
-        val text = candidates?.firstOrNull()?.content?.parts
-            ?.mapNotNull { it.text }
-            ?.joinToString(separator = "")
-            ?.takeIf { it.isNotBlank() }
+        val text = visibleTextOf(candidates?.firstOrNull())
 
         if (text != null) {
             return GeminiResult.Success(
@@ -530,8 +730,10 @@ class GeminiClient(
 
         // "no text returned" is only honest next to the reason the API gave for returning none.
         val blockReason = parsed.promptFeedback?.blockReason
+        val ceilingSentence = noTextCeilingSentenceFa(finishReason)
         val reason = when {
             blockReason != null -> "سامانهٔ ایمنی گوگل ورودی را مسدود کرد (blockReason=$blockReason)"
+            ceilingSentence != null -> ceilingSentence
             finishReason != null -> "مدل بدون هیچ متن پاسخ داد (finishReason=$finishReason)"
             candidates.isNullOrEmpty() -> "گوگل هیچ کاندیدایی پس نداد"
             else -> "هیچ بخشی از پاسخ گوگل متن نداشت"
@@ -552,7 +754,9 @@ class GeminiClient(
         discovery: ModelDiscovery,
         call: RawCall
     ): String {
-        val apiMessage = apiErrorOf(call.body)?.message ?: call.body.take(200)
+        // B-49 — the same rule as in `interpret`: a body the API layer never wrote supplies no words.
+        val apiMessage = apiErrorOf(call.body)?.message
+            ?: if (isGeminiApiJsonErrorBody(call.body)) call.body.take(200) else "HTTP ${call.code ?: 0}"
         val transport = discovery.transport
         val discoveryCode = discovery.httpCode
         val usable = discovery.models.modelIds(GEMINI_GENERATE_CONTENT_METHOD)
@@ -566,9 +770,6 @@ class GeminiClient(
         return "گوگل مدل «$model» را برای این کلید نپذیرفت (کد ${call.code}): $apiMessage — $discoveryWords. " +
             "مدل‌های آزموده‌شده: ${tried.joinToString(" → ")}"
     }
-
-    /** code == null means no HTTP status ever arrived; the reason is in [transport]. */
-    private data class RawCall(val code: Int?, val body: String, val transport: Throwable? = null)
 
     private data class ModelDiscovery(
         val models: List<GeminiModelInfo>,

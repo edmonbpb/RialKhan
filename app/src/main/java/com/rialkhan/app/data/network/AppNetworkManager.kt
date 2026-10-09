@@ -109,13 +109,20 @@ fun isGeminiCredentialRefusal(body: String): Boolean {
 
 /**
  * The one wording both the live probe and the chat path use for a refusal that did not arrive from
- * the Gemini API layer. It reports only what such a body proves and refuses both conclusions it
- * cannot support, so an edge page can never be shown as "the key was refused" or as a sanction.
+ * the Gemini API layer. B-42 — it no longer ends at what could not be concluded. The measured case
+ * behind that row was Google's edge answering 403 for this IP while the owner's own tunnel was
+ * down, and a user handed "the reason cannot be determined" is handed nothing to do; raising the
+ * tunnel is what the same measurement showed to work. So the sentence names what was seen and the
+ * one action it supports, and still refuses the three conclusions such a body cannot prove: an
+ * open route, a refused key, a regional block.
+ *
+ * The wording is carried as codepoints, sliced off `docs/ISSUES.md` row B-42 rather than retyped,
+ * so a test compares codepoints and not a shape on a screen.
  */
 fun geminiRefusalOutsideApiLayerFa(code: Int, detail: String): String =
-    "کد $code با بدنه‌ای که خطای JSONِ خودِ API جِمینا نیست ($detail)؛ این پاسخ از لایهٔ API " +
-        "جِمینا نرسیده است، پس دلیل آن را نمی‌توان تعیین کرد و نه تحریم منطقه‌ای و نه رد کلید ادعا " +
-        "می‌شود. اتصال به گوگل اثبات نشده است."
+    "\u06a9\u062f $code \u0628\u0627 \u0628\u062f\u0646\u0647\u200c\u0627\u06cc \u06a9\u0647 \u062e\u0637\u0627\u06cc JSON\u0650 \u062e\u0648\u062f\u0650 API \u062c\u0650\u0645\u06cc\u0646\u0627 \u0646\u06cc\u0633\u062a ($detail)\u061b \u0627\u06cc\u0646 \u067e\u0627\u0633\u062e \u0627\u0632 \u0644\u0627\u06cc\u0647\u0654 API \u062c\u0650\u0645\u06cc\u0646\u0627 " +
+        "\u0646\u0631\u0633\u06cc\u062f\u0647 \u0627\u0633\u062a\u060c \u0633\u0631\u0648\u0631\u0650 \u06af\u0648\u06af\u0644 \u0627\u06cc\u0646 \u0646\u0634\u0627\u0646\u06cc\u0650 IP \u0631\u0627 \u0646\u0645\u06cc\u200c\u067e\u0630\u06cc\u0631\u062f \u2014 \u062a\u0648\u0646\u0644/\u0641\u06cc\u0644\u062a\u0631\u0634\u06a9\u0646 \u062e\u0648\u062f \u0631\u0627 \u0631\u0648\u0634\u0646 \u06a9\u0646. \u0627\u062a\u0635\u0627\u0644 \u0628\u0647 \u06af\u0648\u06af\u0644 " +
+        "\u0627\u062b\u0628\u0627\u062a \u0646\u0634\u062f\u0647 \u0627\u0633\u062a."
 
 /**
  * A-1 گام ۲ — the raw witnesses printed next to the verdict, so the screen shows what was measured
