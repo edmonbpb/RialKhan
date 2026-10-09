@@ -325,15 +325,20 @@ private fun RowScope.Hairline(color: Color) {
 /**
  * TEST_PLAN.md §3.1 asks for "everything, no limits" — this says what genuinely still needs a
  * Google session, so the guest promise is not overstated either.
+ *
+ * B-39 — the promise used to say «no data goes to Google», and the handset said otherwise: with no
+ * offline Persian package the sheet's audio is transcribed by Google's **online** recogniser
+ * (`docs/reports/raw/qa-48-device-second-pass.txt`: `NetworkSpeechRecognizer: Online recognizer -
+ * start listening`, next to `Failed to get language pack of required locale: error 12`). So the door
+ * now names where the voice goes, in the one place a person reads before they ever reach the
+ * microphone, instead of contradicting what `logcat` shows after the fact.
  */
 @Composable
 private fun GuestScopeNote() {
     val palette = LocalThemeColors.current
     SectionCard(title = "تفاوت دو مسیر") {
         Text(
-            text = "حالت مهمان هیچ بخشی را نمی‌بندد و هیچ داده‌ای به گوگل فرستاده نمی‌شود. " +
-                "بارگذاری در گوگل درایو تنها چیزی است که به نشست گوگل نیاز دارد؛ تا درِ گوگل " +
-                "پیکربندی نشده، همان پشتیبان را با «ساخت فایل پشتیبان» در تنظیمات می‌گیرید.",
+            text = guestScopeNoteFa(GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED),
             fontSize = fs(12),
             color = palette.onSurfaceVariant,
             lineHeight = fs(19),
@@ -342,6 +347,45 @@ private fun GuestScopeNote() {
         )
     }
 }
+
+/**
+ * B-39 — the guest promise, built from the one state that decides whether a voice sample leaves the
+ * phone. Kept as a function of that state rather than as a literal in the composable, so the wording
+ * the door shows is the wording a JVM test can read, and so the voice lane can hand it the real state
+ * when it starts reporting which recogniser answered.
+ *
+ * The offline branch does not claim the audio stayed home either: choosing between the engines is the
+ * platform recognition service's decision, not this app's (`util/SpeechHelper.kt:215` hands an intent
+ * to that service), so what the door may promise is only what it can see.
+ */
+internal fun guestScopeNoteFa(offlineSpeechPackageInstalled: Boolean): String =
+    GUEST_SCOPE_LEAD_FA +
+        (if (offlineSpeechPackageInstalled) GUEST_VOICE_OFFLINE_FA else GUEST_VOICE_ONLINE_FA) +
+        GUEST_DRIVE_NEEDS_SESSION_FA
+
+/**
+ * B-39 — whether an offline speech package is on this device, as far as this app can know it.
+ *
+ * Measured: nothing in `app/src/main/java` asks the platform about a language pack (no
+ * `ModelInstallStatus`, no `com.google.android.as` / `speechservices` offline query), and
+ * `SpeechHelper.kt:180` asks only `SpeechRecognizer.isRecognitionAvailable`, which the online
+ * recogniser satisfies too. An app that cannot check must not assume the quiet case, so the door
+ * says the audio goes out. When the speech lane starts reporting the engine it actually got, this is
+ * the value to replace — and the line to keep honest is [guestScopeNoteFa]'s offline branch.
+ */
+private const val GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED = false
+
+private const val GUEST_SCOPE_LEAD_FA = "حالت مهمان هیچ بخشی را نمی‌بندد. "
+private const val GUEST_VOICE_ONLINE_FA =
+    "میکروفون صدای شما را از راهِ اینترنت به سرویسِ تشخیص گفتارِ گوگل می‌فرستد " +
+        "(Google online speech recognition / fa-IR). "
+
+private const val GUEST_VOICE_OFFLINE_FA =
+    "میکروفون با بستهٔ آفلاینِ روی همین دستگاه کار می‌کند؛ همان سرویسِ سیستم تصمیم می‌گیرد " +
+        "کدام موتورِ تشخیص گفتار کار کند (offline speech package / fa-IR). "
+private const val GUEST_DRIVE_NEEDS_SESSION_FA =
+    "بارگذاری در گوگل درایو تنها چیزی است که به نشست گوگل نیاز دارد؛ تا درِ گوگل " +
+        "پیکربندی نشده، همان پشتیبان را با «ساخت فایل پشتیبان» در تنظیمات می‌گیرید."
 
 private fun GoogleIdentityOutcome.toneFa(): NoticeTone = when (this) {
     GoogleIdentityOutcome.NotConfigured -> NoticeTone.Warn

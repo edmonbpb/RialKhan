@@ -1,9 +1,11 @@
 package com.rialkhan.app.auth
 
 import com.rialkhan.app.data.network.GeminiResult
+import com.rialkhan.app.ui.screens.guestScopeNoteFa
 import com.rialkhan.app.ui.viewmodel.chatRowsToPersistFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -156,6 +158,59 @@ class HonestLoginCopyTest {
     }
 
     // ================================================================
+    // B-39 - the guest door has to say where the voice goes.
+    // ================================================================
+
+    @Test
+    fun theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown() {
+        // The state the app can actually see: it never installs and never checks an offline Persian
+        // speech package, and the handset measured the system service answering with
+        // "Failed to get language pack of required locale: error 12" and then going online. So the door
+        // the person reads before the microphone may open must name the destination, not hint at it.
+        val note = guestScopeNoteFa(offlineSpeechPackageInstalled = false)
+
+        assertTrue("the door stopped saying where the audio goes: $note", note.contains(ONLINE_DESTINATION_TAG))
+        assertTrue("the locale the recogniser was asked in vanished: $note", note.contains(LOCALE_TAG))
+        assertTrue("the sentence a person reads must stay Persian: $note", note.hasPersianLetters())
+    }
+
+    @Test
+    fun theGuestDoorNoLongerPromisesThatNothingGoesToGoogle() {
+        // "no data of any kind is sent to Google" - the words that were measured false, rebuilt here as
+        // codepoints so the guard cannot pass by matching a mangled copy of the shape.
+        for (offlinePackage in listOf(false, true)) {
+            val note = guestScopeNoteFa(offlineSpeechPackageInstalled = offlinePackage)
+            assertFalse(
+                "the blanket promise is back, on the branch where offlinePackage=$offlinePackage",
+                note.contains(NO_DATA_TO_GOOGLE_CLAIM),
+            )
+        }
+    }
+
+    @Test
+    fun theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt() {
+        // Both branches say something about the voice lane; neither is the old blanket claim, and the
+        // offline one may not repeat the online destination it is denying.
+        val online = guestScopeNoteFa(offlineSpeechPackageInstalled = false)
+        val offline = guestScopeNoteFa(offlineSpeechPackageInstalled = true)
+
+        assertNotEquals("the promise is one fixed sentence, so it cannot depend on the state", online, offline)
+        assertFalse("the offline branch still sends the audio to Google's online engine: $offline", offline.contains(ONLINE_DESTINATION_TAG))
+        assertTrue("the offline branch says nothing about the voice lane: $offline", offline.contains(OFFLINE_ENGINE_TAG))
+        assertTrue("the offline branch forgot the locale it speaks: $offline", offline.contains(LOCALE_TAG))
+    }
+
+    @Test
+    fun theDoorStillSaysGuestModeClosesNothingAndNamesTheOneLimit() {
+        // The true halves of the old promise survived the correction: everything opens, and only Drive
+        // backup needs a Google session. Losing either would trade one dishonest line for another.
+        val note = guestScopeNoteFa(offlineSpeechPackageInstalled = false)
+
+        assertTrue("the door no longer says guest mode opens everything: $note", note.contains(GUEST_OPENS_EVERYTHING))
+        assertTrue("the local backup route is gone from the promise: $note", note.contains(LOCAL_BACKUP_BUTTON))
+    }
+
+    // ================================================================
     // helpers
     // ================================================================
 
@@ -167,6 +222,39 @@ class HonestLoginCopyTest {
         !contains('<') && !contains('>') && !contains("&lt;") && !contains("&gt;")
 
     private companion object {
+        /** The words the door must say out loud while no offline engine is known to exist. */
+        const val ONLINE_DESTINATION_TAG = "Google online speech recognition"
+
+        /** What the other branch says instead, so the two cannot silently become one sentence. */
+        const val OFFLINE_ENGINE_TAG = "offline speech package"
+
+        /** The locale the recogniser was asked in, from `SpeechHelper.PersianTag`. */
+        const val LOCALE_TAG = "fa-IR"
+
+        /** "no data of any kind is sent to Google." - the measured-false promise, as codepoints. */
+        val NO_DATA_TO_GOOGLE_CLAIM = faText(
+            0x0647, 0x06CC, 0x0686, 0x0020, 0x062F, 0x0627, 0x062F, 0x0647,
+            0x200C, 0x0627, 0x06CC, 0x0020, 0x0628, 0x0647, 0x0020, 0x06AF,
+            0x0648, 0x06AF, 0x0644, 0x0020, 0x0641, 0x0631, 0x0633, 0x062A,
+            0x0627, 0x062F, 0x0647, 0x0020, 0x0646, 0x0645, 0x06CC, 0x200C,
+            0x0634, 0x0648, 0x062F, 0x002E,
+        )
+
+        /** "guest mode closes no part at all" - the true half of the old promise, as codepoints. */
+        val GUEST_OPENS_EVERYTHING = faText(
+            0x062D, 0x0627, 0x0644, 0x062A, 0x0020, 0x0645, 0x0647, 0x0645,
+            0x0627, 0x0646, 0x0020, 0x0647, 0x06CC, 0x0686, 0x0020, 0x0628,
+            0x062E, 0x0634, 0x06CC, 0x0020, 0x0631, 0x0627, 0x0020, 0x0646,
+            0x0645, 0x06CC, 0x200C, 0x0628, 0x0646, 0x062F, 0x062F,
+        )
+
+        /** The name of the one button that buys a local backup, quoted inside the promise. */
+        val LOCAL_BACKUP_BUTTON = faText(
+            0x0633, 0x0627, 0x062E, 0x062A, 0x0020, 0x0641, 0x0627, 0x06CC,
+            0x0644, 0x0020, 0x067E, 0x0634, 0x062A, 0x06CC, 0x0628, 0x0627,
+            0x0646,
+        )
+
         /** The URL Google refused, straight out of the measured page. */
         const val REFUSED_PATH = "/identitytoolkit/v3/relyingparty/verifyAssertion"
 
@@ -177,12 +265,10 @@ class HonestLoginCopyTest {
          * nashenakhte, "an unknown error", U+062E U+0637 U+0627 U+06CC ... ). Written as numbers so one
          * dropped letter cannot pass the guard.
          */
-        val DOOR_LABEL_FOR_NO_TEXT = buildString {
-            intArrayOf(
-                0x062E, 0x0637, 0x0627, 0x06CC, 0x0020,
-                0x0646, 0x0627, 0x0634, 0x0646, 0x0627, 0x062E, 0x062A, 0x0647,
-            ).forEach { append(it.toChar()) }
-        }
+        val DOOR_LABEL_FOR_NO_TEXT = faText(
+            0x062E, 0x0637, 0x0627, 0x06CC, 0x0020,
+            0x0646, 0x0627, 0x0634, 0x0646, 0x0627, 0x062E, 0x062A, 0x0647,
+        )
 
         const val PERSIAN_BEGIN = 0x0600
         const val PERSIAN_END = 0x06FF
@@ -211,3 +297,9 @@ class HonestLoginCopyTest {
         }
     }
 }
+
+/**
+ * Persian rebuilt from codepoints, so this file stays pure ASCII and a guard cannot pass on a mangled
+ * shape of a sentence. Top-level because the constants above live in the companion object.
+ */
+private fun faText(vararg codepoints: Int): String = String(codepoints.map { it.toChar() }.toCharArray())
