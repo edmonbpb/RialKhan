@@ -29,6 +29,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import android.app.Activity
 import android.content.IntentSender
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -677,6 +678,7 @@ private fun VoiceSheetRow(
 @Composable
 private fun BackupTab(viewModel: MainViewModel) {
     val palette = LocalThemeColors.current
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val outcome by viewModel.backupOutcome.collectAsStateWithLifecycle()
     val busy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     // The address the live Google session holds, or null. Read rather than picked: the platform
@@ -738,6 +740,29 @@ private fun BackupTab(viewModel: MainViewModel) {
             "سقفِ عکس‌ها ۶۰ مگابایت یا ۸۰۰ فیش است؛ وقتی پر شود عکسِ فیش‌های قدیمی‌تر پاک می‌شود و " +
             "خودِ مبلغ و متن در تاریخچه می‌ماند.",
     ) {
+        // B-53 -- the owner asked for a Drive backup that fires on a change instead of on a press.
+        // Off is the default, and off is what an install that never asked for this gets: the app
+        // cannot push without a press unless this line has been switched on by a person.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "پشتیبان خودکار",
+                fontSize = fs(14),
+                color = palette.onSurface,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Switch(
+                checked = prefs.autoDriveBackupEnabled,
+                onCheckedChange = { viewModel.setAutoDriveBackupEnabled(it) },
+            )
+        }
+        Text(
+            text = "هر ۳۰ ثانیه یک بار، فقط اگر داده‌ای تغییر کرده باشد",
+            fontSize = fs(11),
+            color = palette.onSurfaceVariant,
+        )
         NoticeBanner(
             text = driveAccountLabelFa(driveAccount),
             // Idle and not Ok: a live address says who a backup belongs to, it does not say a

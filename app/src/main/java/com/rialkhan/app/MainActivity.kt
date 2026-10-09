@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,14 @@ class MainActivity : ComponentActivity() {
 fun RialKhanMainApp(viewModel: MainViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val accessState by viewModel.accessState.collectAsStateWithLifecycle()
+    // B-53 -- the automatic Drive lane is a `WhileSubscribed` flow on purpose: it runs exactly while
+    // this composition is alive and stops when the app leaves the foreground, which is the only
+    // lifecycle reach this screen has without adding a scheduling dependency. Without a collector
+    // here the tick never runs at all and the switch in the backup tab would be a control that does
+    // nothing -- so the subscription lives at app scope, not inside one tab.
+    LaunchedEffect(Unit) {
+        viewModel.autoBackupTick.collect { }
+    }
     val palette = LocalThemeColors.current
     var logoutRequested by remember { mutableStateOf(false) }
 
