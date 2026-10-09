@@ -35,6 +35,13 @@ import org.junit.Test
  *
  * No Android, no Room, no socket and no Robolectric: [backupFingerprintOf] is a function over three
  * row lists, which is exactly why the feature has a testable core at all.
+ *
+ * The same file then holds the lane's other two decisions — [autoBackupBlockFor]'s gates and
+ * [autoBackupFollowUpFor]'s reading of one cloud answer — both called directly here, plus
+ * [cloudCopyIsNewerThanMyLastPush], which is what stops this handset overwriting a backup a second
+ * handset made. Only the tick itself needs a handset, and the three structural cases at the bottom
+ * are the promises a JVM test cannot reach by calling: that the automatic route never writes the
+ * surfaces a press owns.
  */
 class AutoBackupChangedOnlyGuardTest {
 
