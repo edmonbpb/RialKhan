@@ -20,6 +20,11 @@ package com.rialkhan.app.ui.components
  *
  * Nothing here claims a device-specific figure: min/max zoom and min/max exposure index are read at
  * runtime from the bound camera and passed in.
+ *
+ * B-55 - the frame's own geometry lives at the bottom of this file for the same reason: whether a
+ * guide rectangle fits inside a measured box is arithmetic, and the arithmetic is what was wrong. It
+ * is a `CameraRange.kt` neighbour of the clamps rather than a Compose expression so that a bare JVM
+ * can judge it; the composable only hands the box over and draws what comes back.
  */
 
 /**
@@ -153,3 +158,97 @@ fun formatZoomRatio(linearZoom: Float, digits: Int = 1): String {
 
 /** The default size of one zoom button press, used when a caller passes a step that cannot work. */
 const val DEFAULT_ZOOM_STEP: Float = 0.2f
+
+// ---- B-55: the guide and the frame it has to fit inside --------------------------------------
+
+/**
+ * B-55 - the framing guide's own shape, kept as the ratio of the rectangle the guide has always
+ * drawn (250 x 190). Only the ratio survives; the two absolute figures are what overflowed.
+ */
+const val FRAMING_GUIDE_ASPECT: Float = 1.3158f
+
+/**
+ * B-55 - the share of the picture box the guide may take. Below 1.0 on purpose: the notice strip is
+ * drawn at the top of the same box, and a guide that reaches the edge is a guide under a banner.
+ */
+const val FRAMING_GUIDE_MARGIN: Float = 0.8f
+
+/** The control block's rows, and the one figure each row demands from the frame. */
+const val CAMERA_CONTROL_ROWS: Int = 3
+
+/** The shortest line a control row may take. Mirrors `MinTouchTarget` in `theme/Dimens.kt`. */
+const val CAMERA_CONTROL_TARGET_DP: Float = 48f
+
+/** `Space.Small`, both between the control rows and between the picture and the block. Mirrors `Dimens.kt`. */
+const val CAMERA_CONTROL_GAP_DP: Float = 8f
+
+/**
+ * B-55 - the shortest viewfinder a receipt can still be lined up in. The old frame left the picture
+ * about 132dp tall, because nothing in the pinned height reserved room for the 160dp control block
+ * that is stacked under the picture.
+ */
+const val CAMERA_VIEWFINDER_FLOOR_DP: Float = 250f
+
+/** One side pair of the framing guide, in dp. */
+data class CameraGuideSize(val width: Float, val height: Float)
+
+/**
+ * B-55 - the largest guide of shape [guideAspect] that still sits inside a box of
+ * [boxWidth] x [boxHeight] dp, taking [margin] of that box.
+ *
+ * This is the whole answer to the row: the guide used to be a fixed `.size(width = 250.dp, height =
+ * 190.dp)` drawn on a picture that the control block had shrunk to about 132dp, so the guide reached
+ * past the live image and the controls landed on it. Measuring the guide from the box means the
+ * rectangle cannot be bigger than the picture on either axis, whatever height the box ends up with -
+ * including the smaller boxes a `weight(1f)` hands back when a row grows at a large font scale.
+ *
+ * Both inputs are made usable here rather than trusted: a box that is not a number (an infinite
+ * height, which a scroll parent can give a `Box` that was never measured) yields a zero guide, which
+ * draws nothing. A silent zero is the honest failure; a rectangle off the screen is the defect again.
+ */
+fun framingGuideSize(
+    boxWidth: Float,
+    boxHeight: Float,
+    guideAspect: Float = FRAMING_GUIDE_ASPECT,
+    margin: Float = FRAMING_GUIDE_MARGIN,
+): CameraGuideSize {
+    val width = if (isUsableZoom(boxWidth)) boxWidth.coerceAtLeast(0f) else 0f
+    val height = if (isUsableZoom(boxHeight)) boxHeight.coerceAtLeast(0f) else 0f
+    val share = if (isUsableZoom(margin)) margin.coerceIn(0f, 1f) else 1f
+    val aspect =
+        if (isUsableZoom(guideAspect) && guideAspect > 0f) guideAspect else FRAMING_GUIDE_ASPECT
+    val roomW = width * share
+    val roomH = height * share
+    // Fit on both axes: whichever end binds first decides the other, so no axis can pass its box.
+    val guideWidth = minOf(roomW, roomH * aspect)
+    val guideHeight = if (guideWidth <= 0f) 0f else guideWidth / aspect
+    return CameraGuideSize(width = guideWidth, height = guideHeight.coerceAtMost(roomH))
+}
+
+/**
+ * B-55 - the height the block under the picture needs: [rows] targets of [target] dp with [gap]
+ * between each pair. The gaps are `rows - 1` because `Arrangement.spacedBy` puts none before the
+ * first row; counting [rows] of them makes the frame taller than the block it is reserving room for.
+ */
+fun cameraControlRowHeightDp(
+    rows: Int = CAMERA_CONTROL_ROWS,
+    target: Float = CAMERA_CONTROL_TARGET_DP,
+    gap: Float = CAMERA_CONTROL_GAP_DP,
+): Float {
+    val count = rows.coerceAtLeast(1)
+    return count * target + (count - 1) * gap.coerceAtLeast(0f)
+}
+
+/**
+ * B-55 - the height the camera component as a whole has to be given, so that a viewfinder of at least
+ * [viewfinder] dp survives *next to* the control block instead of being eaten by it. This is the
+ * number `ScanScreen` must pass; the old pinned `300.dp` was smaller than floor + block + gap, which
+ * is exactly how the guide came to overflow.
+ */
+fun receiptCameraFrameHeightDp(
+    viewfinder: Float = CAMERA_VIEWFINDER_FLOOR_DP,
+    rows: Int = CAMERA_CONTROL_ROWS,
+    target: Float = CAMERA_CONTROL_TARGET_DP,
+    gap: Float = CAMERA_CONTROL_GAP_DP,
+    frameGap: Float = CAMERA_CONTROL_GAP_DP,
+): Float = viewfinder.coerceAtLeast(0f) + frameGap.coerceAtLeast(0f) + cameraControlRowHeightDp(rows, target, gap)

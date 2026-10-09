@@ -85,6 +85,7 @@ import com.rialkhan.app.ui.components.NoticeBanner
 import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.PersianAmountCard
 import com.rialkhan.app.ui.components.SectionCard
+import com.rialkhan.app.ui.components.receiptCameraFrameHeightDp
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
@@ -336,7 +337,12 @@ fun ScanScreen(
                     onCaptured = { bitmap -> readFrame(bitmap, rotationDegrees = 0) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp),
+                        // B-55 — this used to be pinned at a flat 300 of height. The component is the
+                        // picture *plus* a control block of three 48dp rows with 8dp between them, so
+                        // that pin left the viewfinder about 132dp and the framing guide stuck out of
+                        // it. The figure now comes from the same arithmetic the rows use: a 250dp
+                        // viewfinder floor, the block, and the gap between the two = 418dp.
+                        .height(receiptCameraFrameHeightDp().dp),
                 )
 
                 Spacer(modifier = Modifier.height(Space.Large))

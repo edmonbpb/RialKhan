@@ -1,6 +1,12 @@
 package com.rialkhan.app
 
+import com.rialkhan.app.ui.components.CAMERA_CONTROL_GAP_DP
+import com.rialkhan.app.ui.components.CAMERA_CONTROL_ROWS
+import com.rialkhan.app.ui.components.CAMERA_CONTROL_TARGET_DP
+import com.rialkhan.app.ui.components.CAMERA_VIEWFINDER_FLOOR_DP
 import com.rialkhan.app.ui.components.CameraZoomWindow
+import com.rialkhan.app.ui.components.FRAMING_GUIDE_ASPECT
+import com.rialkhan.app.ui.components.cameraControlRowHeightDp
 import com.rialkhan.app.ui.components.cameraExposureWindow
 import com.rialkhan.app.ui.components.cameraZoomWindow
 import com.rialkhan.app.ui.components.clampExposureIndex
@@ -8,8 +14,10 @@ import com.rialkhan.app.ui.components.clampLinearZoom
 import com.rialkhan.app.ui.components.exposureFractionFromIndex
 import com.rialkhan.app.ui.components.exposureIndexFromFraction
 import com.rialkhan.app.ui.components.formatZoomRatio
+import com.rialkhan.app.ui.components.framingGuideSize
 import com.rialkhan.app.ui.components.pinchZoomIncrement
 import com.rialkhan.app.ui.components.pinchedLinearZoom
+import com.rialkhan.app.ui.components.receiptCameraFrameHeightDp
 import com.rialkhan.app.ui.components.steppedExposureIndex
 import com.rialkhan.app.ui.components.steppedLinearZoom
 import java.io.File
@@ -257,8 +265,204 @@ class CameraRangeTest {
         )
     }
 
-    // ---- B-47: the sensor follows real state, and the torch dies with the composable ------
+    // ---- B-55: the guide fits the picture, and the frame is tall enough for both -----------
+    //
+    // Which kind each of these is, stated because the row is exactly the kind of thing a
+    // source-text guard cannot see:
+    //   BEHAVIOUR (calls the pure geometry, no Compose, no device):
+    //     theFramingGuideIsNeverBiggerThanThePictureItIsDrawnOn
+    //     theGuideKeepsTheReceiptsOwnShapeInsideTheViewfinderTheFrameReserves
+    //     theCameraFrameIsTallEnoughForTheControlBlockUnderTheViewfinder
+    //   WIRING (reads production source; proves the call is wired, never that a rectangle fits):
+    //     theGuideIsSizedFromThePictureAndNotFromAFixedRectangle
+    //     theScreenGivesTheCameraTheHeightTheFrameArithmeticAsksFor
+    //     theFrameArithmeticUsesTheSameFiguresTheControlRowsActuallyDemand
+    // Whether the picture is *usable* on a real 1080x1920 screen — nothing here overlaps anything
+    // there — is not verifiable without the device press.
 
+    /**
+     * B-55 BEHAVIOUR. The complaint is a rectangle bigger than the box drawn on it, so the guard is
+     * the arithmetic over every box the layout can hand back - including the 132dp strip the old
+     * pinned frame left, and boxes that are not numbers at all.
+     */
+    @Test
+    fun theFramingGuideIsNeverBiggerThanThePictureItIsDrawnOn() {
+        val boxes = floatArrayOf(0f, 1f, 48f, 132f, 250f, 320f, 600f, -10f, Float.NaN, Float.POSITIVE_INFINITY)
+        val aspects = floatArrayOf(FRAMING_GUIDE_ASPECT, 1f, 0.5f, 3f, Float.NaN, -2f)
+        val margins = floatArrayOf(0f, 0.5f, 0.8f, 1f, 1.5f, Float.NaN)
+        // The rule `framingGuideSize` states for itself: a box that is not a number yields no guide,
+        // so the limit for those inputs is zero rather than the NaN the comparison would return.
+        fun limitOf(edge: Float): Float = if (edge.isNaN() || edge.isInfinite()) 0f else maxOf(edge, 0f)
+        for (w in boxes) {
+            for (h in boxes) {
+                for (aspect in aspects) {
+                    for (margin in margins) {
+                        val guide = framingGuideSize(w, h, aspect, margin)
+                        val limit = "guide $guide in a box of $w x $h at aspect $aspect margin $margin"
+                        assertFalse("$limit is NaN", guide.width.isNaN() || guide.height.isNaN())
+                        assertTrue("$limit is negative", guide.width >= 0f && guide.height >= 0f)
+                        assertTrue(
+                            "$limit overflows the picture width",
+                            guide.width <= limitOf(w) + 0.001f,
+                        )
+                        assertTrue(
+                            "$limit overflows the picture height",
+                            guide.height <= limitOf(h) + 0.001f,
+                        )
+                    }
+                }
+            }
+        }
+        // The exact defect the row was filed about: the old fixed guide does not fit the old box.
+        val oldBox = framingGuideSize(boxWidth = 320f, boxHeight = 132f)
+        assertTrue(
+            "the guide is still taller than the 132dp strip the pinned frame left: $oldBox",
+            oldBox.height <= 132f,
+        )
+    }
+
+    /**
+     * B-55 BEHAVIOUR. The fix must not be "shrink the guide until it fits": at the height the frame
+     * now reserves the guide is asked to be at least as big as the one that overflowed, in the
+     * receipt shape the guide has always had.
+     */
+    @Test
+    fun theGuideKeepsTheReceiptsOwnShapeInsideTheViewfinderTheFrameReserves() {
+        assertEquals(
+            "the guide is the rectangle the framing box has always drawn, 250 by 190, as a ratio",
+            250f / 190f,
+            FRAMING_GUIDE_ASPECT,
+            0.001f,
+        )
+        // 320dp wide is the scan tab's content width on a 360dp screen (Space.XL padding each side);
+        // 250dp is the viewfinder floor the new frame leaves after the control block.
+        val guide = framingGuideSize(boxWidth = 320f, boxHeight = 250f)
+        assertEquals("the guide stops at its share of the picture width", 256f, guide.width, 0.01f)
+        assertTrue("the guide leaves the picture's own height: $guide", guide.height <= 250f)
+        assertEquals(
+            "the guide is no longer the shape a receipt is lined up in",
+            guide.width / FRAMING_GUIDE_ASPECT,
+            guide.height,
+            0.01f,
+        )
+        assertTrue(
+            "the guide got smaller than the one that overflowed, so the frame did not really grow",
+            guide.height >= 190f,
+        )
+    }
+
+    /**
+     * B-55 BEHAVIOUR. 300dp was the whole defect: the control block alone is 160dp, so the picture
+     * was 132dp. The frame figure now has to be the floor plus the block plus the gap.
+     */
+    @Test
+    fun theCameraFrameIsTallEnoughForTheControlBlockUnderTheViewfinder() {
+        assertEquals(
+            "three rows of the minimum target with a gap between each pair",
+            160f,
+            cameraControlRowHeightDp(),
+            0.001f,
+        )
+        assertEquals(
+            "B-55: the frame is not floor + block + gap any more, so the picture is being eaten again",
+            418f,
+            receiptCameraFrameHeightDp(),
+            0.001f,
+        )
+        assertTrue(
+            "the frame is still smaller than the 300 it used to be pinned at",
+            receiptCameraFrameHeightDp() > 300f,
+        )
+        assertEquals(
+            "the picture that weight(1f) leaves is below the viewfinder floor",
+            CAMERA_VIEWFINDER_FLOOR_DP,
+            receiptCameraFrameHeightDp() - cameraControlRowHeightDp() - CAMERA_CONTROL_GAP_DP,
+            0.001f,
+        )
+    }
+
+    /**
+     * B-55 WIRING. The composable has to measure the box it is given. No amount of reading this file
+     * proves a rectangle fits - that is the guard above - but this is what stops the pure function
+     * being dead code and the fixed rectangle coming back.
+     */
+    @Test
+    fun theGuideIsSizedFromThePictureAndNotFromAFixedRectangle() {
+        val source = sourceOf(PREVIEW_SOURCE)
+        assertTrue(
+            "B-55: the framing guide is no longer measured from its box, so it can overflow the picture",
+            source.contains("framingGuideSize("),
+        )
+        assertTrue(
+            "the guide is drawn outside the measured box, so nothing constrains it any more",
+            source.contains("BoxWithConstraints"),
+        )
+        assertFalse(
+            "B-55: the fixed guide rectangle is back, and it is the rectangle that overflowed",
+            source.contains(FIXED_GUIDE_SIZE),
+        )
+        assertTrue(
+            "the guide's size no longer comes from the measurement, so where does it come from?",
+            source.contains(".size(width = guide.width.dp, height = guide.height.dp)"),
+        )
+    }
+
+    /**
+     * B-55 WIRING. The pinned height in the screen is what created the defect, so the call site is
+     * guarded as well as the arithmetic.
+     */
+    @Test
+    fun theScreenGivesTheCameraTheHeightTheFrameArithmeticAsksFor() {
+        val source = sourceOf(SCAN_SOURCE)
+        val call = source.indexOf(PREVIEW_CALL)
+        if (call < 0) fail("no $PREVIEW_CALL call in ScanScreen.kt")
+        // The call spreads over more than 1500 characters of state arguments and comments, so the
+        // window is sized for the real call rather than for the tightest one that could be written.
+        val window = source.substring(call, minOf(source.length, call + 2200))
+        assertTrue(
+            "B-55: the camera is pinned to a flat height again, so the control block eats the picture",
+            window.contains("receiptCameraFrameHeightDp("),
+        )
+        assertFalse(
+            "the frame is pinned to a number again: the arithmetic is the only place 300 belongs",
+            window.contains(PINNED_FRAME_HEIGHT),
+        )
+    }
+
+    /**
+     * B-55 WIRING. The frame arithmetic is only true while it mirrors what the rows really demand.
+     * Change the theme figure and this goes red on its own - it is the drift guard, not the geometry
+     * guard.
+     */
+    @Test
+    fun theFrameArithmeticUsesTheSameFiguresTheControlRowsActuallyDemand() {
+        val dimens = sourceOf("app/src/main/java/com/rialkhan/app/ui/theme/Dimens.kt")
+        assertEquals(
+            "MinTouchTarget is no longer the figure the frame arithmetic reserves per control row",
+            CAMERA_CONTROL_TARGET_DP,
+            dpFigure(dimens, "MinTouchTarget"),
+            0.001f,
+        )
+        assertEquals(
+            "Space.Small is no longer the gap the frame arithmetic counts between the rows",
+            CAMERA_CONTROL_GAP_DP,
+            dpFigure(dimens, "Small"),
+            0.001f,
+        )
+        val preview = sourceOf(PREVIEW_SOURCE)
+        val definition = preview.indexOf(CAMERA_CONTROL_ROW_DEF)
+        if (definition < 0) fail("no $CAMERA_CONTROL_ROW_DEF in ReceiptCameraPreview.kt")
+        val rest = preview.substring(definition + CAMERA_CONTROL_ROW_DEF.length)
+        val next = rest.indexOf("\n@Composable\n")
+        val body = if (next < 0) rest else rest.substring(0, next)
+        assertEquals(
+            "the control block stopped being the number of rows the frame arithmetic reserves for",
+            CAMERA_CONTROL_ROWS,
+            Regex("\\bRow\\(").findAll(body).count(),
+        )
+    }
+
+    // ---- B-47: the sensor follows real state, and the torch dies with the composable ------
     /** `active = true` as a constant is the defect itself: it binds for the whole life of the tab. */
     @Test
     fun theScreenDoesNotHardCodeTheCameraAsAlwaysActive() {
@@ -373,6 +577,21 @@ class CameraRangeTest {
         const val PREVIEW_CALL = "ReceiptCameraPreview("
         const val DISPOSE_MARKER = "onDispose"
         const val TORCH_OFF = "enableTorch(false)"
+
+        // B-55 - the two shapes that made the guide overflow, pinned as text so putting either back
+        // reddens a guard instead of being a code review finding.
+        const val PREVIEW_SOURCE = "app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt"
+        const val SCAN_SOURCE = "app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt"
+        const val FIXED_GUIDE_SIZE = ".size(width = 250.dp, height = 190.dp)"
+        const val PINNED_FRAME_HEIGHT = ".height(300.dp)"
+        const val CAMERA_CONTROL_ROW_DEF = "private fun CameraControlRow("
+        /** The dp figure [name] is given in [source]; a name that is not a dp line is a failed guard. */
+        fun dpFigure(source: String, name: String): Float {
+            val figure = Regex("""val\s+${Regex.escape(name)}\s*(?::\s*Dp)?\s*=\s*([\d.]+)\s*\.dp""")
+                .find(source)
+                ?: throw AssertionError("no dp figure named $name in the source read")
+            return figure.groupValues[1].toFloat()
+        }
         val ACTIVE_ARGUMENT = Regex("""active\s*=\s*([A-Za-z_][A-Za-z0-9_.()]*)""")
         val PERSIAN_SCRIPT = Regex("[\\u0600-\\u06FF]")
     }

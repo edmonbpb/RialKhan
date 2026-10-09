@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,6 +71,7 @@ import com.rialkhan.app.ui.components.clampExposureIndex
 import com.rialkhan.app.ui.components.exposureFractionFromIndex
 import com.rialkhan.app.ui.components.exposureIndexFromFraction
 import com.rialkhan.app.ui.components.formatZoomRatio
+import com.rialkhan.app.ui.components.framingGuideSize
 import com.rialkhan.app.ui.components.pinchedLinearZoom
 import com.rialkhan.app.ui.components.steppedLinearZoom
 import com.rialkhan.app.ui.theme.LocalThemeColors
@@ -106,6 +108,11 @@ import kotlinx.coroutines.withContext
  * B-48 - zoom (two buttons plus a two-finger pinch) and manual exposure, both taken from the range
  * the bound camera itself publishes. The arithmetic lives in the pure `CameraRange.kt` so it can be
  * judged on a bare JVM; nothing here computes a clamp of its own.
+ * B-55 - the height the caller gives this component is not free. The control block is three rows of
+ * [MinTouchTarget] with [Space.Small] between them, and the picture gets only what is left by
+ * `weight(1f)`; a pinned height smaller than that block plus a viewfinder leaves the picture a strip.
+ * `ScanScreen` therefore passes `receiptCameraFrameHeightDp()` rather than a rounded guess, and the
+ * guide measures the box it landed in, so a short box shrinks the guide instead of overflowing it.
  */
 @Composable
 fun ReceiptCameraPreview(
@@ -231,12 +238,21 @@ fun ReceiptCameraPreview(
         ) {
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(width = 250.dp, height = 190.dp)
-                    .border(2.dp, palette.primary.copy(alpha = 0.85f), RoundedCornerShape(Radius.Medium)),
-            )
+            // B-55 - the guide is measured from the box it is drawn on, never from a fixed rectangle.
+            // It used to be a flat 250 by 190 while the control block under the picture had already
+            // shrunk this Box to about 132dp, so the guide reached past the live image and the
+            // controls sat on top of it - B-46 rebuilt by arithmetic instead of by an overlay.
+            // `framingGuideSize` cannot return a rectangle larger than the box it is given, so
+            // whatever height the box ends up with, the guide stays inside the picture.
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val guide = framingGuideSize(maxWidth.value, maxHeight.value)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = guide.width.dp, height = guide.height.dp)
+                        .border(2.dp, palette.primary.copy(alpha = 0.85f), RoundedCornerShape(Radius.Medium)),
+                )
+            }
 
             if (!granted) {
                 CameraNotice(
