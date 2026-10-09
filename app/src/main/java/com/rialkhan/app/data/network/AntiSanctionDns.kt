@@ -70,11 +70,17 @@ open class AntiSanctionDns(
             }
         }
 
-        // Returning Dns.SYSTEM here would hand the lookup back to the poisoned ISP resolver and
-        // silently undo the whole anti-sanction module, so the resolution fails honestly instead.
-        throw IOException(
-            "هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳): " + dnsIps.joinToString(", ")
-        )
+        // B-45 — Deliberately still no fallback to Dns.SYSTEM: that would hand the lookup back to the
+        // poisoned ISP resolver and silently undo this whole module. The row's other option (fall back
+        // AND say so on screen) was NOT taken in this wave on purpose — the disclosure lives in files
+        // this change does not own (AppNetworkManager.kt, ReceiptVisionScanner.kt,
+        // NetworkSettingsScreen.kt), and a fallback without that disclosure is exactly the silent
+        // substitution class the register has closed several times. What this line does own is the
+        // sentence, and it now says only what this class measured: port 53 stayed silent. The 2026-10-09
+        // measurement (docs/ISSUES.md B-45) had ICMP answering in 428 ms and 443 ms and TCP 443 to
+        // generativelanguage.googleapis.com open, so "the internet or the route to Google is down" was
+        // a false accusation, not a diagnosis.
+        throw IOException(dnsFailureMessage(dnsIps))
     }
 
     /**
@@ -146,6 +152,52 @@ open class AntiSanctionDns(
     companion object {
         /** SPEC.md §5 — the in-memory resolver cache expires after ten minutes. */
         const val CACHE_TTL_MS = 600_000L
+
+        /**
+         * B-45 — the only transport fact this class is allowed to assert: neither UDP nor TCP on port
+         * 53 answered for these servers. Kept verbatim from the pre-B-45 sentence, because it was
+         * already true; what was never true is what the caller used to conclude from it.
+         */
+        const val PORT_53_SILENT_DETAIL_FA = "هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳): "
+
+        /**
+         * B-45 — the headline for a DNS-only failure. It names the anti-sanction resolvers as the thing
+         * that stayed silent and says the internet and Google itself may well be healthy, which is what
+         * the 2026-10-09 measurement showed (port 53 filtered, TCP 443 open).
+         */
+        const val DNS_FAILURE_HEADLINE_FA = "سرورهای دی‌ان‌اسِ ضدتحریم پاسخ ندادند؛ اینترنت و خودِ گوگل ممکن است سالم باشند"
+
+        /** B-45 — the action the user can actually take; the settings banner labels its button with this. */
+        const val ROUTE_CHANGE_ACTION_FA = "روش عبور را عوض کن"
+
+        /**
+         * B-45 — the outage sentence this class used to cause by accident. Reachable only when the
+         * caller measured HTTPS as closed too; reused word for word from the banner in
+         * `ReceiptVisionScanner` so both files accuse the same thing, or nothing.
+         */
+        const val INTERNET_OUTAGE_CLAIM_FA = "اینترنت یا مسیر اتصال به گوگل در دسترس نیست"
+
+        /**
+         * B-45 — builds the failure sentence from the evidence the caller really has.
+         *
+         * DNS cannot observe the internet, so [port443Reachable] is the HTTPS half of the picture and
+         * only `false` — 443 measured closed — may announce an outage. `true` and `null` (open, or never
+         * probed) both stop at the port-53 fact: a resolver that did not answer is not proof that the
+         * route or Google is gone. The action names the resolver the user can switch to through
+         * [DnsMode.SYSTEM] itself, so the sentence and the settings list can never drift apart.
+         */
+        fun dnsFailureMessage(
+            unansweredServerIps: List<String>,
+            port443Reachable: Boolean? = null,
+        ): String {
+            val measured = PORT_53_SILENT_DETAIL_FA + unansweredServerIps.joinToString(", ")
+            return if (port443Reachable == false) {
+                "$INTERNET_OUTAGE_CLAIM_FA ($measured)"
+            } else {
+                "$DNS_FAILURE_HEADLINE_FA ($measured) — " +
+                    ROUTE_CHANGE_ACTION_FA + " (${DnsMode.SYSTEM.titleFa})"
+            }
+        }
 
         /** RFC 1035 4.2.2: a DNS-over-TCP message is its own payload behind a 2-byte length. */
         fun buildTcpFrame(queryBytes: ByteArray): ByteArray {

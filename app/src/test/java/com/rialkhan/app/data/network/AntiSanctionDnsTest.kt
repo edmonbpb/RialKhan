@@ -1,6 +1,7 @@
 package com.rialkhan.app.data.network
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -190,6 +191,140 @@ class AntiSanctionDnsTest {
 
         assertEquals(answer, dns.lookup("google.com"))
         assertEquals(listOf("UDP:1.1.1.1"), dns.attempts)
+    }
+
+    /**
+     * B-45 — the measured network of 2026-10-09, inside the LDPlayer Android 14 image: UDP and TCP on
+     * port 53 both timed out for the two Shecan resolvers, while ICMP to those same resolvers answered
+     * in 428 ms and 443 ms, TCP 443 to 172.217.116.4 (generativelanguage.googleapis.com) opened, and
+     * the live probe answered in 59 ms once the setting moved to the system default. The banner the
+     * user got accused the internet and Google, neither of which the measurement had touched.
+     *
+     * Every Persian literal below is a codepoint escape, so this file stays pure ASCII and an
+     * assertion states codepoints rather than a shape on screen (Write/Edit corrupt Persian silently;
+     * tools/rtl_integrity.py gates the result). Both directions are asserted: what must appear, and
+     * the known-bad claim that must not.
+     */
+    @Test
+    fun aPort53TimeoutWithPort443OpenNamesThePortAndNotTheInternet() {
+        val message = AntiSanctionDns.dnsFailureMessage(
+            unansweredServerIps = listOf("178.22.122.100", "185.51.200.2"),
+            port443Reachable = true,
+        )
+
+        assertTrue(
+            "the sentence must name the transport that actually failed, got: $message",
+            message.contains(PORT_53_TIMED_OUT_FA)
+        )
+        assertTrue(
+            "the sentence must say the anti-sanction resolvers are what stayed silent, got: $message",
+            message.contains(RESOLVERS_SILENT_HEADLINE_FA)
+        )
+        assertTrue(
+            "both silent servers must be listed, or the user has nothing to act on: $message",
+            message.contains("178.22.122.100") && message.contains("185.51.200.2")
+        )
+        assertTrue(
+            "the alternative the user can switch to must be named by its own settings label: $message",
+            message.contains(DnsMode.SYSTEM.titleFa)
+        )
+        assertFalse(
+            "a DNS-only failure with 443 open must never be reported as an internet outage: $message",
+            message.contains(INTERNET_OR_GOOGLE_UNAVAILABLE_FA)
+        )
+        assertFalse(
+            "the short internet-unavailability claim is equally unsupported: $message",
+            message.contains(INTERNET_UNAVAILABLE_FA)
+        )
+    }
+
+    /**
+     * B-45 — nobody probed HTTPS is not the same as HTTPS failed. This is the shape `lookup()` is in
+     * when it throws, so the default must be the honest one.
+     */
+    @Test
+    fun anUnmeasuredPort443IsStillNotAnInternetOutage() {
+        val message = AntiSanctionDns.dnsFailureMessage(listOf("178.22.122.100"))
+
+        assertFalse(
+            "an unmeasured route may not be claimed dead: $message",
+            message.contains(INTERNET_OR_GOOGLE_UNAVAILABLE_FA)
+        )
+        assertTrue(
+            "the port-53 fact is the only thing this class ever saw: $message",
+            message.contains(PORT_53_TIMED_OUT_FA)
+        )
+    }
+
+    /**
+     * B-45 — the gate is evidence, not a banned word: with 443 measured closed as well, the outage
+     * sentence is what the user should see, and the row's closing condition is satisfied.
+     */
+    @Test
+    fun theOutageClaimIsAllowedOnlyAfterPort443WasMeasuredClosed() {
+        val message = AntiSanctionDns.dnsFailureMessage(
+            unansweredServerIps = listOf("178.22.122.100", "185.51.200.2"),
+            port443Reachable = false,
+        )
+
+        assertTrue(
+            "with both 53 and 443 measured closed the outage is honest and must be said: $message",
+            message.contains(INTERNET_OR_GOOGLE_UNAVAILABLE_FA)
+        )
+        assertTrue(
+            "and it must still carry the port-53 evidence it is concluding from: $message",
+            message.contains(PORT_53_TIMED_OUT_FA)
+        )
+    }
+
+    /**
+     * B-45 — same thing through the real path, not just the builder: two silent resolvers must throw
+     * the port-53 sentence, and still must not reach the system resolver.
+     */
+    @Test
+    fun lookupWithTwoSilentResolversThrowsThePort53SentenceInsteadOfAnOutage() {
+        val dns = FakeTransportDns(
+            config = DnsConfig(mode = DnsMode.SHECAN),
+            udp = { throw SocketTimeoutException("udp 53 timeout") },
+            tcp = { throw SocketTimeoutException("tcp 53 timeout") }
+        )
+
+        val message = try {
+            dns.lookup("generativelanguage.googleapis.com")
+            fail("both resolvers stayed silent, so nothing may resolve")
+            ""
+        } catch (expected: IOException) {
+            expected.message ?: ""
+        }
+
+        assertTrue("the thrown sentence names port 53: $message", message.contains(PORT_53_TIMED_OUT_FA))
+        assertTrue(
+            "the thrown sentence keeps the anti-sanction framing, not a blame game: $message",
+            message.contains(RESOLVERS_SILENT_HEADLINE_FA)
+        )
+        assertFalse(
+            "the thrown sentence must not announce an internet outage: $message",
+            message.contains(INTERNET_OR_GOOGLE_UNAVAILABLE_FA)
+        )
+        assertEquals(
+            "a DNS-only failure still must not touch the system resolver",
+            listOf("UDP:178.22.122.100", "TCP:178.22.122.100", "UDP:185.51.200.2", "TCP:185.51.200.2"),
+            dns.attempts
+        )
+    }
+
+    private companion object {
+        /** 'UDP and TCP on port 53 ...' — the port-53 fact, taken from the pre-B-45 production sentence. */
+        const val PORT_53_TIMED_OUT_FA = "\u067e\u0648\u0631\u062a \u06f5\u06f3"
+
+        /** The register's own sentence for a resolvers-only failure, including the exoneration clause. */
+        const val RESOLVERS_SILENT_HEADLINE_FA = "\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u062f\u06cc\u200c\u0627\u0646\u200c\u0627\u0633\u0650 \u0636\u062f\u062a\u062d\u0631\u06cc\u0645 \u067e\u0627\u0633\u062e \u0646\u062f\u0627\u062f\u0646\u062f\u061b \u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u0648 \u062e\u0648\u062f\u0650 \u06af\u0648\u06af\u0644 \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u0633\u0627\u0644\u0645 \u0628\u0627\u0634\u0646\u062f"
+
+        /** The banner claim that was false on the measured network (ReceiptVisionScanner, NoConnectivity). */
+        const val INTERNET_OR_GOOGLE_UNAVAILABLE_FA = "\u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u06cc\u0627 \u0645\u0633\u06cc\u0631 \u0627\u062a\u0635\u0627\u0644 \u0628\u0647 \u06af\u0648\u06af\u0644 \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a"
+
+        /** The short form of the same false claim, as docs/ISSUES.md B-45 names it in its test column. */
+        const val INTERNET_UNAVAILABLE_FA = "\u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a"
     }
 
     /**
