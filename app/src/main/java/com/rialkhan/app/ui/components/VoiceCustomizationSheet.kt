@@ -1,5 +1,6 @@
 package com.rialkhan.app.ui.components
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,10 +42,15 @@ import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.util.ChimeOutcome
 import com.rialkhan.app.util.ChimePlayer
+import com.rialkhan.app.util.OpenTtsSettingsLabelFa
 import com.rialkhan.app.util.SpeechHelper
+import com.rialkhan.app.util.TtsSettingsAction
+import com.rialkhan.app.util.TtsSettingsPageFailedFa
+import com.rialkhan.app.util.VoiceSettingsAction
 import com.rialkhan.app.util.chimeOutcomeMessageFa
 import com.rialkhan.app.util.voiceAvailabilityMessage
 import com.rialkhan.app.util.voiceReadingPossible
+import com.rialkhan.app.util.voiceSettingsAction
 import java.util.Locale
 
 /** PRD.md §4.4 — the amount the «خوانش نمونه» button speaks when the caller supplies no text. */
@@ -94,6 +101,11 @@ fun VoiceCustomizationSheet(
     val chimeOutcome by ChimePlayer.lastAttempt.collectAsStateWithLifecycle()
     val chimeNotice = chimeOutcomeMessageFa(chimeOutcome)
 
+    // B-53 — the banner below tells the user to load the Persian voice in the engine's settings; this
+    // is the way out of that sentence. The control lives here, in the sheet that shows the advice,
+    // because an instruction the app never gives a route for is the dead end the register filed.
+    val context = LocalContext.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
@@ -103,6 +115,9 @@ fun VoiceCustomizationSheet(
     ) {
         var pitchValue by remember(pitch) { mutableStateOf(pitch) }
         var rateValue by remember(rate) { mutableStateOf(rate) }
+        // B-53 — set only by a press that found no such page on this ROM, so the banner below can
+        // never claim a jump the user did not ask for.
+        var settingsJumpFailure by remember { mutableStateOf<String?>(null) }
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
@@ -200,6 +215,46 @@ fun VoiceCustomizationSheet(
                             NoticeTone.Blocked
                         },
                     )
+                }
+
+                // B-53 — the way out of the sentence directly above, offered only for a state
+                // [voiceSettingsAction] calls fixable: an engine still coming up has nothing to
+                // install, and a control for it would be noise beside five real ones.
+                if (voiceSettingsAction(availability) == VoiceSettingsAction.OpenTtsSettings) {
+                    OutlinedButton(
+                        onClick = {
+                            // B-53 — a ROM with no such page has to say so on screen: a control that
+                            // does nothing is worse than the text it replaced. `Exception`, not
+                            // `Throwable`, so a genuine `Error` still reaches logcat (B-36's rule), and
+                            // the platform's own message stays out of the Persian banner (B-43's rule).
+                            settingsJumpFailure = null
+                            try {
+                                context.startActivity(Intent(TtsSettingsAction))
+                            } catch (error: Exception) {
+                                settingsJumpFailure = TtsSettingsPageFailedFa
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTarget),
+                        shape = RoundedCornerShape(Radius.Medium),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
+                        border = BorderStroke(1.dp, palette.outline),
+                    ) {
+                        Text(
+                            text = OpenTtsSettingsLabelFa,
+                            fontSize = fs(14),
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Space.Micro),
+                        )
+                    }
+
+                    settingsJumpFailure?.let { reason ->
+                        NoticeBanner(text = reason, tone = NoticeTone.Blocked)
+                    }
                 }
 
                 OutlinedButton(

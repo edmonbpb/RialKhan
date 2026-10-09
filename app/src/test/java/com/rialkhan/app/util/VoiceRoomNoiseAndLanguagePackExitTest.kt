@@ -185,6 +185,107 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
             Regex("firstOrNull\\(\\)[\\s\\S]{0,80}?let \\{ trySend").containsMatchIn(body))
     }
 
+    // ---- B-53: the dead end gets a door, and the substitution goes -----------------------
+
+    /** The named break for B-53. */
+    @Test
+    fun theFallbackLanguageStateNamesARealWayOutOfTheDeadEnd() {
+        assertEquals(
+            "FallbackLanguage tells the user to load the Persian pack and then offers no way there: " +
+                "that dead end is the row",
+            VoiceSettingsAction.OpenTtsSettings,
+            voiceSettingsAction(FallbackLanguage),
+        )
+    }
+
+    /** A press with nothing to install must not be offered, or the control is noise. */
+    @Test
+    fun aStateWithNothingToInstallOffersNoControl() {
+        listOf(PersianReady, NotChecked).forEach { state ->
+            assertEquals(
+                "$state has no missing engine and no missing voice, so no control may claim there is " +
+                    "one to fix",
+                VoiceSettingsAction.None,
+                voiceSettingsAction(state),
+            )
+        }
+    }
+
+    /** "No engine at all" and "no Persian voice" stay different advice but need the same door. */
+    @Test
+    fun theMissingEngineAlsoGetsAWayOut() {
+        assertEquals(
+            "Unavailable says install an engine in settings and offers no settings",
+            VoiceSettingsAction.OpenTtsSettings,
+            voiceSettingsAction(Unavailable),
+        )
+        states.filter { voiceAvailabilityMessage(it) == null }.forEach { state ->
+            assertEquals(
+                "only a state that says nothing on screen may also offer no control: $state",
+                VoiceSettingsAction.None,
+                voiceSettingsAction(state),
+            )
+        }
+    }
+
+    /** The action string is the published AOSP page the register names, not one this app invented. */
+    @Test
+    fun theSettingsActionIsThePublishedTtsPage() {
+        assertEquals(
+            "the jump target moved away from the AOSP Text-to-speech page `docs/ISSUES.md` B-53 names",
+            EXPECTED_TTS_ACTION,
+            TtsSettingsAction,
+        )
+        assertTrue("an implicit intent with a blank action opens nothing", TtsSettingsAction.isNotBlank())
+    }
+
+    /**
+     * B-53's silent substitution: the fallback branch used to set an Arabic locale under a state the
+     * UI reads as Persian speech, and `ttsReady` was false, so only the claim was ever real. Dropped
+     * rather than relabelled — the one surviving `setLanguage` is the fa-IR request.
+     */
+    @Test
+    fun theSpeechEngineIsNeverQuietlySwitchedToArabic() {
+        val source = sourceOf(SPEECH).readText()
+
+        assertFalse(
+            "an Arabic locale is set on the engine again: a wrong-language substitution under a state " +
+                "named for Persian is the class this register keeps closing",
+            source.contains(ARABIC_LOCALE_CALL),
+        )
+        assertEquals(
+            "exactly one setLanguage call may remain in this file, and it must be the Persian one",
+            1,
+            Regex("setLanguage\\(").findAll(source).count(),
+        )
+        assertTrue("the surviving call must pass the fa-IR locale",
+            source.contains("setLanguage(PersianLocale)"))
+    }
+
+    /** The control's own wording: it must say open, and it must say whose settings. */
+    @Test
+    fun theControlIsLabelledAsTheJumpItMakes() {
+        assertTrue("the label lost the verb, so it names a place instead of a trip: " +
+            OpenTtsSettingsLabelFa, OpenTtsSettingsLabelFa.contains(OPEN_VERB_CLAUSE))
+        assertTrue("the label must name the speech engine's settings, not the app's: " +
+            OpenTtsSettingsLabelFa, OpenTtsSettingsLabelFa.contains(TTS_SETTINGS_PHRASE))
+    }
+
+    /**
+     * A control that does nothing is worse than the text it replaced, so a failed jump says so — and
+     * keeps the instruction the banner was already giving, because the page may be absent while the
+     * language pack still is not.
+     */
+    @Test
+    fun aFailedJumpStillLeavesTheUserAnInstruction() {
+        assertTrue("the failure banner must admit the page did not open: $TtsSettingsPageFailedFa",
+            TtsSettingsPageFailedFa.contains(NOT_OPENED_CLAUSE))
+        assertTrue("and it must not stop there; loading the pack has to stay told: " +
+            TtsSettingsPageFailedFa, TtsSettingsPageFailedFa.endsWith(LOAD_PACK_CLAUSE))
+        assertTrue("the failure banner is too long for a sheet already carrying five controls " +
+            "(${TtsSettingsPageFailedFa.length} codepoints)", TtsSettingsPageFailedFa.length <= MAX_BANNER_LENGTH)
+    }
+
     // ---- the wording hazard -------------------------------------------------------------
 
     /**
@@ -195,7 +296,7 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
     @Test
     fun everyNewUserFacingStringIsPersianScriptOnly() {
         val strings = TranscriptionRejection.entries.map { transcriptionRejectionMessageFa(it) } +
-            listOf(NothingReachedConversationFa)
+            listOf(OpenTtsSettingsLabelFa, TtsSettingsPageFailedFa, NothingReachedConversationFa)
 
         strings.forEach { text ->
             text.forEach { char ->

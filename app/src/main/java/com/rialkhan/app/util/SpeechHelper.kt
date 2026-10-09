@@ -82,14 +82,15 @@ class SpeechHelper(context: Context) {
                 val result = engine?.setLanguage(PersianLocale)
                 ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
+                // B-53 — this branch used to answer a refused fa-IR by calling `setLanguage` with an
+                // Arabic locale, under a state name the UI reads as "no Persian voice". `ttsReady` is
+                // false here, so [speak] returns before the engine is ever touched: the substitution
+                // could not be heard, it could only be *claimed*. Taken out — the engine is left on
+                // whatever it reported, and the state says in words what is missing instead of
+                // quietly answering in another language. A silent substitution is the class this
+                // register has closed repeatedly (B-49, B-43, B-45).
                 publish(
-                    when {
-                        ttsReady -> VoiceAvailability.PersianReady
-                        else -> {
-                            engine?.setLanguage(Locale.forLanguageTag("ar"))
-                            VoiceAvailability.FallbackLanguage
-                        }
-                    }
+                    if (ttsReady) VoiceAvailability.PersianReady else VoiceAvailability.FallbackLanguage
                 )
                 engine?.setOnUtteranceProgressListener(progressListener)
                 // The sheet can set a pitch before this callback runs; apply what was asked for.
@@ -359,3 +360,48 @@ fun transcriptionRejectionMessageFa(rejection: TranscriptionRejection): String =
     TranscriptionRejection.EngineRefused ->
         "$EngineResultIncompleteFa $NothingReachedConversationFa."
 }
+
+/**
+ * B-53 — which control the voice sheet may offer for an engine state.
+ *
+ * The `FallbackLanguage` sentence has always ended by telling the user to load the Persian language
+ * pack «در تنظیمات موتور گفتار», while nothing in the app opened that place — [VoiceCustomizationSheet]
+ * built no Intent at all — so the app gave an instruction it never gave a way to follow. The selector
+ * answers with the action a press would take, and `None` is reserved for a state that has nothing to
+ * fix: an engine still coming up is not a fault, and a control for it would be noise.
+ */
+enum class VoiceSettingsAction { None, OpenTtsSettings }
+
+fun voiceSettingsAction(availability: SpeechHelper.VoiceAvailability): VoiceSettingsAction =
+    when (availability) {
+        SpeechHelper.VoiceAvailability.PersianReady,
+        SpeechHelper.VoiceAvailability.NotChecked,
+        -> VoiceSettingsAction.None
+
+        SpeechHelper.VoiceAvailability.Unavailable,
+        SpeechHelper.VoiceAvailability.FallbackLanguage,
+        -> VoiceSettingsAction.OpenTtsSettings
+    }
+
+/**
+ * The system Text-to-speech page, where the engine is picked and each engine's own voices are
+ * downloaded. AOSP publishes it under this action string; there is **no public framework constant**
+ * for it — checked with `javap` over `android-36.1/android.jar` (this project's `compileSdk`), where
+ * `android.speech.tts.TextToSpeech` exposes only `ACTION_TTS_QUEUE_PROCESSING_COMPLETED`, and
+ * `RecognizerIntent` has no `ACTION_ACCESS_SETTINGS` either. The engine action
+ * `TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA` does exist since API 1 but is deprecated at API 31
+ * with `targetSdk = 36` here, and what it opens is engine-specific, so it is not chosen. The literal
+ * below is the action the register itself names; whether this device answers it is a press, not a JVM
+ * fact.
+ */
+const val TtsSettingsAction = "com.android.settings.TTS_SETTINGS"
+
+/** B-53 — the sheet's control; the wording reuses «باز کردن» and «تنظیمات موتور گفتار» already shipped. */
+internal const val OpenTtsSettingsLabelFa = "باز کردن تنظیمات موتور گفتار"
+
+/**
+ * B-53 — shown when the press found no such page. Mirrors the sentence `ScanScreen` already gives for
+ * the same failure on the app-details page (`AppSettingsPageFailedFa`), because a control that does
+ * nothing is worse than the text it replaced.
+ */
+internal const val TtsSettingsPageFailedFa = "صفحهٔ تنظیماتِ موتور گفتار روی این دستگاه باز نشد؛ بستهٔ زبان فارسی را در تنظیمات سیستم بارگیری کنید."
