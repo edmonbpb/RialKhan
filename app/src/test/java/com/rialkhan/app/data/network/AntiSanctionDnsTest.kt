@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import com.rialkhan.app.domain.vision.ReceiptVisionScanner
+import com.rialkhan.app.domain.vision.VisionUnavailableReason
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -232,10 +234,6 @@ class AntiSanctionDnsTest {
             "a DNS-only failure with 443 open must never be reported as an internet outage: $message",
             message.contains(INTERNET_OR_GOOGLE_UNAVAILABLE_FA)
         )
-        assertFalse(
-            "the short internet-unavailability claim is equally unsupported: $message",
-            message.contains(INTERNET_UNAVAILABLE_FA)
-        )
     }
 
     /**
@@ -274,6 +272,32 @@ class AntiSanctionDnsTest {
         assertTrue(
             "and it must still carry the port-53 evidence it is concluding from: $message",
             message.contains(PORT_53_TIMED_OUT_FA)
+        )
+    }
+
+    /**
+     * B-45 — the outage branch of this class quotes the sentence the scan banner shows, and the commit
+     * that added it claimed the two "accuse the same thing, or nothing". Nothing enforced that, so the
+     * copy could drift into two different accusations. This pins them together: reword either side and
+     * this reddens. Named break: change `INTERNET_OUTAGE_CLAIM_FA` alone.
+     */
+    @Test
+    fun theOutageSentenceThisClassCanEmitIsTheVerySentenceTheScanBannerUses() {
+        val bannerSentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
+            .getValue(VisionUnavailableReason.NoConnectivity)
+            .substringBefore("\u061b")
+
+        assertEquals(
+            "the DNS class must not carry its own wording of the internet accusation, or a user can be " +
+                "told two different things about the same failure",
+            bannerSentence,
+            AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA,
+        )
+        assertEquals(
+            "and the needle this file asserts against has to be the same string, not a shape remembered " +
+                "from a screen",
+            INTERNET_OR_GOOGLE_UNAVAILABLE_FA,
+            AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA,
         )
     }
 
@@ -322,9 +346,6 @@ class AntiSanctionDnsTest {
 
         /** The banner claim that was false on the measured network (ReceiptVisionScanner, NoConnectivity). */
         const val INTERNET_OR_GOOGLE_UNAVAILABLE_FA = "\u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u06cc\u0627 \u0645\u0633\u06cc\u0631 \u0627\u062a\u0635\u0627\u0644 \u0628\u0647 \u06af\u0648\u06af\u0644 \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a"
-
-        /** The short form of the same false claim, as docs/ISSUES.md B-45 names it in its test column. */
-        const val INTERNET_UNAVAILABLE_FA = "\u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a"
     }
 
     /**
