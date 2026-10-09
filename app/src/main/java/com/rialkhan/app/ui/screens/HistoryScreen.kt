@@ -74,7 +74,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.ui.platform.LocalContext
 
@@ -101,7 +100,6 @@ fun HistoryScreen(
     val typeFilter by viewModel.historyTypeFilter.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var showClearAllDialog by remember { mutableStateOf(false) }
 
     val pictureIds by viewModel.receiptPictureIds.collectAsStateWithLifecycle()
@@ -140,19 +138,6 @@ fun HistoryScreen(
                 }
                 if (historyList.isNotEmpty()) {
                     // TASKS.md §5.4 — the documented text export of the visible list.
-                    IconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(viewModel.buildHistoryExport(historyList)))
-                            android.widget.Toast.makeText(context, "متن تاریخچه در کلیپ‌بورد کپی شد", android.widget.Toast.LENGTH_SHORT).show()
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Article,
-                            contentDescription = "خروجی متنی و کپی",
-                            tint = palette.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
                     IconButton(
                         onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
