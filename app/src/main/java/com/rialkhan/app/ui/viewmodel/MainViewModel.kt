@@ -862,6 +862,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private suspend fun askAssistantVoice(transcript: String): String? {
         val heard = transcript.trim()
+        // B-58 (یک) — nothing heard is no turn at all, said here for the same reason the typed door
+        // says it at `sendChatMessage`: with no text and no image there is nothing to store and
+        // nothing to ask. Blanking the transcript is not a judgement about what was heard.
+        if (heard.isBlank()) return null
         chatPromptTooLongFa(heard)?.let { tooLong ->
             _chatError.value = tooLong
             return null
@@ -888,14 +892,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .first()
                 .asReversed(),
         )
-        chatRepository.insertMessage(
-            ChatMessageEntity(
-                role = ChatMessageEntity.ROLE_USER,
-                messageText = prompt.ifBlank { "تحلیل تصویر فیش" },
+        // B-58 (یک) — permission is asked *before* the table sees the question, not taken back after.
+        // A refused turn writes no row; it still reaches the banner below, because a blank key makes
+        // `generateResponse` answer with its own sentence without building a request (T-19 keeps the
+        // failure out of history), so the refusal is seen and the wording is not copied a second time.
+        if (chatTurnMayBeWritten(
+                apiKey = _geminiApiKey.value,
+                prompt = prompt,
                 isVoice = isVoice,
-                referencedAmount = _manualConversionResult.value?.rialAmount,
-            ),
-        )
+                hasImage = image != null,
+            )
+        ) {
+            chatRepository.insertMessage(
+                ChatMessageEntity(
+                    role = ChatMessageEntity.ROLE_USER,
+                    messageText = prompt.ifBlank { "تحلیل تصویر فیش" },
+                    isVoice = isVoice,
+                    referencedAmount = _manualConversionResult.value?.rialAmount,
+                ),
+            )
+        }
         val result = geminiClient.generateResponse(
             apiKey = _geminiApiKey.value,
             prompt = prompt.ifBlank {
@@ -1401,6 +1417,38 @@ internal fun chatRowsToPersistFor(result: GeminiResult): List<ChatMessageEntity>
     )
 
     is GeminiResult.Error -> emptyList()
+}
+
+/**
+ * B-58 (یک) — whether one turn may reach the chat table at all, decided before anything is written.
+ *
+ * The row was the defect. [runChatTurn] stored the question and only then asked the model, so a room
+ * murmur caught on a device with no key defined became permanent history and the assistant tab showed
+ * it as a question the user had asked by voice — B-40's measured incident, and the half of its FIX
+ * column that was never implemented. Refusing *before* the write is the whole of this rule; a
+ * write-then-delete would leave the row behind on any crash between the two, which is the same defect
+ * wearing another coat.
+ *
+ * Two questions are asked here because these are the only two the ViewModel holds without measuring
+ * anything: is there a key to ask with, and is there anything at all to ask. Nothing judges whether
+ * what the engine heard *is* a question — that is clause (دو) of the same row and it needs a number
+ * taken off the owner's handset, so guessing one is forbidden here.
+ *
+ * The key half is deliberately narrow: a *spoken* turn is audio nobody confirmed, while a typed
+ * question is something the person did with their hands, and T-19 keeps the user's own row replayable
+ * ([chatTurnsOf]). Widening the gate to the typed door would drop history the register never named,
+ * for guest and signed-in alike — [runChatTurn] consults no session, so this is the only door either
+ * of them has. An image-only turn keeps its row because the picture is the question.
+ */
+internal fun chatTurnMayBeWritten(
+    apiKey: String,
+    prompt: String,
+    isVoice: Boolean,
+    hasImage: Boolean,
+): Boolean = when {
+    isVoice && apiKey.isBlank() -> false
+    prompt.isBlank() && !hasImage -> false
+    else -> true
 }
 
 /**
