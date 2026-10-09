@@ -84,9 +84,10 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
     fun aResultTheEngineAlreadyCalledAnErrorIsRefused() {
         val refusal = requireNotNull(
             transcriptionRejection("words the room produced", ERROR_NO_MATCH),
+        ) {
             "error 7 is the engine saying it matched no speech, so whatever its bundle carries after " +
-                "that is not a question",
-        )
+                "that is not a question"
+        }
         assertEquals(
             "an errored session must refuse as EngineRefused even when the bundle carries text",
             TranscriptionRejection.EngineRefused,
