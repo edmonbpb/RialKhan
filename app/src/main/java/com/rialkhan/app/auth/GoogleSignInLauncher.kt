@@ -264,7 +264,9 @@ internal fun isIdentityConfigured(webClientId: String?): Boolean = !webClientId.
  *
  * The order is the honest one: a cancellation is the person's own choice and outranks every other
  * reading of the same data; Google's own text is kept inside [GoogleIdentityOutcome.Failed] rather
- * than rephrased, because a reason the app invented is not a reason. An address becomes
+ * than rephrased, because a reason the app invented is not a reason — with the one B-43 exception that
+ * the caller hands over what [userVisibleSignInFailureFa] made of the answer, so a page of markup
+ * never becomes banner prose. An address becomes
  * [GoogleIdentityOutcome.SignedIn] only together with an id token — without one Firebase cannot be
  * reached at all, and nothing may unlock. The token rule itself is [idTokenExchange]'s, not this
  * function's, because the socket boundary has to run the same one.
@@ -301,7 +303,9 @@ internal sealed class CredentialPayload {
  * outranks every other reading of the same answer (Credential Manager reports a dismissed page as a
  * cancellation *with* a message, so checking the message first would turn a choice into a fault), Google's
  * own text is kept rather than rephrased, and a token with no bytes in it is treated as absent because
- * there is then nothing to exchange. The token rule itself stays [idTokenExchange]'s, so the two
+ * there is then nothing to exchange. What the caller hands this function has already passed through
+ * [userVisibleSignInFailureFa], so the text kept here is a reason rather than a page —
+ * B-43's rule, not this function's. The token rule itself stays [idTokenExchange]'s, so the two
  * boundaries cannot drift apart.
  */
 internal fun payloadFromCredential(
@@ -491,15 +495,9 @@ internal fun Throwable.suppliedReason(): String = userVisibleSignInFailureFa(loc
 private const val NO_CLEAR_REASON_FA = "گوگل فقط متنِ فنی فرستاد"
 
 /** B-43 — the label this door already used for an error that carried no text at all, moved here so the
- * one rule decides it; the string is byte-for-byte the one `suppliedReason()` used inline. */
-private const val NO_REASON_SUPPLIED_FA = "خطای ناشناخته"
-
-/**
- * B-43 — the label this door already used for an error that carried no text at all, moved here so the
  * one rule decides it. Byte-for-byte the string that was written inline in `suppliedReason()` before
- * this row was fixed; copying it was the point, not re-wording it.
- */
-private const val NO_REASON_SUPPLIED_FA = "@@NO_REASON_SUPPLIED_FA@@"
+ * this row was fixed; copying it was the point, not re-wording it. */
+private const val NO_REASON_SUPPLIED_FA = "خطای ناشناخته"
 
 /** Firebase refusing a credential Google handed over is a real fault, and it must read as one. */
 private fun firebaseFailedFa(reason: String): String =
