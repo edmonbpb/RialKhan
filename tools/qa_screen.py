@@ -7,6 +7,7 @@ being retyped per screen.
 
   python tools/qa_screen.py qa-04-main
 """
+import os
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -14,7 +15,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 RAW = REPO / "docs" / "reports" / "raw"
-SERIAL = "R58X30GS9QJ"          # pinned per run; the UFI modem 6517e41c is never a target
+# QA_SERIAL overrides the pin for a device the owner has named for this run (2026-10-09: the LDPlayer
+# emulator). The UFI modem 6517e41c is never a target, with or without the override.
+SERIAL = os.environ.get("QA_SERIAL", "R58X30GS9QJ")
 PKG = "com.rialkhan.app"
 ADB = Path("C:/Users/edmon/AppData/Local/Android/Sdk/platform-tools/adb.exe")
 

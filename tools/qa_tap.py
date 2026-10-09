@@ -20,7 +20,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-SERIAL = "R58X30GS9QJ"
+SERIAL = os.environ.get("QA_SERIAL", "R58X30GS9QJ")
 PKG = "com.rialkhan.app"
 ADB = "C:/Users/edmon/AppData/Local/Android/Sdk/platform-tools/adb.exe"
 ENV = dict(os.environ, MSYS_NO_PATHCONV="1")
