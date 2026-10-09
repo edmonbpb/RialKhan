@@ -9,11 +9,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 sealed class GeminiResult {
-    /** [modelUsed] is the id that actually answered, so a discovered fallback is never silent. */
+    /**
+     * [modelUsed] is the id that actually answered, so a discovered fallback is never silent.
+     * [finishReason] is Google's own word for why it stopped, defaulted to null so every current
+     * caller keeps compiling: an answer cut at the token ceiling has to be named as that, and not
+     * handed to the parser as if the model had simply written a bad shape (B-44).
+     */
     data class Success(
         val text: String,
         val usageTokens: Int = 0,
-        val modelUsed: String? = null
+        val modelUsed: String? = null,
+        val finishReason: String? = null
     ) : GeminiResult()
 
     /** [httpCode] is the status Google answered with, or null when no status was ever received. */
@@ -280,6 +286,9 @@ class GeminiClient(
          */
         const val DEFAULT_MODEL = "gemini-2.5-flash"
 
+        // B-44 — 2.5-flash thinking here measured at 588..3929 tokens; a lower ceiling cuts the JSON body mid-string.
+        const val RECEIPT_VISION_MAX_OUTPUT_TOKENS = 8_192
+
         /** T-30 — the budget for a request that carries a receipt photo, in seconds. */
         const val VISION_READ_TIMEOUT_SECONDS = 120L
         const val VISION_WRITE_TIMEOUT_SECONDS = 120L
@@ -358,7 +367,10 @@ class GeminiClient(
             systemInstruction = GeminiSystemInstruction(
                 parts = listOf(GeminiPart.TextPart(FINANCIAL_SYSTEM_INSTRUCTION))
             ),
-            generationConfig = GenerationConfig(temperature = 0.3, maxOutputTokens = 2048)
+            generationConfig = GenerationConfig(
+                temperature = 0.3,
+                maxOutputTokens = RECEIPT_VISION_MAX_OUTPUT_TOKENS
+            )
         )
     }
 
@@ -488,6 +500,9 @@ class GeminiClient(
         }
 
         val candidates = parsed.candidates
+        // B-44 — read before the text decides anything, because an answer cut at the token ceiling
+        // still carries text; that is precisely the case the format complaint used to swallow.
+        val finishReason = candidates?.firstOrNull()?.finishReason
         val text = candidates?.firstOrNull()?.content?.parts
             ?.mapNotNull { it.text }
             ?.joinToString(separator = "")
@@ -497,13 +512,13 @@ class GeminiClient(
             return GeminiResult.Success(
                 text = text,
                 usageTokens = parsed.usageMetadata?.totalTokenCount ?: 0,
-                modelUsed = model
+                modelUsed = model,
+                finishReason = finishReason
             )
         }
 
         // "no text returned" is only honest next to the reason the API gave for returning none.
         val blockReason = parsed.promptFeedback?.blockReason
-        val finishReason = candidates?.firstOrNull()?.finishReason
         val reason = when {
             blockReason != null -> "سامانهٔ ایمنی گوگل ورودی را مسدود کرد (blockReason=$blockReason)"
             finishReason != null -> "مدل بدون هیچ متن پاسخ داد (finishReason=$finishReason)"

@@ -143,7 +143,7 @@ class ReceiptVisionScanner(
         rotationDegrees: Int,
         allowLocalFallback: Boolean,
     ): VisionScanResult {
-        val parsed = parseModelJson(answer.text, gson)
+        val parsed = parseModelAnswer(answer, gson)
         return when (parsed) {
             is VisionScanResult.Recognised -> VisionScanResult.Recognised(
                 parsed.reading.copy(modelUsed = answer.modelUsed, usageTokens = answer.usageTokens)
@@ -385,6 +385,48 @@ class ReceiptVisionScanner(
                     reportedUnit = unit,
                 )
             )
+        }
+
+        /**
+         * B-44 — the two spellings this endpoint has been measured using for "it ran out of room":
+         * `LENGTH` on the candidate, `MAX_TOKENS` in the raw witness lines. Anything else, `STOP`
+         * above all, means the body arrived whole, so [parseModelJson] decides on its own.
+         */
+        val TRUNCATION_FINISH_REASONS: Set<String> = setOf("LENGTH", "MAX_TOKENS")
+
+        /** Pure: does this `finishReason` say the visible body was cut, rather than finished. */
+        fun finishReasonTruncates(finishReason: String?): Boolean =
+            finishReason != null &&
+                TRUNCATION_FINISH_REASONS.any { it.equals(finishReason.trim(), ignoreCase = true) }
+
+        /**
+         * What a cut answer says about itself, as the ceiling's own words plus the reason Google
+         * returned. The sentence is written as codepoint escapes on purpose: this project's tooling
+         * has been measured silently corrupting Persian on write, so the source line stays pure
+         * ASCII and the suite judges it by codepoints — never against a copy a test retyped.
+         */
+        private const val TRUNCATED_ANSWER_PROBLEM_FA =
+            "\u067e\u0627\u0633\u062e \u0645\u062f\u0644 \u0628\u0647 \u0633\u0642\u0641 \u062a\u0648\u06a9\u0646 \u0631\u0633\u06cc\u062f \u0648 \u0646\u0635\u0641\u0647 \u0645\u0627\u0646\u062f"
+
+        /** The wording production builds for a cut answer; tests compare against this, not a copy. */
+        internal fun truncatedAnswerProblemFa(finishReason: String): String =
+            "$TRUNCATED_ANSWER_PROBLEM_FA (finishReason=$finishReason)"
+
+        /**
+         * B-44 — the whole decision for an answer that came back with text, kept out of [onModelText]
+         * so the cut-at-the-ceiling branch is judgeable on a bare JVM. A body the token ceiling ate is
+         * reported as that, and never as the generic "the model's answer was not a readable JSON
+         * object" complaint: that sentence told the user the model had written garbage when Google had
+         * in fact said "out of room", and the amount the model had read correctly was thrown away.
+         * The local fallback is untouched either way — [onModelText] still attaches it to the
+         * malformed branch, which is where a cut answer now lands.
+         */
+        fun parseModelAnswer(answer: GeminiResult.Success, gson: Gson = Gson()): VisionScanResult {
+            val reason = answer.finishReason
+            if (finishReasonTruncates(reason)) {
+                return malformed(answer.text, truncatedAnswerProblemFa(reason.orEmpty().trim()))
+            }
+            return parseModelJson(answer.text, gson)
         }
 
         /**
