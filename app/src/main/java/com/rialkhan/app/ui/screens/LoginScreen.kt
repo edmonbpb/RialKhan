@@ -60,6 +60,9 @@ import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.ui.viewmodel.MainViewModel
+import com.rialkhan.app.util.RecogniserRoute
+import com.rialkhan.app.util.currentRecogniserRoute
+import com.rialkhan.app.util.recogniserRouteFa
 import kotlinx.coroutines.launch
 
 /**
@@ -327,18 +330,22 @@ private fun RowScope.Hairline(color: Color) {
  * Google session, so the guest promise is not overstated either.
  *
  * B-39 — the promise used to say «no data goes to Google», and the handset said otherwise: with no
- * offline Persian package the sheet's audio is transcribed by Google's **online** recogniser
+ * offline Persian package the sheet's audio is transcribed over the network
  * (`docs/reports/raw/qa-48-device-second-pass.txt`: `NetworkSpeechRecognizer: Online recognizer -
- * start listening`, next to `Failed to get language pack of required locale: error 12`). So the door
- * now names where the voice goes, in the one place a person reads before they ever reach the
- * microphone, instead of contradicting what `logcat` shows after the fact.
+ * start listening`, next to `Failed to get language pack of required locale: error 12`).
+ *
+ * B-59 — that reading belongs to one handset on one day, and this door never asks the platform for
+ * itself, so it now says what it can see: the app cannot tell which recogniser the system will pick and
+ * the audio may leave the phone. The line is not the only place a person learns this — the microphone
+ * surfaces carry the same sentence, because a guest passes this door once and never returns to it before
+ * touching the microphone.
  */
 @Composable
 private fun GuestScopeNote() {
     val palette = LocalThemeColors.current
     SectionCard(title = "تفاوت دو مسیر") {
         Text(
-            text = guestScopeNoteFa(GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED),
+            text = guestScopeNoteFa(currentRecogniserRoute()),
             fontSize = fs(12),
             color = palette.onSurfaceVariant,
             lineHeight = fs(19),
@@ -349,40 +356,33 @@ private fun GuestScopeNote() {
 }
 
 /**
- * B-39 — the guest promise, built from the one state that decides whether a voice sample leaves the
- * phone. Kept as a function of that state rather than as a literal in the composable, so the wording
- * the door shows is the wording a JVM test can read, and so the voice lane can hand it the real state
- * when it starts reporting which recogniser answered.
+ * B-39 — the guest promise, built from the route state the app actually holds.
  *
- * The offline branch does not claim the audio stayed home either: choosing between the engines is the
- * platform recognition service's decision, not this app's (`util/SpeechHelper.kt:215` hands an intent
- * to that service), so what the door may promise is only what it can see.
+ * B-59 — the state comes from [currentRecogniserRoute], which reports `NotMeasured`, because nothing in
+ * this app ever asks the platform which recogniser it will get. Until something does ask, the door says
+ * the limit instead of naming an engine: an unmeasured sentence about where the audio goes is the same
+ * class of defect as the "no data goes to Google" promise this door used to carry.
+ *
+ * The two measured branches keep their wording in `util/SpeechHelper.kt`, the one table the microphone
+ * surfaces read too, so the door and the sheet cannot tell two different stories about the same audio.
  */
-internal fun guestScopeNoteFa(offlineSpeechPackageInstalled: Boolean): String =
-    GUEST_SCOPE_LEAD_FA +
-        (if (offlineSpeechPackageInstalled) GUEST_VOICE_OFFLINE_FA else GUEST_VOICE_ONLINE_FA) +
-        GUEST_DRIVE_NEEDS_SESSION_FA
+internal fun guestScopeNoteFa(route: RecogniserRoute): String =
+    GUEST_SCOPE_LEAD_FA + recogniserRouteFa(route) + GUEST_DRIVE_NEEDS_SESSION_FA
 
 /**
- * B-39 — whether an offline speech package is on this device, as far as this app can know it.
- *
- * Measured: nothing in `app/src/main/java` asks the platform about a language pack (no
- * `ModelInstallStatus`, no `com.google.android.as` / `speechservices` offline query), and
- * `SpeechHelper.kt:180` asks only `SpeechRecognizer.isRecognitionAvailable`, which the online
- * recogniser satisfies too. An app that cannot check must not assume the quiet case, so the door
- * says the audio goes out. When the speech lane starts reporting the engine it actually got, this is
- * the value to replace — and the line to keep honest is [guestScopeNoteFa]'s offline branch.
+ * B-59 — the older boolean form, kept so the wording of a *measured* route stays pinnable while no
+ * production path is allowed to claim one. `false` means "measured: the online engine answered", which
+ * is what `docs/reports/raw/qa-48-device-second-pass.txt` recorded on the owner's handset — a report of
+ * a reading, not a default the app may assume. Nothing on this screen calls it; the door goes through
+ * [currentRecogniserRoute] instead.
  */
-private const val GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED = false
+internal fun guestScopeNoteFa(offlineSpeechPackageInstalled: Boolean): String =
+    guestScopeNoteFa(
+        if (offlineSpeechPackageInstalled) RecogniserRoute.OfflineModelPresent
+        else RecogniserRoute.OnlineEngineAnswered,
+    )
 
 private const val GUEST_SCOPE_LEAD_FA = "حالت مهمان هیچ بخشی را نمی‌بندد. "
-private const val GUEST_VOICE_ONLINE_FA =
-    "میکروفون صدای شما را از راهِ اینترنت به سرویسِ تشخیص گفتارِ گوگل می‌فرستد " +
-        "(Google online speech recognition / fa-IR). "
-
-private const val GUEST_VOICE_OFFLINE_FA =
-    "میکروفون با بستهٔ آفلاینِ روی همین دستگاه کار می‌کند؛ همان سرویسِ سیستم تصمیم می‌گیرد " +
-        "کدام موتورِ تشخیص گفتار کار کند (offline speech package / fa-IR). "
 private const val GUEST_DRIVE_NEEDS_SESSION_FA =
     "بارگذاری در گوگل درایو تنها چیزی است که به نشست گوگل نیاز دارد؛ تا درِ گوگل " +
         "پیکربندی نشده، همان پشتیبان را با «ساخت فایل پشتیبان» در تنظیمات می‌گیرید."

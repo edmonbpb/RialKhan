@@ -305,6 +305,77 @@ fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean 
     availability == SpeechHelper.VoiceAvailability.PersianReady
 
 /**
+ * B-59 — what this app can honestly say about the **recogniser** that will receive the microphone.
+ *
+ * A different type from [SpeechHelper.VoiceAvailability] on purpose, not a variant of it: that one is
+ * read from the text-to-speech engine's `TextToSpeech.setLanguage` answer, which describes *speaking*.
+ * The recogniser is a separate system service, and this app only hands it an Intent
+ * ([SpeechHelper.transcriptFlow]) and asks beforehand whether *any* recogniser exists
+ * (`SpeechRecognizer.isRecognitionAvailable`, which Google's online engine satisfies too). Deciding
+ * which engine answers is the service's call, so the two kinds of knowledge must not be merged — the
+ * register row for this defect was written by exactly that merge.
+ *
+ * `NotMeasured` is the only value a production path holds today. The two measured values exist so the
+ * wording is a function of a state the app would have to earn, never a fact it invents.
+ */
+enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswered }
+
+/**
+ * B-59 — the one sentence the app is allowed about an engine it never asked. It states the limit and
+ * the possibility, and names no engine: the register's own warning is that naming Google's online
+ * recogniser without a measurement replaces one unmeasured claim with another.
+ */
+internal const val RecogniserRouteUnknownFa =
+    "این برنامه نمی‌پرسد سیستم کدام موتورِ تشخیص گفتار را انتخاب می‌کند؛ ممکن است صدای شما " +
+        "از راهِ اینترنت فرستاده شود (fa-IR). "
+
+/**
+ * B-59 — wording for a route the app would only hold after measuring one: the offline package is on
+ * the device. Moved out of the sign-in door unchanged, so one state has exactly one sentence in the
+ * whole app and the door cannot say one thing while the sheet says another. Still says the platform
+ * picks the engine, because even here it does.
+ */
+internal const val RecogniserRouteOfflineFa =
+    "میکروفون با بستهٔ آفلاینِ روی همین دستگاه کار می‌کند؛ همان سرویسِ سیستم تصمیم می‌گیرد " +
+        "کدام موتورِ تشخیص گفتار کار کند (offline speech package / fa-IR). "
+
+/**
+ * B-59 — wording for a route the app would only hold after measuring one: the online engine answered.
+ * The sentence the register could quote from `logcat` (`NetworkSpeechRecognizer: Online recognizer`),
+ * moved out of the sign-in door unchanged. It is a report of a measurement, not the app's default.
+ */
+internal const val RecogniserRouteOnlineFa =
+    "میکروفون صدای شما را از راهِ اینترنت به سرویسِ تشخیص گفتارِ گوگل می‌فرستد " +
+        "(Google online speech recognition / fa-IR). "
+
+/**
+ * B-59 — the voice lane's sentence for a route state, kept free of Android and Compose so a plain JVM
+ * can judge it. Never null and never blank: a mic surface that has nothing to say about where the
+ * audio goes is the silence this row was filed for, so the caller renders whatever comes back.
+ */
+fun recogniserRouteFa(route: RecogniserRoute): String = when (route) {
+    RecogniserRoute.NotMeasured -> RecogniserRouteUnknownFa
+    RecogniserRoute.OfflineModelPresent -> RecogniserRouteOfflineFa
+    RecogniserRoute.OnlineEngineAnswered -> RecogniserRouteOnlineFa
+}
+
+/**
+ * B-59 — the only source of a route state in this app, and the only line to change when something
+ * actually asks the platform (a `speechservices` / `voiceinteraction` role query, an offline language
+ * pack check, or which engine answered the last session). It returns [RecogniserRoute.NotMeasured]
+ * because nothing in `app/src/main/java` asks any of those; wiring a guess here would be the defect
+ * again, one layer down.
+ */
+fun currentRecogniserRoute(): RecogniserRoute = RecogniserRoute.NotMeasured
+
+/**
+ * B-59 — what a surface that opens the microphone must show *before* the press. One line for every
+ * route state, read from [currentRecogniserRoute], so the door and the sheet cannot drift into two
+ * different claims about the same audio.
+ */
+fun micRouteNoticeFa(): String = recogniserRouteFa(currentRecogniserRoute())
+
+/**
  * B-40 — the two refusals a bare JVM can decide, and the only two this repo can justify today.
  *
  * Measured with the voice sheet open (`docs/ISSUES.md` B-40, 2026-10-09): the conversation count went

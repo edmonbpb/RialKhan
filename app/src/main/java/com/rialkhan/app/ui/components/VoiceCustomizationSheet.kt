@@ -48,6 +48,7 @@ import com.rialkhan.app.util.TtsSettingsAction
 import com.rialkhan.app.util.TtsSettingsPageFailedFa
 import com.rialkhan.app.util.VoiceSettingsAction
 import com.rialkhan.app.util.chimeOutcomeMessageFa
+import com.rialkhan.app.util.micRouteNoticeFa
 import com.rialkhan.app.util.voiceAvailabilityMessage
 import com.rialkhan.app.util.voiceReadingPossible
 import com.rialkhan.app.util.voiceSettingsAction
@@ -140,6 +141,16 @@ fun VoiceCustomizationSheet(
                 NoticeBanner(
                     text = "پیش از هر خوانش، زنگ ملایم دو فرکانسی ۸۰۰ و ۱۰۵۰ هرتز با هاله اکو پخش می‌شود.",
                     tone = NoticeTone.Idle,
+                )
+
+                // B-59 — where the voice goes, on the surface the register names, above every control,
+                // so it is read before a press rather than after. Not a copy of the sign-in door's line:
+                // both render `micRouteNoticeFa()`, and a guest who passed the door once never returns to
+                // it before opening the microphone. Rendered unconditionally, because the sheet having
+                // nothing to say here is the silence the row was filed for.
+                NoticeBanner(
+                    text = micRouteNoticeFa(),
+                    tone = NoticeTone.Warn,
                 )
 
                 SheetSlider(

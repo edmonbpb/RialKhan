@@ -37,6 +37,7 @@ import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.util.LiveVoicePhase
+import com.rialkhan.app.util.micRouteNoticeFa
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -149,6 +150,20 @@ fun LiveVoicePanel(
                         text = errorMessage,
                         fontSize = fs(11),
                         color = palette.errorColor,
+                    )
+                }
+                if (!active) {
+                    // B-59 — the route sentence sits on the strip that carries the start key, so a
+                    // person reads where the audio goes while the microphone is still shut, not after
+                    // the press opened it. Same function the voice sheet renders: one state, one
+                    // sentence. Measured: nothing in `app/src/main/java` mounts this panel today — B-51
+                    // moved the start key into `ChatInputBar` — so this is the line travelling with the
+                    // control, and the sheet is the surface a user actually sees.
+                    Text(
+                        text = micRouteNoticeFa(),
+                        fontSize = fs(11),
+                        color = palette.onSurfaceVariant,
+                        textAlign = TextAlign.Start,
                     )
                 }
                 VoiceWaveform(level = level, active = active)
