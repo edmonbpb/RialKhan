@@ -289,6 +289,11 @@ class GeminiClient(
         // B-44 — 2.5-flash thinking here measured at 588..3929 tokens; a lower ceiling cuts the JSON body mid-string.
         const val RECEIPT_VISION_MAX_OUTPUT_TOKENS = 8_192
 
+        // One builder serves chat and receipt photo alike, so without a second figure the B-44 ceiling
+        // would silently quadruple what an ordinary text answer may cost. A chat turn's measured
+        // completion is 188..226 tokens, so this leaves room without raising anyone's bill.
+        const val TEXT_CHAT_MAX_OUTPUT_TOKENS = 1_024
+
         /** T-30 — the budget for a request that carries a receipt photo, in seconds. */
         const val VISION_READ_TIMEOUT_SECONDS = 120L
         const val VISION_WRITE_TIMEOUT_SECONDS = 120L
@@ -369,7 +374,13 @@ class GeminiClient(
             ),
             generationConfig = GenerationConfig(
                 temperature = 0.3,
-                maxOutputTokens = RECEIPT_VISION_MAX_OUTPUT_TOKENS
+                // B-54 — one builder, two jobs: only a request that carries a receipt photo needs the
+                // thinking-sized ceiling, and only that one is measured against it.
+                maxOutputTokens = if (imageBase64 != null) {
+                    RECEIPT_VISION_MAX_OUTPUT_TOKENS
+                } else {
+                    TEXT_CHAT_MAX_OUTPUT_TOKENS
+                }
             )
         )
     }

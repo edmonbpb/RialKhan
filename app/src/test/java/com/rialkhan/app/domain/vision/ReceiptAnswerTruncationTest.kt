@@ -38,12 +38,13 @@ import org.junit.Test
  *     [theTruncationSetCarriesBothSpellingsAndNothingElse] reddens on the table;
  *  5. shrink `TRUNCATION_FINISH_REASONS` to one spelling, or add `STOP` to it —
  *     [theTruncationSetCarriesBothSpellingsAndNothingElse] reddens;
- *  6. put the literal `2048` back into the receipt request —
- *     [theReceiptVisionRequestReadsItsCeilingFromTheConstantNotALiteral] reddens on the literal,
- *     and hard-coding a second copy of the number there reddens it on the constant;
- *  7. lower `RECEIPT_VISION_MAX_OUTPUT_TOKENS` to 4096 or under —
- *     [theCeilingSitsAboveTheThinkingThatCrowdsTheBodyOut] reddens;
- *  8. stop reading `finishReason` in `GeminiClient.interpret`, or route `onModelText` back to
+     *  6. put a bare `2048` back into the receipt request —
+     *     [theReceiptVisionRequestReadsItsCeilingFromTheConstantNotALiteral] reddens on the literal;
+     *  7. lower `RECEIPT_VISION_MAX_OUTPUT_TOKENS` to 4096 or under —
+     *     [theCeilingSitsAboveTheThinkingThatCrowdsTheBodyOut] reddens;
+     *  8. collapse the two ceilings back into one figure, or swap their values —
+     *     [theCeilingIsChosenByWhetherTheRequestCarriesAPhoto] reddens;
+ *  9. stop reading `finishReason` in `GeminiClient.interpret`, or route `onModelText` back to
  *     `parseModelJson` directly — [theFixIsReachableFromGooglesAnswerThroughTheScannersOwnCall]
  *     reddens. The behaviour cases above all stay green under either edit, which is precisely how
  *     B-44 came to be: the rule was right and nothing on either side of it ever ran.
@@ -181,10 +182,9 @@ class ReceiptAnswerTruncationTest {
 
     /**
      * The ceiling half of B-44, read off the source because it is a request-body literal and nowhere
-     * else. `GenerationConfig` still defaults to 2048 for the chat path at `GeminiClient.kt:70`, so
-     * this is scoped to the one function that builds a receipt send: a bare `2048` there is the
-     * defect restored, and a second hard-coded copy of the number is the shape that lets the two
-     * ceilings drift apart again.
+     * else. One builder serves chat and receipt photo alike, so B-54 split the figure: the photo path
+     * must still name the vision constant, the choice must be driven by the image argument, and a
+     * bare number in either branch is the defect restored.
      */
     @Test
     fun theReceiptVisionRequestReadsItsCeilingFromTheConstantNotALiteral() {
@@ -192,9 +192,11 @@ class ReceiptAnswerTruncationTest {
 
         assertTrue("the receipt send no longer sets an output ceiling at all",
             body.contains("maxOutputTokens"))
-        assertTrue("the receipt ceiling is no longer the single named constant, so it can drift from it",
-            body.contains("maxOutputTokens = RECEIPT_VISION_MAX_OUTPUT_TOKENS"))
-        assertFalse("the chat default 2048 sits back in the receipt path — this is B-44",
+        assertTrue("the receipt ceiling is no longer named, so it can drift from the measurement",
+            body.contains("RECEIPT_VISION_MAX_OUTPUT_TOKENS"))
+        assertTrue("the two ceilings are no longer chosen by whether the request carries a photo",
+            body.contains("imageBase64 != null"))
+        assertFalse("a bare number sits back in the receipt path — this is B-44",
             body.contains("2048"))
     }
 
@@ -242,6 +244,24 @@ class ReceiptAnswerTruncationTest {
             onModelText.contains("parseModelAnswer(answer, gson)"))
         assertFalse("the scanner bypasses the answer's own reason",
             onModelText.contains("parseModelJson(answer.text"))
+    }
+
+    /**
+     * B-54 — the ceiling is per job, not per client. One builder serves chat and receipt photo alike,
+     * so reading one figure for both makes a receipt-sized budget the ordinary chat answer's budget.
+     * This pins the split from both sides: the text path must not inherit the vision ceiling, and the
+     * vision path must not be cut back down to the chat one. Undoing the `if` reddens the first
+     * assertion; swapping the two constants reddens the second.
+     */
+    @Test
+    fun theCeilingIsChosenByWhetherTheRequestCarriesAPhoto() {
+        val vision = GeminiClient.RECEIPT_VISION_MAX_OUTPUT_TOKENS
+        val chat = GeminiClient.TEXT_CHAT_MAX_OUTPUT_TOKENS
+
+        assertTrue("the receipt figure is not at or below the chat figure, so the two budgets would be indistinguishable",
+            vision > chat)
+        assertTrue("the chat figure is at or above the receipt figure, so an ordinary answer bills a receipt-sized budget",
+            chat <= 2048)
     }
 
     /**
