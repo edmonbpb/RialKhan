@@ -37,6 +37,12 @@ data class AppPreferences(
     val proxyPass: String = "",
     val voiceRate: Float = 1.0f,
     val voicePitch: Float = 1.0f,
+    /**
+     * B-53 — the tick the register row asks for. Off by default and never turned on by the app:
+     * an automatic push that starts spending the owner's Drive quota on its own is the
+     * silent-billing path this register keeps closing, so the only way in is the user's own press.
+     */
+    val autoDriveBackupEnabled: Boolean = false,
 ) {
     val dnsConfig: DnsConfig
         get() = DnsConfig(
@@ -87,6 +93,7 @@ class ThemePreferencesManager(context: Context) {
         proxyPass = store.getString(KEY_PROXY_PASS, "").orEmpty(),
         voiceRate = store.getFloat(KEY_VOICE_RATE, 1.0f),
         voicePitch = store.getFloat(KEY_VOICE_PITCH, 1.0f),
+        autoDriveBackupEnabled = store.getBoolean(KEY_AUTO_DRIVE_BACKUP, false),
     )
 
     private fun write(prefs: AppPreferences) {
@@ -107,7 +114,30 @@ class ThemePreferencesManager(context: Context) {
             .putString(KEY_PROXY_PASS, prefs.proxyPass)
             .putFloat(KEY_VOICE_RATE, prefs.voiceRate)
             .putFloat(KEY_VOICE_PITCH, prefs.voicePitch)
+            .putBoolean(KEY_AUTO_DRIVE_BACKUP, prefs.autoDriveBackupEnabled)
             .apply()
+    }
+
+    /**
+     * B-53 — the last fingerprint this device saw *backed up*, and the instant the cloud copy was
+     * written. Both are machine state rather than a user setting, so they are read and written
+     * directly instead of riding along in [AppPreferences], which [update] rewrites whole.
+     *
+     * Persisting them is the point: a baseline held only in memory would read "never backed up" on
+     * every app start, and the first tick of every session would push the whole document and every
+     * picture on it. That is a full upload per launch, paid for by a user who pressed nothing.
+     */
+    fun autoBackupBaseline(): String = store.getString(KEY_AUTO_BACKUP_BASELINE, "").orEmpty()
+
+    fun setAutoBackupBaseline(fingerprint: String) {
+        store.edit().putString(KEY_AUTO_BACKUP_BASELINE, fingerprint).apply()
+    }
+
+    /** When this device last put its own copy into the account, as [System.currentTimeMillis]. */
+    fun lastCloudBackupAtEpochMs(): Long = store.getLong(KEY_CLOUD_BACKUP_AT, 0L)
+
+    fun setLastCloudBackupAtEpochMs(epochMs: Long) {
+        store.edit().putLong(KEY_CLOUD_BACKUP_AT, epochMs).apply()
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(key: String, default: T): T {
@@ -133,6 +163,11 @@ class ThemePreferencesManager(context: Context) {
         private const val KEY_PROXY_PASS = "proxy_pass"
         private const val KEY_VOICE_RATE = "voice_rate"
         private const val KEY_VOICE_PITCH = "voice_pitch"
+
+        /** B-53 — the three names the automatic Drive backup lives under. */
+        private const val KEY_AUTO_DRIVE_BACKUP = "auto_drive_backup_enabled"
+        private const val KEY_AUTO_BACKUP_BASELINE = "auto_backup_fingerprint"
+        private const val KEY_CLOUD_BACKUP_AT = "cloud_backup_at_epoch_ms"
     }
 }
 

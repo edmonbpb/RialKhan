@@ -178,6 +178,11 @@ sealed class SyncOutcome {
      * The v2 push: the manifest document plus the pictures it names. [imagesFailed] is not folded
      * into a success word, because a backup that silently lacks yesterday's receipts is exactly the
      * kind of half-truth this register is full of corrections about.
+     *
+     * B-53 — [documentFingerprint] is what [backupFingerprintOf] computed for the rows that actually
+     * went up. The automatic lane needs the baseline of *the data it sent*, not of whatever the
+     * tables happened to hold when it read them: a row inserted while the pictures were still
+     * travelling has to look changed on the next tick, or it never gets backed up at all.
      */
     data class CloudPushed(
         val fileName: String,
@@ -185,15 +190,24 @@ sealed class SyncOutcome {
         val historyCount: Int,
         val imagesSent: Int,
         val imagesFailed: Int,
+        val documentFingerprint: String? = null,
     ) : SyncOutcome()
 
-    /** A restore that ran, with the copy it made of the data it replaced. */
+    /**
+     * A restore that ran, with the copy it made of the data it replaced.
+     *
+     * B-53 — [documentFingerprint] names the account's rows as they now sit on this device. Without
+     * it the first tick after a restore would read "changed" — the tables really did just change —
+     * and push the copy it received straight back into the same account, for no reason but a missing
+     * baseline.
+     */
     data class CloudRestored(
         val historyCount: Int,
         val chatCount: Int,
         val imagesRestored: Int,
         val imagesMissing: Int,
         val snapshotPath: String,
+        val documentFingerprint: String? = null,
     ) : SyncOutcome()
 }
 
@@ -231,6 +245,14 @@ object DriveBackupProtocol {
     private const val RELATED = "multipart/related"
     private const val UPLOAD_FIELDS = "id,name,modifiedTime"
     private const val LIST_FIELDS = "files(id,name,modifiedTime,size)"
+
+    /** The shapes Drive has been measured to print for `modifiedTime`, most precise first. */
+    private val RFC_3339_PATTERNS = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+    )
 
     /**
      * Metadata for one hidden-app-data file. `parents` is what keeps it out of the normal Drive.
@@ -350,6 +372,43 @@ object DriveBackupProtocol {
             }.getOrNull()
             if (storedId.isNullOrBlank()) SyncOutcome.Failed(noFileIdFa()) else SyncOutcome.Uploaded(fileName, bytes)
         }
+
+    /**
+     * The newest `modifiedTime` Drive reports for [name], as epoch milliseconds, or null.
+     *
+     * [indexFiles] has asked the API for this field on every listing since the v2 protocol landed
+     * (see [LIST_FIELDS]) and then thrown the value away. B-53 picks it up, because it is the only
+     * fact on the wire that says *someone else wrote to this account* — and an automatic push that
+     * cannot see that would quietly replace the backup a second handset made minutes ago, which is
+     * the one thing a manual press could claim the user meant.
+     *
+     * Returned as null for a file that is not in the listing, a body that is not JSON, and a stamp
+     * this parser does not recognise: "no evidence" and "the cloud is newer" are different answers and
+     * only one of them may stop a backup. Drive stamps UTC and prints it as RFC 3339 with a `Z`, with
+     * the millisecond part present in practice and optional on the wire, so both shapes are tried.
+     */
+    fun modifiedTimeMillis(listResponseBody: String?, name: String): Long? {
+        val root = runCatching { JsonParser.parseString(listResponseBody.orEmpty()).asJsonObject }.getOrNull()
+        val files = root?.get("files") as? JsonArray ?: return null
+        return files.mapNotNull { it as? JsonObject }
+            .filter { it.optString("name") == name }
+            .mapNotNull { rawModifiedTime -> parseRfc3339ToEpochMs(rawModifiedTime) }
+            .maxOrNull()
+    }
+
+    /** One `SimpleDateFormat`, not `java.time`: `minSdk` is 24 and core-library desugaring is off. */
+    private fun parseRfc3339ToEpochMs(json: JsonObject): Long? {
+        val text = json.optString("modifiedTime")?.takeIf { it.isNotBlank() } ?: return null
+        for (pattern in RFC_3339_PATTERNS) {
+            val parsed = runCatching {
+                val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+                format.timeZone = java.util.TimeZone.getTimeZone("GMT")
+                format.parse(text)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
+    }
 
     /**
      * No token is a state of the world, not an error the user caused, and never a success: this is

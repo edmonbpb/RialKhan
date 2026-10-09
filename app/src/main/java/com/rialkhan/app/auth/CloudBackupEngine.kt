@@ -39,13 +39,30 @@ class CloudBackupEngine(
     private val appContext = context.applicationContext
     private val backupDir = File(appContext.filesDir, "backups").apply { mkdirs() }
 
-    /** Pushes the amounts, the chat and every picture this app holds. A second press replaces; it never doubles. */
-    suspend fun push(): SyncOutcome = withContext(Dispatchers.IO) {
+    /**
+     * Pushes the amounts, the chat and every picture this app holds. A second press replaces; it never
+     * doubles.
+     *
+     * B-53 — [refuseIfCloudNewerThanEpochMs] is the one thing the automatic lane asks that a press
+     * does not: the instant this device last wrote its own copy. Drive's answer for the document's
+     * `modifiedTime` is read off the listing this function already makes — no extra round trip — and
+     * if it lands later than that bound, a second handset signed into the same account has written
+     * since, and silently replacing its backup is not a thing the manual button ever did either.
+     * Zero, the default, means "no bound": every press the user made himself keeps the behaviour it
+     * had.
+     */
+    suspend fun push(refuseIfCloudNewerThanEpochMs: Long = 0L): SyncOutcome = withContext(Dispatchers.IO) {
         val token = tokenSource.accessToken(DriveBackupProtocol.APP_DATA_SCOPE)
         if (token.isNullOrBlank()) return@withContext DriveBackupProtocol.noTokenOutcome()
 
         val index = when (val listing = listFiles(token)) {
-            is Listing.Ok -> listing.byName
+            is Listing.Ok -> {
+                if (cloudCopyIsNewerThanMyLastPush(listing.documentModifiedAtEpochMs, refuseIfCloudNewerThanEpochMs)) {
+                    return@withContext SyncOutcome.Skipped(CLOUD_COPY_IS_NEWER_FA)
+                }
+                listing.byName
+            }
+
             is Listing.Refused -> return@withContext SyncOutcome.Failed(
                 listing.reasonFa,
                 listing.httpCode == 401 || listing.httpCode == 403,
@@ -123,6 +140,7 @@ class CloudBackupEngine(
             historyCount = payload.history.size,
             imagesSent = sent,
             imagesFailed = failed,
+            documentFingerprint = backupFingerprintOf(payload.history, payload.chat, payload.media),
         )
     }
 
@@ -229,6 +247,16 @@ class CloudBackupEngine(
                 imagesRestored = images,
                 imagesMissing = missing,
                 snapshotPath = snapshot.absolutePath,
+                // B-53 — the baseline of a restore is what this device holds *now*, not what the
+                // document said. The manifest rows are rebuilt here by `attach`, under a fresh
+                // `createdAt` and with the Drive id recorded, so fingerprinting the cloud's own list
+                // would disagree with the table the next tick reads and push the copy it just
+                // received straight back into the same account.
+                documentFingerprint = backupFingerprintOf(
+                    history = payload.history,
+                    chat = payload.chat,
+                    media = database.receiptMediaDao().getAll().first(),
+                ),
             )
         } catch (error: Exception) {
             SyncOutcome.Failed("بازیابی ناموفق بود و داده‌های فعلی حفظ شدند: ${error.localizedMessage}")
@@ -238,7 +266,11 @@ class CloudBackupEngine(
     // ---- the wire ---------------------------------------------------------
 
     private sealed class Listing {
-        data class Ok(val byName: Map<String, String>) : Listing()
+        data class Ok(
+            val byName: Map<String, String>,
+            val documentModifiedAtEpochMs: Long? = null,
+        ) : Listing()
+
         data class Refused(val reasonFa: String, val httpCode: Int = 0) : Listing()
     }
 
@@ -252,7 +284,16 @@ class CloudBackupEngine(
                 if (!response.isSuccessful) {
                     Listing.Refused(DriveBackupProtocol.listRefusedFa(response.code), response.code)
                 } else {
-                    Listing.Ok(DriveBackupProtocol.indexFiles(response.body?.string()))
+                    // One body read, two pure functions over it: the id index the upsert needs and the
+                    // document's `modifiedTime` B-53 asks before it is willing to overwrite anything.
+                    val body = response.body?.string()
+                    Listing.Ok(
+                        byName = DriveBackupProtocol.indexFiles(body),
+                        documentModifiedAtEpochMs = DriveBackupProtocol.modifiedTimeMillis(
+                            body,
+                            DriveBackupProtocol.BACKUP_FILE_NAME,
+                        ),
+                    )
                 }
             }
         } catch (error: IOException) {
@@ -453,8 +494,39 @@ class CloudBackupEngine(
         const val SNAPSHOT_FAILED_FA =
             "از داده‌های فعلی نسخهٔ احتیاطی ساخته نشد؛ بازیابی پیش از نوشتن به این کپی نیاز دارد، " +
                 "پس هیچ چیزی عوض نشد."
+
+        const val CLOUD_COPY_IS_NEWER_FA =
+            "نسخهٔ این حساب در Drive از آخرین بکاپِ این گوشی تازه‌تر است؛ برای نگه‌داشتنِ فایلِ " +
+                "گوشیِ دیگر، هیچ چیزی فرستاده نشد."
     }
 }
+
+/**
+ * B-53 — the "another handset got there first" rule, with no Android, no socket and no clock in it.
+ *
+ * [cloudModifiedAtEpochMs] is Drive's own `modifiedTime` for the backup document, read off the
+ * listing the push already makes; [myLastPushAtEpochMs] is the instant this device last completed a
+ * write of its own, as kept in the preferences. Anything later than that plus [CLOCK_SKEW_MARGIN_MS]
+ * cannot have been this handset, because a phone cannot write a file before it finished writing it.
+ *
+ * The margin is not politeness. One handset's clock is its own: NITZ corrections and a manual edit
+ * can put it a minute off Drive's, and a rule that fired on one millisecond of difference would
+ * report "the cloud is newer" for the device's own last upload and stop backing up forever, in
+ * silence.
+ *
+ * A null cloud stamp and a non-positive bound both answer `false` — push. That is deliberate: with
+ * nothing to compare against, the automatic lane must behave exactly like the press it stands in for,
+ * and a manual «ارسال به Drive» has always overwritten the account's copy. Refusing every push whose
+ * listing Drive formatted unexpectedly would be the automatic route doing something the manual one
+ * never does, only in the direction of not backing anything up.
+ */
+internal fun cloudCopyIsNewerThanMyLastPush(cloudModifiedAtEpochMs: Long?, myLastPushAtEpochMs: Long): Boolean {
+    if (cloudModifiedAtEpochMs == null || myLastPushAtEpochMs <= 0L) return false
+    return cloudModifiedAtEpochMs > myLastPushAtEpochMs + CLOCK_SKEW_MARGIN_MS
+}
+
+/** How far a handset clock is allowed to disagree with Drive's timestamp before it stops being trustable. */
+internal const val CLOCK_SKEW_MARGIN_MS = 120_000L
 
 /** A pre-restore snapshot's name: this constant, the write millisecond, then [SNAPSHOT_SUFFIX]. */
 const val SNAPSHOT_PREFIX = "pre_restore_"
