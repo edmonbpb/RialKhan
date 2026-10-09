@@ -8,7 +8,7 @@
 - Everything else open in docs/ISSUES.md maps to a numbered row above: B-11/B-12 to 11, B-32 to 04, B-33 to 03, C-2 to 13, C-4 to 14, T-18 to 12.
 
 ## جمعِ کل
-**از ۳۵ قدمِ باقی‌مانده: ۲۱ دستِ من، ۱۰ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.**  (2026-10-10 recount: 47 rows, 12 closed, 35 open, counted by script from the table. Five open rows added today from an independent read-only review of today's own merges, one of which is a defect my own instruction created (step 46).)
+**از ۳۶ قدمِ باقی‌مانده: ۲۲ دستِ من، ۱۰ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.**  (2026-10-10 recount: 48 rows, 12 closed, 36 open; counted by script from the table. Six open rows added today from a read-only review of today's own merges; two of them are defects my own instructions created (steps 46 and 51).)
 
 ## تعریفِ «تمام شد» که در این فهرست جا نیفتد
 هر قدم یا باید با شاهدِ قابلِ بازتولید بسته شده باشد، یا صریحاً «منتظرِ مالک» / «بیرون از این سیستم» خورده باشد؛ **و** بستهٔ انتشار از همان درختِ نهایی ساخته، امضا و دوباره راستی‌آزمایی شده باشد. تا هر سه، «تمام شد» اعلام نمی‌شود.
@@ -64,6 +64,7 @@
 | ۴۸ | B-57: خواندنِ هر دو بازه در یک بلوکِ بی‌صدا، و پرچمِ پشتیبانیِ نور هرگز پرسیده نمی‌شود | من | — | `ReceiptCameraPreview.kt:166` یک `runCatching {}` بی `onFailure`؛ جست‌وجوی `isExposureCompensationSupported` در `app/src/main`: **صفر** (سنجیده شد). شکست یعنی دکمه‌ها خاکستری بی‌هیچ توضیحی (`:258`) |
 | ۴۹ | B-58: پرسشِ صوتی **پیش از** رسیدگی به کلید در تاریخچه درج می‌شود، و همهمه هنوز پرسش است | من | بندهای ۲ و ۳ِ پذیرشِ سطرِ B-40 | `MainViewModel.kt:891` ردیف `ROLE_USER` را قبلِ `generateResponse` در `:917` درج می‌کند (در همین درخت سنجیده شد)؛ `SpeechHelper.kt:332-336` فقط خالی و نشستِ خطادار را رد می‌کند و آزمون‌های `VoiceRoomNoiseAndLanguagePackExitTest.kt:104-132` ردِ مبتنی‌برمحتوا را ممنوع می‌کنند. برای عددِ ردِ همهمه سنجش روی گوشیِ مالک لازم است، نه حدس |
 | ۵۰ | B-59: ادعایِ اندازه‌گیری‌نشده به کاربر، روی صفحه‌ای که کاربر پیش از میکروفن ترکش می‌کند | من | شاخۀ «پرسش از پلتفرم» سنجشِ واقعی می‌خواهد | `LoginScreen.kt:376` ثابتِ `GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED = false` هرگز از پلتفرم پرسیده نمی‌شود (هشت جست‌وجو، یک تطبیق که همان کامنتِ `:369` است)؛ تنها فراخوانِ تولیدی `:341` همین ثابت را می‌دهد، پس `guestScopeNoteFa(true)` فقط از آزمونِ قابلِ دسترسی است؛ و در `VoiceWaveform.kt:95`/`VoiceCustomizationSheet.kt` هیچ خطی دربارهٔ مقصدِ صدا نیست |
+| ۵۱ | B-60: `LiveVoicePanel` بعدِ B-51 هیچ‌جای تولیدی سوار نمی‌شود؛ یا حذف شود یا واقعاً جایی برود | من | تصمیمِ شکلِ شیتِ صدا با مالک | سنجیده شد: `LiveVoicePanel(` در `app/src/main` یک تطبیق دارد و آن خودِ اعلان است (`VoiceWaveform.kt:96`). اجنت G3 امروز باورِ غلطِ briefِ مرا اصلاح کرد. دو کلاسِ آزمون به این فایل خط می‌دهند، پس حذفِ بی‌برنامه آن‌ها را می‌شکند |
 
 ## بسته‌شدگانِ همین فهرست
 - **قدم ۲۲** (۲۰۲۶-۱۰-۰۷) — دو پروبِ `HistoryPersistenceTest` روی SM-A155F (سریالِ قفل‌شدهٔ `R58X30GS9QJ`) با `am instrument` سبز شدند: `OK (2 tests)` در ۱۶٫۸ ثانیهٔ واقعیِ کار، با اقتدارِ `com.rialkhan.app.rkdev.test` (پسوندِ debug)؛ شاهد خام در `docs/reports/raw/step22-historypersistence-4d08be2-*.txt` و لاگِ کرشِ خلوشکشتهٔ کنارِ آن. این دستگاه پیش از اجرا دیتابیسِ مالک را نداشت (`databases/` نبود)، پس تاریخچۀ واقعیِ او دست‌نخورده ماند و نشستِ گوگلش با `resetSignedInState` در `@Before` برداشته شد.
