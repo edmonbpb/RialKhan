@@ -263,6 +263,24 @@ fun ScanScreen(
         }
     }
 
+    /**
+     * B-47 — whether the viewfinder is the thing the user is actually looking at.
+     *
+     * The sensor is bound on this answer alone. While an engine is reading the last frame, while a
+     * gallery picture is being decoded, or while the result card is on screen, nobody is framing a
+     * receipt, and holding the camera open through all three is what left the owner's torch burning
+     * on a tab he had already left. The result card is the case the row was filed about: it covers
+     * the lower half of the screen and the preview behind it is dead weight.
+     *
+     * Every term is a state this screen already keeps, so nothing new has to be maintained to keep
+     * the two answers in step.
+     */
+    val cameraActive = !isVisionScanning &&
+        !isPreparingImage &&
+        !isListingLocalNumbers &&
+        visionResult == null &&
+        ocrResult == null
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(modifier = modifier.fillMaxSize()) {
             Column(
@@ -304,7 +322,10 @@ fun ScanScreen(
                 Spacer(modifier = Modifier.height(Space.XL))
 
                 ReceiptCameraPreview(
-                    active = true,
+                    // B-47 — this used to be the constant `true`, which held the sensor open for the
+                    // whole life of the tab, including while the result card was up. The answer now
+                    // comes from the state the screen already keeps, so binding follows the viewfinder.
+                    active = cameraActive,
                     // Read here rather than inside the preview, so binding the sensor follows the same
                     // answer the button below is acting on.
                     granted = cameraGranted,
