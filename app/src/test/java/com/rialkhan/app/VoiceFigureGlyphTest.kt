@@ -29,8 +29,10 @@ class VoiceFigureGlyphTest {
 
     /**
      * The figures a slider can actually hold: `1.0` is what the phone measured, `0.5` and `2.0` are
-     * `SpeechHelper`'s own range ends (`SpeechHelper.kt:238-239`, `:241-242`), and `1.25` is a value
-     * that only reads correctly if both decimal places survive.
+     * `SpeechHelper`'s own range ends -- named here as [SpeechHelper.MinPitch]/[SpeechHelper.MaxPitch]
+     * and [SpeechHelper.MinRate]/[SpeechHelper.MaxRate] rather than by line number, because B-40 added
+     * lines above them today and a `file:line` citation would have gone quietly false. `1.25` is a
+     * value that only reads correctly if both decimal places survive.
      */
     private val figures = listOf(1.0f, 0.5f, 2.0f, 1.25f)
 
