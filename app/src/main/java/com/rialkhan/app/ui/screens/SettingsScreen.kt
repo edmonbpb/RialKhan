@@ -701,6 +701,16 @@ private fun BackupTab(viewModel: MainViewModel) {
         }
     }
 
+    // B-38 — this banner used to be the last node in the column, so on a 1080x1920 screen it
+    // landed below the fold while the press that produced it was already off-screen. It renders
+    // directly above the two buttons that set it now, where the eye already is.
+    outcome?.let { result ->
+        NoticeBanner(result.describe(), result.tone())
+        TextButton(onClick = { viewModel.clearBackupMessage() }) {
+            Text("بستن پیام", color = palette.onSurfaceVariant, fontSize = fs(12))
+        }
+    }
+
     SectionCard(
         title = "پشتیبان‌گیری محلی",
         // The envelope is binary and sealed, not a JSON document: BackupEnvelopeCodec writes an
@@ -798,12 +808,6 @@ private fun BackupTab(viewModel: MainViewModel) {
         )
     }
 
-    outcome?.let { result ->
-        NoticeBanner(result.describe(), result.tone())
-        TextButton(onClick = { viewModel.clearBackupMessage() }) {
-            Text("بستن پیام", color = palette.onSurfaceVariant, fontSize = fs(12))
-        }
-    }
 }
 
 /**
