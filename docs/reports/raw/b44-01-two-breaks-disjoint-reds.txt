@@ -1,0 +1,65 @@
+قدم 36 — B-44 دو قرمزکردنِ عمدی با مجموعۀ قرمزِ کاملاً جدا
+تاریخ: 2026-10-09، نخِ کنترل. شمارش‌ها فقط از `app/build/test-results/testDebugUnitTest/*.xml`
+با `xml.etree.ElementTree` (نه regex، نه کنسول)، و mtime هر نوبت هم ثبت شده.
+همۀ اعدادِ این فایل با رقمِ لاتین‌اند؛ ابزارِ نوشتنِ همین نشست رقمِ فارسی را می‌اندازد و
+`tools/rtl_integrity.py` رقمِ کم‌شده را نمی‌بیند.
+
+پایه: `master` = `572dbc1`. سه کامیتِ این پرونده: `cb9cd90` (تولید)، `3a76995` (آزمون‌ها)،
+`2aefaff` (اصلاحِ تایپوی کنترلر).
+
+0) چیزی که قبل از هر ادعایی باید گفته شود
+نخستین اجرای `:app:testDebugUnitTest --rerun-tasks` روی `3a76995` **BUILD FAILED** بود:
+`e: ReceiptAnswerTruncationTest.kt:93:13 Unresolved reference 'verdictTheParserUsedTo'`.
+یعنی هشت آزمونِ تحویل‌شده هرگز اجرا نشده بودند. نوتیفیکیشنِ اجرای پس‌زمینه «exit code 0»
+گفته بود — آن کدِ خروجِ پوسته بود، نه گریدل؛ `GRADLE_EXIT=1` در لاگ بود. اصلاحِ یک‌خطیِ من در
+`2aefaff` و بعد از آن آزمون‌ها برای اولین بار اجرا شدند.
+
+1) سبزِ پایه (بعد از اصلاح)
+`BUILD SUCCESSFUL in 3m 20s`، `GRADLE_EXIT=0`.
+کلاس‌ها 52، تست‌ها 656، `failures=0`، `errors=0`، کهنه‌ترین XML 2.0 دقیقه.
+`ReceiptAnswerTruncationTest`: 8 تست، 0 شکست.
+فایلِ آزمون هیچ کاراکترِ غیر‌ASCII جز خط‌تیره و گیومه ندارد (23 کاراکتر، هیچ‌کدام در بازۀ
+U+0590..U+08FF نه) — یعنی هیچ فارسیِ تایپ‌شده‌ای در آن نیست که بتواند خراب شود.
+
+2) قرمزکردنِ اول — شاخۀ تشخیصِ بُریدگی حذف شد
+شکستِ یک‌خطی در `ReceiptVisionScanner.kt`: حذفِ بلوکِ `if (finishReasonTruncates(reason)) { ... }`
+از `parseModelAnswer`، تا تابع همیشه به `parseModelJson(answer.text, gson)` برود.
+`BUILD FAILED in 3m 15s`، `GRADLE_EXIT=1`، کهنه‌ترین XML 0.9 دقیقه (پس همه تازه‌اند).
+تست‌ها 656، قرمزها **2**:
+- `ReceiptAnswerTruncationTest :: anAnswerCutAtTheCeilingIsNamedAsThatAndNotAsAFormatComplaint`
+- `ReceiptAnswerTruncationTest :: theLowerCaseSpellingOfRunningOutOfRoomIsStillTruncation`
+654 موردِ دیگر سبز ماندند — از جمله
+`theFixIsReachableFromGooglesAnswerThroughTheScannersOwnCall`، که درست است: در این شکست
+`onModelText` هنوز `parseModelAnswer` را صدا می‌زد، پس سیم‌کشی سرِ جایش بود و فقط تصمیم غلط بود.
+
+3) قرمزکردنِ دوم — همان دو مورد برگشتند، دو موردِ دیگر شکست خورد
+شکستِ الف در `GeminiClient.kt`: `maxOutputTokens = RECEIPT_VISION_MAX_OUTPUT_TOKENS` →
+`maxOutputTokens = 2048` (عددِ خامِ کهنه سرِ جایش).
+شکستِ ب در `ReceiptVisionScanner.kt`: `parseModelAnswer(answer, gson)` →
+`parseModelJson(answer.text, gson)` در `onModelText` (یعنی تابعِ تصمیم‌گیرنده هیچ‌جا صدا زده نمی‌شود).
+`BUILD FAILED in 3m 31s`، کهنه‌ترین XML 1.0 دقیقه. تست‌ها 656، قرمزها **2** و این‌بار *متفاوت*:
+- `ReceiptAnswerTruncationTest :: theReceiptVisionRequestReadsItsCeilingFromTheConstantNotALiteral`
+- `ReceiptAnswerTruncationTest :: theFixIsReachableFromGooglesAnswerThroughTheScannersOwnCall`
+دو موردِ رفتاریِ نوبتِ ۲ این‌بار سبز ماندند، چون `parseModelAnswer` خودش درست بود و فقط از
+مسیرِ تولید بیرون افتاده بود. دقیقاً همین تفکیک لازم بود: اگر یک شکستِ کلی زده می‌شد، سوراخِ
+«نگهبانِ وصل‌نشده» پوشیده می‌ماند.
+
+4) چرا مجموعۀ جدا مهم بود
+`theCeilingSitsAboveTheThinkingThatCrowdsTheBodyOut` در هیچ‌کدام از دو نوبت قرمز نشد. دلیلش
+درست است: آن مورد خودِ ثابت را می‌خواند، و در شکستِ الف ثابت دست‌نخورده بود و فقط فراخوانی
+عددِ خام می‌گرفت. یعنی این مورد سقف را از متنِ منبع نمی‌خواند — که خواستۀ خودِ طرح بود
+(«متنِ کامنت نمی‌تواند یک عددِ ثابت را برآورده کند»). با این حال یک نکته را ثبت می‌کند:
+این آزمون با «عددِ خام در محلِ استفاده» کاری ندارد و آن را نگهبانِ دیگر می‌گیرد.
+
+5) بازگشت و سبزِ نهایی
+هر دو شکست با `git checkout --` برگردانده شد (فقط دو فایلِ production؛ اصلاحِ آزمون حفظ شد).
+`BUILD SUCCESSFUL in 3m 38s`، `GRADLE_EXIT=0`، 52 کلاس / 656 تست / `failures=0` / `errors=0`،
+کهنه‌ترین XML 1.1 دقیقه.
+
+6) شمارش‌ها کدام واریانت‌اند
+همۀ اعدادِ بالا از `testDebugUnitTest`‌اند. `testReleaseUnitTest` در این نوبت اجرا نشد، پس
+«656» شمارۀ هر دو واریانت نیست و هیچ‌جا به‌عنوانِ آن ادعا نمی‌شود.
+
+7) چیزی که این پرونده اثبات نمی‌کند
+هیچ مبلغِ درستی روی گوشی دیده نشده. آزمون‌ها تصمیمِ کد را می‌سنجند، نه این‌که سقفِ 8192 روی
+شبکه‌ای با 503ِ پیاپی کار می‌کند. قدم 38 (لمسِ سه رسید با بستۀ امضاشدۀ تازه) باز می‌ماند.
