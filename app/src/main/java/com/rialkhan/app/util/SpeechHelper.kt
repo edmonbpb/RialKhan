@@ -182,6 +182,10 @@ class SpeechHelper(context: Context) {
             return@callbackFlow
         }
         val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
+        // B-40 — the engine's own verdict, kept so a `onResults` that arrives after an `onError` in
+        // the same session cannot be passed off as a complete result. Listener callback order is
+        // engine-defined, so this cannot be assumed away.
+        var engineReportedError: Int? = null
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, PersianTag)
@@ -198,15 +202,30 @@ class SpeechHelper(context: Context) {
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onError(error: Int) {
+                engineReportedError = error
                 close(VoiceInputException("صدای شما شناسایی نشد (کد $error)"))
             }
 
             override fun onResults(results: Bundle?) {
-                results
+                // B-40 — room murmur reached the conversation as the user's question because this
+                // line handed `firstOrNull()` straight to `trySend` with no test on it at all. The
+                // decision lives in [transcriptionRejection] so a plain JVM can judge it; what is
+                // refused is closed *visibly*, through the same `VoiceInputException` channel the
+                // voice panel already prints, because dropping audio without saying so is the defect
+                // this file keeps being asked to stop producing.
+                val words = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
-                    ?.let { trySend(PersianNumberUtil.toEnglishDigits(it)) }
-                close()
+                    ?.trim()
+                    .orEmpty()
+                when (val rejection = transcriptionRejection(words, engineReportedError)) {
+                    null -> {
+                        trySend(PersianNumberUtil.toEnglishDigits(words))
+                        close()
+                    }
+
+                    else -> close(VoiceInputException(transcriptionRejectionMessageFa(rejection)))
+                }
             }
 
             override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -283,3 +302,60 @@ fun voiceAvailabilityMessage(availability: SpeechHelper.VoiceAvailability): Stri
  */
 fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean =
     availability == SpeechHelper.VoiceAvailability.PersianReady
+
+/**
+ * B-40 — the two refusals a bare JVM can decide, and the only two this repo can justify today.
+ *
+ * Measured with the voice sheet open (`docs/ISSUES.md` B-40, 2026-10-09): the conversation count went
+ * 1 -> 2 -> 3 while nobody spoke, on two strings the engine built out of room murmur, both later
+ * labelled as questions the user had asked. Murmur *spelled as words* is not separable from speech by
+ * looking at the words. The one number that could say so is `EXTRA_CONFIDENCE_SCORES`, which this file
+ * has never read: no distribution for it exists on any device here, so **no confidence threshold is
+ * applied and none is guessed** — an invented cut-off would enter the register as a tuned figure
+ * nobody took, which is a new defect wearing an old id. What is refused here is what needs no
+ * measurement: nothing recognised at all, and a result the engine had already errored on.
+ *
+ * Left open, deliberately, for the owner: the register's other half — "only let a result through when
+ * there is an active key to answer it" — cannot be enforced from this file, because the key lives
+ * behind `askAssistant` in `MainViewModel.kt`, which this wave does not own. The same row offers a
+ * third option no JVM can decide: not opening the microphone at all until an offline engine is
+ * present.
+ */
+enum class TranscriptionRejection { NothingRecognised, EngineRefused }
+
+/**
+ * `null` = these words may become the user's question. Anything else is a refusal the user has to be
+ * shown: a dropped frame nobody reports is the same hidden-behaviour class as the silent chime (B-30)
+ * and the silent reading (T-22).
+ */
+fun transcriptionRejection(rawTranscript: String?, engineErrorCode: Int?): TranscriptionRejection? = when {
+    engineErrorCode != null -> TranscriptionRejection.EngineRefused
+    rawTranscript.isNullOrBlank() -> TranscriptionRejection.NothingRecognised
+    else -> null
+}
+
+/** B-40 — the clause both refusals owe the user: nothing reached the conversation. */
+internal const val NothingReachedConversationFa = "چیزی به گفتگو فرستاده نشد"
+
+/**
+ * B-40 — the engine's own wording, reused verbatim from the `onError` sentence rather than retyped.
+ * Carries its own trailing semicolon, so no Persian punctuation is typed into the templates below.
+ */
+internal const val SpeechNotRecognisedFa = "صدای شما شناسایی نشد؛"
+
+/** B-40 — the other refusal: the engine had already called this session an error. Ends in a semicolon. */
+internal const val EngineResultIncompleteFa = "موتور تشخیص گفتار نتیجهٔ کامل نداد؛"
+
+/**
+ * What the voice panel prints when [transcriptionRejection] refuses a result — the visible half of
+ * B-40. `LiveVoiceManager` surfaces it through its `error` flow and `LiveVoicePanel` renders that flow
+ * on the same line the engine's own error sentence already uses, so a refusal and an engine fault reach
+ * the user the same way. Nothing here is logged instead of shown.
+ */
+fun transcriptionRejectionMessageFa(rejection: TranscriptionRejection): String = when (rejection) {
+    TranscriptionRejection.NothingRecognised ->
+        "$SpeechNotRecognisedFa $NothingReachedConversationFa."
+
+    TranscriptionRejection.EngineRefused ->
+        "$EngineResultIncompleteFa $NothingReachedConversationFa."
+}
