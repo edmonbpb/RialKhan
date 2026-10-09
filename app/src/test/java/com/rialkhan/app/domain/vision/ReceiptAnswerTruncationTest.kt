@@ -244,6 +244,27 @@ class ReceiptAnswerTruncationTest {
             onModelText.contains("parseModelJson(answer.text"))
     }
 
+    /**
+     * The ceiling wins over the parser, even when the body happens to be readable. Neither deliberate
+     * break the controller ran reddens this: with the truncation check moved *after*
+     * `parseModelJson`, every case above still passes — the cut body fails to parse anyway, so it
+     * lands on the malformed branch with the wrong sentence, and a whole body returns `Recognised`
+     * as if Google had not said "out of room". That second shape is the dangerous one: an answer
+     * trimmed by the ceiling, whose first fields parsed, is an amount the app cannot vouch for.
+     */
+    @Test
+    fun aBodyThatParsesIsStillRefusedWhenGoogleSaidItRanOutOfRoom() {
+        val result = ReceiptVisionScanner.parseModelAnswer(
+            answer(text = wholeAnswerInOneAmount, finishReason = "LENGTH"),
+        )
+
+        val malformed = assertMalformed(result)
+        assertEquals("a whole body under LENGTH was accepted, so the ceiling was judged after the parser",
+            ReceiptVisionScanner.truncatedAnswerProblemFa("LENGTH"), malformed.problemFa)
+        assertFalse("the parser's verdict was allowed to override the transport's",
+            result is VisionScanResult.Recognised)
+    }
+
     private fun assertMalformed(result: VisionScanResult): VisionScanResult.MalformedModelOutput {
         assertTrue("expected a refusal carrying a reason, got: $result",
             result is VisionScanResult.MalformedModelOutput)
