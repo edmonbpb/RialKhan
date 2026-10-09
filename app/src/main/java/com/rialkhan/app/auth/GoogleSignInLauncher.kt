@@ -362,6 +362,111 @@ internal suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine 
     addOnFailureListener { failure -> continuation.resumeWithException(failure) }
 }
 
+/**
+ * B-43 — how much of a transport answer may reach the screen. Measured: the page a handset showed was
+ * 1826 characters. The identifiers are pulled out *before* the cap, so no cut can hide the code a
+ * support conversation needs.
+ */
+internal const val SIGN_IN_FAILURE_MAX_CHARS = 180
+
+/**
+ * B-43 — the reason a sign-in failure may show, built from whatever the transport reported.
+ *
+ * Measured on the owner's handset (`docs/reports/raw/login-01-firebase-403-and-tunnel.txt`): Google
+ * answered the Firebase step with its 403 page, Firebase Auth wrapped that page inside its own
+ * exception message, and the banner showed 1826 characters of `<!DOCTYPE html>` and `<style>` in the
+ * middle of a Persian sentence. A page is a transport artefact, not a reason.
+ *
+ * The rule, in the order the register sets it:
+ *  - markup in the answer means «this is a page»: the app's own line is shown and the page's prose is
+ *    dropped, because one cannot tell where a page's sentence ends and its boilerplate begins;
+ *  - what survives a page is what support needs — the status code, the requested path, a request id —
+ *    as a Latin marker in parentheses, the way `GeminiClient` and `ReceiptVisionScanner` already set a
+ *    raw system witness apart from the Persian clause instead of mixing them mid-sentence;
+ *  - an answer with no markup keeps its own words, collapsed and capped: a reason the app invented is
+ *    still not a reason;
+ *  - nothing here is swallowed into a blank or a clean «something went wrong». When neither a sentence
+ *    nor an identifier can be taken, the line says the answer carried no readable reason — which is
+ *    what is actually known, and it is the only case with no marker beside it.
+ */
+internal fun userVisibleSignInFailureFa(rawReason: String?): String {
+    val source = rawReason.orEmpty()
+    // An answer that carried no characters at all is not an answer that carried a technical page, and
+    // the door's own long-standing label for it stays: no reason was supplied, said as such.
+    if (source.isBlank()) return NO_REASON_SUPPLIED_FA
+    val isTransportPage = source.contains('<')
+    val readable = collapseExternalWhitespace(stripMarkup(source))
+    val marker = signInFailureMarker(source)
+    val shown = when {
+        isTransportPage -> if (marker.isEmpty()) NO_CLEAR_REASON_FA else "$NO_CLEAR_REASON_FA ($marker)"
+        readable.isNotBlank() -> readable
+        marker.isNotEmpty() -> "$NO_CLEAR_REASON_FA ($marker)"
+        else -> NO_CLEAR_REASON_FA
+    }
+    return if (shown.length <= SIGN_IN_FAILURE_MAX_CHARS) shown else shown.take(SIGN_IN_FAILURE_MAX_CHARS - 3) + "..."
+}
+
+/**
+ * The identifiers a support conversation needs, taken from the answer before any of it is shown: the
+ * HTTP status, the URL Google refused, and a request id when the answer carries one. Latin on purpose,
+ * so the Persian clause around it never changes language mid-sentence.
+ */
+private fun signInFailureMarker(text: String): String {
+    val plain = collapseExternalWhitespace(stripMarkup(text))
+    val marker = listOfNotNull(
+        HTTP_STATUS.find(plain)?.groupValues?.get(1)?.let { "HTTP $it" },
+        URL_PATH.find(plain)?.value?.takeIf { it.length <= MARKER_MAX_CHARS },
+        REQUEST_ID.find(plain)?.value,
+    ).joinToString(" ")
+    return marker.take(MARKER_MAX_CHARS)
+}
+
+/** Script and style bodies go first, then every tag, then any leftover bracket from an entity. */
+private fun stripMarkup(text: String): String = text
+    .replace(HTML_ENTITIES) { match -> HTML_ENTITY_VALUES.getValue(match.value.lowercase()) }
+    .replace(SCRIPT_OR_STYLE_BLOCK, " ")
+    .replace(ANY_TAG, " ")
+    .replace(ANGLE_BRACKET, " ")
+
+/** A transport answer rarely arrives on one line; a banner never may either. */
+private fun collapseExternalWhitespace(text: String): String = WHITESPACE_RUN.replace(text, " ").trim()
+
+private val HTML_ENTITIES = Regex("&(?:nbsp|lt|gt|quot|apos|#39|#x27|amp);", RegexOption.IGNORE_CASE)
+
+/** The entities a Google error page actually carries, decoded before the tags are removed. */
+private val HTML_ENTITY_VALUES = mapOf(
+    "&nbsp;" to " ",
+    "&lt;" to "<",
+    "&gt;" to ">",
+    "&quot;" to "\"",
+    "&apos;" to "'",
+    "&#39;" to "'",
+    "&#x27;" to "'",
+    "&amp;" to "&",
+)
+
+/** `<style>` and `<script>` bodies — the rules and the script, not just their tags. */
+private val SCRIPT_OR_STYLE_BLOCK = Regex("(?is)<(script|style)[^>]*>.*?</(script|style)>")
+
+private val ANY_TAG = Regex("<[^>]*>")
+
+/** Left by an entity that decoded into a bracket nobody closed. */
+private val ANGLE_BRACKET = Regex("[<>]")
+
+private val WHITESPACE_RUN = Regex("\\s+")
+
+/** A 4xx or 5xx answer; the three digits a support conversation starts from. */
+private val HTTP_STATUS = Regex("\\b([45]\\d{2})\\b")
+
+/** The request path Google named, e.g. `/identitytoolkit/v3/relyingparty/verifyAssertion`. */
+private val URL_PATH = Regex("(?:/[A-Za-z][A-Za-z0-9_.-]*){2,}")
+
+/** A correlation id, when the answer is generous enough to carry one. */
+private val REQUEST_ID = Regex("(?i)\\b(?:x-)?request[-_ ]?id\\s*[:=]\\s*[A-Za-z0-9._-]{6,}")
+
+/** How much of a marker may be shown; the path is the longest thing usually in it. */
+private const val MARKER_MAX_CHARS = 96
+
 private const val NO_HOST_FA =
     "صفحهٔ میزبان در دسترس نیست؛ انتخاب حساب گوگل به یک Activity نیاز دارد و هیچ نشستی ساخته نشد."
 
@@ -369,8 +474,32 @@ private const val NO_EMAIL_FROM_GOOGLE_FA =
     "گوگل هیچ نشانی ایمیلی تأییدشده برنگرداند؛ بدون نشانی که راستی‌آزمایی شده باشد چیزی باز " +
         "نمی‌شود."
 
-/** The text Google supplied for an error, or the honest label when it supplied none. */
-private fun Throwable.suppliedReason(): String = localizedMessage ?: message ?: "خطای ناشناخته"
+/**
+ * B-43 — the text Google supplied for an error, as it may be shown. Nothing leaves this line
+ * unfiltered: what a handset measured here was a 1826-character 403 page, and the rule that turns an
+ * answer into a reason is [userVisibleSignInFailureFa]'s, not this function's. `internal`, because this
+ * is the seam the failure text actually passes through and a JVM test has to be able to pour a page
+ * into it; `Throwable` needs no Android, so that test is not a reading of the source.
+ */
+internal fun Throwable.suppliedReason(): String = userVisibleSignInFailureFa(localizedMessage ?: message)
+
+/**
+ * B-43 — what the banner says when the answer carries no sentence and no identifier. Said plainly
+ * because it is what is known: the transport answered, and nothing in the answer is readable as a
+ * reason. Never a blank banner, never a clean «something went wrong».
+ */
+private const val NO_CLEAR_REASON_FA = "گوگل فقط متنِ فنی فرستاد"
+
+/** B-43 — the label this door already used for an error that carried no text at all, moved here so the
+ * one rule decides it; the string is byte-for-byte the one `suppliedReason()` used inline. */
+private const val NO_REASON_SUPPLIED_FA = "خطای ناشناخته"
+
+/**
+ * B-43 — the label this door already used for an error that carried no text at all, moved here so the
+ * one rule decides it. Byte-for-byte the string that was written inline in `suppliedReason()` before
+ * this row was fixed; copying it was the point, not re-wording it.
+ */
+private const val NO_REASON_SUPPLIED_FA = "@@NO_REASON_SUPPLIED_FA@@"
 
 /** Firebase refusing a credential Google handed over is a real fault, and it must read as one. */
 private fun firebaseFailedFa(reason: String): String =
