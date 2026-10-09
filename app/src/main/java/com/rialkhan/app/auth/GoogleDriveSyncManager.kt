@@ -53,6 +53,104 @@ data class BackupPayload(
 }
 
 /**
+ * B-53 — the one fact the automatic backup lane asks between two ticks: *did any row change*.
+ *
+ * It is built from the rows and never from the document, because the document cannot answer that
+ * question. [BackupPayload.exportedAtEpochMs] defaults to `System.currentTimeMillis()` and neither
+ * payload reader in this module ever passes one in, so two serialisations of identical data already
+ * differ — and [BackupEnvelopeCodec.seal] puts a fresh random AES-GCM IV in front of the bytes on
+ * top of that. A hash over either would report "changed" on every single tick, which is exactly how
+ * «فقط وقتی داده عوض شده بفرستد» would become a lie and a per-minute re-upload of the user's own
+ * quota.
+ *
+ * Each table the backup carries contributes three ASCII numbers, in a fixed order:
+ *  1. how many rows it holds;
+ *  2. the newest value of that table's own change-dating column — [HistoryItemEntity.timestamp],
+ *     [ChatMessageEntity.timestamp], [ReceiptMediaEntity.createdAt], the real column names;
+ *  3. a digest of every row's content, mixed commutatively so the order the DAO returns rows in
+ *     cannot change the answer (the three tables are read with three different `ORDER BY` clauses).
+ *
+ * The digest is the part that keeps an in-place edit from hiding. Count plus max timestamp alone
+ * would miss a note edited on an existing row, and a row *is* editable here — `HistoryDao.update`
+ * exists. Because each row's hash carries its own id, moving an amount from one row to another
+ * changes two hashes and therefore the sum.
+ *
+ * Two columns are deliberately not inputs to any row hash: [ReceiptMediaEntity.remoteId] and
+ * [ReceiptMediaEntity.uploadedAt]. Both are written *by a push* (`recordRemoteId` after each
+ * picture lands), so a fingerprint that noticed them would report "changed" the instant after every
+ * successful backup and push again on the next tick, forever.
+ *
+ * Nothing here is a clock, a random value or a Drive id, so the same three lists always give the
+ * same string — on this device, and on a second handset holding the same rows.
+ */
+internal fun backupFingerprintOf(
+    history: List<HistoryItemEntity>,
+    chat: List<ChatMessageEntity>,
+    media: List<ReceiptMediaEntity>,
+): String = listOf(
+    fingerprintSection("h", history.size, history.maxOfOrNull { it.timestamp } ?: 0L) {
+        history.sumOf { historyRowHash(it) }
+    },
+    fingerprintSection("c", chat.size, chat.maxOfOrNull { it.timestamp } ?: 0L) {
+        chat.sumOf { chatRowHash(it) }
+    },
+    fingerprintSection("m", media.size, media.maxOfOrNull { it.createdAt } ?: 0L) {
+        media.sumOf { mediaRowHash(it) }
+    },
+).joinToString(separator = ";")
+
+/** `tag:count:newestStamp:digest` — one table's three numbers, ASCII digits only. */
+private fun fingerprintSection(
+    tag: String,
+    count: Int,
+    newestStamp: Long,
+    digestOf: () -> Long,
+): String = "$tag:$count:$newestStamp:${digestOf()}"
+
+private fun historyRowHash(row: HistoryItemEntity): Long = mixFields(
+    row.id, row.rawAmount, row.rialAmount, row.tomanAmount, row.tomanWords,
+    row.timestamp, row.type, row.receiptType, row.notes,
+)
+
+private fun chatRowHash(row: ChatMessageEntity): Long = mixFields(
+    row.id, row.role, row.messageText, row.timestamp, row.isVoice, row.referencedAmount,
+)
+
+/**
+ * Every column of a receipt row except the two the Drive lane writes for its own bookkeeping — see
+ * the note on [backupFingerprintOf]: a push must never be able to make the next tick look changed.
+ */
+private fun mediaRowHash(row: ReceiptMediaEntity): Long = mixFields(
+    row.historyId, row.fileName, row.bytes, row.width, row.height, row.createdAt,
+)
+
+/**
+ * FNV-1a over the fields a backup would carry for one row.
+ *
+ * Not `data class hashCode()`: that one folds in [ReceiptMediaEntity.remoteId] and
+ * [ReceiptMediaEntity.uploadedAt], and a hash function nobody pinned would let a Kotlin change
+ * silently re-shuffle every stored fingerprint. The width is a `Long` because the per-table digest
+ * is a sum of these and 32 bits collide on a few thousand rows.
+ */
+private fun mixFields(vararg fields: Any?): Long {
+    var hash = FNV64_OFFSET_BASIS
+    for (field in fields) {
+        val text = field?.toString() ?: EMPTY_FIELD
+        for (char in text) {
+            hash = (hash xor char.code.toLong()) * FNV64_PRIME
+        }
+        // A separator between fields, so `ab` + `c` cannot read as `a` + `bc`.
+        hash = (hash xor FIELD_SEPARATOR) * FNV64_PRIME
+    }
+    return hash
+}
+
+private const val FNV64_OFFSET_BASIS = -3750763034362895579L
+private const val FNV64_PRIME = 1099511628211L
+private const val FIELD_SEPARATOR = 31L
+private const val EMPTY_FIELD = "\u0000"
+
+/**
  * PRD.md §4.6 — every result a backup or restore can produce.
  *
  * The cloud and the local routes are deliberately separate types: a file written to internal
