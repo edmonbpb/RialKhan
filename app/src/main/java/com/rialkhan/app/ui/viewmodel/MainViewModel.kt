@@ -12,6 +12,7 @@ import com.rialkhan.app.auth.GoogleDriveTokenSource
 import com.rialkhan.app.auth.GoogleSignInLauncher
 import com.rialkhan.app.auth.SyncOutcome
 import com.rialkhan.app.auth.authorizeFailedFa
+import com.rialkhan.app.auth.backupFingerprintOf
 import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
@@ -58,16 +59,20 @@ import com.rialkhan.app.util.SpeechHelper
 import com.rialkhan.app.util.ThemePreferencesManager
 import com.rialkhan.app.util.UserApiKeyManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -316,6 +321,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
+    /**
+     * B-53 — the automatic Drive backup: a change detector that wakes every
+     * [AUTO_BACKUP_TICK_MS] and asks one question, «did a row change since the last thing this device
+     * put in the account». It is not a push interval. Most ticks compare and send nothing.
+     *
+     * Why the tick hangs off this flow instead of a coroutine started in `init`: nothing scheduling
+     * exists in this build (no `androidx.work` in the version catalog, and periodic work floors at
+     * fifteen minutes anyway), and the register asks for the lane to stop when the app goes to the
+     * background — which is exactly what `WhileSubscribed` plus a screen collecting through
+     * `collectAsStateWithLifecycle` already does. Compose drops the subscription on `ON_STOP`, the
+     * five-second grace closes the loop, and the cold `flow {}` above it is cancelled with it. A
+     * timer started in `viewModelScope` would keep running behind the home screen and would need a
+     * lifecycle callback this class has no way to receive.
+     *
+     * The consequence, stated plainly: the lane runs only while a screen is collecting
+     * [autoBackupTick]. Nothing collects it yet, because the tick's own checkbox belongs to
+     * `SettingsScreen.kt` — see the report.
+     */
+    internal val autoBackupTick: StateFlow<AutoBackupTick> = flow {
+        while (true) {
+            emit(runOneAutoBackupTick())
+            delay(AUTO_BACKUP_TICK_MS)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupTick.NotRunning)
+
+    /** True while the automatic lane is inside its own push, so the next tick cannot overlap it. */
+    private var autoBackupSending = false
+
+    /**
+     * Latched when the cloud refused this device rather than being busy: a Drive 401/403, or a token
+     * that is not there at all. Every one of those answers means the same thing — the lane cannot
+     * succeed until a person does something — and a tick that retried them every 30 seconds would
+     * spend the owner's quota on a refusal Google has already given. Cleared by any press on the
+     * backup card, see [runBackup].
+     */
+    private var autoBackupHalted = false
 
     /**
      * The address the live session actually holds, or null when it holds none.
@@ -949,6 +991,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * answered — so a send that was running looked exactly like a button that does nothing.
      */
     fun pushBackupToDrive(activity: Activity? = null) {
+        // B-53 — a press is the event the automatic lane's halt waits for, and it counts even when the
+        // press stops at a consent page: the person has just gone looking for the token, which is the
+        // only thing that can end that refusal. Cleared here as well as in [runBackup] because the two
+        // paths divide at the token question, and a press that never reaches the engine still reached Google.
+        autoBackupHalted = false
         val source = driveTokenSource as? GoogleDriveTokenSource ?: return runBackup { cloudBackup.push() }
         publishDriveSend(DriveSendPhase.Pressed)
         viewModelScope.launch {
@@ -1017,6 +1064,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runBackup(action: suspend () -> SyncOutcome) {
+        // B-53 — a press on this card is the "the user did something" the halt latch waits for. The
+        // automatic lane never comes through here, so clearing it cannot mask a refusal the tick
+        // has not been shown yet.
+        autoBackupHalted = false
         _isBackupBusy.value = true
         _backupOutcome.value = null
         viewModelScope.launch {
@@ -1029,9 +1080,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 driveResetTried = true
                 googleIdentityLauncher.revokeGrants()
             }
+            // B-53 — a press that put this device's rows into the account (or pulled the account's
+            // rows onto this device) moves the baseline, so the next automatic tick sees a device
+            // that is already backed up instead of pushing the whole document all over again.
+            when (outcome) {
+                is SyncOutcome.CloudPushed -> recordCloudBackup(outcome.documentFingerprint)
+                is SyncOutcome.CloudRestored -> recordCloudBackup(outcome.documentFingerprint)
+                else -> Unit
+            }
             _backupOutcome.value = outcome
             _isBackupBusy.value = false
         }
+    }
+
+    /**
+     * B-53 — one turn of the automatic lane: read the three tables, ask the pure questions, and push
+     * only if the answer is still "send" by the time the rows are in hand.
+     *
+     * Two things it deliberately does not touch: [backupOutcome] (the settings banner is an answer to
+     * a press, and a tick that keeps painting green boxes is a new defect) and [_isBackupBusy] (the
+     * card would disable its own buttons on its own every thirty seconds). The lane keeps its own
+     * in-flight flag instead, [autoBackupSending].
+     */
+    private suspend fun runOneAutoBackupTick(): AutoBackupTick {
+        val blocked = autoBackupBlockFor(
+            AutoBackupGate(
+                switchOn = _preferences.value.autoDriveBackupEnabled,
+                signedIn = accessState.value.isLoggedIn,
+                guestMode = accessState.value.isGuestMode,
+                halted = autoBackupHalted,
+                sendInFlight = _isBackupBusy.value || autoBackupSending,
+                receiptScanInFlight = _isVisionScanning.value || _isOcrScanning.value,
+            ),
+        )
+        // The cheap gates come first on purpose: reading three tables to discover the switch was
+        // never turned on would cost the owner Room work on every tick of every session, forever.
+        if (blocked != null) return AutoBackupTick.Blocked(blocked)
+
+        val current = currentRowFingerprint()
+        if (!autoBackupDataChanged(prefsManager.autoBackupBaseline(), current)) {
+            return AutoBackupTick.Blocked(AutoBackupBlock.DataUnchanged)
+        }
+
+        autoBackupSending = true
+        return try {
+            // The bound is this device's own last write: Drive's `modifiedTime` for the document, if
+            // it is later, means a second handset got there first and this tick must not overwrite it.
+            val outcome = backupOutcomeOf {
+                cloudBackup.push(refuseIfCloudNewerThanEpochMs = prefsManager.lastCloudBackupAtEpochMs())
+            }
+            val followUp = autoBackupFollowUpFor(outcome)
+            recordCloudBackup(followUp.newBaseline)
+            if (followUp.haltsTheLane) autoBackupHalted = true
+            AutoBackupTick.Sent(outcome)
+        } finally {
+            autoBackupSending = false
+        }
+    }
+
+    /**
+     * The rows exactly as they stand, reduced to [backupFingerprintOf]'s three sections.
+     *
+     * Three Room reads — one per table — because that is what this data layer offers: the DAOs have
+     * `SELECT COUNT(*)` flows but no `MAX(timestamp)` query, and adding one is not this item's file.
+     * A full read of both history tables is also what `readPayload()` already does for one push, so
+     * the tick's cost is one backup's worth of reads every [AUTO_BACKUP_TICK_MS] rather than a new
+     * kind of query.
+     */
+    private suspend fun currentRowFingerprint(): String = withContext(Dispatchers.IO) {
+        backupFingerprintOf(
+            history = db.historyDao().getAllHistory().first(),
+            chat = db.chatDao().getAllMessages().first(),
+            media = db.receiptMediaDao().getAll().first(),
+        )
+    }
+
+    /** B-53 — what a successful cloud write leaves behind: the new baseline and its instant. */
+    private fun recordCloudBackup(fingerprint: String?) {
+        if (fingerprint.isNullOrEmpty()) return
+        prefsManager.setAutoBackupBaseline(fingerprint)
+        prefsManager.setLastCloudBackupAtEpochMs(System.currentTimeMillis())
+    }
+
+    /**
+     * B-53 — the switch. Off is the default and off is what an install that never asked gets; the
+     * only way the app ever pushes without a press is this line having been called by one.
+     */
+    fun setAutoDriveBackupEnabled(enabled: Boolean) {
+        prefsManager.update { it.copy(autoDriveBackupEnabled = enabled) }
+        // Turning it back on is a person acting, which is exactly what the halt waits for.
+        if (enabled) autoBackupHalted = false
     }
 
     // ---- ocr --------------------------------------------------------------
@@ -1548,4 +1686,128 @@ internal suspend fun backupOutcomeOf(action: suspend () -> SyncOutcome): SyncOut
         // The flag drops, the card says what failed, and the next press starts clean.
         SyncOutcome.Failed("پشتیبان انجام نشد: ${error.localizedMessage ?: error.message ?: "خطای ناشناخته"}")
     }
+}
+
+/**
+ * B-53 — how often the automatic lane re-reads the tables.
+ *
+ * This is a *change-detector* interval, not a push interval: a tick that finds nothing new costs three
+ * Room reads and no network at all, so the number below is the delay of a backup, not its price. The
+ * owner asked for 30 seconds and the register row says the same, so it is what it is — with no
+ * scheduling dependency in this build (`androidx.work` is not declared, and periodic work floors at
+ * fifteen minutes), the only way to get it is a loop a screen keeps subscribed.
+ */
+internal const val AUTO_BACKUP_TICK_MS = 30_000L
+
+/** Why one automatic tick sent nothing. Named, because the register asks what a skip *is*. */
+internal enum class AutoBackupBlock {
+
+    /** The switch has never been turned on — the default, and the answer for every install that did not ask. */
+    SwitchOff,
+
+    /** Drive refused this device (401/403, or no token at all) and nobody has pressed anything since. */
+    HaltedAfterCloudRefusal,
+
+    /** The guest door: no session, so no account a backup could belong to. */
+    NoSignedInSession,
+
+    /** B-53's own words — «در حالتِ مهمان خاموش باشد» — checked apart from the session, because a handset can hold both flags' history. */
+    GuestMode,
+
+    /** A send or a restore already owns the backup card. The tick skips; it does not queue. */
+    SendInFlight,
+
+    /** A receipt is being read, and a push in the middle of it competes with the scan for the same socket and the same rows. */
+    ReceiptScanInFlight,
+
+    /** Nothing moved since this device's last write — the whole point of the fingerprint. */
+    DataUnchanged,
+}
+
+/** Everything a tick may ask before it has read a single row. */
+internal data class AutoBackupGate(
+    val switchOn: Boolean,
+    val signedIn: Boolean,
+    val guestMode: Boolean,
+    val halted: Boolean,
+    val sendInFlight: Boolean,
+    val receiptScanInFlight: Boolean,
+)
+
+/**
+ * The gates in front of the comparison, as one rule with no Android and no clock in it.
+ *
+ * Order is the ladder of cost and of harm: a refusal nobody has answered yet is the one state that
+ * must not be retried on a timer at all, so it is checked before a changed table could spend it;
+ * the switch comes next because an install that never asked for this feature should not be doing any
+ * work for it; and the busy flags come last because they are about *this* tick's timing, not about
+ * whether the lane is wanted.
+ *
+ * `null` means every cheap gate passed and the rows are worth reading.
+ */
+internal fun autoBackupBlockFor(gate: AutoBackupGate): AutoBackupBlock? = when {
+    !gate.switchOn -> AutoBackupBlock.SwitchOff
+    gate.halted -> AutoBackupBlock.HaltedAfterCloudRefusal
+    gate.guestMode -> AutoBackupBlock.GuestMode
+    !gate.signedIn -> AutoBackupBlock.NoSignedInSession
+    gate.sendInFlight -> AutoBackupBlock.SendInFlight
+    gate.receiptScanInFlight -> AutoBackupBlock.ReceiptScanInFlight
+    else -> null
+}
+
+/**
+ * Did this device's rows move since the last thing it put in the account?
+ *
+ * An empty baseline is "this handset has never written a backup here", which is a change: a person
+ * who turns the switch on owns data that is not in Drive yet, and the first tick is the one that
+ * puts it there. Everything else is plain equality over [backupFingerprintOf]'s three sections — so
+ * the case this whole feature rests on, identical data read twice, answers `false` and sends nothing.
+ */
+internal fun autoBackupDataChanged(baseline: String, current: String): Boolean =
+    baseline.isEmpty() || baseline != current
+
+/** What the lane does with one cloud answer: keep going, or stop until a person presses something. */
+internal data class AutoBackupFollowUp(val haltsTheLane: Boolean, val newBaseline: String?)
+
+/**
+ * The after-action rule for one automatic push, kept away from the coroutine so a JVM test can ask it
+ * about every answer the engine gives without a token, a socket or a handset.
+ *
+ * A write that succeeded hands back the fingerprint of the rows it actually sent — the baseline the
+ * next tick compares against. A `Skipped` is Drive's own «there is no token for this account» (see
+ * [DriveBackupProtocol.noTokenOutcome], which is the only reason the automatic route reuses rather
+ * than a third outcome invented here) and a `Failed` with `tokenRejected` is Google saying no to the
+ * bearer token: both mean nothing this device can do will change the answer, so the lane stops
+ * instead of spending another authorize call and another upload every 30 seconds on a refusal.
+ *
+ * Every other failure — a socket, a quota, a seal that refused — is deliberately *not* a halt. That
+ * is the transient case, and the next tick is the retry the register expects.
+ */
+internal fun autoBackupFollowUpFor(outcome: SyncOutcome): AutoBackupFollowUp = when (outcome) {
+    is SyncOutcome.CloudPushed -> AutoBackupFollowUp(haltsTheLane = false, newBaseline = outcome.documentFingerprint)
+    is SyncOutcome.CloudRestored -> AutoBackupFollowUp(haltsTheLane = false, newBaseline = outcome.documentFingerprint)
+    is SyncOutcome.Failed -> AutoBackupFollowUp(haltsTheLane = outcome.tokenRejected, newBaseline = null)
+    is SyncOutcome.Skipped -> AutoBackupFollowUp(haltsTheLane = true, newBaseline = null)
+    else -> AutoBackupFollowUp(haltsTheLane = false, newBaseline = null)
+}
+
+/**
+ * What the last turn of the automatic lane did, published for whoever wants to show it.
+ *
+ * This is the quiet surface [backupOutcome] is not: the settings banner answers a press, and a tick
+ * that painted a green box every time it found a new receipt would be the new defect B-53 was filed
+ * to avoid. Nothing on screen reads this flow yet — see the report's open question — but the lane has
+ * to publish *somewhere*, both because that is what keeps the subscription (and so the tick) alive,
+ * and because "the backup silently stopped" is how the next register row gets written.
+ */
+internal sealed class AutoBackupTick {
+
+    /** No tick has run in this subscription yet. */
+    data object NotRunning : AutoBackupTick()
+
+    /** The tick compared and sent nothing; [why] says which gate stopped it. */
+    data class Blocked(val why: AutoBackupBlock) : AutoBackupTick()
+
+    /** The tick pushed, with the engine's own answer — including the answers that are not success. */
+    data class Sent(val outcome: SyncOutcome) : AutoBackupTick()
 }
