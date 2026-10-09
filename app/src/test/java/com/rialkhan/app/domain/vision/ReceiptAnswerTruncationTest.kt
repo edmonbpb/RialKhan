@@ -90,7 +90,7 @@ class ReceiptAnswerTruncationTest {
         assertEquals("the ceiling's own words are not what the user is told",
             ReceiptVisionScanner.truncatedAnswerProblemFa("LENGTH"), malformed.problemFa)
         assertNotEquals("a cut answer is still announced as the model writing an unreadable object",
-            verdictTheParserUsedTo.problemFa, malformed.problemFa)
+            verdictTheParserUsedToReach.problemFa, malformed.problemFa)
         assertEquals("the half body must stay recoverable for diagnostics",
             answerCutMidString, malformed.raw)
     }
