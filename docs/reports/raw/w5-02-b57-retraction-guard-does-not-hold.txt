@@ -1,0 +1,47 @@
+B-57 is reopened: its guard does not hold it, and the earlier closure said otherwise
+
+2026-10-10. Controller-run. This file retracts part of w15-03-wave1-3-code-rows-closed.txt.
+
+WHAT HAPPENED
+  That witness closed thirteen rows on the strength of a guard that ran green, and it said plainly
+  that this is weaker evidence than a deliberate break. B-57 was named as one of the weakest: its
+  symbol appears exactly ONCE in CameraRangeTest.
+
+  So it was tested rather than trusted. The break is one line in ReceiptCameraPreview.kt:215:
+
+      -  supported = exposure.isExposureCompensationSupported,
+      +  supported = !exposure.isExposureCompensationSupported,
+
+  Inverting the flag the light slider asks before it offers exposure at all.
+
+THE RESULT
+    gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.CameraRangeTest
+    BUILD SUCCESSFUL in 4m 59s
+
+  Green. The guard did not notice. Its single mention of the symbol is not a judgement of this
+  behaviour, so closing B-57 on it was closing on a proxy -- precisely the move this register has
+  retracted twice before. The row is reopened and the closure claim is withdrawn.
+
+  Restored immediately; ReceiptCameraPreview.kt is back to `exposure.isExposureCompensationSupported`
+  and verified after the restore.
+
+WHY THE OTHER CAMERA ROWS ARE NOT ALL UNSOUND, and why that is still not enough
+  CameraRangeTest really does carry the symbols behind four of the other camera rows:
+  CAMERA_VIEWFINDER_FLOOR_DP (B-55), CAMERA_CONTROL_ROWS (B-46), cameraZoomWindow (B-48) and
+  setZoomRatio (B-56). B-46 in particular has a break already on record: adding a fourth Row to the
+  control block reddened theFrameArithmeticUsesTheSameFiguresTheControlRowsActuallyDemand, which is
+  what the CRLF fix was about.
+
+  But a symbol appearing in a test is not the same as a test failing when the behaviour changes, and
+  B-57 is the proof of that difference. Until each remaining row has its own deliberate break, the
+  honest description of the other camera closures is "a guard that ran green", which is what the
+  witness already said.
+
+WHAT IS OWED
+  A break per row, for the rows closed on a guard rather than on a recorded break:
+  B-48, B-55, B-56, and B-57 again. Each is one line of production code inverted or moved, one test
+  run, and one line in the witness. B-57 needs the guard written first: nothing currently judges
+  whether the exposure support flag is read the way the screen intends.
+
+The tree is green and unchanged: 61 classes, 775 tests, 0 failures. The break was reverted before
+this file was written.
