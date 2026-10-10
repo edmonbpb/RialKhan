@@ -1,0 +1,48 @@
+T-18: no daily cap, by the owner's decision, and the row now says the cap was declined
+
+2026-10-11. The second of the two open questions that were neither a handset nor a key.
+
+WHAT WAS ALREADY DONE, MEASURED, NOT ASSUMED
+
+The row's first half is finished and its own text says so. `runChatTurn` puts the token count of each
+answer into `lastAnswerTokens` and the assistant screen shows "the last answer used N tokens" with a
+Persian figure. Before the request is even built, `chatPromptTooLongFa` refuses anything longer than
+`MaxChatPromptChars` and says why, because that length costs the user's own key. Four cases in
+`ChatPromptGuardTest` cover the guard.
+
+What was left open was a daily ceiling - a money figure, not a character count - and the row was explicit
+that it was not built because it needed the owner's decision about persistent counting.
+
+THE DECISION
+
+Asked in plain words whether to put a daily ceiling on key consumption, the owner chose not to.
+
+So the row closes by decision, and the difference is written down rather than left implied: the ceiling
+was DECLINED, not built and forgotten. A reader who later adds one has overridden a decision.
+
+WHAT THE USER INSTEAD HAS, AND WHAT THEY DO NOT
+
+They have the per-answer figure, which is the thing that actually answers "what did that cost me", and
+they have the length refusal, which stops the one failure mode that is free to fix: an over-long prompt
+spending the quota before anyone thought about it.
+
+What they do not have is anything that stops a month of ordinary use from quietly exhausting the key. That
+is a real risk and this row does not pretend otherwise - it is recorded as the accepted cost of not
+needing a stored counter. If it ever bites, the pieces are already named in the row: the per-answer count
+that exists today, the prompt guard beside it, and the reason a ceiling was never added, which is that
+none was ever chosen.
+
+WHAT WAS DELIBERATELY NOT DONE
+
+Two cheaper versions were on the table and were not taken: a ceiling counted only while the app was open,
+which needs no storage but resets every time the app is closed and would therefore promise a limit it
+does not keep; and persistent daily counting, which is real storage and a number the owner would have to
+choose. The first is a promise the app would break by design, and the register has refused that shape of
+thing before. Declining outright is the only version that does not mislead.
+
+NO CODE CHANGED
+
+Nothing in this pass builds or breaks anything. The behaviour is exactly what it was, and the row now
+says that explicitly.
+
+Engineering: none. Independent review: none.
