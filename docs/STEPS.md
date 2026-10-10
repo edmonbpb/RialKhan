@@ -8,7 +8,7 @@
 - Everything else open in docs/ISSUES.md maps to a numbered row above: B-11/B-12 to 11, B-32 to 04, B-33 to 03, C-2 to 13, C-4 to 14, T-18 to 12.
 
 ## جمعِ کل
-**از ۳۶ قدمِ باقی‌مانده: ۲۲ دستِ من، ۱۰ منتظرِ مالک، ۳ بیرون از این سیستم، ۱ نامعلوم.**  (2026-10-10 recount: 48 rows, 12 closed, 36 open; counted by script from the table. Six open rows added today from a read-only review of today's own merges; two of them are defects my own instructions created (steps 46 and 51).)
+**از 36 قدمِ باقی‌مانده: 22 دستِ من، 10 منتظرِ مالک، 3 بیرون از این سیستم، 1 نامعلوم.**  (2026-10-10 recount: 48 rows, 12 closed, 36 open; counted by script from the table. Six open rows added today from a read-only review of today's own merges; two of them are defects my own instructions created (steps 46 and 51).)
 
 ## تعریفِ «تمام شد» که در این فهرست جا نیفتد
 هر قدم یا باید با شاهدِ قابلِ بازتولید بسته شده باشد، یا صریحاً «منتظرِ مالک» / «بیرون از این سیستم» خورده باشد؛ **و** بستهٔ انتشار از همان درختِ نهایی ساخته، امضا و دوباره راستی‌آزمایی شده باشد. تا هر سه، «تمام شد» اعلام نمی‌شود.
