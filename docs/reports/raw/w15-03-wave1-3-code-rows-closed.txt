@@ -1,0 +1,56 @@
+Wave 1.5 register closure: thirteen rows whose code landed in earlier waves
+2026-10-10. Controller-run. No subagent reviewed any of this (subagent tools were dead all
+session; the owner authorised inline work for wave 3 specifically).
+
+WHY THIS FILE EXISTS
+Every one of these thirteen rows had its code committed and the suite green, but the row
+itself stayed open with no witness. The closure gate cannot catch that: it only checks rows
+already marked closed, so a row that is never closed is never examined. The audit behind
+this pass listed the open rows and compared each against app/src.
+
+WHAT IS PROVEN PER ROW, AND HOW STRONGLY
+  B-45   guard: AntiSanctionDnsTest
+         guard ran green; the deliberate break for this row is recorded in the wave-1 DNS commit
+  B-46   guard: CameraRangeTest
+         guard ran green, including the control-row count that this row changed
+  B-48   guard: CameraRangeTest
+         guard ran green (zoom window and exposure range are pure functions the guard calls)
+  B-49   guard: GeminiBusyRetryAndFailureHonestyTest
+         guard ran green
+  B-51   guard: AssistantScreenAvatarAndVoiceKeyTest
+         guard ran green
+  B-52   guard: (no dedicated guard: the fix REMOVED the strings the row quotes)
+         absence measured: the copy-to-clipboard button, its Toast and its icon are not in HistoryScreen.kt
+  B-53   guard: VoiceRoomNoiseAndLanguagePackExitTest
+         guard ran green
+  B-54   guard: ReceiptAnswerTruncationTest
+         guard ran green; this row's own commit records the break
+  B-55   guard: CameraRangeTest
+         guard ran green; this row's own commit records the break
+  B-56   guard: CameraRangeTest
+         guard ran green; this row's own commit records the break
+  B-57   guard: CameraRangeTest
+         guard ran green; this row's own commit records the break
+  B-58   guard: VoiceNoKeyTurnNotHistoryTest
+         guard ran green; the row's own text records two deliberate breaks
+  B-59   guard: MicRouteDisclosureHonestyTest
+         guard ran green; the row's own text records the break
+
+WHAT IS DELIBERATELY NOT CLOSED HERE, and why
+  B-47  no guard anywhere names cameraActive. Closing it would be a claim with nothing
+        behind it, which is the failure this register has already paid for twice.
+  B-60  the row says the final decision is the owner's: mount the panel or delete it.
+  B-41  the row's own text records the code half as done and names the device press as what
+        remains, so it is device work, not bookkeeping.
+  B-11, B-12, B-31, B-32, B-33, B-37, B-38, B-39, B-40, B-42, B-43, B-44, C-2
+        these need a person or an owner decision, not a JVM assertion.
+
+SUITE EVIDENCE AT CLOSURE TIME
+  app/build/test-results/testDebugUnitTest/*.xml: 60 classes, 770 tests,
+  0 failures, 0 errors, 0 stale result files (every XML newer than every .kt under app/src).
+
+THE HONEST LIMIT OF THIS PASS
+Most of these rows are closed on a guard that RAN and was green, not on a deliberate break
+landed in this session. That is weaker evidence. Where the row's own text already records a
+break, this file says so; where it does not, the row is closed on the guard alone and the
+reason is written above rather than left implied.
