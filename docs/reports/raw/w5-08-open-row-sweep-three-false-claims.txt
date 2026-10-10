@@ -1,0 +1,65 @@
+three stale claims in the register, found by re-measuring the open rows instead of trusting them
+
+2026-10-10. Controller-run. The open-row sweep re-measured each open row's own claim against the tree.
+Three rows turned out to carry statements that are no longer true, and two of the three would have sent
+the next person to the wrong file. The owner's decision on B-60 is untouched; what changed is that the
+decision can now be made from facts instead of from a row that had drifted.
+
+B-60 - THE ROW NAMES THE WRONG TWO TESTS
+
+The row says deletion must be reconciled with `MicRouteDisclosureHonestyTest` and
+`VoiceRoomNoiseAndLanguagePackExitTest`, "because those two give lines to this file". Measured:
+
+  git grep LiveVoicePanel -- app/src/main
+    ui/components/VoiceWaveform.kt:96   fun LiveVoicePanel(          <- the declaration
+    util/SpeechHelper.kt:423            * B-40. ... and `LiveVoicePanel` renders that flow   <- a KDoc
+
+  git grep VoiceWaveform -- app/src
+    ui/components/VoiceWaveform.kt:50, :169
+    ui/screens/AssistantScreen.kt:76 (import), :532 (VoiceWaveform() is mounted)
+
+  git grep VoiceWaveform -- app/src/test
+    (nothing)
+
+So: the panel is still dead - neither of its two matches is a mount - but the row's "exactly one
+match" is now two. And `VoiceWaveform`, the other composable in the same file, is very much alive on
+`AssistantScreen`, so the file is not dead, only this panel is.
+
+The load-bearing part: neither test the row names mentions `LiveVoicePanel` at all, and no test cites
+`VoiceWaveform.kt` by name. The one guard that does is
+
+  app/src/test/java/com/rialkhan/app/ui/screens/AssistantScreenAvatarAndVoiceKeyTest.kt:103-107
+    assertFalse("B-51: the full-width strip is back in the screen column, ...", screen.contains("LiveVoicePanel("))
+
+That guard forbids mounting the panel into `AssistantScreen` specifically. Anyone following the row
+would have reconciled two unrelated tests and missed the one that would actually turn red - and, if
+they chose "mount it", would have found a red they could not explain.
+
+B-39 - TWO GUARDS, AND ONLY ONE OF THEM WATCHES THE DOOR
+
+See docs/reports/raw/w5-07-recogniser-route-two-guards-disjoint.txt. Recorded here because it came out
+of the same sweep: all four B-39 cases drive the boolean overload that no production path calls, and
+breaking the state the door actually publishes reddened
+MicRouteDisclosureHonestyTest > nothingIsClaimedAboutTheRouteUntilSomethingAsksThePlatform while all
+fourteen HonestLoginCopyTest cases stayed green. The row is not closed - its logcat half is a handset -
+but the code half is now measured and the disjoint is written where the row is read.
+
+B-43 - A CITATION THAT OUTLIVED ITS LINES
+
+See docs/reports/raw/w5-06-b43-markup-branch-guard-holds.txt. The row cited
+`GoogleSignInLauncher.kt:373` and `:376..378` for suppliedReason() and firebaseFailedFa. The fix
+inserted about 120 lines above them: :373 is now a KDoc. Corrected to :488 and :503, which is where
+those two functions are.
+
+WHAT DID NOT CHANGE
+
+B-60 stays open. Deleting the panel and mounting it are different jobs with different risk, and the
+row is right that the call is the owner's because it touches the voice sheet's shape. What the sweep
+removed is the excuse to postpone the decision by not knowing what is true.
+
+No test file, no production file and no build was changed by this sweep. It is a register correction,
+and the two gates were run after it: tools/rtl_integrity.py 0 findings on docs/ISSUES.md and the two
+witnesses, tools/witness_audit.py 85 closed / 19 open / 0 dangling. The 62 suites and 779 tests with
+zero failures are from the forced --rerun run recorded in w5-07, not from a cached one.
+
+Inline, with no independent review: subagent tools were unavailable all session.
