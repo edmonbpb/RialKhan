@@ -1,0 +1,81 @@
+four open rows re-measured: three were already fixed with stale pins, one has a real code gap
+
+2026-10-10. Controller-run audit, delegated reading. B-43 and B-44 turned out to be marked open while
+their fixes sat in production, so the same question was put to the next four open rows: does the row's own
+claim still describe today's tree? Read-only; no build, no device, no edit.
+
+THE AUDITOR'S TOOLING, because it shapes how much this is worth
+
+The controller's shell channel was dead for this stretch, so the reading was done by a read-only agent
+through the same node-repl fallback. Every file:line below was opened and printed, not inferred from a
+grep hit. No Persian was retyped anywhere in the audit. Where the auditor could not reach something it was
+asked to say TOOLS-DEAD rather than guess; it reached everything.
+
+B-31 -- fix real, four pins dead
+
+  DriveSendResultTest.kt:128   blank; the marker list is at :135, the phrase at :137
+  SettingsScreen.kt:733        an English comment; driveBackupEnabled is defined at :880
+  SettingsScreen.kt:844        a @Composable above BackupButton; the no-session text is at :886-889
+  MainViewModel.kt:907         `},` inside generateResponse; pushBackupToDrive is at :997
+  MainViewModel.kt:1402        role = ChatMessageEntity.ROLE_ASSISTANT - not the break the row names
+
+  The fix itself is present (publishDriveSend(DriveSendPhase.Pressed) at :1004, phase table at :1688-1696)
+  and DriveSendBusyStateTest exists - with 10 cases, not the 9 the row claims. All four pins have drifted.
+  What stays open is the row's own sentence about a third touch never getting a final answer: a DEVICE
+  question, and its acceptance cell says so - the probe stops at its own precondition without a session.
+
+B-37 -- the code claim is now FALSE, i.e. already fixed
+
+  The row says the key test calls checkGeminiConnectivity with no empty-key branch. It does not:
+  MainViewModel.kt:768-770 wraps the call in geminiProbeOrSkipWhenNoKey, defined at :1606-1611 as
+  `if (requireKey && apiKey.isBlank()) GeminiHealthStatus.NoKeyToTest() else probe()`.
+
+  The guard exists and is specific: GeminiProbeNoKeyGuardTest asserts probeReached is false with the
+  message "the keyless press reached the network - this is B-37", asserts the status is NoKeyToTest,
+  and asserts a whitespace-only key is treated as empty at :88-98. Both cited lines are stale by about
+  five and seven lines.
+
+  What stays open is logcat: a JVM spy proves no socket was opened, and only a device shows that nothing
+  was attempted. That is a DEVICE question and the row says so.
+
+B-38 -- local-backup half already fixed, scan-tab half is device
+
+  The row claims the banner is the last element of BackupTab. It is at :723-728 and SectionCard( follows
+  at :730. LocalBackupBannerStaysWithItsCardTest guards it and says in its own doc that it is a wiring
+  guard, not a behaviour guard - banner after export, banner before the next card, and exactly one
+  occurrence of the banner opener.
+
+  The scan-tab banners the row also names have NO source guard, and the row itself says the answer must
+  be measured by height rather than on one device. That is a DEVICE question.
+
+B-42 -- half true, and the other half is genuinely missing
+
+  The claim that no global proxy is set for the Firebase SDK is TRUE and re-checked: walking every .kt
+  under app/src/main/java finds no ProxySelector and no setDefault(; the only proxy surface is
+  OkHttp-local at AppNetworkManager.kt:393-406. The row's pin is stale - :358 is a data-class copy and
+  .dns(antiSanctionDns) is at :388.
+
+  The other half does not exist. A search for the tunnel word across all of app/src returns ZERO hits:
+  no banner anywhere tells the person to turn on their tunnel or filter bypass. GoogleSignInLauncher.kt:503-505
+  still renders "Firebase session was not created: $reason" with the reason in it. B-43 taught that
+  message to filter HTML, and nothing was added to teach it what to DO. PRD.md:75 and SPEC.md:172 mention
+  the tunnel only as a SOCKS5 credential limitation, not as a Google-door prerequisite.
+
+  Of the four rows, B-42 is the only one whose remaining work is CODE rather than a handset or a decision.
+
+WHAT THIS CHANGES IN THE REGISTER
+
+B-31, B-37 and B-38 each carry file:line pins and a test count that no longer describe the tree, and
+B-37's central code claim is false in the direction of "fixed". Each row's own acceptance cell decides
+what remains, and in all three it is a device. Their pins are corrected in place and B-42's missing half
+is written into its row so it stops looking like a tunnel question that someone already finished.
+
+WHAT IS NOT CLAIMED
+
+No build was run for this audit and none was needed - nothing here changed behaviour. The delegating
+auditor's readings are re-checkable by opening the cited lines; the controller could not re-read them
+this turn because its own shell was down, which is why the corrected pins carry the auditor's line
+numbers rather than the controller's word for them.
+
+Inline, with no independent review of the register edit itself: subagent tools were unavailable to the
+controller throughout this stretch; the reading was delegated and is labelled as such.
