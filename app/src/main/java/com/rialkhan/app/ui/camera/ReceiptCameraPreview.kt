@@ -63,13 +63,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.google.common.util.concurrent.ListenableFuture
+import com.rialkhan.app.ui.components.CameraControlName
 import com.rialkhan.app.ui.components.CameraExposureWindow
 import com.rialkhan.app.ui.components.CameraZoomWindow
 import com.rialkhan.app.ui.components.cameraExposureWindow
+import com.rialkhan.app.ui.components.cameraNoticeFa
+import com.rialkhan.app.ui.components.cameraNoticeFor
+import com.rialkhan.app.ui.components.cameraRequestAnswerOf
 import com.rialkhan.app.ui.components.cameraZoomWindow
 import com.rialkhan.app.ui.components.clampExposureIndex
 import com.rialkhan.app.ui.components.exposureFractionFromIndex
 import com.rialkhan.app.ui.components.exposureIndexFromFraction
+import com.rialkhan.app.ui.components.figureToShowAfterARefusal
 import com.rialkhan.app.ui.components.formatZoomRatio
 import com.rialkhan.app.ui.components.framingGuideSize
 import com.rialkhan.app.ui.components.pinchedLinearZoom
@@ -80,6 +86,7 @@ import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import java.io.File
+import java.util.concurrent.Executor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -108,6 +115,7 @@ import kotlinx.coroutines.withContext
  * B-48 - zoom (two buttons plus a two-finger pinch) and manual exposure, both taken from the range
  * the bound camera itself publishes. The arithmetic lives in the pure `CameraRange.kt` so it can be
  * judged on a bare JVM; nothing here computes a clamp of its own.
+ *
  * B-55 - the height the caller gives this component is not free. The control block is three rows of
  * [MinTouchTarget] with [Space.Small] between them, and the picture gets only what is left by
  * `weight(1f)`; a pinned height smaller than that block plus a viewfinder leaves the picture a strip.
@@ -143,6 +151,8 @@ fun ReceiptCameraPreview(
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
     val providerHolder = remember { arrayOfNulls<ProcessCameraProvider>(1) }
+    // B-56 - a lens answer is read on the main thread, the same executor the shutter already uses.
+    val mainExecutor = ContextCompat.getMainExecutor(context)
 
     LaunchedEffect(active, granted) {
         if (!active || !granted) {
@@ -175,10 +185,12 @@ fun ReceiptCameraPreview(
                     zoomWindow = cameraZoomWindow(zoom.minZoomRatio, zoom.maxZoomRatio)
                     zoomRatio = zoom.zoomRatio
                 }
-                // B-48 - camera-core 1.5.0 hands back `ExposureState` directly: the descriptor of
-                // `CameraInfo.getExposureState()` is `()Landroidx/camera/core/ExposureState;`, so there
-                // is no LiveData here and no `.value` to read. `zoomState` above genuinely is LiveData;
-                // this is the other shape, and the live value comes from the camera already held.
+                // B-48 / B-56 - camera-core 1.5.0 hands back `ExposureState` directly: the descriptor of
+                // `CameraInfo.getExposureState()` is `()Landroidx/camera/core/ExposureState;`, so there is
+                // no LiveData here and no `.value` to read. `zoomState` above genuinely is LiveData; this
+                // is the other shape. The answer that *is* observable is the future
+                // `setExposureCompensationIndex` returns - see `observeLensAnswer` - which is where a
+                // refused index has to be caught, because nothing here is subscribed to a stream.
                 val exposure = camera.cameraInfo.exposureState
                 exposureWindow = cameraExposureWindow(
                     exposure.exposureCompensationRange.lower,
@@ -224,14 +236,31 @@ fun ReceiptCameraPreview(
                         // `pinchedLinearZoom` multiplies by it, so `1f + gestureZoom` would roughly
                         // double the zoom on every event. `pinchZoomIncrement` is the figure a readout
                         // would show, not the value the camera is handed.
-                        // B-48 -- the window is the ratio range the lens published and the value handed back is a
-                        // ratio, so `setZoomRatio` is the only call that fits. `setLinearZoom` takes 0f..1f by its
-                        // own @FloatRange and a 2.5 from an 8x lens would be refused inside runCatching, leaving a
-                        // zoom button that looks alive and moves nothing.
+                        // B-48 / B-56 - the window is the ratio range the lens published and the value
+                        // handed back is a ratio, so `setZoomRatio` is the call that fits: what it gets
+                        // is `CameraZoomWindow`'s own ends, and `setLinearZoom` would want 0f..1f of the
+                        // lens's travel instead, which is a different quantity from the same numbers.
+                        // B-56 - what the lens does NOT take is not thrown at this call site either.
+                        // camera-core 1.5.0 answers an out-of-window value with a failed future, so a
+                        // caught block here sits green forever and the refusal is never seen: the answer
+                        // is read off the future below, on the main executor.
                         val next = pinchedLinearZoom(zoomRatio, gestureZoom, zoomWindow)
                         if (next != zoomRatio) {
                             zoomRatio = next
-                            runCatching { boundCamera?.cameraControl?.setZoomRatio(next) }
+                            // B-56 - the future is observed, not dropped.
+                            boundCamera?.cameraControl?.setZoomRatio(next)?.let { lens ->
+                                observeLensAnswer(
+                                    future = lens,
+                                    control = CameraControlName.Zoom,
+                                    promised = next,
+                                    mainExecutor = mainExecutor,
+                                    figureFromTheLens = {
+                                        boundCamera?.cameraInfo?.zoomState?.value?.zoomRatio
+                                    },
+                                    onFigure = { zoomRatio = it },
+                                    onNotice = { statusMessage = cameraNoticeFa(it) },
+                                )
+                            }
                         }
                     }
                 },
@@ -312,19 +341,93 @@ fun ReceiptCameraPreview(
                 val next = steppedLinearZoom(zoomRatio, steps, zoomWindow)
                 if (next != zoomRatio) {
                     zoomRatio = next
-                    runCatching { boundCamera?.cameraControl?.setZoomRatio(next) }
+                    // B-56 - same rule as the pinch: the step is only done when the lens says so.
+                    boundCamera?.cameraControl?.setZoomRatio(next)?.let { lens ->
+                        observeLensAnswer(
+                            future = lens,
+                            control = CameraControlName.Zoom,
+                            promised = next,
+                            mainExecutor = mainExecutor,
+                            figureFromTheLens = {
+                                boundCamera?.cameraInfo?.zoomState?.value?.zoomRatio
+                            },
+                            onFigure = { zoomRatio = it },
+                            onNotice = { statusMessage = cameraNoticeFa(it) },
+                        )
+                    }
                 }
             },
             onExposureFraction = { fraction ->
                 val next = exposureIndexFromFraction(fraction, exposureWindow)
                 if (next != exposureIndex) {
                     exposureIndex = next
-                    runCatching { boundCamera?.cameraControl?.setExposureCompensationIndex(next) }
+                    // B-56 - and the light index is the lens's answer too, not this lambda's promise.
+                    boundCamera?.cameraControl?.setExposureCompensationIndex(next)?.let { lens ->
+                        observeLensAnswer(
+                            future = lens,
+                            control = CameraControlName.Exposure,
+                            promised = next,
+                            mainExecutor = mainExecutor,
+                            figureFromTheLens = {
+                                boundCamera?.cameraInfo?.exposureState?.exposureCompensationIndex
+                            },
+                            onFigure = { exposureIndex = it },
+                            onNotice = { statusMessage = cameraNoticeFa(it) },
+                        )
+                    }
                 }
             },
         )
     }
 }
+
+/**
+ * B-56 - the answer the lens gives to a zoom or light request, read instead of thrown away.
+ *
+ * camera-core 1.5.0 does not throw at the call site when a value sits outside the window it published.
+ * `ZoomControl` catches the `IllegalArgumentException` its own `ZoomStateImpl` throws and returns
+ * `Futures.immediateFailedFuture`; `ExposureControl` builds an `IllegalArgumentException` and returns
+ * the same failed future (both read off the camera-camera2 1.5.0 bytecode). A `runCatching` wrapped
+ * around either call therefore never sees anything: the button looked alive, the figure on screen
+ * moved, and the lens stayed where it was. So the future's own terminal state is what gets asked -
+ * `get()` on a completed future returns immediately or throws `ExecutionException`, and
+ * `isCancelled`/`OperationCanceledException` is how a rebound camera drops a request.
+ *
+ * A refusal says which control refused it, and puts the figure the lens reports back on the screen, so
+ * the number the user reads is the lens's number rather than the one that was asked for.
+ */
+private fun <T> observeLensAnswer(
+    future: ListenableFuture<*>,
+    control: CameraControlName,
+    promised: T,
+    mainExecutor: Executor,
+    figureFromTheLens: () -> T?,
+    onFigure: (T) -> Unit,
+    onNotice: (String) -> Unit,
+) {
+    future.addListener(
+        {
+            val failure = runCatching { future.get() }.exceptionOrNull()
+            val answer = cameraRequestAnswerOf(
+                failed = failure != null,
+                cancelled = future.isCancelled,
+                control = control,
+            )
+            cameraNoticeFor(answer)?.let { notice ->
+                // The reason belongs in the log as well as the screen: the sentence there is short on
+                // purpose, and "which value did the lens refuse" is answered by the exception, not by
+                // the user.
+                android.util.Log.w(CameraLogTag, "$control refused the request", failure)
+                onNotice(notice)
+                onFigure(figureToShowAfterARefusal(promised, figureFromTheLens()))
+            }
+        },
+        mainExecutor,
+    )
+}
+
+/** Where a lens refusal goes in the log. */
+private const val CameraLogTag = "ReceiptCameraPreview"
 
 /**
  * B-46 - the controls, in a row of their own under the picture.

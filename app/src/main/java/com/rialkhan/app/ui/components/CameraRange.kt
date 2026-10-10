@@ -47,9 +47,11 @@ data class CameraExposureWindow(
 }
 
 /**
- * The window a camera published, read out of its `ZoomState`. `minZoomRatio` and `maxZoomRatio` are
- * the multiplicative ratios from `ZoomState`; `minLinearZoom` is 1.0 on every zoom-capable device
- * and is passed in so a caller that knows otherwise is not overruled here.
+ * The window a camera published, read out of its `ZoomState`: the two multiplicative ratios
+ * `getMinZoomRatio()` / `getMaxZoomRatio()` report, ordered here rather than trusted, because some
+ * devices publish the pair the other way round and `coerceIn` throws when its low sits above its
+ * high. There is no third parameter: the `minLinearZoom` figure this helper used to take was deleted
+ * at `cd623ea`, and `ZoomState` in camera-core 1.5.0 offers no `getMinLinearZoom()` to read one from.
  */
 fun cameraZoomWindow(
     minZoomRatio: Float,
@@ -252,3 +254,84 @@ fun receiptCameraFrameHeightDp(
     gap: Float = CAMERA_CONTROL_GAP_DP,
     frameGap: Float = CAMERA_CONTROL_GAP_DP,
 ): Float = viewfinder.coerceAtLeast(0f) + frameGap.coerceAtLeast(0f) + cameraControlRowHeightDp(rows, target, gap)
+
+// ---- B-56: what the lens answered, said out loud ---------------------------------------------
+
+/** Which lens control a sentence is about. "the camera failed" is nothing a user can act on. */
+enum class CameraControlName { Zoom, Exposure }
+
+/** B-56 - the two states a camera request's future can end in. */
+sealed class CameraRequestAnswer {
+    /** The lens took the value. There is nothing to say. */
+    object Applied : CameraRequestAnswer()
+
+    /**
+     * The lens did not take it. A refused value and a dropped request land in the same state on
+     * purpose: what the user has to know is that the figure on the screen is not the lens's figure.
+     */
+    data class Refused(val control: CameraControlName) : CameraRequestAnswer()
+}
+
+/**
+ * B-56 - the answer one camera future gave.
+ *
+ * camera-core 1.5.0 does not throw at the call site when a value sits outside the window it published:
+ * `ZoomControl` catches the `IllegalArgumentException` its own `ZoomStateImpl` throws and returns
+ * `Futures.immediateFailedFuture`, and `ExposureControl` does the same for an index outside the range
+ * (both read off the camera-camera2 1.5.0 bytecode). So
+ * `runCatching { cameraControl.setZoomRatio(v) }` is always green - there is nothing there to catch -
+ * and the refusal lands nowhere: not the screen, not the log, not a test.
+ *
+ * [cancelled] is folded into the same answer as [failed] on purpose. The screen's job in both cases is
+ * identical - say that this control did not move - while the cause is not for the user, so it goes to
+ * the log with the exception. Splitting the two states here would buy a second sentence nobody asked
+ * for and one more branch no test could tell apart.
+ */
+fun cameraRequestAnswerOf(
+    failed: Boolean,
+    cancelled: Boolean,
+    control: CameraControlName,
+): CameraRequestAnswer =
+    if (failed || cancelled) CameraRequestAnswer.Refused(control) else CameraRequestAnswer.Applied
+
+/**
+ * The sentence the user gets for [answer], or null when the lens took the value and there is nothing
+ * to report.
+ */
+fun cameraNoticeFor(answer: CameraRequestAnswer): String? = when (answer) {
+    CameraRequestAnswer.Applied -> null
+    is CameraRequestAnswer.Refused -> "${cameraControlNameFa(answer.control)} $LensRefusedSuffixFa"
+}
+
+/** One camera sentence as the screen shows it: the lead-in the preview's own failure lines use. */
+fun cameraNoticeFa(sentence: String): String = "$CameraErrorPrefixFa$sentence"
+
+/**
+ * "camera error: ". The preview's two older failure lines print this lead-in in their own literals;
+ * this const is the copy the new refusal and read-failure sentences are built from, so the codepoints
+ * for anything reaching `statusMessage` from [CameraRange] are in one place.
+ */
+const val CameraErrorPrefixFa = "\u062e\u0637\u0627\u06cc \u062f\u0648\u0631\u0628\u06cc\u0646: "
+
+/**
+ * B-56 - the number to show after a refusal: the one the lens reports it is actually sitting at, or
+ * [promised] when the lens has not published a figure at all. The promised value is the fallback
+ * because the alternative - leaving a number the lens never agreed to - is the defect this row is
+ * filed about.
+ */
+fun <T> figureToShowAfterARefusal(promised: T, figureFromTheLens: T?): T = figureFromTheLens ?: promised
+
+/** The word the screen uses for [control], the same one its own control already carries. */
+fun cameraControlNameFa(control: CameraControlName): String = when (control) {
+    CameraControlName.Zoom -> ZoomControlNameFa
+    CameraControlName.Exposure -> ExposureControlNameFa
+}
+
+/** Magnification. Same codepoints as the zoom figure's own `contentDescription`. */
+private const val ZoomControlNameFa = "\u0628\u0632\u0631\u06AF\u200C\u0646\u0645\u0627\u06CC\u06CC"
+
+/** Manual light. Same codepoints as the exposure slider's own `contentDescription`. */
+private const val ExposureControlNameFa = "\u0646\u0648\u0631 \u062F\u0633\u062A\u06CC"
+
+/** "was not accepted", built from the two words already used elsewhere in this app. */
+private const val LensRefusedSuffixFa = "\u067e\u0630\u06cc\u0631\u0641\u062a\u0647 \u0646\u0634\u062f"

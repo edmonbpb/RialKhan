@@ -4,15 +4,21 @@ import com.rialkhan.app.ui.components.CAMERA_CONTROL_GAP_DP
 import com.rialkhan.app.ui.components.CAMERA_CONTROL_ROWS
 import com.rialkhan.app.ui.components.CAMERA_CONTROL_TARGET_DP
 import com.rialkhan.app.ui.components.CAMERA_VIEWFINDER_FLOOR_DP
+import com.rialkhan.app.ui.components.CameraControlName
+import com.rialkhan.app.ui.components.CameraRequestAnswer
 import com.rialkhan.app.ui.components.CameraZoomWindow
 import com.rialkhan.app.ui.components.FRAMING_GUIDE_ASPECT
 import com.rialkhan.app.ui.components.cameraControlRowHeightDp
 import com.rialkhan.app.ui.components.cameraExposureWindow
+import com.rialkhan.app.ui.components.cameraNoticeFa
+import com.rialkhan.app.ui.components.cameraNoticeFor
+import com.rialkhan.app.ui.components.cameraRequestAnswerOf
 import com.rialkhan.app.ui.components.cameraZoomWindow
 import com.rialkhan.app.ui.components.clampExposureIndex
 import com.rialkhan.app.ui.components.clampLinearZoom
 import com.rialkhan.app.ui.components.exposureFractionFromIndex
 import com.rialkhan.app.ui.components.exposureIndexFromFraction
+import com.rialkhan.app.ui.components.figureToShowAfterARefusal
 import com.rialkhan.app.ui.components.formatZoomRatio
 import com.rialkhan.app.ui.components.framingGuideSize
 import com.rialkhan.app.ui.components.pinchZoomIncrement
@@ -24,6 +30,8 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -34,9 +42,11 @@ import org.junit.Test
  * Two kinds of assertion live here and both are able to go red.
  *
  * The first kind calls the pure functions in `CameraRange.kt` with the numbers a real camera
- * publishes, and asserts the value that would be handed to `setLinearZoom` /
+ * publishes, and asserts the value that would be handed to `setZoomRatio` /
  * `setExposureCompensationIndex`. Removing a `coerceIn` from that file is the break: an unclamped
- * value leaves this file's assertions immediately.
+ * value leaves this file's assertions immediately. (`setZoomRatio` is the call and the window carries
+ * ratios; the `setLinearZoom` this class used to name was the parameter deleted at `cd623ea`, and a
+ * comment that taught it re-created B-56, so B-56 guards the wording as well as the call.)
  *
  * The second kind reads the two production sources off disk and measures their structure, because the
  * complaint in B-46 and B-47 is about *where* a call sits and *what it is passed*, and no unit test
@@ -277,8 +287,8 @@ class CameraRangeTest {
     //     theGuideIsSizedFromThePictureAndNotFromAFixedRectangle
     //     theScreenGivesTheCameraTheHeightTheFrameArithmeticAsksFor
     //     theFrameArithmeticUsesTheSameFiguresTheControlRowsActuallyDemand
-    // Whether the picture is *usable* on a real 1080x1920 screen — nothing here overlaps anything
-    // there — is not verifiable without the device press.
+    // Whether the picture is *usable* on a real 1080x1920 screen \u2014 nothing here overlaps anything
+    // there \u2014 is not verifiable without the device press.
 
     /**
      * B-55 BEHAVIOUR. The complaint is a rectangle bigger than the box drawn on it, so the guard is
@@ -462,6 +472,158 @@ class CameraRangeTest {
         )
     }
 
+    // ---- B-56: the lens's answer is read, and a refusal is said -----------------------------
+    //
+    // Which kind each guard is, stated because none of these can see a lens refuse anything:
+    //   BEHAVIOUR (calls the pure mapping on a bare JVM):
+    //     aRefusedLensAnswerBecomesASentenceAboutTheControlThatWasRefused
+    //     aRefusedFigureIsReplacedByTheOneTheLensIsActuallyAt
+    //   WIRING (reads production source; proves the future is observed, not that a user saw it):
+    //     everyZoomAndLightRequestIsHandedToTheLensAnswerObserver
+    //     theCommentsTeachTheMechanismTheArtifactActuallyHas
+    // What the user sees when a real lens refuses a real out-of-window value is not verifiable here.
+
+    /**
+     * B-56 BEHAVIOUR. A refused value reaches the caller as a failed future, never as an exception,
+     * so the mapping from that future's terminal state to a sentence is the part a JVM can judge -
+     * including that a dropped request is said too, and that a value which was taken stays silent.
+     */
+    @Test
+    fun aRefusedLensAnswerBecomesASentenceAboutTheControlThatWasRefused() {
+        val applied = cameraRequestAnswerOf(failed = false, cancelled = false, control = CameraControlName.Zoom)
+        assertSame(
+            "B-56: a request the lens took is being reported as a refusal, so the screen lies",
+            CameraRequestAnswer.Applied,
+            applied,
+        )
+        assertEquals(
+            "nothing was refused, so something is being said about it",
+            null,
+            cameraNoticeFor(applied),
+        )
+        val zoom = cameraRequestAnswerOf(failed = true, cancelled = false, control = CameraControlName.Zoom)
+        assertEquals(
+            "B-56: the lens said no to a zoom and the screen has nothing to show for it",
+            "$ZOOM_WORD_FA $LENS_REFUSED_FA",
+            cameraNoticeFor(zoom),
+        )
+        val light = cameraRequestAnswerOf(failed = true, cancelled = false, control = CameraControlName.Exposure)
+        assertEquals(
+            "B-56: a refused light index must name the light, not the zoom",
+            "$LIGHT_WORD_FA $LENS_REFUSED_FA",
+            cameraNoticeFor(light),
+        )
+        val dropped = cameraRequestAnswerOf(failed = false, cancelled = true, control = CameraControlName.Zoom)
+        assertNotNull(
+            "B-56: a request dropped before the lens took it is silent again",
+            cameraNoticeFor(dropped),
+        )
+        assertEquals(
+            "the sentence is not the camera lead-in the rest of this screen uses",
+            "$CAMERA_LEAD_IN_FA$ZOOM_WORD_FA $LENS_REFUSED_FA",
+            cameraNoticeFa(cameraNoticeFor(zoom) ?: ""),
+        )
+    }
+
+    /**
+     * B-56 BEHAVIOUR. The row's other half: the figure on the screen has to be the lens's figure. The
+     * promised value survives only when the lens publishes nothing to replace it with.
+     */
+    @Test
+    fun aRefusedFigureIsReplacedByTheOneTheLensIsActuallyAt() {
+        assertEquals(
+            "B-56: after a refusal the screen still shows the number the lens refused",
+            2f,
+            figureToShowAfterARefusal(promised = 4f, figureFromTheLens = 2f),
+            0f,
+        )
+        assertEquals(
+            "a lens that publishes nothing must not move the figure to zero",
+            4f,
+            figureToShowAfterARefusal(promised = 4f, figureFromTheLens = null),
+            0f,
+        )
+        assertEquals(
+            "the light index is the same rule in ints",
+            -3,
+            figureToShowAfterARefusal(promised = 6, figureFromTheLens = -3),
+        )
+        assertEquals(
+            "the light index is the same rule in ints",
+            6,
+            figureToShowAfterARefusal(promised = 6, figureFromTheLens = null as Int?),
+        )
+    }
+
+    /**
+     * B-56 WIRING. Every request the viewfinder makes has to be the one that is observed. This cannot
+     * show a user seeing a refusal - it shows the future not being thrown away at the call site, which
+     * is what the row names at three lines.
+     */
+    @Test
+    fun everyZoomAndLightRequestIsHandedToTheLensAnswerObserver() {
+        val source = sourceOf(PREVIEW_SOURCE)
+        val observed = Regex("observeLensAnswer\\(").findAll(source).count()
+        assertEquals(
+            "B-56: the lens answer is observed at fewer places than the camera is asked - " +
+                "$observed mentions including its own definition, 4 expected",
+            4,
+            observed,
+        )
+        val requests = listOf(
+            "setZoomRatio(next)" to "setZoomRatio(next)?.let { lens ->",
+            "setExposureCompensationIndex(next)" to "setExposureCompensationIndex(next)?.let { lens ->",
+        )
+        for ((call, guardedCall) in requests) {
+            val calls = Regex(Regex.escape(call)).findAll(source).count()
+            val guarded = Regex(Regex.escape(guardedCall)).findAll(source).count()
+            assertTrue(
+                "B-56: $call is made $calls times and observed $guarded times, so a refusal from the " +
+                    "lens is being dropped again",
+                calls >= 1 && guarded == calls,
+            )
+            assertFalse(
+                "$call is back inside a caught block, which camera-core 1.5.0 never lets throw",
+                source.contains("runCatching { boundCamera?.cameraControl?.$call"),
+            )
+        }
+        assertTrue(
+            "the refusal is never put on the statusMessage surface this file already has",
+            source.contains("onNotice = { statusMessage = cameraNoticeFa(it) }"),
+        )
+    }
+
+    /**
+     * B-56 WIRING. A comment that teaches a mechanism the artifact does not have re-creates the defect
+     * for the next reader, so the false wording is guarded, not just corrected: the unit rule stays
+     * (ratios in, `setZoomRatio` called), the invented failure path does not.
+     */
+    @Test
+    fun theCommentsTeachTheMechanismTheArtifactActuallyHas() {
+        val preview = sourceOf(PREVIEW_SOURCE)
+        val range = sourceOf(CAMERA_RANGE_SOURCE)
+        assertFalse(
+            "B-56: a comment promises a refusal caught by runCatching, which is not how 1.5.0 answers",
+            preview.contains(FALSE_MECHANISM),
+        )
+        assertTrue(
+            "the comment no longer says where a refused value actually goes: a failed future",
+            preview.contains("failed future"),
+        )
+        assertTrue(
+            "the lens is being handed linear zoom again while the window carries ratios",
+            !preview.contains("cameraControl?.setLinearZoom") && preview.contains("setZoomRatio(next)"),
+        )
+        assertFalse(
+            "the window helper promises a minLinearZoom parameter again; it was deleted at cd623ea",
+            range.contains(STALE_LINEAR_ZOOM_PROMISE),
+        )
+        assertTrue(
+            "the window no longer says which call its numbers are meant for",
+            range.contains("to `setZoomRatio`"),
+        )
+    }
+
     // ---- B-47: the sensor follows real state, and the torch dies with the composable ------
     /** `active = true` as a constant is the defect itself: it binds for the whole life of the tab. */
     @Test
@@ -585,6 +747,22 @@ class CameraRangeTest {
         const val FIXED_GUIDE_SIZE = ".size(width = 250.dp, height = 190.dp)"
         const val PINNED_FRAME_HEIGHT = ".height(300.dp)"
         const val CAMERA_CONTROL_ROW_DEF = "private fun CameraControlRow("
+
+        // B-56 - the words a refusal sentence is built from, pinned as codepoints rather than as a
+        // shape on screen: this project's Write path has been measured substituting glyphs inside RTL
+        // prose and still reporting success, so a guard that compared the words as typed could go red
+        // on a correct file or green on a corrupted one.
+        const val ZOOM_WORD_FA = "\u0628\u0632\u0631\u06AF\u200C\u0646\u0645\u0627\u06CC\u06CC"
+        const val LIGHT_WORD_FA = "\u0646\u0648\u0631 \u062F\u0633\u062A\u06CC"
+        const val LENS_REFUSED_FA = "\u067E\u0630\u06CC\u0631\u0641\u062A\u0647 \u0646\u0634\u062F"
+        const val CAMERA_LEAD_IN_FA = "\u062E\u0637\u0627\u06CC \u062F\u0648\u0631\u0628\u06CC\u0646: "
+        const val CAMERA_RANGE_SOURCE = "app/src/main/java/com/rialkhan/app/ui/components/CameraRange.kt"
+
+        /** The mechanism the corrected comment used to teach, which camera-core 1.5.0 does not have. */
+        const val FALSE_MECHANISM = "refused inside runCatching"
+
+        /** The parameter the window helper's KDoc used to promise; it was deleted at `cd623ea`. */
+        const val STALE_LINEAR_ZOOM_PROMISE = "is passed in so a caller that knows otherwise"
         /** The dp figure [name] is given in [source]; a name that is not a dp line is a failed guard. */
         fun dpFigure(source: String, name: String): Float {
             val figure = Regex("""val\s+${Regex.escape(name)}\s*(?::\s*Dp)?\s*=\s*([\d.]+)\s*\.dp""")
