@@ -28,6 +28,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +47,9 @@ import org.junit.runner.RunWith
  * **What is asserted and what is not.** Existence, uniqueness and the enabled state of the send node,
  * that the press was issued, and that every poll emitted its line. Nothing is asserted about *which*
  * outcome appeared, because the register's question is whether any outcome appears at all; picking the
- * winner from a table of strings would turn a measurement into an opinion.
+ * winner from a table of strings would turn a measurement into an opinion. The one thing this class will
+ * not report as a product failure is the handset's own precondition: a shut gate aborts it as skipped,
+ * with a message saying in plain English that it is waiting for the owner's Google session.
  *
  * **Why everything leaves through** `Log.i("DriveSend", ...)`: instrumented-test stdout is absent from
  * AGP's result XML, so a poll that is not logged is a poll that never happened. The controller captures
@@ -65,8 +68,8 @@ import org.junit.runner.RunWith
  * Manager door. So: no `resetSignedInState()` and no sign-out, no clearing `rialkhan_auth_prefs`, no
  * `AppStateReset`, no database access, no file deletion, and `«بازیابی از Drive»` (SettingsScreen.kt:736)
  * is never touched — a restore replaces local data, a send only writes the account's own hidden folder.
- * If the gate turns out to be shut, the precondition assertion below fails rather than opening a door,
- * because choosing the guest door would itself end the owner's session.
+ * If the gate turns out to be shut, the assumption below aborts the run as skipped rather than opening a
+ * door, because choosing the guest door would itself end the owner's session (B-32).
  *
  * **How to run it, and why not in the whole suite.** `AccessGateTest` calls `resetSignedInState()`
  * (AppStateReset.kt:18-27), which signs Firebase out and deletes its store, so a session-dependent probe
@@ -312,9 +315,14 @@ class DriveSendResultTest {
             val texts = boundedRead()?.texts ?: listOf("<no read>")
             Log.i(TAG, "precondition failed: no \"$TAB_SETTINGS\" tab within ${LAUNCH_TIMEOUT_MS}ms; on screen: $texts")
         }
-        assertTrue(
-            "the bottom bar never appeared, so the gate is shut — this probe must not open a door, " +
-                "because the guest door ends the owner's session",
+        // B-32 — a shut gate is a fact about the handset, not about the product this class measures,
+        // so the run is aborted as skipped instead of failed. The gate stays shut on purpose: opening it
+        // here would mean walking through the guest door, which ends the owner's own session.
+        assumeTrue(
+            "the gate is shut: no \"$TAB_SETTINGS\" tab within ${LAUNCH_TIMEOUT_MS}ms, so this device holds no " +
+                "signed-in Google session and the probe cannot reach the Drive button. Skipped, waiting for " +
+                "the owner to sign in on their own handset — this is not a product failure, and the probe " +
+                "will not take the guest door to get past it.",
             reached,
         )
         ensureVisible(settingsTab)
