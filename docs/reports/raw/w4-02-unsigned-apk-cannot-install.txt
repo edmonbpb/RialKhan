@@ -1,0 +1,41 @@
+Measured 2026-10-10, controller-run.
+
+WHAT WAS ATTEMPTED
+  Devices attached at the time (adb devices -l):
+    6517e41c       model UFI      -- a 4G modem, NOT touched, per the standing device rule
+    emulator-5554  model SH_M24   -- the only permitted target, used for this attempt
+
+  The unsigned release built from the final tree was installed on emulator-5554. Stated plainly
+  because the device rule requires it: an install was attempted, on the emulator only, of this
+  project's own package. It was expected to fail and it did. Nothing was installed on either device.
+
+THE RESULT
+  First attempt failed on the path, not the package: the repo path contains spaces and cmd.exe split
+  it, so adb reported "filename doesn't end .apk". Copying the same bytes to C:/tmp/rel-unsigned2.apk
+  removed that and the real verdict appeared:
+
+    adb -s emulator-5554 install C:\tmp\rel-unsigned2.apk
+    adb.exe: failed to install: Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES:
+    Failed to collect certificates from /data/app/vmdl1765558510.tmp/base.apk:
+    Attempt to get length of null array]
+
+WHY THIS MATTERS MORE THAN THE INSTALL ERROR
+  The blocker is now a chain, and each link is measured rather than assumed:
+
+    no release keystore on this machine
+      -> app/build.gradle.kts never creates the "release" signing config
+      -> assembleRelease succeeds anyway and ships app-release-unsigned.apk
+      -> apksigner: DOES NOT VERIFY, Missing META-INF/MANIFEST.MF
+      -> adb: INSTALL_PARSE_FAILED_NO_CERTIFICATES
+      -> every device row is unreachable, including B-47's two remaining conditions
+
+  The middle step is the trap worth remembering: a green assembleRelease says nothing about signing,
+  because Gradle is happy to ship an unsigned artifact.
+
+WHAT UNBLOCKS THE WHOLE DEVICE PASS
+  Supply the release keystore: point KEYSTORE_PATH at it, put the store password, key alias and key
+  password in the environment, re-run assembleRelease, and the APK becomes installable. No code change
+  is needed for that.
+
+  A NEW KEY IS NOT THE ANSWER. The release key is registered with the Firebase console by its SHA-1,
+  and an installed copy only upgrades under the same key. Choosing that identity is the owner's call.
