@@ -1,0 +1,73 @@
+B-44: the ceiling guard holds, and the row that said "closed" now carries the mark
+
+2026-10-10. Controller-run, build delegated by the owner's explicit decision. B-44's row already said
+«بسته شد با دو شکستِ جدا» in its verification column while carrying no closure mark, so the fix and its
+guard were re-measured against today's tree rather than believed from a note written on 2026-10-09.
+
+THE FIX IS STILL IN THE TREE
+
+  GeminiClient.kt:458   const val RECEIPT_VISION_MAX_OUTPUT_TOKENS = 8_192
+  GeminiClient.kt:571   the receipt request reads the constant
+  app/src/test/.../domain/vision/ReceiptAnswerTruncationTest.kt exists, and its header names nine
+  deliberate breaks with, for each, the case that must redden
+
+THE BREAK
+
+Break #7 from that header, and the one the register's own text names («برگرداندنِ سقف به 2048 قرمز شود»):
+
+    -  const val RECEIPT_VISION_MAX_OUTPUT_TOKENS = 8_192
+    +  const val RECEIPT_VISION_MAX_OUTPUT_TOKENS = 2_048
+
+Target counted before writing (exactly one occurrence); known-good copy saved to C:/tmp/gemini_good.txt.
+
+WHAT REDDENED
+
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.domain.vision.ReceiptAnswerTruncationTest
+  ReceiptAnswerTruncationTest > theCeilingSitsAboveTheThinkingThatCrowdsTheBodyOut FAILED
+  exit 1, 4m 36s. From the XML: tests="10" skipped="0" failures="1" errors="0".
+
+Ten cases, one red. The row's 2026-10-09 note says this class had eight cases; it has grown to ten, so
+that number in the row is one of its own stale figures. The single red is the case the header predicts
+for this break and the case whose name says what broke: the ceiling has to sit above the thinking budget
+that crowds the body out, and 2048 is below it.
+
+THE BREAK WAS REVERTED, AND THE RESTORE VERIFIED TWICE
+
+GeminiClient.kt reads 8_192 again, and an edit probe for the broken value returned "0 occurrences found".
+Then `git diff --stat` was empty and `git status --short` listed nothing under app/src - the file is
+identical to HEAD after the break and its revert.
+
+THE GREEN AFTERWARDS, FORCED AND COUNTED
+
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain
+  exit 0
+  > Task :app:testDebugUnitTest        (plain - executed, not FROM-CACHE)
+  BUILD SUCCESSFUL in 18s
+
+  62 suite files, tests=779 failures=0 errors=0 skipped=0, no suite above zero.
+  ReceiptAnswerTruncationTest: tests="10" failures="0".
+  Oldest result file 15.2 seconds old at the moment of reading, so this tally belongs to the run just
+  done and not to an earlier one.
+
+THE DELEGATION, NAMED RATHER THAN QUIETLY DONE
+
+The controller's own shell channel (node-repl) died mid-audit and did not recover; Read and Grep were
+dead too. The project's standing rule is that builds belong to the controller alone. The owner was asked
+and chose to delegate this one build to an agent, and that is why the green above is an agent's reading.
+
+It is a weaker link than the rest of this file and is labelled so. Two further reasons the number is
+usable rather than merely convenient: the agent reported its OWN two failed measurement attempts - a
+regex-escaping artifact that returned all zeros, and a filename filter that matched no files - both
+caught by its own probe checks before it reported; and the tally is cross-checkable on disk by anyone
+who reads the same XML. What this build does NOT independently prove is anything about the code: it only
+confirms the restored tree is green. The break result above is the controller's own.
+
+WHAT IS SETTLED AND WHAT IS NOT
+
+Settled: B-44's code half. The ceiling is a named constant, the truncation branch is distinguished from
+a malformed answer, and a deliberate break of the ceiling turns exactly the case that owns it red.
+
+Not settled: three real receipts scanned on a signed package. No receipt was scanned in this run, and
+this file does not claim otherwise.
+
+Inline code changes: none. The register mark and this witness are the whole delivery.
