@@ -1,0 +1,61 @@
+B-40: the owner keeps the current behaviour, and the row says so instead of leaving it open
+
+2026-10-11. The last open question in the register that was neither a handset nor a key.
+
+THE DEFECT, AS MEASURED
+
+When room noise arrives at the recogniser and comes back as words - "yes yes yes yes" spelled out -
+`transcriptionRejection` refuses it only when the engine reported an error code or when the transcript is
+empty. Filler spelled as words passes, `trySend` runs, and with a key present `chatTurnMayBeWritten`
+writes it. The stored copy from the owner's own handset shows exactly that: step29-18-voice-open.xml
+holds two messages, the second being "you: yes yes yes yes", and step29-21-voice-closed.xml holds three,
+with two rows reading "asked by voice".
+
+The guard against guessing is real and stayed real: `onlyTheTwoMeasuredCasesAreRefusals` fails with
+"no content-length rule may refuse a transcript" if anyone adds a rule beyond the two measured cases.
+The code's own KDoc at `SpeechHelper.kt:383-394` says no confidence threshold is applied and none is
+guessed, and names the decision as the owner's.
+
+THE QUESTION, AND THE ANSWER
+
+The owner was asked in plain words what happens with meaningless room noise. The answer was: leave it as
+it is.
+
+So this row is closed by a decision, not by a fix, and the difference matters. The register should not
+read as though the defect were solved: the noise still becomes a question, and any future reader who
+"fixes" it has overridden a decision rather than completed a task.
+
+WHY THAT IS AN HONEST CLOSURE, NOT A COVER-UP
+
+Two things are true at once and both belong in the row:
+
+The behaviour is not hidden. The noise appears in the history as the user's own message, visibly, and
+the user deletes it. That is different in kind from B-43's defect, where 1826 characters of Google's HTML
+were poured into a banner and the user could not act on it. Here the thing that went wrong is visible and
+reversible.
+
+And the alternatives were worse. A filler-word deny-list is a judgement about the owner's language made by
+me, and it would swallow a real word sooner or later - a short utterance like "نه" or a name is exactly
+the shape that rule would eat. The stronger option, refusing to open the microphone at all until an offline
+engine is known to be present, would mean voice does not work at all for most people on this network. The
+current state costs the user a deleted row; the alternatives cost them the feature or their words.
+
+WHAT THIS CLOSURE DOES NOT CLAIM
+
+It does not claim the noise is handled well. It records that it is visible, reversible, and accepted. If
+the user later finds it irritating often enough, the register now has the facts needed to revisit it:
+the gate is at `SpeechHelper.kt:210-230`, the refusal predicate at `:403-407`, the persistence gate at
+`MainViewModel.kt:1431-1440`, and the guard that will object to any invented rule is
+`onlyTheTwoMeasuredCasesAreRefusals`.
+
+Also corrected in the same pass: the row said the app routes voice to Google's online recogniser, and
+that was wrong as written. `currentRecogniserRoute()` at `SpeechHelper.kt:369` returns `NotMeasured`
+hardcoded and the transcript request sets no engine preference at all - the app never chooses the engine.
+What was measured on the owner's handset is that the platform answered online, which is a reading of the
+system and not a route this app picked.
+
+No build was run for this decision and none was needed; nothing in the code changed. The register's
+device half for this row - hearing it with your own ears on a signed package - stays where it was,
+unverified.
+
+Engineering: none. This was a decision and a register correction. Independent review: none.
