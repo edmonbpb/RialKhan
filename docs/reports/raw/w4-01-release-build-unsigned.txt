@@ -1,0 +1,53 @@
+B-50 wave 4: the release build from the final tree is UNSIGNED, and why
+
+2026-10-10. Controller-run.
+
+WHAT WAS BUILT
+  gradlew.bat :app:assembleRelease  ->  BUILD SUCCESSFUL in 3m 20s
+  built from commit d89d60e9ae46b0fce1ba071eef7c48c21f18b624 (the final committed tree)
+  artifact: app/build/outputs/apk/release/app-release-unsigned.apk
+  size: 59518957 bytes
+
+IT IS NOT SIGNED, MEASURED NOT ASSUMED
+  apksigner.bat verify --print-certs, run on a copy at a space-free path:
+    exit 1
+    DOES NOT VERIFY
+    ERROR: Missing META-INF/MANIFEST.MF
+
+  The file name alone would not have been evidence. apksigner is the verdict.
+
+WHY
+  app/build.gradle.kts:49 reads the keystore path from the KEYSTORE_PATH environment variable, and
+  line 99 only creates the "release" signing config when that path plus the store password and the key
+  password all resolve. Line 120 then asks for signingConfigs.findByName("release"), which is null when
+  the config was never created. So the build SUCCEEDS and quietly ships an unsigned APK. A green build
+  is therefore not evidence that the release package is signed.
+
+  KEYSTORE_PATH is not set in this environment.
+
+  A bounded search of the home directory (depth 3, skipping caches and build dirs) found no release
+  keystore and no credentials file beside one. What exists:
+    C:/Users/edmon/.android/debug.keystore
+    <repo>/rk-debug.keystore
+    <repo>/debug.keystore
+
+WHY NO KEY WAS GENERATED HERE
+  The release key is registered with the Firebase console by its SHA-1, and an already-installed copy
+  of the app can only be upgraded by a build signed with that same key. Minting a new key would break
+  both: it would not match the console registration, and it could not upgrade an existing install.
+  Choosing a signing identity for a published app is the owner's decision, so this stops at the
+  evidence rather than inventing a key. A keystore created here would also be a secret written into an
+  unrelated place, which the project's own tooling discourages.
+
+WHAT UNBLOCKS IT
+  Point KEYSTORE_PATH at the release keystore, put the store password, key alias and key password in
+  the environment, and re-run assembleRelease. No code change is needed; app/build.gradle.kts already
+  reads exactly those names.
+
+NOT PROVEN HERE
+  That the resulting signed package installs, launches and passes the device pass. That is the next
+  wave-4 step and it needs a device.
+
+STATE OF THE TREE AT BUILD TIME
+  Working tree clean. JVM suite green before the build: 60 classes, 770 tests, 0 failures, 0 errors,
+  counted from app/build/test-results/testDebugUnitTest/*.xml with 0 stale result files.
