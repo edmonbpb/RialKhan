@@ -1,0 +1,88 @@
+B-55: the last camera guard without a recorded break, and it holds
+
+2026-10-10. Controller-run. This closes the last item w5-04 named as owed: "B-55 is the one camera
+row whose break has not been run."
+
+THE BREAK
+
+CameraRange.kt:192, the shortest viewfinder a receipt can be lined up in - the one number whose
+existence is the answer to "why did the guide come to overflow":
+
+    -  const val CAMERA_VIEWFINDER_FLOOR_DP: Float = 250f
+    +  const val CAMERA_VIEWFINDER_FLOOR_DP: Float = 120f
+
+The break target was counted before writing (exactly one occurrence in the file) and a known-good
+copy was saved to C:/tmp first. 120 is not an arbitrary number: it is below the 160dp the control
+block alone demands, so the break reproduces the original defect shape rather than a tidy number.
+
+WHAT REDDENED
+
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.CameraRangeTest
+  CameraRangeTest > theCameraFrameIsTallEnoughForTheControlBlockUnderTheViewfinder FAILED
+    java.lang.AssertionError at CameraRangeTest.kt:380
+    "B-55: the frame is not floor + block + gap any more, so the picture is being eaten again"
+    expected:<418.0> but was:<288.0>
+  exit 1, 4m 06s. From app/build/test-results/testDebugUnitTest/TEST-com.rialkhan.app.CameraRangeTest.xml:
+  tests="36" failures="1" errors="0". The other thirty-five stayed green.
+
+288 is 120 + 8 + 160, which is the arithmetic the guard exists to protect: the new floor plus the
+gap plus the control block. The case that reddened is the one whose name says what broke, and the
+three wiring guards in the same class (the guide measured from its box, the call site not pinned to
+a flat height, the arithmetic tracking Dimens) stayed green because they read source text that this
+break does not touch.
+
+THE BREAK WAS REVERTED
+
+The file was written back from the saved copy and verified, not assumed:
+  sha256 e2474b5b9236bf11..., 19404 bytes, identical to `git cat-file blob HEAD:...` (true).
+  Line 192 reads 250f again.
+
+THE FIRST GREEN AFTERWARDS WAS NOT FRESH, AND WAS NOT ACCEPTED
+
+  gradlew.bat :app:testDebugUnitTest --console=plain
+  > Task :app:testDebugUnitTest FROM-CACHE
+  BUILD SUCCESSFUL in 11s
+
+A cached green proves the inputs were seen before, not that anything ran now. It was thrown away and
+the task was forced:
+
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain
+  > Task :app:testDebugUnitTest          (executed, no FROM-CACHE)
+  BUILD SUCCESSFUL in 15s
+
+Counted from the XML, not the console: 62 suites, 779 tests, 0 failures, 0 errors, 0 skipped, and
+every result file rewritten within 20 seconds of the read. CameraRangeTest itself: tests="36"
+failures="0".
+
+A FINDING THE BREAK EXPOSED, RECORDED RATHER THAN FIXED MID-AUDIT
+
+CameraRangeTest.kt:390-395 asserts
+
+    CAMERA_VIEWFINDER_FLOOR_DP == receiptCameraFrameHeightDp() - cameraControlRowHeightDp() - CAMERA_CONTROL_GAP_DP
+
+That is an identity, not a measurement. receiptCameraFrameHeightDp() returns
+viewfinder + frameGap + rowHeight with the defaults viewfinder = FLOOR and frameGap = GAP, so the
+right-hand side reduces to FLOOR for every value the constant can take. The assertion cannot redden;
+it is true in the same tautological way a symbol merely appearing in a test file is not evidence.
+
+The row is not resting on it. The break failed at CameraRangeTest.kt:380 - the assertion two
+statements earlier, the one pinning the frame to 418dp and to "> 300" - so the tautology was never
+reached and never had a chance to matter. The guard above it did the work.
+
+Removing the dead assertion is owed, and is deliberately NOT done inside a break run: editing the
+guard while it is being measured is how an audit loses the trail it just built. It is a one-line
+deletion for whoever picks it up next, and CameraRangeTest must be re-run green afterwards.
+
+WHAT REMAINS OWED
+
+  All four camera rows named in the B-47 witness now have a recorded break: B-48 (holds), B-55
+  (holds), B-56 (holds), B-57 (was dead, reopened, given a guard, and the new guard was then proven
+  by the same break).
+
+  Still not measured, and not claimed anywhere it matters: the geometry half of B-55 and of B-47.
+  Both rows say the guide must sit inside the live picture on a real screen, and neither the guard
+  nor this break can see a screen. The permitted target has zero cameras, so that half stays open on
+  the device, not on the code.
+
+Inline, with no independent review: subagent tools were unavailable all session. The named failure
+is in the audit trail at docs/reports/raw/w5-01-open-rows-audit-2026-10-10.txt.
