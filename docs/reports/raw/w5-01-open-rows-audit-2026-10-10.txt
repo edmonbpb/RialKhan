@@ -1,0 +1,68 @@
+Every open row audited against the tree, 2026-10-10 (controller, inline, no subagent review)
+
+WHY THIS FILE
+  A completion audit, not a summary. Seventeen register rows were open. Each was compared against
+  app/src to find out which kind of "open" it is, because the three kinds need different things and
+  only one of them is mine to fix:
+
+    code       the fix is missing and can be written here
+    device     the code is in place; only a press on real hardware can close it
+    owner      a decision or a key only the owner holds
+
+WHAT WAS MEASURED
+  For every open row: the files it names were checked for existence, and every `File.kt:NN` citation
+  was checked against the real line count. Result: 0 missing files, 0 stale citations. Nothing the
+  register points at has rotted.
+
+  Then each row's claim was read against the code that would satisfy it:
+
+  B-11  device  the chime has eleven unit tests; the row is that nobody ever HEARD it. Only an ear settles it.
+  B-12  device  needs one complete spoken exchange on a handset.
+  B-31  device  the Drive send button showing nothing for tens of seconds.
+  B-37  device  the key probe button's on-screen answer with no key present.
+  B-38  device  the backup banner's visibility on the settings screen.
+  B-39  device  whether the mic route contradicts the guest-mode promise.
+  B-40  device  room noise stored as a question when no key exists to answer it.
+  B-41  device  the code half is done and breaks are recorded; only the device press is owed.
+  B-42  device  the Google door on a signed package, which cannot be installed (see w4-02).
+  B-43  device  the login banner's text with a real failed sign-in.
+  B-44  device  the gallery flow with three receipts.
+  B-47  device  the camera half; the emulator has no camera at all (see w4-03).
+  B-32  device  depends on the signed-device test run the manual describes.
+  B-33  mixed   examined closely, below.
+  B-60  owner   the row itself says the decision is the owner's: mount the dead panel or delete it.
+  C-2   owner   the decision about the packaged test key.
+
+B-33 EXAMINED CLOSELY, because it looked like the one row that was real code work
+  The row's claim: after the login migration, "revoke access" and "sign out" still go through the
+  deprecated GoogleSignIn client, so they may revoke nothing.
+
+  Measured in GoogleSignInLauncher.kt:
+    - line 102  `suspend fun revokeGrants()` calls
+      `GoogleSignIn.getClient(appContext, signInOptions(clientId)).revokeAccess()`
+    - lines 95-101 the KDoc states WHY the legacy client is kept: Credential Manager in the cached
+      `credentials:1.5.0` has five operations and none of them revokes. `clearCredentialState`
+      forgets the app's own store and does not withdraw an OAuth grant from Google. So a replacement
+      "would make the 403 recovery look fixed while the grant is still in Google's hands."
+    - line 182  `signOut()` signs out of Firebase and, at line 193, out of the Google client.
+
+  So the legacy client is a deliberate, documented decision, not an oversight.
+
+  The row's second half -- the part that could have been a lie told to the user -- does not happen
+  either. `revokeGrants()` is called from `runBackup` (MainViewModel.kt:1085) as a silent recovery
+  step after a token rejection, and the user-facing `_backupOutcome` is then set to the ORIGINAL
+  failure. Nothing on screen ever says "access revoked". The app never claims a revoke it did not
+  perform.
+
+  What remains unproven for B-33 is the part no JVM test can reach: that Google's revoke endpoint
+  really does withdraw the grant on a real signed-in device. That is a device fact, so the row stays
+  open, and this file says precisely why.
+
+THE HONEST SUMMARY
+  Sixteen of the seventeen open rows are device or owner facts, and none of them can be closed by
+  writing more code. One of them, B-60, is an explicit owner decision recorded in its own text. The
+  seventeenth, B-33, was the only candidate for real code work and measurement shows its code is a
+  deliberate, documented decision with no false claim attached.
+
+  Every device row also sits behind the release signing blocker recorded in w4-01 and w4-02: no
+  signed package, no installable release, therefore no device pass.
