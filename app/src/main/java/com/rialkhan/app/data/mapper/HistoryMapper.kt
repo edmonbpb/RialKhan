@@ -4,10 +4,9 @@ import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.engine.PersianNumberUtil
-import com.rialkhan.app.domain.money.InvoiceTotals
 
 /**
- * نگاشت‌دهنده میان مدل‌های دامنه (ConversionResult، OcrCandidate و InvoiceTotals) و موجودیت‌های پایگاه‌داده Room (HistoryItemEntity)
+ * نگاشت‌دهنده میان مدل‌های دامنه (ConversionResult، OcrCandidate ) و موجودیت‌های پایگاه‌داده Room (HistoryItemEntity)
  */
 object HistoryMapper {
 
@@ -49,7 +48,7 @@ object HistoryMapper {
         //
         // A blank unit is not "Rial" — the engines answer null when nothing on the receipt named
         // one, and guessing here would write a wrong number into permanent history. Reject and let
-        // the caller resolve the unit first, the same way InvoiceMath rejects rather than clamps.
+        // the caller resolve the unit first, the same way the engine rejects rather than clamps.
         val unit = candidate.currencyUnit
         require(!unit.isNullOrBlank()) {
             "OcrCandidate.currencyUnit is unknown; refusing to store ${candidate.amount} as Rial"
@@ -78,31 +77,6 @@ object HistoryMapper {
         return PersianNumberUtil.convertRialToToman(entity.rialAmount)
     }
 
-    /**
-     * The history row of one pre-invoice (T-16).
-     *
-     * [InvoiceTotals.finalRial] is written verbatim: the payable figure the card printed is the
-     * figure the row stores, and the Toman columns are that same Rial read in the other unit rather
-     * than a second pass of the invoice arithmetic. Recomputing here is how a row would start
-     * disagreeing with the number the user had just looked at.
-     */
-    fun fromInvoiceTotals(
-        totals: InvoiceTotals,
-        notes: String? = null,
-    ): HistoryItemEntity {
-        val conversion = PersianNumberUtil.convertRialToToman(totals.finalRial)
-        return HistoryItemEntity(
-            id = 0L,
-            rawAmount = conversion.formattedRial,
-            rialAmount = totals.finalRial,
-            tomanAmount = conversion.tomanAmount,
-            tomanWords = conversion.tomanWords,
-            timestamp = System.currentTimeMillis(),
-            type = HistoryItemEntity.TYPE_MANUAL,
-            receiptType = HistoryItemEntity.RECEIPT_TYPE_INVOICE,
-            notes = notes
-        )
-    }
 }
 
 // توابع الحاقی (Extension Functions) برای خوانایی بالاتر
@@ -117,9 +91,6 @@ fun OcrCandidate.toHistoryItemEntity(
     receiptType: String = HistoryItemEntity.RECEIPT_TYPE_RECEIPT,
     notes: String? = null
 ): HistoryItemEntity = HistoryMapper.fromOcrCandidate(this, receiptType, notes)
-
-fun InvoiceTotals.toHistoryItemEntity(notes: String? = null): HistoryItemEntity =
-    HistoryMapper.fromInvoiceTotals(this, notes)
 
 fun HistoryItemEntity.toConversionResult(): ConversionResult =
     HistoryMapper.toConversionResult(this)

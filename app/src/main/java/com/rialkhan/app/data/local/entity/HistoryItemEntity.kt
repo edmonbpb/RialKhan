@@ -39,7 +39,7 @@ data class HistoryItemEntity(
     val type: String, // "SCAN", "MANUAL"
 
     @ColumnInfo(name = "receiptType")
-    val receiptType: String? = null, // "RECEIPT", "INVOICE", "CARD_TO_CARD"
+    val receiptType: String? = null, // "RECEIPT", "CARD_TO_CARD"
 
     @ColumnInfo(name = "notes")
     val notes: String? = null
@@ -49,7 +49,6 @@ data class HistoryItemEntity(
         const val TYPE_MANUAL = "MANUAL"
 
         const val RECEIPT_TYPE_RECEIPT = "RECEIPT"
-        const val RECEIPT_TYPE_INVOICE = "INVOICE"
         const val RECEIPT_TYPE_CARD_TO_CARD = "CARD_TO_CARD"
     }
 }

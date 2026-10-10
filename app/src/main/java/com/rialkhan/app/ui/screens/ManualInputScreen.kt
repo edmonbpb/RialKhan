@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.domain.engine.PersianNumberUtil
-import com.rialkhan.app.ui.components.AdvancedInvoiceCard
 import com.rialkhan.app.ui.components.AmountFigure
 import com.rialkhan.app.ui.components.BentoGridDashboard
 import com.rialkhan.app.ui.components.GlassSurface
@@ -534,30 +533,7 @@ fun ManualInputScreen(
                 )
             }
 
-            // PRD.md §4.2 — the pre-invoice, the last block of the scroll. It is mounted only for a
-            // Rial amount: at zero every line of it would read «صفر» and the discount field would
-            // look like it was broken. It sits after the keypad and the save button, so the save
-            // action still comes first in reading order; DEFECT 1 moved only the result cluster, up
-            // to the unit toggle, and left this card at the end of the screen.
-            if (currentRialAmount > 0L) {
-                Spacer(modifier = Modifier.height(Space.XL))
 
-                AdvancedInvoiceCard(
-                    baseRial = currentRialAmount,
-                    modifier = Modifier.fillMaxWidth(),
-                    onShare = { text -> shareText(text, "اشتراک‌گذاری فاکتور") },
-                    onSave = { totals ->
-                        // The totals the card just printed, unchanged, and filed as an invoice.
-                        viewModel.saveInvoiceTotalsToHistory(totals, noteText)
-                        noteText = ""
-                        scope.launch {
-                            snackbarHostState.showSnackbar("فاکتور در تاریخچه ذخیره شد")
-                        }
-                    },
-                )
-            }
-
-            SnackbarHost(hostState = snackbarHostState)
         }
     }
 }

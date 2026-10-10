@@ -8,7 +8,6 @@ import com.rialkhan.app.ui.components.BentoQuickAmount
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.components.persianDecimalDigits
 import com.rialkhan.app.ui.components.persianDigits
-import com.rialkhan.app.ui.components.rialText
 import com.rialkhan.app.ui.viewmodel.persianMoneyFa
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -79,17 +78,6 @@ class PersianGroupingSeparatorTest {
     // B-19 — the call sites, not only the helpers.
     // ================================================================
 
-    /**
-     * The invoice caption is the funnel with the unit word after it, byte for byte. The card used to
-     * build this string out of three engine calls of its own — same output today, which is exactly why
-     * the copy is worth pinning: a rule restated four times is one edit away from four answers.
-     */
-    @Test
-    fun theInvoiceCaptionIsTheFunnelWithTheUnitWordAfterIt() {
-        assertEquals("${persianAmount(1_485_000L)} ریال", rialText(1_485_000L))
-        assertEquals("${persianAmount(1_000L)} ریال", rialText(1_000L))
-        assertEquals("۱٬۴۸۵٬۰۰۰ ریال", rialText(1_485_000L))
-    }
 
     /** The bento tile prints the same money the converter would: same figure, same string. */
     @Test
@@ -129,7 +117,6 @@ class PersianGroupingSeparatorTest {
         val producers = listOf(
             "UiKit.persianAmount" to { figure: Long -> persianAmount(figure) },
             "MainViewModel.persianMoneyFa" to { figure: Long -> persianMoneyFa(figure) },
-            "AdvancedInvoiceCard.rialText" to { figure: Long -> rialText(figure).removeSuffix(RIAL_UNIT) },
             // The tile holds Toman, so `toman × 10` is its figure: a Rial amount with a sub-Toman
             // residue has no tile, and `Long.MAX_VALUE` has none either because the × 10 overflows.
             "BentoQuickAmount.rialCaption" to { figure: Long ->
@@ -347,7 +334,6 @@ class PersianGroupingSeparatorTest {
         val PINNED_SOURCES = listOf(
             "MainActivity.kt",
             "data/media/ReceiptMediaStore.kt",
-            "ui/components/AdvancedInvoiceCard.kt",
             "ui/components/BentoGridDashboard.kt",
             "ui/components/UiKit.kt",
             "ui/screens/HistoryScreen.kt",

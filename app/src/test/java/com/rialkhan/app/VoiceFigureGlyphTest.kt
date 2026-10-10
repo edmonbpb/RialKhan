@@ -21,9 +21,9 @@ import org.junit.Test
  * row — are deliberately unchanged, so a case that only re-rounds a figure could not fail this file.
  *
  * `formatVoiceValue` is `internal`, in the same module and free of Compose state, which is how
- * `PersianGroupingSeparatorTest` already reaches `internal fun rialText`
- * (`app/src/main/java/com/rialkhan/app/ui/components/AdvancedInvoiceCard.kt:546`) on a plain JVM: no
- * Robolectric, no device.
+ * `formatVoiceValue` is `internal` and free of Compose state, so a plain JVM case calls it
+ * directly: no Robolectric, no device.
+
  */
 class VoiceFigureGlyphTest {
 

@@ -426,10 +426,6 @@ private fun HistoryItemCard(
     val clipboardManager = LocalClipboardManager.current
 
     val isScan = item.type == HistoryItemEntity.TYPE_SCAN
-    // T-16 — a saved pre-invoice is a MANUAL row like a plain conversion, so the badge is the one
-    // place this card already renders a category and `receiptType` has carried the distinction since
-    // the column existed without ever reaching the screen.
-    val isInvoice = item.receiptType == HistoryItemEntity.RECEIPT_TYPE_INVOICE
     // T-6 — the hero used to be `formatWithCommas(item.tomanAmount)`, the whole-Toman part on its
     // own, so a five Rial row read «۰ تومان»: the residue was dropped on screen even though the
     // engine carries it. The row now prints the very string the converter card prints, from the same
@@ -475,7 +471,6 @@ private fun HistoryItemCard(
                         Icon(
                             imageVector = when {
                                 isScan -> Icons.Rounded.PhotoCamera
-                                isInvoice -> Icons.Rounded.Receipt
                                 else -> Icons.Rounded.Edit
                             },
                             contentDescription = null,
@@ -486,7 +481,6 @@ private fun HistoryItemCard(
                         Text(
                             text = when {
                                 isScan -> "اسکن"
-                                isInvoice -> "پیش‌فاکتور"
                                 else -> "دستی"
                             },
                             fontSize = fs(11),

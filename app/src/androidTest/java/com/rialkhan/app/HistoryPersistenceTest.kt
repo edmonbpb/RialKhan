@@ -69,13 +69,12 @@ class HistoryPersistenceTest {
         const val NOTE_FIELD_LABEL = "یادداشت (اختیاری)"
 
         /**
-         * ManualInputScreen.kt:528. The invoice card's own save control carries the identical label
-         * (AdvancedInvoiceCard.kt:451), so on any screen with a positive amount there are two nodes
-         * with this text; `clickConverterSaveButton` ties the click to the one that is first in the
-         * semantics tree, which is the converter's (composed at ManualInputScreen.kt:501 against the
-         * card at :542).
+         * The converter's own save control. A second button used to carry this identical label --
+         * the pre-invoice card's -- so `clickConverterSaveButton` had to choose by geometry.
+         * The card is gone, so the label is unique on the screen; the geometry pick stays because the
+         * note field is a more stable anchor than a traversal order.
          */
-        const val SAVE_BUTTON = "ذخیره در تاریخچه"
+ = "ذخیره در تاریخچه"
 
         /** AppScreen.kt:26 — the history tab in the bottom bar. */
         const val TAB_HISTORY = "تاریخچه"
@@ -268,9 +267,9 @@ class HistoryPersistenceTest {
      */
     private fun saveConversion(rial: Long, note: String) {
         rule.onNodeWithText(AMOUNT_FIELD_LABEL).performTextInput(rial.toString())
-        // The card figure, not the Rial line: the converter card (GlassComponents.kt:371) and the
-        // invoice base row (AdvancedInvoiceCard.kt:302 via rialText) print the same Rial string, while
-        // the half-Toman figure below the card's own unit word is unique on this screen.
+        // The Toman figure, which is unique on this screen. The converter card (GlassComponents.kt:371)
+        // is now the only place that prints this amount in Toman; the pre-invoice card that used to
+        // print the same Rial string is gone.
         rule.waitUntilExactlyOneExists(hasText(tomanFigureOf(rial)), TIMEOUT_MS)
         rule.onNodeWithText(NOTE_FIELD_LABEL).performTextInput(note)
         Espresso.closeSoftKeyboard()
@@ -326,13 +325,11 @@ class HistoryPersistenceTest {
     /**
      * Presses the converter's own save button, chosen by geometry from the note field.
      *
-     * Two buttons on this screen carry the identical label — the converter's
-     * (`ManualInputScreen.kt:528`) and the invoice card's (`AdvancedInvoiceCard.kt:451`) — and
-     * semantics traversal order is not layout order: measured on the SM-A155F, pressing `[0]` after
-     * scrolling produced two matches on screen and no row in the database, while the very same amount
-     * and note saved on the first press by hand. The note field is unique on the screen, and the
-     * button a user reads as «save this conversion» is the clickable one directly under it, so that
-     * is what gets pressed.
+     * There used to be two buttons with this label -- the converter's and the pre-invoice card's --
+     * and semantics traversal order is not layout order: measured on the SM-A155F, pressing `[0]`
+     * after scrolling produced two matches on screen and no row in the database, while the very same
+     * amount and note saved on the first press by hand. The card is gone, so the ambiguity is, but the
+     * note field is still a more stable anchor than a traversal order, so the pick stays.
      */
     private fun clickConverterSaveButton() {
         val noteLabel = hasText(NOTE_FIELD_LABEL, substring = false)

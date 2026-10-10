@@ -39,7 +39,6 @@ import com.rialkhan.app.data.repository.ChatRepositoryImpl
 import com.rialkhan.app.data.repository.HistoryRepository
 import com.rialkhan.app.data.repository.HistoryRepositoryImpl
 import com.rialkhan.app.domain.engine.PersianNumberUtil
-import com.rialkhan.app.domain.money.InvoiceTotals
 import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
@@ -584,18 +583,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * T-16 — the pre-invoice the card just printed, saved as an INVOICE row. The payable figure is
-     * handed to the mapper untouched, and only a card that computed totals can reach this, so an
-     * amount past [com.rialkhan.app.domain.money.InvoiceMath.MaxSupportedBaseRial] has no save at all.
-     */
-    fun saveInvoiceTotalsToHistory(totals: InvoiceTotals, notes: String? = null) {
-        viewModelScope.launch {
-            historyRepository.insertItem(
-                totals.toHistoryItemEntity(notes = historyNoteOrNull(notes)),
-            )
-        }
-    }
+
 
     // ---- history ----------------------------------------------------------
 
