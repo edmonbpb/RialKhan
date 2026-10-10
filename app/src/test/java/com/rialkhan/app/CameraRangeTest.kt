@@ -472,8 +472,10 @@ class CameraRangeTest {
         // grows to the rest of the file and the count below stops counting this block. That is what
         // happened on a CRLF checkout, where "\n@Composable\n" matched nothing and the
         // guard reported four rows for a block that has three.
+        // `error` and not `fail`: Assert.fail returns Unit, so as the true branch of an assignment it
+        // widened `body` to Any and the regex below stopped type-checking. error returns Nothing.
         val body = if (next < 0) {
-            fail("no @Composable follows the control block, so its body cannot be sliced - refusing " +
+            error("no @Composable follows the control block, so its body cannot be sliced - refusing " +
                 "to count rows in the whole rest of the file")
         } else {
             rest.substring(0, next)
