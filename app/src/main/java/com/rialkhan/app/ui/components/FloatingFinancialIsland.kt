@@ -250,6 +250,9 @@ data class QuickAmount(val rialDelta: Long) {
 /** The unit the quick-add chips move the amount by, spelled out on every label. */
 const val QuickAmountUnitFa: String = "ریال"
 
+/** The other unit the same chips name, on the second line. */
+const val QuickAmountTomanUnitFa: String = "تومان"
+
 /**
  * The chip label for [rialDelta], built from the number itself: the tier is named with the engine's
  * own word from [PersianNumberUtil.scaleWordFor], so «۱۰۰ هزار» and 100_000 are the same fact stated
@@ -262,8 +265,8 @@ const val QuickAmountUnitFa: String = "ریال"
  * A delta with fewer than three trailing zeros has no tier to stand on, so it is printed in full
  * with its thousands separators («+۲۵۰ ریال»).
  */
-fun quickAmountLabelFa(rialDelta: Long): String {
-    if (rialDelta <= 0L) return "+${persianAmount(0L)} $QuickAmountUnitFa"
+private fun quickAmountLabelIn(rialDelta: Long, unit: String): String {
+    if (rialDelta <= 0L) return "+${persianAmount(0L)} $unit"
     var rest = rialDelta
     var trailingZeros = 0
     while (rest % 10L == 0L) {
@@ -271,12 +274,24 @@ fun quickAmountLabelFa(rialDelta: Long): String {
         trailingZeros++
     }
     val zeroCount = trailingZeros - trailingZeros % 3
-    if (zeroCount == 0) return "+${persianAmount(rialDelta)} $QuickAmountUnitFa"
+    if (zeroCount == 0) return "+${persianAmount(rialDelta)} $unit"
     var divisor = 1L
     repeat(zeroCount) { divisor *= 10L }
     val mantissa = rialDelta / divisor
-    return "+${persianAmount(mantissa)} ${PersianNumberUtil.scaleWordFor(zeroCount)} $QuickAmountUnitFa"
+    return "+${persianAmount(mantissa)} ${PersianNumberUtil.scaleWordFor(zeroCount)} $unit"
 }
+
+fun quickAmountLabelFa(rialDelta: Long): String = quickAmountLabelIn(rialDelta, QuickAmountUnitFa)
+
+/**
+ * B-50: the same money in the other unit, on the chip's second line.
+ *
+ * A chip that named only Rial left the reader to divide, and a reader who guesses wrong adds the wrong
+ * amount. This figure is exactly [QuickAmount.fieldDelta] on the Toman setting times ten, so the
+ * residue a delta like 105 Rial leaves behind is dropped by the press too and the two cannot disagree.
+ */
+fun quickAmountTomanLabelFa(rialDelta: Long): String =
+    quickAmountLabelIn(rialDelta / 10L, QuickAmountTomanUnitFa)
 
 val DefaultQuickAmounts = listOf(
     QuickAmount(100_000L),
@@ -320,15 +335,23 @@ fun QuickAmountRow(
                 onClick = { onPick(quick) },
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) {
-                Box(
+                Column(
                     modifier = Modifier.padding(horizontal = Space.Medium, vertical = Space.Small),
-                    contentAlignment = Alignment.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = quick.labelFa,
                         fontSize = fs(12),
                         fontWeight = FontWeight.Bold,
                         color = palette.primary,
+                    )
+
+                    // B-50: the chip names the same money twice, Rial on top and the Toman it
+                    // equals underneath, so nobody has to divide to know what a press will add.
+                    Text(
+                        text = quickAmountTomanLabelFa(quick.rialDelta),
+                        fontSize = fs(11),
+                        color = palette.onSurfaceVariant,
                     )
                 }
             }
