@@ -1,0 +1,91 @@
+the instrumented test lane did not compile, and a green unit suite never noticed
+
+2026-10-11. Controller-run, delegated engineering. This is the most consequential thing found in this
+whole pass, and it was found by accident, while fixing something else.
+
+HOW IT SURFACED
+
+A different task - making a device probe stop painting the product red when the device has no Google
+session - needed its lane compiled to check its own work. `:app:compileDebugAndroidTestKotlin` failed
+on master.
+
+  HistoryPersistenceTest.kt:77 read   = "ذخیره در تاریخچه"
+
+The `private const val SAVE_BUTTON` declaration had lost everything in front of the name. The engineer
+did not take the first report at face value and re-read the compiler, which is where this got better:
+the first report said 5 `Unresolved reference` errors. The real output was NINE - four parser errors
+("Expecting member declaration") at :77, which is what a declaration whose prefix is gone actually
+produces, plus the five unresolved references at :288, :289, :336, :352, :354. The root-cause diagnosis
+was right and the error taxonomy was incomplete, which is exactly the shape of a report that gets
+trusted too far.
+
+Traced to commit 3f4d0b3. `cf4eff3` still had `const val SAVE_BUTTON`.
+
+WHY IT HID
+
+Because no gate compiles the instrumented lane. `:app:testDebugUnitTest` compiles main and the unit
+tests and nothing under app/src/androidTest. So a lane that cannot parse its own source sat behind a
+fully green unit suite - 63 suites, 784 tests, 0 failures - for an unknown number of commits.
+
+This is the same failure the project has been closing all along, one level up. B-57 was a guard that
+could not fail. B-39 was a guard watching a seam production never walks. This is a whole lane of
+evidence that no gate ever executes or even parses. Everything the register claims about device
+measurement rests on that lane.
+
+THE REPAIR
+
+One line, one file:
+
+    -  = "ذخیره در تاریخچه"
+    +  private const val SAVE_BUTTON = "ذخیره در تاریخچه"
+
+The Persian was not retyped. It was spliced by an ASCII anchor and the bytes were asserted run-for-run
+identical before writing.
+
+THE SWEEP, because one instance is a typo and a pattern is a process
+
+All 8 files under app/src/androidTest were checked for the same class of failure, not just the one:
+
+  - no other declaration had lost a prefix
+  - braces and parentheses balanced, 8 of 8
+  - every declaration that appeared unreferenced resolves to @Test / @Before / @After, or to the shared
+    top-level resetSignedInState() that four files use
+  - all 67 Persian UI literals those tests assert on exist verbatim in app/src/main
+
+One real leftover, left alone because it does not block anything: MoneyConversionTest.kt:93 binds an
+unused local `target`, its comment explaining resetSignedInState(). Dead but harmless, and renaming
+around it is not this task's business.
+
+THE GATE THAT WAS MISSING
+
+Added `tools/androidtest_compile_check.py` and one line in docs/STEPS.md, beside the bullet that already
+points at tools/witness_audit.py. It compiles the lane and fails if the task does not succeed. Nothing
+else was touched: no CI system was invented, build.gradle.kts was not modified.
+
+And then it was falsified before being believed: the exact HEAD file was restored, the new gate went red
+(exit 1, 11 compiler lines, `task outcome FAILED`), and the fix was restored byte-identically, sha
+a2af2261... matched before and after. A gate that has never been seen red is a gate nobody knows works.
+
+THE STATE AFTERWARDS
+
+  gradlew.bat :app:compileDebugAndroidTestKotlin
+  BUILD SUCCESSFUL in 59s, task executed, not UP-TO-DATE or FROM-CACHE
+
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain
+  63 suites, 784 tests, 0 failures, 0 errors, 0 skipped, oldest result file 32 seconds old
+
+WHAT THIS DOES NOT SETTLE
+
+Compiling the lane is not running it. No device was permitted for this work and NO instrumented test was
+executed. Every device claim in the register that rests on those tests is exactly where it was before
+this commit - unverified, and now at least parseable, which it was not.
+
+One judgement call was left open on purpose and is the controller's to make: in DriveSendResultTest.kt
+the assertion `sendEnabledCount == sendCount` is session-coupled, because SettingsScreen derives the
+button's enabled state from whether an account email exists. On a guest-mode device it fails on device
+state rather than on a defect - and it is equally the product's own honest contract, that no session
+means the button is disabled. Converting it to a skip would remove a real assertion; leaving it may make
+the probe red in guest mode. Separating the two is a larger change than this task allowed.
+
+Engineering delegated by the owner's decision; the controller's own shell channel was down and could not
+re-run either command. Independent review: none.

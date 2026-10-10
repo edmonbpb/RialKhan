@@ -89,7 +89,7 @@ list overstates by nine. Two commands that were run here and agree with each oth
 
 - `python tools/witness_audit.py` → prints `closed rows 71`, `open rows 9`, plus the
   witness counts, and fails (exit 1) if any closed row cites a file or test class that is not on disk.
-- `python tools/androidtest_compile_check.py` → runs `:app:compileDebugAndroidTestKotlin` and fails (exit 1) if the instrumented lane does not compile, printing the compiler error lines. It compiles the lane only; it runs no test and needs no device.
+- `python tools/androidtest_compile_check.py` → runs `:app:compileDebugAndroidTestKotlin` and fails (exit 1) if the instrumented lane does not compile, printing the compiler error lines. It compiles the lane only; it runs no test and needs no device. The unit gate does not compile this lane, which is how a broken one hid behind a green suite until 2026-10-11; see `docs/reports/raw/w5-13-the-instrumented-lane-hid-broken-behind-green.txt`.
 - counting id rows whose first cell lacks a ✅ → `80 total, 71 closed, 9 open`.
 
 For this ledger's own table, count rows whose first cell holds a two-digit id: **41 rows, 12 closed, 29 open**, recount 2026-10-09 with a script over this file, not from memory.

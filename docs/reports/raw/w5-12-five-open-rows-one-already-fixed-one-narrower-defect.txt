@@ -1,0 +1,74 @@
+five more open rows measured: one already fixed, one with a narrower surviving defect, one untouched
+
+2026-10-11. Controller-run audit, delegated reading. The open-row sweep continues after B-31, B-37, B-38,
+B-39, B-42, B-43, B-44, B-55 and B-60. These five were the ones left.
+
+B-11 - the central claim is false because it was already fixed
+
+The row says a silent catch swallowed everything: `:193-194`. Neither number holds that any more. Line
+193-194 is `chimeOutcomeOf(`; the catch is at 322, and it now returns `chimeOutcomeOf(...,
+throwable = t)` at 325, with `_lastAttempt.value = outcome` at 251 and `chimeOutcomeMessageFa` turning
+it into a sentence at 212. The other two pins drifted too: the AudioTrack is built at 293-309 with the
+write at 317 and play at 318, while 170 is a KDoc closer and 171 is
+`internal const val AUDIO_TRACK_NO_STATIC_DATA`.
+
+The count is stale as well: the row says 11 unit tests for this file. ChimeBufferTest has 11 and
+ChimeOutcomeTest has 14 - twenty-five in all.
+
+What remains open is exactly what the row says: whether a real person hears it. The owner's ears.
+
+B-12 - unchanged, and honestly so
+
+No device witness exists for a live voice turn; the step29-* files in docs/reports/raw are sheet open and
+close dumps. The row claims it has no device witness and that is true. A full conversation on a handset
+is the whole of what is left.
+
+B-32 - the code half is now done, and the register owes itself a rule
+
+Two findings. The probe no longer paints the product red when the device has no session:
+`DriveSendResultTest.kt` now uses `assumeTrue` with a message that says plainly it is waiting for the
+owner's Google session, while six real assertions - node existence, uniqueness, enabled state, poll
+emission, poll budget, ensureVisible - were deliberately left as assertions, because converting them
+would produce guards that cannot fail.
+
+And a false claim was sitting in the row's own last column: it cites `b31-05-probe-run.txt` for a red
+run, and that file's second line reads `exit=0`. The "Failures: 1" cell describes a superseded run;
+docs/ISSUES.md:7 already records the probe going green later.
+
+What this row still owes is itself: it asks for the rule to be written into the project's run method,
+and docs/ISSUES.md has no run-method section at all - only a baseline paragraph.
+
+B-33 - true today, defect still present, and the row knows it
+
+No drift: GoogleSignInLauncher.kt:104 still builds a legacy client to revoke, :193 still builds one to
+sign out. The KDoc at 96-100 confirms clearing credential state does not withdraw the grant. The row's
+own sentence is that this has never been measured on a handset. Correct on both counts.
+
+B-40 - the row says there is no test at all; there is, and the defect survives in a narrower form
+
+  - The cited "no test" claim is false today. Acceptance is at SpeechHelper.kt:210-230 and it is gated:
+    line 222 asks `transcriptionRejection(words, engineReportedError)` and 228 closes with
+    `VoiceInputException(transcriptionRejectionMessageFa(rejection))`. `onError` is at 205, not 200.
+    Five cases in VoiceRoomNoiseAndLanguagePackExitTest cover it, including `onlyTheTwoMeasuredCasesAreRefusals`,
+    which refuses to let anyone invent a content-length rule, and
+    `theRecogniserCallbackHandsItsResultToTheGate`.
+  - The defect survives for a session that has a key. `transcriptionRejection` (403-407) refuses only an
+    engine error code and an empty transcript. Murmur spelled out as words with no engine error returns
+    null and `trySend` runs at 224. `chatTurnMayBeWritten` (MainViewModel 1431-1440) refuses a voice turn
+    when the key is blank, so on a keyless device nothing is written - and with a key it is.
+  - The stored claim that the app routes voice to Google's online recogniser is wrong as written.
+    `currentRecogniserRoute()` at SpeechHelper.kt:369 returns NotMeasured hardcoded, the sheet renders
+    `micRouteNoticeFa()`, and the transcript request sets only LANGUAGE_MODEL, EXTRA_LANGUAGE and
+    EXTRA_PARTIAL_RESULTS - no EXTRA_PREFER_OFFLINE, no engine selection. The app never chooses the
+    engine. What was measured on the owner's handset is that the platform answered online; that is a
+    reading of the system, not a route this app picked.
+
+What remains open is an owner decision, and the code says so in its own KDoc at SpeechHelper.kt:383-394:
+no confidence threshold is applied and none is guessed, and whether to refuse on content cannot be
+enforced from that file.
+
+READING, NOT BUILDING
+
+Nothing here was built or run; no device was touched. The controller's shell channel was down, so the
+line readings are a delegated read-only auditor's and are labelled as such in the register. Every claim
+above is re-checkable by opening the cited lines.
