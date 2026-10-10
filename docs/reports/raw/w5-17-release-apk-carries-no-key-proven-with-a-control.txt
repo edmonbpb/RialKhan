@@ -1,0 +1,85 @@
+C-2: the release APK carries no key, proven by looking inside it against a control that does
+
+2026-10-11. The owner's decision, applied and then measured rather than assumed.
+
+THE DECISION
+
+The app ships a Gemini API key inside the package; anyone who unzips the APK can extract it and spend
+the owner's quota. Asked plainly whether it should stay in the shipped package, the owner chose to take
+it out.
+
+THE PREMISE DID NOT HOLD, AND THAT IS THE FINDING
+
+The scoping was already in place, from commit `cd0e2fe`. `app/build.gradle.kts` gives the release variant
+`buildConfigField("String", "GEMINI_API_KEY", "\"\"")` - empty - while debug carries the packaged value,
+and the secrets plugin's ignore list stops it redeclaring the field. The copy was already honest too: the
+packaged-key row and banner render only while `isUsingPackagedDefault` is true, which requires a non-empty
+packaged value. With an empty release value they cannot appear.
+
+So no build script and no Persian were changed. The key enters the build from the `GEMINI_API_KEY` entry
+of the git-ignored root `.env`, read by `packagedGeminiKey` at `app/build.gradle.kts:18`; a byte search of
+every non-build file found that value in `.env` and nowhere else.
+
+HOW IT WAS MEASURED, WHICH IS THE PART THAT COUNTS
+
+Every zip entry of both APKs was read and searched - 608 entries in release, 620 in debug:
+
+  release APK   field name: 4 hits    key value: 0   - no packaged key
+  debug APK     field name: 4 hits    key value: 2   - classes7.dex, classes8.dex
+
+The debug build is the control, and it is what makes the release number a measurement rather than
+blindness. A scanner that finds nothing everywhere would have reported the same 0 for release. The same
+script, run the same way, finds the key twice in the APK built from the branch that carries it.
+
+No value was printed anywhere in this exercise.
+
+THE FALSIFICATION, WHICH IS THE STRONGEST PART
+
+The guard was not believed, it was broken. The release field was rewritten to reference the packaged
+variable again - a single-line edit, sha256 `f3d406ed...` against a baseline of `37d3ac01...`.
+
+  RED:   assembleRelease exit 0, BUILD SUCCESSFUL in 4m 33s
+         then tools/dex_key_scan.py exit=1, key_occurrences=1 FAIL
+
+That is the finding worth keeping. The build was green, for four and a half minutes, while the key was
+being embedded in the shipped APK. Every ordinary signal said everything was fine. The only thing that
+noticed was a check that exists for exactly this.
+
+  GREEN: restored from a pristine copy outside the repo, sha256 equal, `git diff` on the build script
+         empty; assembleRelease exit 0 (3m 12s); scanner exit=0, key_occurrences=0 ok, on a release APK
+         whose sha256 differs from the red one
+
+A different artifact hash for the green APK matters: it means the release really was rebuilt rather than
+a cache entry being re-read.
+
+THE REAL DEFECT FOUND ALONGSIDE
+
+`tools/dex_key_scan.py` already existed and was not listed in the project's own recipe in
+`docs/STEPS.md`. A check that nobody following the project's own steps would ever run is not a check. One
+bullet was added beside `witness_audit.py` and `androidtest_compile_check.py`, citing this witness.
+
+That is the same shape as the instrumented lane: the capability was present and unwired. Two of this
+project's real failures have turned out to be capabilities nobody invokes rather than capabilities nobody
+built.
+
+THE GATES, AFTER THE RESTORE
+
+  :app:compileDebugKotlin            exit 0, UP-TO-DATE, no Kotlin source changed
+  :app:testDebugUnitTest --rerun     exit 0, task executed; 63 suites / 784 tests / 0 failures /
+                                      0 errors / 0 skipped, counted from the XML, oldest file 12s old
+  :app:assembleRelease               exit 0
+  :app:assembleDebug                 exit 0, the control
+  tools/androidtest_compile_check.py exit 0
+  tools/witness_audit.py             exit 0
+  tools/rtl_integrity.py              0 findings in 3 files
+
+WHAT IS STILL MISSING, AND IS NOT CHANGED BY ANYTHING ABOVE
+
+The release APK has no signature: no META-INF `.RSA`, `.SF` or `.MF`, and zero v2 or v3 signing blocks,
+where the debug APK scanned identically shows one. That is the known missing-keystore blocker, recorded
+before this pass, and no keystore was created. An unsigned APK cannot be installed on a device, so every
+device row in the register is still waiting on the owner's keystore - the key scoping and the signing key
+are two different keys, and fixing one does nothing for the other.
+
+Engineering delegated by the owner's decision; the controller's shell channel stayed down and could not
+re-run any of it. Independent review: none.
