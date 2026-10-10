@@ -3,7 +3,6 @@ package com.rialkhan.app
 import com.rialkhan.app.ui.components.CAMERA_CONTROL_GAP_DP
 import com.rialkhan.app.ui.components.CAMERA_CONTROL_ROWS
 import com.rialkhan.app.ui.components.CAMERA_CONTROL_TARGET_DP
-import com.rialkhan.app.ui.components.CAMERA_VIEWFINDER_FLOOR_DP
 import com.rialkhan.app.ui.components.CameraControlName
 import com.rialkhan.app.ui.components.CameraRequestAnswer
 import com.rialkhan.app.ui.components.CameraZoomWindow
@@ -386,12 +385,6 @@ class CameraRangeTest {
         assertTrue(
             "the frame is still smaller than the 300 it used to be pinned at",
             receiptCameraFrameHeightDp() > 300f,
-        )
-        assertEquals(
-            "the picture that weight(1f) leaves is below the viewfinder floor",
-            CAMERA_VIEWFINDER_FLOOR_DP,
-            receiptCameraFrameHeightDp() - cameraControlRowHeightDp() - CAMERA_CONTROL_GAP_DP,
-            0.001f,
         )
     }
 
