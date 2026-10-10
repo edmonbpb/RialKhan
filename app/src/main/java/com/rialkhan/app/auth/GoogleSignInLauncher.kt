@@ -217,7 +217,7 @@ class GoogleSignInLauncher(
         if (user == null) {
             val error = session.exceptionOrNull()
             return GoogleIdentityOutcome.Failed(
-                if (error == null) FIREBASE_TIMED_OUT_FA else firebaseFailedFa(error.suppliedReason()),
+                if (error == null) FIREBASE_TIMED_OUT_FA else firebaseFailedFa(error),
             )
         }
         // The address is Firebase's, never the caller's guess: Credential Manager's payload carries no
@@ -398,7 +398,7 @@ internal fun userVisibleSignInFailureFa(rawReason: String?): String {
     // An answer that carried no characters at all is not an answer that carried a technical page, and
     // the door's own long-standing label for it stays: no reason was supplied, said as such.
     if (source.isBlank()) return NO_REASON_SUPPLIED_FA
-    val isTransportPage = source.contains('<')
+    val isTransportPage = isTransportPageAnswer(source)
     val readable = collapseExternalWhitespace(stripMarkup(source))
     val marker = signInFailureMarker(source)
     val shown = when {
@@ -409,6 +409,16 @@ internal fun userVisibleSignInFailureFa(rawReason: String?): String {
     }
     return if (shown.length <= SIGN_IN_FAILURE_MAX_CHARS) shown else shown.take(SIGN_IN_FAILURE_MAX_CHARS - 3) + "..."
 }
+
+/**
+ * B-42 — whether an answer is a transport page rather than a sentence: markup in it means the
+ * edge answered and never reached Firebase.
+ *
+ * Owned once, because two rules now read the same fact: [userVisibleSignInFailureFa] uses it to
+ * decide what may be shown, and [tunnelAdviceFa] uses it to decide whether the banner may say what
+ * to do about it. A second `contains('<')` written beside the second caller is the copy that drifts.
+ */
+internal fun isTransportPageAnswer(rawReason: String?): Boolean = rawReason.orEmpty().contains('<')
 
 /**
  * The identifiers a support conversation needs, taken from the answer before any of it is shown: the
@@ -485,7 +495,10 @@ private const val NO_EMAIL_FROM_GOOGLE_FA =
  * is the seam the failure text actually passes through and a JVM test has to be able to pour a page
  * into it; `Throwable` needs no Android, so that test is not a reading of the source.
  */
-internal fun Throwable.suppliedReason(): String = userVisibleSignInFailureFa(localizedMessage ?: message)
+internal fun Throwable.suppliedReason(): String = userVisibleSignInFailureFa(rawAnswer())
+
+/** What the failure itself said, before any rule filtered it: the input both Persian lines are built from. */
+private fun Throwable.rawAnswer(): String? = localizedMessage ?: message
 
 /**
  * B-43 — what the banner says when the answer carries no sentence and no identifier. Said plainly
@@ -499,10 +512,31 @@ private const val NO_CLEAR_REASON_FA = "گوگل فقط متنِ فنی فرست
  * this row was fixed; copying it was the point, not re-wording it. */
 private const val NO_REASON_SUPPLIED_FA = "خطای ناشناخته"
 
-/** Firebase refusing a credential Google handed over is a real fault, and it must read as one. */
-private fun firebaseFailedFa(reason: String): String =
-    "هویت گوگل تأیید شد اما نشست فایربیس ساخته نشد: $reason. " +
+/**
+ * B-43 — Firebase refusing a credential Google handed over is a real fault, and it must read as
+ * one.
+ *
+ * B-42 — a fault is only half a banner: what the person can do about it is the other half. For a
+ * transport page that repair is outside this app, because the Firebase SDK sends its own traffic and
+ * never passes the app's anti-sanction route (register row B-42, measured on the owner's handset while
+ * it carried `NOT_VPN`). So a page also gets [TURN_ON_TUNNEL_FA], and nothing else does: an ordinary
+ * Firebase fault is not a blocked path, and advice invented by the app about one would trade one
+ * dishonest line for another. The page test is [isTransportPageAnswer]'s, read off the raw answer
+ * rather than sniffed again out of the text [suppliedReason] already stripped.
+ */
+internal fun firebaseFailedFa(error: Throwable): String =
+    "هویت گوگل تأیید شد اما نشست فایربیس ساخته نشد: ${error.suppliedReason()}. " +
+        tunnelAdviceFa(error) +
         "هیچ چیزی باز نشده است، چون هیچ نشستی وجود ندارد."
+
+/** B-42 — the owner's own sentence, word for word: only the owner knows which words the person
+ * is expected to recognise, so nothing here may re-word it or add a clause. */
+private const val TURN_ON_TUNNEL_FA = "تونل یا فیلترشکن خود را روشن کنید و دوباره تلاش کنید."
+
+/** B-42 — the advice, and only for a blocked transport page: an empty string for every other
+ * Firebase failure, which the one sentence above must never decorate. */
+private fun tunnelAdviceFa(error: Throwable): String =
+    if (isTransportPageAnswer(error.rawAnswer())) "$TURN_ON_TUNNEL_FA " else ""
 
 /** Google answered with an account but no id token, so no Firebase session can be built from it. */
 private const val NO_ID_TOKEN_FA =
