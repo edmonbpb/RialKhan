@@ -1,0 +1,48 @@
+B-47: the guard the row asked for, and the break it asked the guard to catch
+
+2026-10-10. Controller-run, inline (subagent tools were dead all session; the owner authorised inline
+work for wave 3). No independent review of this change.
+
+WHAT THE ROW ASKED
+  active must derive from the screen's real state and go false when a result is showing, the torch
+  must die when the preview leaves, and "the test must go RED when `active = true` is pinned twice".
+
+WHAT WAS ALREADY THERE
+  The code half landed in the wave-2 camera rescue: ScanScreen.kt derives
+    val cameraActive = !isVisionScanning && !isPreparingImage && !isListingLocalNumbers &&
+                        visionResult == null && ocrResult == null
+  and mounts the preview with `active = cameraActive` (ScanScreen.kt:329). ReceiptCameraPreview.kt
+  puts the torch out in onDispose as well as on the flag changing.
+
+WHAT WAS MISSING, AND IS THIS COMMIT
+  Nothing measured any of it. That is why B-47 was the one open row whose blocker was neither a
+  device nor an owner decision, and why it was deliberately left open during the thirteen-row
+  closure pass rather than closed on "the symbol exists".
+
+  CameraActiveBindingTest, five cases:
+    theScreenDoesNotPinTheCameraOn            no `active = true` anywhere in the screen
+    theCameraFlagIsDerivedFromTheScreensRealState   the derivation still consults the real terms
+    thePreviewIsMountedWithThatDerivedFlag    the mount passes `active = cameraActive`
+    thePreviewUnbindsWhenTheFlagGoesFalse     the binding effect still depends on `active`
+    theTorchIsPutOutWhenThePreviewLeaves      onDispose still calls enableTorch
+
+THE BREAK, WHICH IS THE POINT OF THE ROW
+  Replacing `active = cameraActive,` with `active = true,` in ScanScreen.kt reddened exactly two
+  cases -- theScreenDoesNotPinTheCameraOn and thePreviewIsMountedWithThatDerivedFlag -- and left the
+  other three green. 5 tests completed, 1 failed reported per case, BUILD FAILED in 2m 36s. Two
+  cases because the same pinned literal is two different claims (the screen pins it, and the mount no
+  longer receives the derived flag), and the other three stayed green because they judge the
+  derivation, the bind effect and the torch, none of which the pinned literal touches.
+
+  Reverted; ScanScreen.kt is back to `active = cameraActive`, verified after restore.
+
+THE GREEN RUN AFTER REVERT
+  BUILD SUCCESSFUL in 19s; counted from app/build/test-results/testDebugUnitTest/*.xml:
+  61 classes, 775 tests, 0 failures, 0 errors (before this commit: 60 classes, 770).
+
+WHAT IS STILL OWED ON THIS ROW, and why it stays open
+  Two of the row's four closing conditions are device facts, not source facts:
+    - after taking the photo, `dumpsys media.camera` (or pidof) shows the sensor released
+    - the torch goes dark when the tab is left
+  A WIRING test cannot see either. So the row's code half is now held by a guard that demonstrably
+  reddens, and its device half is still owed. The row stays open for that reason, and says so.
