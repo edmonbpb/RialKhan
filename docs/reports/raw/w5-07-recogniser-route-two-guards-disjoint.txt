@@ -1,0 +1,80 @@
+two guards over the voice route, and one break reddened only the one that owns it
+
+2026-10-10. Controller-run. Found while auditing B-39, which asks for the sheet to say where the voice
+goes before the microphone opens. Chasing that question found a stronger fact than the row asks for:
+the door and the sheet are guarded separately, and the guard that covers the production path had never
+been broken on purpose.
+
+WHAT WAS FOUND WHILE READING FOR B-39
+
+  LoginScreen.kt:348          guestScopeNoteFa(currentRecogniserRoute())      <- production, the door
+  LoginScreen.kt:369          internal fun guestScopeNoteFa(route: RecogniserRoute)
+  LoginScreen.kt:379          internal fun guestScopeNoteFa(offlineSpeechPackageInstalled: Boolean)
+  SpeechHelper.kt:321         enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswered }
+  SpeechHelper.kt:356         fun recogniserRouteFa(route: RecogniserRoute)
+  SpeechHelper.kt:369         fun currentRecogniserRoute(): RecogniserRoute = RecogniserRoute.NotMeasured
+
+The four B-39 cases in HonestLoginCopyTest (:164, :177, :190, :203) all drive the *boolean* overload
+at :379. The KDoc above that overload says, in its own words, that nothing on the screen calls it and
+that the door goes through currentRecogniserRoute() instead. So on the face of it the B-39 tests pin
+a seam production never takes - the shape B-57 was about.
+
+It is not a hole. The production path has its own guard:
+
+  MicRouteDisclosureHonestyTest.kt:91   guestScopeNoteFa(currentRecogniserRoute())
+  MicRouteDisclosureHonestyTest.kt:112  RecogniserRoute.NotMeasured == currentRecogniserRoute()
+
+Two guards, two different routes, two different files' worth of claim.
+
+THE BREAK
+
+One line - the state the door publishes. Forcing it to name an engine that nothing measured:
+
+    -  fun currentRecogniserRoute(): RecogniserRoute = RecogniserRoute.NotMeasured
+    +  fun currentRecogniserRoute(): RecogniserRoute = RecogniserRoute.OnlineEngineAnswered
+
+Target counted before writing (exactly one occurrence); known-good copy saved to C:/tmp first.
+
+WHAT REDDENED, AND WHAT RIGHTLY DID NOT
+
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.util.MicRouteDisclosureHonestyTest \
+                                              --tests com.rialkhan.app.auth.HonestLoginCopyTest
+  MicRouteDisclosureHonestyTest > nothingIsClaimedAboutTheRouteUntilSomethingAsksThePlatform FAILED
+    "a route state was published that no code measured - this is the exact claim B-59 was filed
+     about, and it may change only together with a real platform probe"
+    expected:<NotMeasured> but was:<OnlineEngineAnswered>
+  exit 1, 2m 58s. From the two XML files:
+    MicRouteDisclosureHonestyTest  tests="6"  failures="1" errors="0"
+    HonestLoginCopyTest            tests="14" failures="0" errors="0"
+
+This is the result the plan asks for and it is worth stating plainly, because the other fourteen
+staying green is the interesting half: all four B-39 cases passed under a break that made the door
+lie. They could not have caught it - they pin the boolean seam, and this break never touches it. Had
+MicRouteDisclosureHonestyTest not existed, B-39 would have been a closed-looking row resting on tests
+that watch a door no one walks through.
+
+So: one red, in the file that owns the broken line, and the case whose name is the claim it breaks.
+
+THE BREAK WAS REVERTED
+
+Written back from the saved copy and verified: sha256 a878e46c94686ced, newline-normalised content
+equal to the blob at HEAD, git status clean, line 369 back to RecogniserRoute.NotMeasured.
+
+THE GREEN AFTERWARDS, FORCED
+
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain
+  > Task :app:testDebugUnitTest        (executed, not FROM-CACHE)
+  BUILD SUCCESSFUL in 11s
+  From app/build/test-results/testDebugUnitTest: 62 suites, 779 tests, 0 failures, 0 errors.
+
+WHAT THIS SETTLES, AND WHAT IT DOES NOT
+
+It settles the code half of B-39 and the code half of B-59: the door cannot publish a route that
+nothing measured without turning the guard red, and the wording of each measured branch is pinned by
+guards that a different break would have to catch.
+
+It does not close B-39. That row also asks that the door's text not contradict logcat for the same
+route, and logcat is a handset. This run looked at no device, and the row is left open on that half
+with the code evidence now written into it.
+
+Inline, with no independent review: subagent tools were unavailable all session.
