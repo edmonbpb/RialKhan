@@ -1,0 +1,85 @@
+B-60: the dead voice strip is gone, on the owner's word, not on my reading of the row
+
+2026-10-11. The last open row whose remaining work was code rather than a handset or a decision.
+
+WHAT IT WAS
+
+A full-width translucent strip: a mic button that turns into a stop button, a transcript line reading
+"you: ...", four status headlines - the voice sheet is off / listening to you / the assistant is
+answering / the answer is being read - and the animated level bars. About 78 lines, one interaction:
+press to start, press to stop. Nothing in production mounted it.
+
+It became dead by the owner's own request. B-51 moved the voice key out of the full-width strip and in
+beside the send button, on the owner's phone, and that commit's own message says:
+
+  "LiveVoicePanel is now painted by anybody... Dead code is what B-6 removed a whole row for, so it is a
+   follow-up, not something to leave silently."
+
+That sentence existed only in a commit message. The register had no open row for it, which is why it sat
+there.
+
+THE OWNER WAS ASKED, PLAINLY, AND CHOSE DELETION
+
+My first attempt at the question named files and did not explain what the thing was; the owner answered
+that they had not understood what it even was. So a read-only agent was dispatched to describe it from
+disk - what it draws, what Persian it shows, what it lets a person do, what it depends on, and whether
+anything in it was unfinished - and the question was put again in plain words with no file names. The
+answer was: delete it.
+
+Both facts matter for the record. The row had said the decision was the owner's "because it touches the
+voice sheet's shape", and that was half right: mounting it would have touched the shape and contradicted
+the very change the owner asked for. Deleting it touches nothing.
+
+THE DELETION
+
+  app/src/main/java/com/rialkhan/app/ui/components/VoiceWaveform.kt
+  181 lines -> 74. 7600 bytes -> 2921. Diff: 107 deletions, 0 insertions, one file.
+
+Removed: the separator blank, the KDoc, `LiveVoicePanel` (96-173) and `private fun LiveVoicePhase.label()`
+(175-180), plus the 19 imports that became unused solely because of it.
+
+`VoiceWaveform` in the same file is untouched and still mounted at `AssistantScreen.kt:532`; it was
+verified present as a contiguous byte-identical substring afterwards. `getValue` was kept because the one
+`by` delegate in the file is a `val`.
+
+Persian handling: the file held 104 Persian characters and all 104 lived inside the deleted block - the
+four headlines and the B-59 route sentence. The count went to zero, and nothing was retyped: the splice
+was by ASCII anchors. That is a fact worth stating plainly rather than as "0 Persian, clean" - the file
+was Persian because of the block that went, not in spite of it.
+
+THE SWEEP FOR WHAT THE DELETION MADE DEAD
+
+Nothing became dead. `VoiceWaveform` is still mounted, `micRouteNoticeFa` is still called by
+`VoiceCustomizationSheet`, and `LiveVoicePhase` has 24 references. Two name-only mentions remain and were
+left on purpose: a prose comment in `SpeechHelper.kt:423`, and the guard below.
+
+One unused import was found and deliberately NOT removed: `androidx.compose.runtime.setValue` was already
+unused before this change, and sweeping it would be tidying someone else's line inside a deletion commit.
+
+THE GUARD THAT MAKES THIS SAFE, AND WHY IT STAYS GREEN
+
+`AssistantScreenAvatarAndVoiceKeyTest` asserts that `AssistantScreen` does NOT contain "LiveVoicePanel(" -
+the guard that reddened if the strip were ever put back in the screen column. It ran and passed after the
+deletion, and it holds precisely BECAUSE the panel is gone. That is the intended shape: a guard that says
+"do not put this back" is satisfied by the panel not existing, not by the panel being present and unused.
+
+THE EVIDENCE
+
+  :app:compileDebugKotlin              BUILD SUCCESSFUL in 4m20s (fresh)
+  :app:testDebugUnitTest --rerun       exit 0, task line bare, no UP-TO-DATE
+                                       63 suites / 784 tests / 0 failures / 0 errors / 0 skipped
+                                       counted from the XML, oldest result file 16 seconds old
+  :app:compileDebugAndroidTestKotlin   exit 0, task line bare, executed not cached
+  tools/androidtest_compile_check.py   exit 0, and its own run reported UP-TO-DATE over inputs just
+                                       compiled - reported as such rather than dressed up as a fresh compile
+
+Nothing was executed on a device, and this file does not claim otherwise.
+
+WHAT THE OWNER GIVES UP
+
+The strip is in the git history if it is ever wanted back, but the design decision behind it - a
+full-width voice strip - was the thing the owner had already replaced. Keeping it was the option that
+this register has twice refused.
+
+Engineering delegated by the owner's decision; the controller's shell channel stayed down and could not
+re-run any of the three commands. Independent review: none.
