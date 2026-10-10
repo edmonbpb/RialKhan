@@ -1,0 +1,68 @@
+C-1 (re-measured 2026-10-11) - can the release build carry the packaged Gemini key? Guard falsified by restoring
+the old behaviour, not by a fixture. Measured by the controller from the repo root. Counts only: the key value
+is never printed, hashed into this file, or put on a command line.
+
+MECHANISM (names only, no values)
+  source of the value   : the root .env, entry GEMINI_API_KEY (git-ignored, .gitignore line 17)
+  reader                : app/build.gradle.kts, val packagedGeminiKey (line 18), which parses that entry
+  release build type    : buildConfigField("String", "GEMINI_API_KEY", "\"\"")   -> empty, line 123
+  debug build type      : buildConfigField("String", "GEMINI_API_KEY", "\"$packagedGeminiKey\"") -> line 130
+  secrets plugin        : ignoreList.add("GEMINI_API_KEY") (line 166), so the plugin does not re-declare it
+  BuildConfig field     : GEMINI_API_KEY
+  no gradle.properties entry and no env-var path carries the key; .env is the only source.
+  repo-wide byte search of every tracked + untracked non-build file: the value occurs in .env ONLY (1x).
+
+STATE FOUND ON ARRIVAL: the scoping above was ALREADY in the tree at HEAD d07fe2c (commit cd0e2fe), and the
+guard already existed (commit 5ad4203). So no build-script change was made here; the real defect found was
+that the guard was absent from docs/STEPS.md, so nobody following the documented recipe ever ran it. Fixed by
+adding its bullet beside tools/witness_audit.py and tools/androidtest_compile_check.py.
+USER-FACING COPY IS ALREADY HONEST about the empty-key state: SettingsScreen renders the packaged-key row and
+banner only when UserApiKeyManager.isUsingPackagedDefault is true, which requires a non-empty packaged value.
+With an empty release field it shows "no key" instead and the banner does not render. No copy was changed, so
+zero Persian was moved and the Persian codepoint count of docs/STEPS.md is unchanged at 10761.
+
+FALSIFICATION - the old behaviour was really restored, built, and watched to fail.
+  sabotage              : the release buildConfigField line was rewritten to reference $packagedGeminiKey,
+                          i.e. exactly the pre-scoping behaviour. That is the ONLY edit.
+  app/build.gradle.kts sha256 before sabotage and after restore : 37d3ac016c70a8a6fccd3a74ffb3a864b94b4bd0e2eb84f5b0d45492fc5261a5
+  app/build.gradle.kts sha256 while sabotaged                    : f3d406ed58479b3ee0252a7096400a12039e225ac569d4c62fff1d625548c00b
+  restore method         : copied back from a pristine copy kept outside the repo, sha256 compared equal, and
+                          `git diff -- app/build.gradle.kts` then printed nothing (identical to HEAD).
+
+  RED   gradlew.bat :app:assembleRelease --console=plain   exit=0   BUILD SUCCESSFUL in 4m 33s
+       NOTE the build itself is GREEN while it embeds the key. Nothing in the build refuses it.
+       $ python tools/dex_key_scan.py app/build/outputs/apk/release/app-release-unsigned.apk
+       exit=1
+       app/build/outputs/apk/release/app-release-unsigned.apk     size=59518957   key_occurrences=1   FAIL
+       release apk sha256 cdc1aea1783f852c83a2ff7803b3d7e1083fe54c59ee5121c69335605b4da5c1
+
+  GREEN gradlew.bat :app:assembleRelease --console=plain   exit=0   BUILD SUCCESSFUL in 3m 12s
+       $ python tools/dex_key_scan.py app/build/outputs/apk/release/app-release-unsigned.apk
+       exit=0
+       app/build/outputs/apk/release/app-release-unsigned.apk     size=59518957   key_occurrences=0   ok
+       release apk sha256 e8f286416ae6efe85159c8da21be9a37bd58eb2265caf623c10aba15f6822750
+       the two release APKs differ in sha256, so the 0 was measured on a newly built artefact and not on the
+       file the red run had already produced.
+
+THE BUILT ARTEFACTS, INSPECTED SEPARATELY FROM THE GUARD (zip read in memory by a script kept outside the repo,
+every entry read, not only the dex: field name searched as b"GEMINI_API_KEY", value searched as the 53-byte needle)
+  release  app-release-unsigned.apk  entries=608 dex=4
+           FIELD NAME hits=4   KEY VALUE hits=0   value found in: (no entry)   -> NO PACKAGED KEY
+  debug    app-debug.apk            entries=620 dex=15   (the control: the variant that IS allowed to carry it)
+           FIELD NAME hits=4   KEY VALUE hits=2   value found in: classes7.dex, classes8.dex
+           -> CARRIES PACKAGED KEY, which is what makes the release 0 a measurement and not a blind scanner
+  The field NAME is present in both because BuildConfig still declares it; only the release VALUE is empty.
+
+SIGNATURE: the release APK has no META-INF .RSA/.SF/.MF entry and 0 occurrences of the v2/v3 APK Signing Block
+magic - it is UNSIGNED, because no release keystore is present on this machine. The debug APK, scanned the same
+way, does carry 1 signing block, so the check can see a signature when there is one. Known, recorded blocker.
+
+GATES, all run from the repo root on the restored tree
+  gradlew.bat :app:compileDebugKotlin --console=plain        exit=0  BUILD SUCCESSFUL (UP-TO-DATE; no Kotlin source changed)
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain exit=0  task executed, 11s
+    counted from app/build/test-results/testDebugUnitTest/*.xml, never from the console:
+    suites=63 tests=784 failures=0 errors=0 skipped=0
+    oldest result file age at the moment of counting: 12 s, i.e. written by this run
+  gradlew.bat :app:assembleRelease --console=plain           exit=0  BUILD SUCCESSFUL in 3m 12s
+  gradlew.bat :app:assembleDebug --console=plain             exit=0  BUILD SUCCESSFUL in 19s (the control artefact)
+  python tools/androidtest_compile_check.py                  exit=0  "androidTest lane compiles"
