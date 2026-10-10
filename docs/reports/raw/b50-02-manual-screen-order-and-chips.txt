@@ -1,0 +1,63 @@
+B-50 -- the manual tab, closed: order, one result card, Toman on every chip
+
+2026-10-10. Controller-run. Two agent dispatches for the earlier half of this row died on a harness
+tool outage, measured with a probe agent that returned one line: TOOLS-DEAD. The owner then
+authorised the controller to do the work inline, so NOTHING in this row has an independent
+read-only review. That is stated rather than hidden.
+
+WHAT WAS ASKED (register B-50) and what was done
+
+1. Entered number first, keypad next. The fifty lines holding the amount field and the keypad were
+   relocated verbatim from below the chip rows to sit directly under the display card and the unit
+   toggle. Nothing inside them was rewritten.
+   Before: display 256, UnitToggle 317, FloatingFinancialIsland 342, PersianAmountCard 353,
+           BentoGridDashboard 379, QuickAmountRow 402, ZeroShortcutRow 415, field 437, Keypad 469.
+   After:  display 255, UnitToggle 316, field 332, Keypad 364, FloatingFinancialIsland 392,
+           BentoGridDashboard 429, QuickAmountRow 452, ZeroShortcutRow 465, note field 480.
+
+2. One result card, not two. FloatingFinancialIsland and a PersianAmountCard both printed the same
+   conversionResult. The island is the richer one (Toman figure, spoken words, the sub-Toman residue,
+   copy / speak / share) so it stayed and the duplicate went.
+   The empty state was the trap: the island is wrapped in AnimatedVisibility(visible = result !=
+   null), so it renders nothing until an amount is typed, and the duplicate card's else-branch carried
+   the only prompt that told a reader to type one. The block became: island when there is a result,
+   prompt when there is not. One card region, both states.
+   PersianAmountCard itself is untouched -- ScanScreen.kt:652 still mounts it.
+
+3. Toman on every quick-add chip. quickAmountLabelFa and the new quickAmountTomanLabelFa both call
+   one private quickAmountLabelIn(delta, unit); the Toman line is that function applied to delta / 10,
+   which is exactly the figure QuickAmount.fieldDelta moves on the Toman setting, so the printed line
+   and the press cannot disagree.
+
+4. The pre-invoice card, its save type, its history label and its three test classes: removed, in the
+   earlier commit for this row, with the witness at b50-01-invoice-card-removed.txt.
+
+THE ORDER GUARD THE ROW ASKED FOR
+ManualScreenOrderTest reads ManualInputScreen.kt and compares the line numbers of the composables
+that decide reading order. The row demanded it redden when the Keypad is moved twice; it does.
+
+DELIBERATE BREAKS (each reverted, each measured)
+  - Re-pinning the deleted card in PersianGroupingSeparatorTest.PINNED_SOURCES reddened exactly
+    noDisplaySourceRestatesTheGroupingRule.
+  - Making the Toman chip line name the Rial figure reddened the two figure cases in
+    QuickAmountTomanLabelTest and left the three unit/tier cases green.
+  - Moving the seven-line Keypad block below the chips (Keypad 446, chips 452) reddened exactly
+    theKeypadIsNotPushedBelowTheResultCardAndTheChips and left the other three green.
+
+TWO GUARDS OF MINE WERE WRONG AND THE PRODUCTION CODE WAS RIGHT
+  - One read Persian digits with an ASCII reader, so every figure came back zero.
+  - One demanded the Toman line read exactly like the Rial line with its unit swapped. But 100,000
+    Rial is ten THOUSAND Toman, so the mantissa must change too; that guard would have reddened the
+    correct string. It was deleted rather than repaired, and the surviving guard compares figures.
+
+COUNTS, from app/build/test-results/testDebugUnitTest/*.xml and not from the console
+  Before this row: 58 classes, 761 tests, 0 failures.
+  After clause 3:  59 classes, 766 tests, 0 failures.
+  After clause 1:  59 classes, 766 tests, 0 failures.
+  After clause 2:  59 classes, 766 tests, 0 failures.
+  After the guard: 60 classes, 770 tests, 0 failures.
+
+STILL OWED, and not claimed here
+  - A human looking at the screen. Every guard above reads the file; none of them pressed a phone.
+    The new order and the two-line chips belong to the device pass with the three gallery receipts.
+  - Independent review, once subagent tools work again.
