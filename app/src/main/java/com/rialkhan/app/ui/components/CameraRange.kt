@@ -335,3 +335,53 @@ private const val ExposureControlNameFa = "\u0646\u0648\u0631 \u062F\u0633\u062A
 
 /** "was not accepted", built from the two words already used elsewhere in this app. */
 private const val LensRefusedSuffixFa = "\u067e\u0630\u06cc\u0631\u0641\u062a\u0647 \u0646\u0634\u062f"
+
+// ---- B-57: each window read on its own, and the camera's own support flag --------------------
+
+/**
+ * B-57 - the sentence for a window the camera would not publish, naming the control that lost it. The
+ * two reads used to sit in one caught block, so a throw in either left both windows at their defaults
+ * - the zoom buttons grey, the slider grey - and nothing was said about either.
+ */
+fun cameraRangeNoticeFor(control: CameraControlName): String =
+    "${cameraControlNameFa(control)} $RangeNotReadSuffixFa"
+
+/**
+ * B-57 - the light slider is live only while the camera itself says it supports manual exposure.
+ *
+ * The window alone cannot answer this. An unsupported camera may still publish a wide range (and did,
+ * which is why the flag was asked for), and a supported one may publish an empty range - so gating on
+ * `isAdjustable` alone shows either a slider that moves nothing or a disabled slider on a lens that
+ * can do the job. The camera's own answer comes first; the range only decides whether there is travel.
+ */
+fun exposureSliderEnabled(supportedByCamera: Boolean, window: CameraExposureWindow): Boolean =
+    supportedByCamera && window.isAdjustable
+
+/**
+ * B-57 - the one sentence the two window reads can owe, or null when both are answered and the light
+ * control is really available.
+ *
+ * A read failure is named before anything else, because an unread window is a broken camera answer
+ * while an empty one is a lens that simply has no manual light. [exposureSupportedByCamera] is the
+ * camera's own flag rather than a guess from the range, and it is read as false when the read failed,
+ * so a half-read camera never claims to support something it did not answer about.
+ */
+fun cameraWindowReadNotice(
+    zoomReadFailed: Boolean,
+    exposureReadFailed: Boolean,
+    exposureSupportedByCamera: Boolean,
+    exposureWindow: CameraExposureWindow,
+): String? = when {
+    zoomReadFailed -> cameraRangeNoticeFor(CameraControlName.Zoom)
+    exposureReadFailed -> cameraRangeNoticeFor(CameraControlName.Exposure)
+    !exposureSliderEnabled(exposureSupportedByCamera, exposureWindow) ->
+        "${cameraControlNameFa(CameraControlName.Exposure)} $LensHasNoneSuffixFa"
+
+    else -> null
+}
+
+/** "could not be read", the same words the shutter's own failure line uses. */
+private const val RangeNotReadSuffixFa = "\u062e\u0648\u0627\u0646\u062f\u0647 \u0646\u0634\u062f"
+
+/** "does not have", for a lens that answered and said it has no manual light. */
+private const val LensHasNoneSuffixFa = "\u0646\u062f\u0627\u0631\u062f"

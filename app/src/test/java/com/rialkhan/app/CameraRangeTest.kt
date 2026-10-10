@@ -12,12 +12,15 @@ import com.rialkhan.app.ui.components.cameraControlRowHeightDp
 import com.rialkhan.app.ui.components.cameraExposureWindow
 import com.rialkhan.app.ui.components.cameraNoticeFa
 import com.rialkhan.app.ui.components.cameraNoticeFor
+import com.rialkhan.app.ui.components.cameraRangeNoticeFor
 import com.rialkhan.app.ui.components.cameraRequestAnswerOf
+import com.rialkhan.app.ui.components.cameraWindowReadNotice
 import com.rialkhan.app.ui.components.cameraZoomWindow
 import com.rialkhan.app.ui.components.clampExposureIndex
 import com.rialkhan.app.ui.components.clampLinearZoom
 import com.rialkhan.app.ui.components.exposureFractionFromIndex
 import com.rialkhan.app.ui.components.exposureIndexFromFraction
+import com.rialkhan.app.ui.components.exposureSliderEnabled
 import com.rialkhan.app.ui.components.figureToShowAfterARefusal
 import com.rialkhan.app.ui.components.formatZoomRatio
 import com.rialkhan.app.ui.components.framingGuideSize
@@ -31,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -624,6 +628,172 @@ class CameraRangeTest {
         )
     }
 
+    // ---- B-57: each window read alone, and the camera's own support flag --------------------
+    //
+    //   BEHAVIOUR (pure decision functions, no camera, no Compose):
+    //     eachCameraWindowThatFailsNamesTheControlThatFailed
+    //     theLightSliderFollowsTheCamerasOwnSupportFlag
+    //   WIRING (reads production source; shows the reads are separate and the flag is asked, never
+    //     that a user was told anything):
+    //     noOneSilentBlockReadsBothCameraWindowsTogether
+    //     theSliderIsGatedOnTheFlagRatherThanTheLengthOfTheRange
+    // A lens that really refuses to publish a window, and a phone whose camera has no manual light, are
+    // both device facts. Nothing here settles either.
+
+    /**
+     * B-57 BEHAVIOUR. One bare block for two reads meant one throw greyed out both controls and said
+     * nothing; the decision that replaces it has to name the half that failed, and say it in the
+     * screen's own lead-in.
+     */
+    @Test
+    fun eachCameraWindowThatFailsNamesTheControlThatFailed() {
+        val wide = cameraExposureWindow(minIndex = -12, maxIndex = 12)
+        assertEquals(
+            "B-57: a zoom window the camera would not publish has to be named as the zoom",
+            "$ZOOM_WORD_FA $RANGE_NOT_READ_FA",
+            cameraWindowReadNotice(
+                zoomReadFailed = true,
+                exposureReadFailed = false,
+                exposureSupportedByCamera = true,
+                exposureWindow = wide,
+            ),
+        )
+        val light = cameraWindowReadNotice(
+            zoomReadFailed = false,
+            exposureReadFailed = true,
+            exposureSupportedByCamera = true,
+            exposureWindow = cameraExposureWindow(0, 0),
+        )
+        assertEquals(
+            "B-57: a light window the camera would not publish has to be named as the light",
+            "$LIGHT_WORD_FA $RANGE_NOT_READ_FA",
+            light,
+        )
+        assertEquals(
+            "B-57: the failure is not put on the statusMessage surface in the screen's own lead-in",
+            "$CAMERA_LEAD_IN_FA$LIGHT_WORD_FA $RANGE_NOT_READ_FA",
+            cameraNoticeFa(light ?: ""),
+        )
+        assertEquals(
+            "B-57: when both halves failed, the one the zoom buttons lost is not the one named",
+            "$ZOOM_WORD_FA $RANGE_NOT_READ_FA",
+            cameraWindowReadNotice(
+                zoomReadFailed = true,
+                exposureReadFailed = true,
+                exposureSupportedByCamera = true,
+                exposureWindow = cameraExposureWindow(0, 0),
+            ),
+        )
+        assertEquals(
+            "B-57: a camera that answered both windows and supports light is being reported as broken",
+            null,
+            cameraWindowReadNotice(
+                zoomReadFailed = false,
+                exposureReadFailed = false,
+                exposureSupportedByCamera = true,
+                exposureWindow = wide,
+            ),
+        )
+        assertEquals(
+            "the named range notice is not the same sentence the read uses",
+            "$ZOOM_WORD_FA $RANGE_NOT_READ_FA",
+            cameraRangeNoticeFor(CameraControlName.Zoom),
+        )
+    }
+
+    /**
+     * B-57 BEHAVIOUR. The support flag is the camera's own answer and the range is only its travel:
+     * gating the slider on the range alone shows either a slider that moves nothing or a dead slider
+     * on a lens that can do the job.
+     */
+    @Test
+    fun theLightSliderFollowsTheCamerasOwnSupportFlag() {
+        val wide = cameraExposureWindow(minIndex = -12, maxIndex = 12)
+        val flat = cameraExposureWindow(minIndex = 0, maxIndex = 0)
+        assertTrue(
+            "a supported camera with travel has to show a live slider",
+            exposureSliderEnabled(supportedByCamera = true, window = wide),
+        )
+        assertFalse(
+            "a supported camera with no travel has nothing to slide",
+            exposureSliderEnabled(supportedByCamera = true, window = flat),
+        )
+        assertFalse(
+            "B-57: the slider is gated on the published range again; an unsupported lens can publish a " +
+                "wide one and the user drags a control that moves nothing",
+            exposureSliderEnabled(supportedByCamera = false, window = wide),
+        )
+        assertFalse(
+            "an unsupported camera with an empty window is still unsupported",
+            exposureSliderEnabled(supportedByCamera = false, window = flat),
+        )
+        assertEquals(
+            "B-57: a lens that says it has no manual light is never told to the user",
+            "$LIGHT_WORD_FA $HAS_NONE_FA",
+            cameraWindowReadNotice(
+                zoomReadFailed = false,
+                exposureReadFailed = false,
+                exposureSupportedByCamera = false,
+                exposureWindow = wide,
+            ),
+        )
+        assertEquals(
+            "B-57: a supported lens whose range is empty is said as having no manual light too",
+            "$LIGHT_WORD_FA $HAS_NONE_FA",
+            cameraWindowReadNotice(
+                zoomReadFailed = false,
+                exposureReadFailed = false,
+                exposureSupportedByCamera = true,
+                exposureWindow = flat,
+            ),
+        )
+    }
+
+    /**
+     * B-57 WIRING. "Is one block swallowing two reads?" is a structural question, so the bodies of the
+     * caught blocks are read to their own closing brace instead of the file being grepped.
+     */
+    @Test
+    fun noOneSilentBlockReadsBothCameraWindowsTogether() {
+        val source = sourceOf(PREVIEW_SOURCE)
+        val bodies = runCatchingBlockBodies(source)
+        assertTrue(
+            "the preview has no caught block at all, so this guard would pass by measuring nothing",
+            bodies.isNotEmpty(),
+        )
+        val doubleRead = bodies.firstOrNull { it.contains("zoomState") && it.contains("exposureState") }
+        assertNull(
+            "B-57: one block reads both camera windows again, so a throw in either silences the other",
+            doubleRead,
+        )
+        assertTrue(
+            "B-57: the camera's own light-support flag is never asked of the camera",
+            source.contains(EXPOSURE_SUPPORT_FLAG),
+        )
+        assertTrue(
+            "the named window failure is never built, so a failed read is silent again",
+            source.contains("cameraWindowReadNotice("),
+        )
+    }
+
+    /** B-57 WIRING. The slider's own `enabled` line is where the gate lives. */
+    @Test
+    fun theSliderIsGatedOnTheFlagRatherThanTheLengthOfTheRange() {
+        val source = sourceOf(PREVIEW_SOURCE)
+        assertTrue(
+            "the control row is not handed the flag and the range together",
+            source.contains("canAdjustExposure = exposureSliderEnabled("),
+        )
+        assertTrue(
+            "the slider's enabled line ignores the flag it was handed",
+            source.contains("enabled = enabled && canAdjustExposure"),
+        )
+        assertFalse(
+            "B-57: the light slider is gated on the published range again",
+            source.contains("enabled = enabled && exposureWindow.isAdjustable"),
+        )
+    }
+
     // ---- B-47: the sensor follows real state, and the torch dies with the composable ------
     /** `active = true` as a constant is the defect itself: it binds for the whole life of the tab. */
     @Test
@@ -687,6 +857,60 @@ class CameraRangeTest {
                 "could not find $relativePath from ${File("").absolutePath}; " +
                     "the guard cannot be judged on a file it never read",
             )
+    }
+
+    /**
+     * B-57 - the body of every `runCatching {` block in [source], read to its own closing brace with
+     * string literals and comments stepped over. "Is one caught block swallowing both window reads?"
+     * is a structural question that a `contains` check cannot answer: the two reads and the block that
+     * holds them are lines apart, and grepping the file cannot tell whether they are inside one brace
+     * pair or two.
+     */
+    private fun runCatchingBlockBodies(source: String): List<String> {
+        val bodies = mutableListOf<String>()
+        var from = 0
+        while (true) {
+            val open = source.indexOf(RUNCATCHING_OPEN, from)
+            if (open < 0) break
+            var cursor = open + RUNCATCHING_OPEN.length
+            var depth = 1
+            while (cursor < source.length && depth > 0) {
+                when {
+                    source.startsWith("\"\"\"", cursor) -> {
+                        val end = source.indexOf("\"\"\"", cursor + 3)
+                        cursor = if (end < 0) source.length else end + 3
+                    }
+                    source[cursor] == '"' -> {
+                        var j = cursor + 1
+                        while (j < source.length && source[j] != '"') {
+                            j += if (source[j] == '\\') 2 else 1
+                        }
+                        cursor = j + 1
+                    }
+                    source.startsWith("//", cursor) -> {
+                        val end = source.indexOf('\n', cursor)
+                        cursor = if (end < 0) source.length else end
+                    }
+                    source.startsWith("/*", cursor) -> {
+                        val end = source.indexOf("*/", cursor + 2)
+                        cursor = if (end < 0) source.length else end + 2
+                    }
+                    source[cursor] == '{' -> {
+                        depth++
+                        cursor++
+                    }
+                    source[cursor] == '}' -> {
+                        depth--
+                        if (depth == 0) break
+                        cursor++
+                    }
+                    else -> cursor++
+                }
+            }
+            bodies.add(source.substring(open + RUNCATCHING_OPEN.length, cursor))
+            from = cursor + 1
+        }
+        return bodies
     }
 
     /**
@@ -763,6 +987,14 @@ class CameraRangeTest {
 
         /** The parameter the window helper's KDoc used to promise; it was deleted at `cd623ea`. */
         const val STALE_LINEAR_ZOOM_PROMISE = "is passed in so a caller that knows otherwise"
+
+        // B-57 - "could not be read" and "does not have", as codepoints, and the flag the row says was
+        // never asked of the camera.
+        const val RANGE_NOT_READ_FA = "\u062E\u0648\u0627\u0646\u062F\u0647 \u0646\u0634\u062F"
+        const val HAS_NONE_FA = "\u0646\u062F\u0627\u0631\u062F"
+        const val EXPOSURE_SUPPORT_FLAG = "isExposureCompensationSupported"
+        const val RUNCATCHING_OPEN = "runCatching {"
+
         /** The dp figure [name] is given in [source]; a name that is not a dp line is a failed guard. */
         fun dpFigure(source: String, name: String): Float {
             val figure = Regex("""val\s+${Regex.escape(name)}\s*(?::\s*Dp)?\s*=\s*([\d.]+)\s*\.dp""")

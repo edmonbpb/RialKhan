@@ -71,10 +71,12 @@ import com.rialkhan.app.ui.components.cameraExposureWindow
 import com.rialkhan.app.ui.components.cameraNoticeFa
 import com.rialkhan.app.ui.components.cameraNoticeFor
 import com.rialkhan.app.ui.components.cameraRequestAnswerOf
+import com.rialkhan.app.ui.components.cameraWindowReadNotice
 import com.rialkhan.app.ui.components.cameraZoomWindow
 import com.rialkhan.app.ui.components.clampExposureIndex
 import com.rialkhan.app.ui.components.exposureFractionFromIndex
 import com.rialkhan.app.ui.components.exposureIndexFromFraction
+import com.rialkhan.app.ui.components.exposureSliderEnabled
 import com.rialkhan.app.ui.components.figureToShowAfterARefusal
 import com.rialkhan.app.ui.components.formatZoomRatio
 import com.rialkhan.app.ui.components.framingGuideSize
@@ -141,6 +143,9 @@ fun ReceiptCameraPreview(
     var zoomRatio by remember { mutableStateOf(1f) }
     var exposureWindow by remember { mutableStateOf(CameraExposureWindow(0, 0)) }
     var exposureIndex by remember { mutableStateOf(0) }
+    // B-57 - the camera's own answer about manual light, kept apart from the range it publishes: the
+    // range says how far the slider could travel, this says whether the lens would move at all.
+    var exposureSupportedByLens by remember { mutableStateOf(false) }
 
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -178,26 +183,54 @@ fun ReceiptCameraPreview(
                 imageCapture,
             )
             boundCamera = camera
-            // B-48 - both ranges are read from the camera that just answered, so no button and no
-            // slider can offer a value this particular lens does not have.
-            runCatching {
-                camera.cameraInfo.zoomState.value?.let { zoom ->
-                    zoomWindow = cameraZoomWindow(zoom.minZoomRatio, zoom.maxZoomRatio)
-                    zoomRatio = zoom.zoomRatio
-                }
-                // B-48 / B-56 - camera-core 1.5.0 hands back `ExposureState` directly: the descriptor of
-                // `CameraInfo.getExposureState()` is `()Landroidx/camera/core/ExposureState;`, so there is
-                // no LiveData here and no `.value` to read. `zoomState` above genuinely is LiveData; this
-                // is the other shape. The answer that *is* observable is the future
-                // `setExposureCompensationIndex` returns - see `observeLensAnswer` - which is where a
-                // refused index has to be caught, because nothing here is subscribed to a stream.
-                val exposure = camera.cameraInfo.exposureState
-                exposureWindow = cameraExposureWindow(
-                    exposure.exposureCompensationRange.lower,
-                    exposure.exposureCompensationRange.upper,
-                )
-                exposureIndex = clampExposureIndex(exposure.exposureCompensationIndex, exposureWindow)
+            // B-48 / B-57 - each window is read on its own, and each failure names the control that
+            // lost it. Both reads used to sit in one caught block with no `onFailure`, so a throw in
+            // either left the zoom window at (1,1) and the exposure window at (0,0) forever: the zoom
+            // buttons and the slider greyed out together and the screen said nothing about either.
+            // B-57 - and the light control is gated on the camera's own support flag, not on the
+            // range it happens to publish: an unsupported lens can still answer with a wide range,
+            // and a supported one is allowed to publish an empty one.
+            val zoomRead = runCatching {
+                val zoom = camera.cameraInfo.zoomState.value
+                    ?: error("zoomState has not published a value for the camera that just bound")
+                cameraZoomWindow(zoom.minZoomRatio, zoom.maxZoomRatio) to zoom.zoomRatio
             }
+            zoomRead.onSuccess { (window, figure) ->
+                zoomWindow = window
+                zoomRatio = figure
+            }
+            // B-48 - camera-core 1.5.0 hands back `ExposureState` directly: the descriptor of
+            // `CameraInfo.getExposureState()` is `()Landroidx/camera/core/ExposureState;`, so there is
+            // no LiveData here and no `.value` to read. `zoomState` above genuinely is LiveData; this
+            // is the other shape. The answer that *is* observable is the future
+            // `setExposureCompensationIndex` returns - see `observeLensAnswer` - which is where a
+            // refused index has to be caught, because nothing here is subscribed to a stream.
+            val exposureRead = runCatching {
+                val exposure = camera.cameraInfo.exposureState
+                CameraExposureReading(
+                    window = cameraExposureWindow(
+                        exposure.exposureCompensationRange.lower,
+                        exposure.exposureCompensationRange.upper,
+                    ),
+                    supported = exposure.isExposureCompensationSupported,
+                    index = exposure.exposureCompensationIndex,
+                )
+            }
+            exposureRead.onSuccess { reading ->
+                exposureWindow = reading.window
+                exposureSupportedByLens = reading.supported
+                exposureIndex = clampExposureIndex(reading.index, reading.window)
+            }
+            // B-57 - whichever half failed is the half the user is told about; nothing is left as a
+            // pair of silent defaults. A camera that answered and has no manual light is said too.
+            // The whole surface is rewritten here, because this is a freshly bound camera: a notice
+            // left over from the lens that was just unbound describes a camera that is gone.
+            statusMessage = cameraWindowReadNotice(
+                zoomReadFailed = zoomRead.isFailure,
+                exposureReadFailed = exposureRead.isFailure,
+                exposureSupportedByCamera = exposureRead.getOrNull()?.supported == true,
+                exposureWindow = exposureRead.getOrNull()?.window ?: exposureWindow,
+            )?.let { cameraNoticeFa(it) }
         } catch (error: Exception) {
             // The viewfinder failing to bind must still be said out loud, never left as a black box.
             statusMessage = "دوربین باز نشد: " +
@@ -302,6 +335,8 @@ fun ReceiptCameraPreview(
             zoomFigure = formatZoomRatio(zoomRatio),
             canZoom = zoomWindow.maxLinearZoom > zoomWindow.minLinearZoom,
             exposureWindow = exposureWindow,
+            // B-57 - the camera's own flag gates the slider, not the length of the range it published.
+            canAdjustExposure = exposureSliderEnabled(exposureSupportedByLens, exposureWindow),
             exposureFraction = exposureFractionFromIndex(exposureIndex, exposureWindow),
             onTorchChanged = onTorchChanged,
             onCapture = {
@@ -430,7 +465,21 @@ private fun <T> observeLensAnswer(
 private const val CameraLogTag = "ReceiptCameraPreview"
 
 /**
+ * B-57 - the three things `ExposureState` answers about manual light, taken in one read so a throw
+ * there fails only the exposure half and is named as the exposure half.
+ */
+private data class CameraExposureReading(
+    val window: CameraExposureWindow,
+    val supported: Boolean,
+    val index: Int,
+)
+
+/**
  * B-46 - the controls, in a row of their own under the picture.
+ *
+ * B-57 - the light slider answers to [canAdjustExposure], which is the camera's own support flag and
+ * not a length of the published range: the range tells how far a slider could travel, the flag tells
+ * whether this lens would move at all.
  *
  * Every button here is at least [MinTouchTarget] and carries a Persian label and a
  * `contentDescription`, so nothing has to be guessed from an icon. They are a sibling of the frame
@@ -445,6 +494,7 @@ private fun CameraControlRow(
     zoomFigure: String,
     canZoom: Boolean,
     exposureWindow: CameraExposureWindow,
+    canAdjustExposure: Boolean,
     exposureFraction: Float,
     onTorchChanged: (Boolean) -> Unit,
     onCapture: () -> Unit,
@@ -529,7 +579,10 @@ private fun CameraControlRow(
             Slider(
                 value = exposureFraction,
                 onValueChange = onExposureFraction,
-                enabled = enabled && exposureWindow.isAdjustable,
+                // B-57 - gated on the flag the camera itself gave (`canAdjustExposure`), so an
+                // unsupported lens cannot show a live slider and a supported lens with no travel shows
+                // a dead one *with* the reason in the notice strip above the picture.
+                enabled = enabled && canAdjustExposure,
                 // A camera with no manual exposure reports an empty range; there is nothing to slide.
                 steps = (exposureWindow.maxIndex - exposureWindow.minIndex - 1).coerceAtLeast(0),
                 colors = SliderDefaults.colors(
