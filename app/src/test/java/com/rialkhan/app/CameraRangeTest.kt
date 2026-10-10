@@ -467,8 +467,17 @@ class CameraRangeTest {
         val definition = preview.indexOf(CAMERA_CONTROL_ROW_DEF)
         if (definition < 0) fail("no $CAMERA_CONTROL_ROW_DEF in ReceiptCameraPreview.kt")
         val rest = preview.substring(definition + CAMERA_CONTROL_ROW_DEF.length)
-        val next = rest.indexOf("\n@Composable\n")
-        val body = if (next < 0) rest else rest.substring(0, next)
+        val next = Regex("\r?\n@Composable\r?\n").find(rest)?.range?.first ?: -1
+        // A terminator that cannot match is worse than no terminator at all: the slice silently
+        // grows to the rest of the file and the count below stops counting this block. That is what
+        // happened on a CRLF checkout, where "\n@Composable\n" matched nothing and the
+        // guard reported four rows for a block that has three.
+        val body = if (next < 0) {
+            fail("no @Composable follows the control block, so its body cannot be sliced - refusing " +
+                "to count rows in the whole rest of the file")
+        } else {
+            rest.substring(0, next)
+        }
         assertEquals(
             "the control block stopped being the number of rows the frame arithmetic reserves for",
             CAMERA_CONTROL_ROWS,
