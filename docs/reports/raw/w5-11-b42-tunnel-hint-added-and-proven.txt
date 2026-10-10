@@ -1,0 +1,95 @@
+B-42's missing half is no longer missing: the banner now says what to do about a 403
+
+2026-10-10. Controller-run audit, delegated engineering and delegated build. This is the only open row
+whose remaining work turned out to be CODE rather than a handset or an owner decision.
+
+WHAT THE AUDIT FOUND
+
+B-42's register row asks that when Firebase answers the sign-in step with its 403 / HTML edge page, the
+banner say to turn on a tunnel or filter bypass. The half about the global proxy is true and was
+re-checked: no ProxySelector and no setDefault( anywhere under app/src/main/java; the only proxy surface
+is OkHttp-local at AppNetworkManager.kt:393-406, which the Firebase SDK's own traffic does not use.
+
+The other half did not exist. Searching app/src for the tunnel word returned ZERO hits. The banner
+function GoogleSignInLauncher.kt:503 still ended at "the Firebase session was not created" with the
+reason in it. B-43 had taught that same function to filter Google's HTML out of the sentence, and
+nothing had taught it what to put there instead - so the person was told precisely what went wrong and
+nothing at all about what to do. That is the class of defect this register exists to close: the document
+promises a capability the code never delivers.
+
+THE SENTENCE IS THE OWNER'S
+
+The wording was the owner's choice, given as one of three drafts and selected explicitly:
+
+  تونل یا فیلترشکن خود را روشن کنید و دوباره تلاش کنید.
+
+WHAT WAS BUILT
+
+  GoogleSignInLauncher.kt:412-420  internal fun isTransportPageAnswer(rawReason) - the "this answer is a
+                                   page" decision, lifted out of userVisibleSignInFailureFa so two
+                                   readers share one judgement instead of re-sniffing strings
+  GoogleSignInLauncher.kt:531-534  private const val TURN_ON_TUNNEL_FA - the owner's sentence, beside
+                                   the file's other Persian constants
+  GoogleSignInLauncher.kt:536-540  tunnelAdviceFa(error) - the sentence, or empty
+  GoogleSignInLauncher.kt:526-529  firebaseFailedFa now takes the Throwable so it can ask
+  GoogleSignInLauncher.kt:497-500  suppliedReason reads one unstripped answer for both Persian clauses
+
+The advice shows only for a transport page. An ordinary Firebase failure - a timeout, a malformed
+credential, a cancelled sign-in - gets no sentence about tunnels, because telling somebody to switch on a
+VPN when the network was fine would be a new lie of exactly the kind this row was filed about.
+
+firebaseFailedFa went from private to internal so a JVM test can reach it, matching what
+suppliedReason() and userVisibleSignInFailureFa already do.
+
+THE GUARD, AND THE PROOF IT CAN FAIL
+
+  app/src/test/java/com/rialkhan/app/auth/TunnelAdviceOnBlockedTransportTest.kt, 5 cases, pure ASCII.
+  The expected Persian is written as escapes, never as characters, so the guard cannot pass on a mangled
+  copy of the sentence - the pattern HonestLoginCopyTest already uses in this package.
+
+  The break: the single line `tunnelAdviceFa(error) +` was removed. Run of that class only:
+
+    TunnelAdviceOnBlockedTransportTest > aTransportPageTellsThePersonToTurnOnTheTunnel FAILED
+      "a blocked page names the failure and not what to do about it: هویت گوگل تأیید شد اما نشست
+       فایربیس ساخته نشد: گوگل فقط متنِ فنی فرستاد (HTTP 403 ..."
+    plus theAdviceSitsBesideTheReasonTheBannerAlreadyShows and theAdviceAndThePageDecisionNeverDisagree
+
+  Three of five red. The two that stayed green are the negative direction - the cases asserting the
+  sentence does NOT appear for an ordinary failure - which is what should happen: the break took the
+  sentence away, it did not make it appear too eagerly.
+
+  That is the disjointness this project asks for, and it is the reason the row can close: the guard is
+  not watching a symbol, it is watching the sentence being present for a blocked page and absent for the
+  rest.
+
+THE PERSIAN WAS CHECKED BY BYTES, NOT BY EYE
+
+Codepoints of the sentence as it now sits in the production file, 53 characters:
+
+  62a 648 646 644 | 20 | 6cc 627 | 20 | 641 6cc 644 62a 631 634 6a9 646 | 20 | 62e 648 62f | 20 |
+  631 627 | 20 | 631 648 634 646 | 20 | 6a9 646 6cc 62f | 20 | 648 | 20 |
+  62f 648 628 627 631 647 | 20 | 62a 644 627 634 | 20 | 6a9 646 6cc 62f | 2e
+
+Read back against the owner's sentence: tunel / ya / filtereshkan / khod / ra / roshan / konid / va /
+dobare / talash / konid / period. No letter dropped, no letter invented, no ZWNJ where none is needed,
+and zero foreign-script characters. tools/rtl_integrity.py reports 0 findings on both changed files and
+passes its own selftest.
+
+THE GREEN AFTERWARDS
+
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain
+  63 suites, 784 tests, 0 failures, 0 errors, 0 skipped
+
+Five cases and five tests over the previous 779 - the class is new. Both the pre-break and post-restore
+runs were forced with --rerun; the engineer's first filtered attempt printed "No tests found for given
+includes" and was correctly not counted as a red.
+
+WHAT THIS DOES NOT SETTLE
+
+The other half of B-42 stays a device fact: with the tunnel actually on, does the session get created.
+No tunnel was used and no device was touched here. This row's mark covers the code half only, which is
+what the register's other closed rows mean too.
+
+Inline code changes: none by the controller. The engineering and the build were delegated by the owner's
+decision, and the controller could not re-run either because its own shell channel stayed down.
+Independent review: none.
