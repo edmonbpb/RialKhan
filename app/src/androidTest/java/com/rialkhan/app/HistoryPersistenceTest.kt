@@ -74,7 +74,7 @@ class HistoryPersistenceTest {
          * The card is gone, so the label is unique on the screen; the geometry pick stays because the
          * note field is a more stable anchor than a traversal order.
          */
- = "ذخیره در تاریخچه"
+        private const val SAVE_BUTTON = "ذخیره در تاریخچه"
 
         /** AppScreen.kt:26 — the history tab in the bottom bar. */
         const val TAB_HISTORY = "تاریخچه"
