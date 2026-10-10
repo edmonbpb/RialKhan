@@ -1,0 +1,45 @@
+Three deliberate breaks, three verdicts: two guards hold, one was dead
+
+2026-10-10. Controller-run. This finishes the debt named in w5-02. Each row was broken in the one
+line its own fix lives in, the suite was run, and the result was recorded whether it flattered the
+closure or not.
+
+THE THREE BREAKS
+
+B-57 -- the guard did NOT hold
+  ReceiptCameraPreview.kt:215, the flag the light slider asks before offering exposure:
+    -  supported = exposure.isExposureCompensationSupported,
+    +  supported = !exposure.isExposureCompensationSupported,
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.CameraRangeTest
+  BUILD SUCCESSFUL in 4m 59s. Nothing noticed.
+  -> the row was reopened, a guard was written for it, and the same break then reddened two cases
+     (docs/reports/raw/w5-02-b57-retraction-guard-does-not-hold.txt and its follow-up).
+
+B-56 -- the guard HELD
+  ReceiptCameraPreview.kt: the thirteen-line block that hands the exposure request's answer to
+  observeLensAnswer was removed by a brace-counted splice, leaving the call bare. That is exactly
+  B-56's defect: the lens's answer is no longer read.
+  CameraRangeTest > everyZoomAndLightRequestIsHandedToTheLensAnswerObserver FAILED
+  40 tests completed, 1 failed. The other thirty-nine stayed green.
+
+B-48 -- the guard HELD
+  CameraRange.kt: cameraZoomWindow no longer orders its ends:
+    -      val low  = minOf(minZoomRatio, maxZoomRatio)
+    -      val high = maxOf(minZoomRatio, maxZoomRatio)
+    -      return CameraZoomWindow(minLinearZoom = low, maxLinearZoom = high)
+    +      return CameraZoomWindow(minLinearZoom = minZoomRatio, maxLinearZoom = maxZoomRatio)
+  CameraRangeTest > theZoomWindowComesFromThePublishedRatios FAILED
+  36 tests completed, 1 failed. BUILD FAILED in 6m 52s. The other thirty-five stayed green.
+
+Each reddened exactly one case, and the case it reddened is the one whose name says what broke. That
+disjointness is the property the plan asks for and the reason these two closures are sound.
+
+BOTH BREAKS REVERTED, each file verified back to its committed content.
+
+WHAT THIS LEAVES
+  B-46, B-48 and B-56 are closed on guards that demonstrably redden. B-55 (CAMERA_VIEWFINDER_FLOOR_DP)
+  is the one camera row whose break has not been run, and it is named as owed rather than assumed
+  sound. B-57 has a guard that is now proven, but its row stays open on the device half, which the
+  only permitted target cannot reach.
+
+Tree at the end: 62 classes, 779 tests, 0 failures, no stale result files.
