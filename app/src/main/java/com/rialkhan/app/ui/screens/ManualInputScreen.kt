@@ -321,6 +321,57 @@ fun ManualInputScreen(
             )
 
             Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // T-15 — PRD §4.2 promises the amount arriving as «رقم یا متن», and until now the only way
+            // in was the keypad: a figure copied from an SMS, a chat or another app had to be retyped
+            // digit by digit, which is exactly where a wrong digit comes from. The field writes the
+            // same state the keypad writes, so there is still one amount on screen and one source for
+            // it. Nothing truncates a paste — silently dropping the tail of a pasted number is the same
+            // class of defect as the clipped headline in T-1 — and text the engine cannot read is
+            // refused out loud, the way T-5 made the keypad do.
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { raw -> viewModel.onManualInputChanged(raw) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTarget),
+                label = { Text("تایپ یا چسباندن مبلغ") },
+                placeholder = { Text("مثلاً ۱۲٬۵۰۰٬۰۰۰") },
+                trailingIcon = {
+                    Text(
+                        text = unitLabel,
+                        fontSize = fs(16),
+                        color = palette.onSurfaceVariant,
+                        modifier = Modifier.padding(end = Space.Large),
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.onSurface,
+                    unfocusedTextColor = palette.onSurface,
+                    focusedBorderColor = palette.primary.copy(alpha = 0.6f),
+                    unfocusedBorderColor = palette.outline.copy(alpha = 0.35f),
+                    focusedContainerColor = palette.glassBackground,
+                    unfocusedContainerColor = palette.glassBackground,
+                    cursorColor = palette.primary,
+                ),
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Keypad(
+                onDigit = { appendDigit(it) },
+                onBackspace = { removeLastDigit() },
+                onClear = { clearAll() },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+
 
             // T-26 — the measured block is the scroll anchor: whatever height it gains or loses is
             // handed back to the scroll offset, so the keypad under it does not move.
@@ -424,56 +475,6 @@ fun ManualInputScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // T-15 — PRD §4.2 promises the amount arriving as «رقم یا متن», and until now the only way
-            // in was the keypad: a figure copied from an SMS, a chat or another app had to be retyped
-            // digit by digit, which is exactly where a wrong digit comes from. The field writes the
-            // same state the keypad writes, so there is still one amount on screen and one source for
-            // it. Nothing truncates a paste — silently dropping the tail of a pasted number is the same
-            // class of defect as the clipped headline in T-1 — and text the engine cannot read is
-            // refused out loud, the way T-5 made the keypad do.
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { raw -> viewModel.onManualInputChanged(raw) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MinTouchTarget),
-                label = { Text("تایپ یا چسباندن مبلغ") },
-                placeholder = { Text("مثلاً ۱۲٬۵۰۰٬۰۰۰") },
-                trailingIcon = {
-                    Text(
-                        text = unitLabel,
-                        fontSize = fs(16),
-                        color = palette.onSurfaceVariant,
-                        modifier = Modifier.padding(end = Space.Large),
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = palette.onSurface,
-                    unfocusedTextColor = palette.onSurface,
-                    focusedBorderColor = palette.primary.copy(alpha = 0.6f),
-                    unfocusedBorderColor = palette.outline.copy(alpha = 0.35f),
-                    focusedContainerColor = palette.glassBackground,
-                    unfocusedContainerColor = palette.glassBackground,
-                    cursorColor = palette.primary,
-                ),
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Keypad(
-                onDigit = { appendDigit(it) },
-                onBackspace = { removeLastDigit() },
-                onClear = { clearAll() },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             // T-16 — PRD persona 3 promises notes on saved transactions. Optional, and the only thing
             // it decides is the `notes` column of the row the buttons below write.
