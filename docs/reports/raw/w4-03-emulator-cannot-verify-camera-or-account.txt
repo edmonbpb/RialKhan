@@ -1,0 +1,44 @@
+What the emulator can and cannot prove, measured before any UI was driven
+
+2026-10-10. Controller-run. Stated up front because the device rule requires it: one install was
+performed, com.rialkhan.app.rkdev (this project's own dev build, signed with the repo's rk-debug
+keystore), on emulator-5554 ONLY. The production package com.rialkhan.app was not touched, and the
+other entry in `adb devices -l`, serial 6517e41c (model UFI, a 4G modem), was not touched at all.
+
+DEVICES
+  6517e41c       model UFI      -- forbidden target, never used
+  emulator-5554  model SH_M24   -- the permitted target, used for the install below
+
+THE INSTALL THAT DID WORK
+  gradlew.bat :app:assembleDebug -> BUILD SUCCESSFUL in 44s
+  adb -s emulator-5554 install C:\\tmp\\rkdev.apk -> Success
+  pm list packages now shows BOTH com.rialkhan.app and com.rialkhan.app.rkdev, so the dev build sits
+  beside the real app under its own applicationId suffix and cannot disturb an install.
+
+  This matters because the release package cannot be installed at all (see
+  w4-02-unsigned-apk-cannot-install.txt), so without the dev build there would be no way to run ANY
+  device verification.
+
+WHAT THE EMULATOR CANNOT PROVE, measured rather than assumed
+  `adb -s emulator-5554 shell dumpsys media.camera` returns no camera IDs at all: the device
+  advertises no camera.
+
+  B-47's two remaining closing conditions are both camera facts -- that the sensor is released after
+  the shot, and that the torch goes dark when the tab is left. With no camera on the device, a
+  "pass" here would mean nothing: the sensor could not have been bound in the first place, so its
+  release proves nothing. Recording that as a green result would be exactly the kind of claim this
+  repo keeps retracting.
+
+  The same holds for the gallery flow (B-44), which needs receipt images in the device gallery, and
+  for every Drive row (B-31, B-38), which needs a signed-in Google account. Those need the real
+  phone, and the real phone has not been named in this turn, so it was not used.
+
+WHY NO UI WAS DRIVEN BLIND
+  No coordinate was tapped on this device. Driving a screen whose layout has never been observed is
+  how a run produces a confident account of something that never happened. The one fact this device
+  could settle -- whether a camera exists -- was settled by dumpsys instead.
+
+NET
+  The device pass remains owed, and is owed on hardware this host cannot fake. What the emulator did
+  establish is that the dev build installs and coexists with the production app, which is the
+  precondition for any device verification once a signed release exists.
