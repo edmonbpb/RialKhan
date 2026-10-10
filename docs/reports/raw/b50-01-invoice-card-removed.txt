@@ -1,0 +1,58 @@
+B-50 clause 4 -- the pre-invoice card removed end to end, 2026-10-10
+controller-run, not agent-run: two agent dispatches died on a total tool-registry outage, and the
+owner authorised the controller to do this delivery inline. No independent review of this change.
+
+FILES DELETED
+  app/src/main/java/com/rialkhan/app/ui/components/AdvancedInvoiceCard.kt
+  app/src/main/java/com/rialkhan/app/domain/money/InvoiceMath.kt
+  app/src/test/java/com/rialkhan/app/domain/money/InvoiceMathTest.kt
+  app/src/test/java/com/rialkhan/app/ui/components/InvoiceCeilingGuardTest.kt
+  app/src/test/java/com/rialkhan/app/ui/viewmodel/InvoiceHistorySaveTest.kt
+
+FILES EDITED (git status at the time of writing)
+M app/src/androidTest/java/com/rialkhan/app/HistoryPersistenceTest.kt
+ M app/src/main/java/com/rialkhan/app/data/local/entity/HistoryItemEntity.kt
+ M app/src/main/java/com/rialkhan/app/data/mapper/HistoryMapper.kt
+ D app/src/main/java/com/rialkhan/app/domain/money/InvoiceMath.kt
+ D app/src/main/java/com/rialkhan/app/ui/components/AdvancedInvoiceCard.kt
+ M app/src/main/java/com/rialkhan/app/ui/screens/HistoryScreen.kt
+ M app/src/main/java/com/rialkhan/app/ui/screens/ManualInputScreen.kt
+ M app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt
+ M app/src/test/java/com/rialkhan/app/PersianGroupingSeparatorTest.kt
+ M app/src/test/java/com/rialkhan/app/VoiceFigureGlyphTest.kt
+ D app/src/test/java/com/rialkhan/app/domain/money/InvoiceMathTest.kt
+ D app/src/test/java/com/rialkhan/app/ui/components/InvoiceCeilingGuardTest.kt
+ D app/src/test/java/com/rialkhan/app/ui/viewmodel/InvoiceHistorySaveTest.kt
+
+PROOF THAT NOTHING IS LEFT
+  command: git grep -n -E "AdvancedInvoiceCard|InvoiceMath|InvoiceTotals|invoiceTotalsOrNull|
+            RECEIPT_TYPE_INVOICE|saveInvoiceTotalsToHistory|rialText" -- app/src
+  exit: 1   (no output = zero references under app/src)
+
+THE DELIBERATE BREAK
+  Re-pinning "ui/components/AdvancedInvoiceCard.kt" in PersianGroupingSeparatorTest.PINNED_SOURCES
+  reddened exactly one case -- noDisplaySourceRestatesTheGroupingRule at
+  PersianGroupingSeparatorTest.kt:286 -- 12 tests completed, 1 failed, BUILD FAILED in 5m 3s.
+  So the trap the register warned about was live, and the reason the suite is green now is the
+  removal of the pinned path, not the guard having gone quiet. Reverted; the file is back to its
+  post-deletion content.
+
+THE GREEN RUN
+  gradlew.bat :app:testDebugUnitTest  ->  BUILD SUCCESSFUL in 6m 35s (deletions force a full
+  Kotlin recompile) and again in 16s after the break was reverted.
+  counted from app/build/test-results/testDebugUnitTest/*.xml, not from the console:
+  classes=58  tests=761  failures=0  errors=0
+  every XML newer than every .kt under app/src (0 stale).
+  Before this delivery the same count was 61 classes / 798 tests; the 37 removed tests are exactly
+  the three deleted classes.
+
+WHAT THIS WITNESS IS NOT
+  T-8, T-10 and T-16 named the three deleted test classes as their proof. Those files are gone, so
+  those rows could no longer be closed on their old evidence. They now cite THIS file, which proves
+  the guarded code no longer exists -- the honest replacement, because the defect they recorded can
+  no longer recur: the arithmetic they policed has left the tree.
+
+CONSEQUENCE FOR THE OWNER DATA
+  History rows already saved on the phone keep receiptType="INVOICE" in the database and simply
+  render as ordinary manual rows now; the column itself stays (no migration in this delivery) and
+  only the constant and the badge were removed. No row is deleted and no migration is claimed.
