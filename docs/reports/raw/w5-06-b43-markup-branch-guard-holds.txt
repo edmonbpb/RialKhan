@@ -1,0 +1,85 @@
+B-43 was closed in the code and left open in the register; its guard holds under a break
+
+2026-10-10. Controller-run. The open-row sweep found B-43 still carrying no closure note while the
+fix was already sitting in production. That is the shape B-57 taught us to distrust, so the row was
+measured before it was believed in either direction.
+
+WHAT THE ROW SAID, AND WHAT THE TREE SAID
+
+  docs/ISSUES.md B-43: the login banner poured Google's raw error text - a whole 403 HTML page, 1826
+  characters of <!DOCTYPE html> and <style> - into a Persian sentence, and the person reads it.
+  Its own acceptance rule: "no banner in the app shows more than one Persian sentence plus the
+  shortest technical marker; with that same HTML input, the output text has no `<` and is short."
+
+  The tree already had the answer in it:
+    GoogleSignInLauncher.kt:396  internal fun userVisibleSignInFailureFa(rawReason: String?)
+    GoogleSignInLauncher.kt:401    val isTransportPage = source.contains('<')
+    GoogleSignInLauncher.kt:488  internal fun Throwable.suppliedReason(): String =
+                                  userVisibleSignInFailureFa(localizedMessage ?: message)
+    HonestLoginCopyTest.kt pours GOOGLE_403_PAGE into that function at :48, :67, :78, :124, :125
+    and :140, and refuses to let a toy fixture stand in for the heavy one (:36).
+
+  So the row was not work waiting to be done. It was a register that had fallen behind its own code.
+  Marking it closed without a break would have repeated the B-57 mistake in the other direction:
+  trusting a green guard because it was green.
+
+THE BREAK
+
+One line, the one the whole rule turns on - markup in the answer is what makes it a page:
+
+    -    val isTransportPage = source.contains('<')
+    +    val isTransportPage = false
+
+Target counted before writing (exactly one occurrence); known-good copy saved to C:/tmp first.
+
+WHAT REDDENED
+
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.auth.HonestLoginCopyTest
+  HonestLoginCopyTest > theStatusCodeAndTheRefusedPathSurviveTheStrip FAILED
+    "the refused request path vanished with it: An internal error has occurred. [ Json conversion
+     failed! Failed to parse error for string [ Error 403 (Forbidden)!!1 Your client does not have
+     permission to get URL /identityto..."
+  exit 1, 2m 44s. From TEST-com.rialkhan.app.auth.HonestLoginCopyTest.xml:
+  tests="14" failures="1" errors="0". The other thirteen stayed green.
+
+WHY THAT IS THE RIGHT CASE, AND WHY THE OTHERS RIGHTLY DID NOT MOVE
+
+The prediction was recorded before the run: this function has two separate protections, and the
+break only removes one of them. `stripMarkup` on :402 still runs, so the tags still go and every
+guard about markup, boilerplate, length or blankness stays satisfied - the banner does not get
+worse in the way the row originally described. What the break removes is the branch that replaces
+the whole page with one short Persian clause plus a Latin marker. Without it the "readable" branch
+takes Firebase's English prose instead, which is why the failure text is Firebase's wrapper rather
+than a Persian sentence, and why the case that reddened is the one whose name says the identifiers
+have to survive the strip.
+
+Thirteen green, one red, and the red is the case carrying the broken branch. That is the disjoint
+the audit asks for.
+
+THE BREAK WAS REVERTED
+
+Written back from the saved copy. Verified, not assumed:
+  sha256 a2fb79aff1dab726..., `git diff` content length 0, `git status` clean.
+  (The working copy holds CRLF and the blob holds LF, which is what core.autocrlf does on checkout;
+   the two are equal after newline normalisation, and git's own diff is empty.)
+
+THE GREEN AFTERWARDS, FORCED
+
+  gradlew.bat :app:testDebugUnitTest --rerun --console=plain
+  > Task :app:testDebugUnitTest        (executed, not FROM-CACHE)
+  BUILD SUCCESSFUL in 11s
+
+Counted from the XML: 62 suites, 779 tests, 0 failures, 0 errors, 0 skipped, every result file
+rewritten within 20 seconds of the read. HonestLoginCopyTest itself: tests="14" failures="0".
+
+WHAT THIS DOES AND DOES NOT SETTLE
+
+It settles the code half of B-43. The rule is in production, the seam every supplied reason passes
+through is the one under test, and a deliberate break of the branch that decides "page" turns the
+guard red on exactly the case that owns it. The register row is now closed on that evidence.
+
+It does not settle the half a handset would settle: that the composed banner on the owner's phone
+really reads as one Persian sentence. Nothing in this run looked at a screen, and nothing here
+should be read as if it had.
+
+Inline, with no independent review: subagent tools were unavailable all session.
