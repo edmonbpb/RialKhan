@@ -1,0 +1,42 @@
+B-56 holds under a break; B-57 did not, and the pair is the evidence
+
+2026-10-10. Controller-run. This is the second half of the audit that reopened B-57: the same test
+that caught nothing for B-57 was measured again on B-56, so "its guard is weak" stops being a guess.
+
+THE TWO BREAKS, THE SAME METHOD
+
+B-57 (did NOT hold)
+  ReceiptCameraPreview.kt:215, the flag the light slider asks before offering exposure:
+    -  supported = exposure.isExposureCompensationSupported,
+    +  supported = !exposure.isExposureCompensationSupported,
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.CameraRangeTest
+  BUILD SUCCESSFUL in 4m 59s. Nothing noticed.
+
+B-56 (DID hold)
+  The same file, the exposure request's observer: the thirteen-line block
+  `boundCamera?.cameraControl?.setExposureCompensationIndex(next)?.let { lens -> observeLensAnswer(...) }`
+  was removed by brace-counted splice, leaving the call bare. That is exactly B-56's defect: the lens's
+  answer is no longer read, so a refusal is silent again.
+
+  gradlew.bat :app:testDebugUnitTest --tests com.rialkhan.app.CameraRangeTest \
+      --tests com.rialkhan.app.CameraWindowAndSupportFlagsTest
+    CameraRangeTest > everyZoomAndLightRequestIsHandedToTheLensAnswerObserver FAILED
+    40 tests completed, 1 failed
+    BUILD FAILED in 7m 20s
+
+  Exactly one case, and it is the case whose name says what was broken. The other 39 stayed green,
+  because the deleted observer touches neither the control-row count, nor the frame arithmetic, nor
+  the exposure-support flag. That is the disjointness the plan requires.
+
+Both breaks were reverted immediately and the file verified back to its committed content
+(4 observeLensAnswer call sites).
+
+WHAT THIS SETTLES, AND WHAT IT DOES NOT
+  Settled: B-56's closure rests on a guard that demonstrably reddens, so it does not need reopening.
+  Also settled: the weakness found in B-57 was specific to that row's guard, not a blanket condemnation
+  of the camera guards. CameraRangeTest holds B-46 and B-56 for certain.
+
+  Not settled: B-48 and B-55 are closed on a green guard whose break is still unrun, and B-57's own
+  guard now exists and is proven (see w5-02), but its row stays open on the device half.
+
+Tree at the end of this step: unchanged production code, 62 classes, 779 tests, 0 failures.
