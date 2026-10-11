@@ -194,3 +194,47 @@ MINOR, and this file's own number is now wrong: the repo-wide count quoted in se
 is itself scanned (`.txt` is in SUFFIXES). Restated rather than corrected silently: 6 findings
 in 642 files on the tree that contains this sentence.
 
+--------------------------------------------------------------------------------
+9. THE EMPTY_LINE BACKLOG, DRAINED THE SAME DAY
+
+15 keys / 28 occurrences, all in docs/ISSUES.md: B-8, B-23, B-35, B-40, B-49, B-50 (two pins),
+B-51, B-53 (two pins), T-1, T-16, T-20, T-22, T-23. Every one of them is the register's own class
+(b): the number survives only as a quotation inside a dated clause that declares the pin rotted
+and names where the thing lives now.
+
+What made this different from pasting a waiver: the script that wrote the 15 lines first re-read
+35 cited locations from the files they name and aborts if any is blank or does not hold the
+identifier the reason claims. Three of those checks earned their keep:
+  * `MainViewModel.kt:573` (the surviving save-to-history path after the card was deleted) had to
+    be confirmed non-blank, not assumed from the row's clause.
+  * `HistoryScreen.kt:504`: the row's clause says this session's debug copy found 504 empty.
+    Measured today, 504 opens the amount block ("// Toman amount (hero)") and 503 is the blank
+    line. The tree moved under that observation, so the reason states both readings instead of
+    silently choosing the convenient one.
+  * `ThemePreferencesManager.kt` is under `util/`, not `data/local/` -- the path in my own check
+    list was a guess, and the file refused it.
+
+Two clauses that were themselves false were amended in the documents, not adjudicated:
+  * T-20's re-pin clause called `AssistantScreen.kt:239-248` "today's voice-stop button lines".
+    They are the T-18 token-cost block (238-247, the text at 242) and 248 is blank. The clear-chat
+    control is 304-309 with `onClick = onClearChat`. Amended.
+  * B-49's clause re-pinned the "technical details" prefix to `declaredUnitNote` at 1108, which is
+    the unit note -- a different claim in the same row. The prefix is the const at 1357, used at
+    1155. Amended to carry both.
+
+Three pins left the citation form instead of being excused, because their rows have no id cell and
+revision 3 refuses a waiver keyed to `-`: `docs/ISSUES.md:288` (the row that refutes the old claim
+it quotes) and `docs/STEPS.md:51` twice, where the task half was re-pointed to the measured
+acceptance site `SpeechHelper.kt:214` and the quoted stale number became "سطرِ ۲۰۴".
+
+Measured pair, run on the same tree:
+  without --known : MISSING_FILE=11 BAD_LINE=0 OUT_OF_RANGE=9 EMPTY_LINE=28
+                     NO_COMMON_IDENTIFIER=165 TABLE_SHAPE=0 KNOWN=0 OK=82 -> 213 unadjudicated, exit 1
+  with    --known : MISSING_FILE=1  BAD_LINE=0 OUT_OF_RANGE=7 EMPTY_LINE=0
+                     NO_COMMON_IDENTIFIER=165 TABLE_SHAPE=0 KNOWN=40 OK=82 -> 173 unadjudicated, exit 1
+
+Remaining backlog: 165 NO_COMMON_IDENTIFIER (the tool prints that 32 of them would read OK on a
+whole-row window; the window stays +/-200 characters), 7 OUT_OF_RANGE, 1 MISSING_FILE at
+`docs/ISSUES.md:216` (a row with no id cell citing the deleted `AdvancedInvoiceCard.kt`, which
+therefore cannot be adjudicated and stays red), and the step ledger's own rows, which need a
+step-number id before anything written in them can be excused.
