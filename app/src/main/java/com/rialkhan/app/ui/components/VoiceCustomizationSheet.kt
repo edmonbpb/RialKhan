@@ -149,7 +149,7 @@ fun VoiceCustomizationSheet(
                 // it before opening the microphone. Rendered unconditionally, because the sheet having
                 // nothing to say here is the silence the row was filed for.
                 NoticeBanner(
-                    text = micRouteNoticeFa(),
+                    text = micRouteNoticeFa(context),
                     tone = NoticeTone.Warn,
                 )
 

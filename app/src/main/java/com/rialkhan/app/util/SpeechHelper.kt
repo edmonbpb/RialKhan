@@ -2,10 +2,12 @@ package com.rialkhan.app.util
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -310,15 +312,17 @@ fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean 
  * A different type from [SpeechHelper.VoiceAvailability] on purpose, not a variant of it: that one is
  * read from the text-to-speech engine's `TextToSpeech.setLanguage` answer, which describes *speaking*.
  * The recogniser is a separate system service, and this app only hands it an Intent
- * ([SpeechHelper.transcriptFlow]) and asks beforehand whether *any* recogniser exists
- * (`SpeechRecognizer.isRecognitionAvailable`, which Google's online engine satisfies too). Deciding
- * which engine answers is the service's call, so the two kinds of knowledge must not be merged — the
- * register row for this defect was written by exactly that merge.
+ * ([SpeechHelper.transcriptFlow]); what it can learn beforehand is which services answer the recogniser
+ * action and whether the framework reports a device-local engine, which is what [currentRecogniserRoute]
+ * now reads. Deciding which engine actually answers is still the service's call, so the two kinds of
+ * knowledge must not be merged — the register row for this defect was written by exactly that merge.
  *
- * `NotMeasured` is the only value a production path holds today. The two measured values exist so the
- * wording is a function of a state the app would have to earn, never a fact it invents.
+ * `NotMeasured` is what [currentRecogniserRoute] holds when the platform gave no answer at all. The two
+ * measured values exist so the wording is a function of a state the app earns by asking, never a fact it
+ * invents, and `TransportNotMeasured` is the state a question that came back answered *but unnamed*
+ * leaves the app in: it knows a service exists, it cannot say where that service sends the audio.
  */
-enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswered }
+enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswered, TransportNotMeasured }
 
 /**
  * B-59 — the one sentence the app is allowed about an engine it never asked. It states the limit and
@@ -349,6 +353,20 @@ internal const val RecogniserRouteOnlineFa =
         "(Google online speech recognition / fa-IR). "
 
 /**
+ * B-39 — wording for a route the app *did* ask about and still cannot name: a recogniser outside the
+ * packages this fleet measured was resolved, several candidates disagree about which one will answer, or
+ * Google's service is installed while the platform also reports a device-local engine. It claims no
+ * engine and no transport: the system decides which engine runs, and the audio may leave the phone. Both
+ * clauses are this file's own — the platform-decides half of [RecogniserRouteOfflineFa] and the
+ * may-go-over-the-internet half of [RecogniserRouteUnknownFa] — copied verbatim from those two constants and re-flowed into one literal, because a `const val`
+ * cannot compose two others at runtime; no new Persian wording enters the app for a fact the app does
+ * not have.
+ */
+internal const val RecogniserRouteTransportFa =
+    "همان سرویسِ سیستم تصمیم می‌گیرد کدام موتورِ تشخیص گفتار کار کند؛" +
+        " ممکن است صدای شما از راهِ اینترنت فرستاده شود (fa-IR)."
+
+/**
  * B-59 — the voice lane's sentence for a route state, kept free of Android and Compose so a plain JVM
  * can judge it. Never null and never blank: a mic surface that has nothing to say about where the
  * audio goes is the silence this row was filed for, so the caller renders whatever comes back.
@@ -357,23 +375,112 @@ fun recogniserRouteFa(route: RecogniserRoute): String = when (route) {
     RecogniserRoute.NotMeasured -> RecogniserRouteUnknownFa
     RecogniserRoute.OfflineModelPresent -> RecogniserRouteOfflineFa
     RecogniserRoute.OnlineEngineAnswered -> RecogniserRouteOnlineFa
+    RecogniserRoute.TransportNotMeasured -> RecogniserRouteTransportFa
 }
 
 /**
- * B-59 — the only source of a route state in this app, and the only line to change when something
- * actually asks the platform (a `speechservices` / `voiceinteraction` role query, an offline language
- * pack check, or which engine answered the last session). It returns [RecogniserRoute.NotMeasured]
- * because nothing in `app/src/main/java` asks any of those; wiring a guess here would be the defect
- * again, one layer down.
+ * B-39 — the speech packages this fleet has actually seen answer the recogniser action, copied from
+ * `docs/reports/raw/t13-01-package-visibility.txt`, which ran `cmd package query-services -a
+ * android.speech.RecognitionService` on the owner's SM-A155F (Android 16) and got two services back:
+ * Google's `aiai` voice-search package and Google's TTS package.
+ *
+ * This is not a claim that every device binds one of them. It is the only set this app may call
+ * "Google's" without guessing, so a package outside it is answered with the sentence that names no
+ * engine — which is the discipline B-59 asks for: an engine is never named from memory.
  */
-fun currentRecogniserRoute(): RecogniserRoute = RecogniserRoute.NotMeasured
+internal val GoogleRecogniserPackages = setOf(
+    "com.google.android.apps.miphone.aiai",
+    "com.google.android.apps.speech.tts.googletts",
+)
+
+/**
+ * B-39 — the routing judgement, kept free of Android so [MicRouteDisclosureHonestyTest]
+ * (`app/src/test/java/com/rialkhan/app/util/`) can drive it on the two inputs [currentRecogniserRoute]
+ * actually produces: the package names of every service the device offers for the recogniser action, and
+ * the framework's own answer about a device-local engine (`null` where the question cannot be asked).
+ *
+ * Each branch is one measurement, and no branch is a guess about the next:
+ *  - `NotMeasured` — the resolver came back with nothing, so there is no answer to put into words.
+ *  - `TransportNotMeasured` — a candidate outside [GoogleRecogniserPackages], several candidates that
+ *    would answer with different packages, or Google's service while a device-local engine also exists.
+ *    The app asked; what it heard does not license naming a route.
+ *  - `OnlineEngineAnswered` — needs **both** halves on purpose. A Google package alone only says whose
+ *    service is installed, not whether this session's audio leaves the handset; naming Google's online
+ *    recogniser on that half alone is precisely the unmeasured claim B-59 was filed about. Only when the
+ *    platform itself reports no device-local engine *and* every candidate is one of the measured Google
+ *    packages is there nothing left that could answer from the device.
+ *
+ * `OfflineModelPresent` is never produced here. The one public answer about a locale's offline model is
+ * `SpeechRecognizer.checkRecognitionSupport`, which reports on a callback, and a disclosure that has to
+ * be read *before* the microphone opens cannot wait for one.
+ */
+fun recogniserRouteFor(
+    recogniserPackages: List<String>,
+    onDeviceEnginePresent: Boolean?,
+): RecogniserRoute = when {
+    recogniserPackages.isEmpty() -> RecogniserRoute.NotMeasured
+    recogniserPackages.any { it !in GoogleRecogniserPackages } -> RecogniserRoute.TransportNotMeasured
+    onDeviceEnginePresent == false -> RecogniserRoute.OnlineEngineAnswered
+    else -> RecogniserRoute.TransportNotMeasured
+}
+
+/**
+ * B-39 — every service the device offers for the recognition action, the same question
+ * `cmd package query-services -a android.speech.RecognitionService` answers in the T-13 report. Default
+ * flags on purpose: a disabled component is not one the platform can bind, so counting it would name a
+ * route that never runs.
+ *
+ * The list can also come back empty on a device where the app has no visibility of recognition services
+ * — the `<queries>` entry of `AndroidManifest.xml` is what buys it (T-13). That reads as
+ * [RecogniserRoute.NotMeasured], never as "this device has no recogniser", which the app cannot tell.
+ */
+private fun recogniserServicePackages(context: Context): List<String> = try {
+    context.packageManager
+        .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+        .mapNotNull { service -> service.serviceInfo?.packageName }
+} catch (error: Exception) {
+    // A package manager that refuses to answer leaves the app where it was before it asked.
+    emptyList()
+}
+
+/**
+ * B-39 — the framework's own verdict on whether a recogniser exists that works without leaving the
+ * device, which is the second half of [recogniserRouteFor]. Asked only since API 31
+ * (`Build.VERSION_CODES.S`); below that the question does not exist, so `null` means *unaskable*, not
+ * *absent* — the difference is what stops an API 24 handset from being told its audio is going online.
+ */
+private fun onDeviceEnginePresent(context: Context): Boolean? = try {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    } else {
+        null
+    }
+} catch (error: Exception) {
+    null
+}
+
+/**
+ * B-59 — the only source of a route state in this app. It now asks the platform: which services answer
+ * the recogniser action, and whether the framework reports a device-local engine. The answer is decided
+ * by [recogniserRouteFor], which names a route only where both measurements agree; anywhere else the
+ * honest fallback [RecogniserRoute.NotMeasured] or [RecogniserRoute.TransportNotMeasured] stands.
+ *
+ * The two values this function deliberately does not produce: `OfflineModelPresent`, whose only public
+ * answer (`SpeechRecognizer.checkRecognitionSupport`) arrives on a callback a synchronous disclosure
+ * cannot wait for, and any route built from which engine answered the *last* session — a session the
+ * user has not started yet is not a fact about the one they are about to.
+ */
+fun currentRecogniserRoute(context: Context): RecogniserRoute = recogniserRouteFor(
+    recogniserServicePackages(context),
+    onDeviceEnginePresent(context),
+)
 
 /**
  * B-59 — what a surface that opens the microphone must show *before* the press. One line for every
  * route state, read from [currentRecogniserRoute], so the door and the sheet cannot drift into two
  * different claims about the same audio.
  */
-fun micRouteNoticeFa(): String = recogniserRouteFa(currentRecogniserRoute())
+fun micRouteNoticeFa(context: Context): String = recogniserRouteFa(currentRecogniserRoute(context))
 
 /**
  * B-40 — the two refusals a bare JVM can decide, and the only two this repo can justify today.

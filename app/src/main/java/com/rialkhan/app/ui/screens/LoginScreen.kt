@@ -334,18 +334,21 @@ private fun RowScope.Hairline(color: Color) {
  * (`docs/reports/raw/qa-48-device-second-pass.txt`: `NetworkSpeechRecognizer: Online recognizer -
  * start listening`, next to `Failed to get language pack of required locale: error 12`).
  *
- * B-59 — that reading belongs to one handset on one day, and this door never asks the platform for
- * itself, so it now says what it can see: the app cannot tell which recogniser the system will pick and
- * the audio may leave the phone. The line is not the only place a person learns this — the microphone
+ * B-59 — that reading belongs to one handset on one day, so the door asks the platform for itself through
+ * [currentRecogniserRoute] and says only what those answers support: where the app cannot settle which
+ * engine will run, it says that in words and warns that the audio may leave the phone. The line is not
+ * the only place a person learns this — the microphone
  * surfaces carry the same sentence, because a guest passes this door once and never returns to it before
  * touching the microphone.
  */
 @Composable
 private fun GuestScopeNote() {
     val palette = LocalThemeColors.current
+    // B-39 — the door asks the device, so it needs the context the package query runs on.
+    val context = LocalContext.current
     SectionCard(title = "تفاوت دو مسیر") {
         Text(
-            text = guestScopeNoteFa(currentRecogniserRoute()),
+            text = guestScopeNoteFa(currentRecogniserRoute(context)),
             fontSize = fs(12),
             color = palette.onSurfaceVariant,
             lineHeight = fs(19),
@@ -358,10 +361,11 @@ private fun GuestScopeNote() {
 /**
  * B-39 — the guest promise, built from the route state the app actually holds.
  *
- * B-59 — the state comes from [currentRecogniserRoute], which reports `NotMeasured`, because nothing in
- * this app ever asks the platform which recogniser it will get. Until something does ask, the door says
- * the limit instead of naming an engine: an unmeasured sentence about where the audio goes is the same
- * class of defect as the "no data goes to Google" promise this door used to carry.
+ * B-59 — the state comes from [currentRecogniserRoute], which now asks the device which recognition
+ * services it offers and whether the framework reports a device-local engine. Where those two answers do
+ * not agree on one route, the door says the limit instead of naming an engine: an unmeasured sentence
+ * about where the audio goes is the same class of defect as the "no data goes to Google" promise this
+ * door used to carry.
  *
  * The two measured branches keep their wording in `util/SpeechHelper.kt`, the one table the microphone
  * surfaces read too, so the door and the sheet cannot tell two different stories about the same audio.

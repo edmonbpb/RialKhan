@@ -1,0 +1,106 @@
+Two desk guards built, each reddened by its own one-line break, with the older guard as the control
+
+2026-10-11. Controller-run. This closes the desk halves of register rows B-39 and B-38, which an independent
+read-only verifier had to point out were sitting in the "everything is device-gated" pile I reported.
+
+WHAT WAS BUILT
+
+B-39 -- production stopped inventing its own answer. `SpeechHelper.kt` used to hold
+`fun currentRecogniserRoute(): RecogniserRoute = RecogniserRoute.NotMeasured`: a constant dressed as a
+measurement. It now asks the device two questions and hands both to one pure judgement:
+`currentRecogniserRoute(context)` (SpeechHelper.kt:473) calls `recogniserServicePackages(context)` (:437, a
+`queryIntentServices` over `RecognitionService.SERVICE_INTERFACE` mapped to package names) and
+`onDeviceEnginePresent(context)` (:452, `SpeechRecognizer.isOnDeviceRecognitionAvailable`, and `null` below
+API 31 because the question does not exist there). The judgement `recogniserRouteFor(packages, onDeviceEnginePresent)`
+(:417) lives outside Android so a JVM can drive it. A fourth state, `TransportNotMeasured`, was added: when a
+service outside the two packages this fleet actually measured is in the running, when the candidates disagree,
+or when the platform says a local engine also exists, the app says "the system decides, and the audio may go
+over the internet" and names no engine. The online sentence is only reachable when BOTH halves agree -- every
+candidate is one of the measured Google packages AND the platform reports nothing answering locally.
+Call sites moved with it: `LoginScreen.kt` guest door and `VoiceCustomizationSheet.kt` mic sheet now pass a
+context, so the door and the sheet read one table instead of two stories.
+Its witness for what "measured" means: `docs/reports/raw/t13-01-package-visibility.txt` is where the two Google
+package names came from (owner's SM-A155F, `cmd package query-services`), and a case pins the set against that
+report so the rule cannot drift away from the device reading it is based on.
+
+B-38 -- a guard where none existed. `BackupResultNoticeIsInsideScrolledContentTest` (new, 196 lines, two cases)
+asserts (1) the tab that paints the notice is mounted inside content that can actually scroll, and (2) the node
+inside that tab really is the backup-outcome banner. It follows the house pattern of reading production source
+through a resolver that throws when the file is not found, so it cannot pass by reading nothing. It is a WIRING
+guard, not a behaviour proof: it can say the call sits in a scrollable container, never that a given phone put
+the text above the fold.
+
+THE TWO BREAKS, AND WHAT EACH REDDENED
+
+One run, two single-line breaks in two different production files, so the reds attribute by class:
+
+  break A  SpeechHelper.kt:423   `-  onDeviceEnginePresent == false -> RecogniserRoute.OnlineEngineAnswered`
+                                 `+  onDeviceEnginePresent != null  -> RecogniserRoute.OnlineEngineAnswered`
+           this is B-39's own defect shape: naming the network on a Google package alone
+           RED   aGooglePackageOnItsOwnNeverNamesTheNetwork
+                 "the app named the network without the platform ruling out a local engine (onDeviceEnginePresent=true)"
+           the other 13 cases of the class stayed green
+
+  break B  SettingsScreen.kt:139 `-  .verticalScroll(rememberScrollState())`
+                                 `+  .then(Modifier)`
+           this is B-38's own defect shape: a column the user can no longer scroll
+           RED   theTabThatPaintsTheNoticeIsMountedInsideContentThatCanScroll
+                 "the backup tab is not inside any vertically scrollable content, so the result notice ..."
+           CONTROL: LocalBackupBannerStaysWithItsCardTest (1 test) stayed GREEN under the same break, which is
+           the proof that the new guard watches a path the existing one does not, rather than repeating it.
+
+Gradle reported BUILD FAILED, exit 1, for that run. Both files were then put back BYTE-EXACT: sha256 before the
+breaks was 4cd3ca33069a... (SpeechHelper.kt) and cc761fbb113e... (SettingsScreen.kt), and the restore asserted
+those hashes rather than asserting "it looks right". Independent corroboration: the next forced run reported
+`:app:compileDebugKotlin FROM-CACHE`, which can only happen if the sources are the identical bytes the cache
+entry was keyed on.
+
+A FIRST RESTORE ATTEMPT MADE A MISTAKE AND IS RECORDED HERE
+
+The first restore script read the files in text mode and wrote them back. On Windows that translated CRLF to LF,
+so `SpeechHelper.kt` came back with the right characters and the wrong 585 line endings -- a 32,383-byte file
+whose diff would have been every line. The hash assertion caught it before anything was committed; the fix
+replaced bytes, not text. Rule worth keeping: a restore is only proven by a hash, never by reading the line.
+
+THE RED THAT WAS NOT A PRODUCT DEFECT
+
+The first forced full run failed: 64 suites, 794 tests, 1 failure, and the failure was the NEW guard
+`theRouteComesFromTwoPlatformAnswersNotFromAConstant` asserting `expected:<1> but was:<0>`. The production file
+held exactly the block the assertion described. The needle was one multi-line string; the file on disk is CRLF;
+`readText()` does not translate, so the `\n` inside the needle matched nothing. Fixed by asserting the delegation
+line by line, which is what every other source-reading test in this repo already does (`lineSequence()` over
+`readText()`). Two consequences are written into `docs/STEPS.md`: a red on a source-reading guard is a claim
+about the test as much as about the code, so read the message before believing it; and a green on one is weaker
+still, because such a guard cannot see behaviour.
+
+FINAL STATE ON THIS TREE
+
+`:app:testDebugUnitTest --rerun` executed (not cached, not FROM-CACHE for the test task): 64 suites, 794 tests,
+0 failures, 0 errors, 0 skipped, counted from `app/build/test-results/testDebugUnitTest/*.xml`. That is +1 suite
+and +10 tests over the 63 / 784 that was the day's baseline: 2 from the new backup guard and 8 from the speech
+class growing from 6 to 14 cases. `:app:compileDebugAndroidTestKotlin` exit 0, so the instrumented lane still
+compiles. `tools/witness_audit.py` and `tools/rtl_integrity.py docs/ISSUES.md docs/STEPS.md` both exit 0.
+
+WHAT REMAINS OPEN, AND WHY IT IS NOT DESK WORK ANY MORE
+
+- B-39 device half: `emulator-5554` answers `cmd package query-services -a android.speech.RecognitionService`
+  with "No services found", so on the emulator only the honest fallback branch is observable -- which is a real
+  witness for "no platform answer produces no claim", but the online sentence can only be checked against the
+  logcat of a handset that actually binds a recogniser, i.e. the owner's phone.
+- B-38 device half, plus one honest correction the verifier forced out of me: the row's own scan-tab sentence is
+  still true. `ScanScreen.kt` has one scrollable column (:291) and no scroll-to or anchor call anywhere, while
+  the result banners (measured `NoticeBanner(` sites in this file: 551, 610, 611, 612, 614, 638, 732; the outcome
+  ones sit in the :610-614 range and at :638) sit at the end of a column that opens with a title, a ~418dp camera
+  frame and the gallery card. So on the scan tab the fix is measured ABSENT, not merely unguarded, and neither
+  row may be closed on the new guards.
+- A name that no gate can catch: today's delivery renamed the case that witness `w5-07` cites for B-39
+  (`nothingIsClaimedAboutTheRouteUntilSomethingAsksThePlatform` -> `nothingResolvedIsStillNotARoute`). Measured in
+  both directions across HEAD and the tree. The closure gate matches test CLASS names, not case names, so nothing
+  would have flagged it; the rename is recorded inside the row instead.
+- `tools/__pycache__/rtl_integrity.cpython-312.pyc` was a tracked file -- compiled bytecode, older than the
+  source it came from. It is untracked (kept on disk, not deleted) and `.gitignore` now carries `__pycache__/`
+  and `*.pyc`.
+- The engine-naming rule is conservative by design: an `OfflineModelPresent` state exists in the type but nothing
+  produces it, because the only public answer about a locale's offline model arrives on a callback, and a
+  disclosure that must be readable BEFORE the microphone opens cannot wait for one. That is a deliberate hole,
+  not an oversight, and the code says so.

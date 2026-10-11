@@ -29,3 +29,7 @@ credentials.env
 
 # agent worktrees created by the controller
 .qoder/
+
+# python gate scripts leave bytecode beside themselves; one stale copy was tracked until 2026-10-11
+__pycache__/
+*.pyc

@@ -105,6 +105,17 @@ run here on 2026-10-11 and agree with each other:
 - `python tools/credential_scan.py` → counts, never prints, how often each value of the owner's credential file
   occurs in the repository, and writes `docs/reports/raw/leak-01-credential-scan.txt`. Like `dex_key_scan.py` it
   existed and was absent from this recipe until 2026-10-11.
+
+**A source-reading test must not depend on the checkout's line endings.** Measured 2026-10-11: a new guard asserted
+the delegating shape of `currentRecogniserRoute` as ONE multi-line string, and it failed on the first forced run
+(`expected:<1> but was:<0>`) while the production file on disk held exactly the block it described. The cause was
+`readText()` returning CRLF bytes in this working tree where git stores LF, so the literal `\n` inside the needle
+matched nothing. The fix is the house convention every other source-reading test here already uses: read the file,
+then assert needle by needle on single lines (`lineSequence()` / per-line `countOf`), never across a line break.
+Two consequences worth keeping: a red on a source-reading guard is a claim about the TEST as much as about the code,
+so read the message before believing it describes a defect; and a green one is weaker still, because such a guard
+watches wiring and text, not behaviour -- it can say "the call is mounted where it must be", never "the screen did
+what the user needed".
 - `python tools/androidtest_compile_check.py` → runs `:app:compileDebugAndroidTestKotlin` and fails (exit 1) if the instrumented lane does not compile, printing the compiler error lines. It compiles the lane only; it runs no test and needs no device. The unit gate does not compile this lane, which is how a broken one hid behind a green suite until 2026-10-11; see `docs/reports/raw/w5-13-the-instrumented-lane-hid-broken-behind-green.txt`.
 - `python tools/dex_key_scan.py <release apk> [<debug apk> ...]` → counts, never prints, how often the owner's
   Gemini key (the `GEMINI_API_KEY` value in the root `.env`) occurs in each APK's `classes*.dex`, and fails
