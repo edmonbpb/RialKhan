@@ -105,6 +105,14 @@ reported ``w6-07`` before a prose edit and ``B-50`` after it, silently
 un-matching its own adjudication. A row with no id cell reports ``-`` and an
 adjudication can never match it -- silence has to name the row it excuses.
 
+FIX 8 keeps that discipline and closes the hole it opened. A step-ledger TABLE row's first cell is
+its step NUMBER, which is not id-shaped, so 22 findings in ``docs/STEPS.md`` were permanently
+unadjudicable and two honest adjudications had to be retired (w6-10 sections 4 and 10). The number
+is still the cell and not prose, so it now names the row as ``step-50``; register ids are matched
+first, and a bullet line with no first cell of its own still reports ``-``. Six of the seven
+out-of-range findings in this tree were step-ledger citations, which is how the cost of that hole
+was measured rather than argued.
+
 Line indexing
 -------------
 Every file is read as bytes, decoded UTF-8, one leading BOM dropped, split on
@@ -229,6 +237,26 @@ MIN_HUMP_CHARS = 4
 # (see row_id_of), so this is only half of the rule.
 ROW_ID_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3}-[0-9]{1,4})\b")
 ROW_ID_AT_START = re.compile(r"[\s>*+-]*[*_]*\s*" + ROW_ID_RE.pattern)
+
+# FIX 4 made prose-scraped ids impossible, and with them the step ledger's own rows: their first
+# cell is a step NUMBER, which is not id-shaped, so 22 findings could never be excused and two
+# honest adjudications had to be retired rather than re-keyed (w6-10 sections 4 and 10). A step
+# number is exactly as stable as a register id -- it IS the first cell, not prose -- so it names
+# the row as `step-50`. Built from codepoints because this file stays pure ASCII: a checker that
+# cannot be printed on the host console cannot be audited on it either.
+STEP_PAD_CHARS = "".join([chr(0x2705), chr(0x200F), chr(0x200E), chr(0x00A0), chr(0x2026)])
+PERSIAN_DIGIT_TO_ASCII = dict((chr(0x06F0 + i), str(i)) for i in range(10))
+PERSIAN_DIGIT_RUN = re.compile(r"^[0-9%s]{1,3}$" % "".join(PERSIAN_DIGIT_TO_ASCII))
+
+
+def step_id_of(cell):
+    """`step-N` when the first cell is a step number and nothing else, else None."""
+    bare = "".join(ch for ch in cell if ch not in STEP_PAD_CHARS and ch not in " \t")
+    bare = bare.strip("*_")
+    if not bare or not PERSIAN_DIGIT_RUN.match(bare):
+        return None
+    digits = "".join(PERSIAN_DIGIT_TO_ASCII.get(ch, ch) for ch in bare)
+    return "step-%d" % int(digits)
 
 # FIX 7: markdown table shape. A cell break is a pipe that is not backslash
 # escaped -- that is how a renderer counts, and it is exactly why an UNESCAPED
@@ -455,9 +483,17 @@ def row_id_of(row_text):
     recipe line with no id cell reported ``w6-07`` before a prose edit and
     ``B-50`` after one, which silently un-matched its adjudication -- so an id
     found in prose is not the row's id, and a row with no id cell must say so.
+
+    FIX 8. The same discipline then made the step ledger unadjudicable, because a ledger row's
+    first cell is its step NUMBER. That is still the cell and not prose, so it names the row as
+    ``step-50``; the register's ``B-16``-shaped ids are matched first and are unaffected.
     """
-    hit = ROW_ID_AT_START.match(first_cell_of(row_text).strip())
-    return hit.group(1) if hit else "-"
+    cell = first_cell_of(row_text).strip()
+    hit = ROW_ID_AT_START.match(cell)
+    if hit:
+        return hit.group(1)
+    step = step_id_of(cell)
+    return step if step else "-"
 
 
 def table_cells(text):
@@ -1717,6 +1753,31 @@ def run_selftest(root):
                         len(entries) == 1 and not known_unusable,
                         "entries=%d unusable=%d" % (len(entries),
                                                     len(known_unusable))))
+        # FIX 8: a ledger row's step NUMBER names it. Built from codepoints because
+        # this file is pure ASCII by contract.
+        fifty = chr(0x06F5) + chr(0x06F0)                       # 50 in Persian digits
+        fifty_one = chr(0x06F5) + chr(0x06F1)                  # 51
+        closed36 = chr(0x2705) + " " + chr(0x06F3) + chr(0x06F6)  # check mark + 36
+        for cell, want in ((fifty, "step-50"), (closed36, "step-36"),
+                           ("45", "step-45"), ("B-16 x", "B-16"),
+                           ("1,000,000", "-"), ("", "-")):
+            probe = "| %s | cites `LoginScreen.kt:383` and historyRowMatches |" % cell
+            got = row_id_of(probe)
+            results.append(("first cell %-12r yields id %s" % (cell, want),
+                            got == want, "got=%s" % got))
+        step_entries, step_unusable, _step_err = load_known_text(
+            "SELFTEST.md LoginScreen.kt:383 step-50 step ids are adjudicable\n")
+        step_row_hit = ("| %s | cites `LoginScreen.kt:383` and historyRowMatches |" % fifty)
+        step_row_miss = ("| %s | cites `LoginScreen.kt:383` and historyRowMatches |" % fifty_one)
+        f_hit = make_finding("SELFTEST.md", 1, step_row_hit,
+                             CITATION_RE.search(step_row_hit), repo)
+        f_miss = make_finding("SELFTEST.md", 2, step_row_miss,
+                              CITATION_RE.search(step_row_miss), repo)
+        apply_known([f_hit, f_miss], step_entries)
+        results.append(("a step key excuses only the row whose number it names",
+                        f_hit["known"] and not f_miss["known"] and not step_unusable,
+                        "hit=%s miss=%s unusable=%d" % (f_hit["known"], f_miss["known"],
+                                                        len(step_unusable))))
         os.remove(known_path)
     except Exception as exc:                       # noqa: BLE001 - selftest
         if known_path and os.path.exists(known_path):

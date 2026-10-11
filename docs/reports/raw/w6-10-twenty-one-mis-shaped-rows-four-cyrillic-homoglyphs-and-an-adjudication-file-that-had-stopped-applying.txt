@@ -279,3 +279,27 @@ code read -- either a moved pointer, fixable by a digit, or a false claim about 
 fixable only by changing the row), the OUT_OF_RANGE keys, one MISSING_FILE in a row with no id
 cell, and the findings in rows whose first cell carries no id at all, which no adjudication can
 reach until the step ledger gains step-number ids.
+
+--------------------------------------------------------------------------------
+11. REVISION 4: A LEDGER ROW IS NAMED BY ITS OWN STEP NUMBER
+
+FIX 4 (revision 3) stopped ids being scraped out of prose, and with them the step ledger's own
+identity: a ledger row's first cell is a NUMBER, not a register id, so every finding written in
+docs/STEPS.md reported id '-' and revision 3 refuses a waiver keyed to '-'. That is why section
+4 retired two adjudications instead of migrating them. Measured cost in this tree before the
+fix: 37 findings reported no id at all; 11 still do (bullet lines, no first cell). 7 OUT_OF_RANGE, 6 of them belonging to those two retired keys.
+
+Revision 4 reads the first cell and accepts a step number as the row's name (`step-50`), because
+the cell is still the cell and not prose. Register ids are matched first, so no `B-16` row moved.
+Six selftest probes were added, one per first-cell shape (Persian digits, check mark plus
+digits, ASCII digits, a register id, a thousands-separated number, an empty cell), and the
+step-key test asserts a `step-50` waiver excuses row 50 and NOT row 51.
+
+The two retired keys were reinstated only after re-reading their facts: VoiceWaveform.kt is 73
+lines by readlines(), so :95 and :96 cannot exist; VoiceCustomizationSheet.kt:152 holds
+`text = micRouteNoticeFa(context),` and SpeechHelper.kt:417 holds `fun recogniserRouteFor(`,
+which is what the row's own clause names as today's site.
+
+Measured after revision 4, both runs on this tree: with --known 157 unadjudicated
+(OUT_OF_RANGE=1 KNOWN=56 NO_COMMON=155), no id cell=11; without it 213 unadjudicated, no id
+cell=11; both index 296 occurrences, and the gate still exits 1. Selftest: SELFTEST 0 failed / 90 passed.

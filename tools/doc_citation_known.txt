@@ -83,3 +83,12 @@ docs/ISSUES.md VoiceWaveform.kt:57 T-25 class (c): the citing row labels this nu
 docs/ISSUES.md BentoGridDashboard.kt:49 B-16 class (c): the citing row labels this number as the state before the change and never as today's address; quoted by the row's 2026-10-11 clause as one of the three the gate flagged, whose tail records the re-measurement to :48 (the card title, verified to hold persianAmount and rialAmount). Row 97 re-read today.
 docs/ISSUES.md MainViewModel.kt:1227 B-16 class (c): the citing row labels this number as the state before the change and never as today's address; same clause: re-measured to :1449, which is `internal fun persianMoneyFa(value: Long) = PersianNumberUtil.toPersianAmount(...)` (verified). Row 97 re-read today.
 docs/ISSUES.md ScanScreen.kt:943 B-16 class (c): the citing row labels this number as the state before the change and never as today's address; same clause: re-measured to :991, `text = PersianNumberUtil.toPersianAmount(candidate.amount)` (verified). Row 97 re-read today.
+
+# REINSTATED 2026-10-11. These are the two adjudications w6-10 retired because the step ledger had no id the gate
+# could read. Revision 4 (FIX 8) gives a ledger row an id from its own first cell -- its step number -- so
+# the key is now (doc, citation, step-N). Both facts were re-read from the files before these lines went in:
+# VoiceWaveform.kt is 73 lines (so :95 and :96 do not exist), VoiceCustomizationSheet.kt:152 holds the notice
+# call, and SpeechHelper.kt:417 declares the route function.
+
+docs/STEPS.md VoiceWaveform.kt:95 step-50 REINSTATED 2026-10-11: the citing row calls this address dead in its own dated clause, and the file ends at line 73 (readlines() today: 73, last line a closing brace), so 95 cannot exist. Before revision 4 this key was impossible: a step row's first cell is a number, so the gate read no id and refused a waiver keyed to '-'.
+docs/STEPS.md VoiceWaveform.kt:96 step-51 REINSTATED 2026-10-11: same dead address, quoted by the row as evidence that nothing in the waveform file says where voice goes. Today's real sites were re-read for this line: VoiceCustomizationSheet.kt:152 holds `text = micRouteNoticeFa(context),` and SpeechHelper.kt:417 holds `fun recogniserRouteFor(`, which is what the row's own clause names.
