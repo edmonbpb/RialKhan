@@ -14,6 +14,9 @@ line number still says what the row says it says.
 Rules (the contract, implemented literally)
 -------------------------------------------
   MISSING_FILE          no file in the repo carries that name
+  BAD_LINE              a cited line number below 1 (``File.kt:0``). Rejected
+                        before indexing: ``lines[0 - 1]`` is the LAST line, so
+                        without this rule a zero silently judges the wrong line
   OUT_OF_RANGE          file found, line number beyond its last line
   EMPTY_LINE            the cited line is blank
   NO_COMMON_IDENTIFIER  the cited line holds identifier-looking tokens
@@ -23,19 +26,52 @@ Rules (the contract, implemented literally)
                         the row claims
   OK                    at least one shared token
 
+Every number written in the citation is judged, not just the first: a span
+``File.kt:113-121`` or a list ``File.kt:367,378`` is split into endpoints, each
+endpoint is classified on its own, and the finding carries the WORST verdict
+plus the per-endpoint list (see ``endpoints`` / ``endpoint_verdicts`` columns).
+A single-number citation behaves exactly as it always did: one endpoint.
+
 Anything non-OK written into the --known adjudication file still prints, tagged
 KNOWN, and only stops the red. Silence has to be earned by a written
 adjudication, never by lowering the rule.
 
+Overlap test: identifier boundaries, not substring
+---------------------------------------------------
+An identifier from the cited line counts as present in the window only at
+identifier boundaries: either the same spelling stands alone as a word
+(``exact``), or it shares a camelCase component of four or more characters with
+a word in the window (``camel`` - so ``rotation`` is satisfied by
+``rotationDegrees``, which is why a strict whole-word rule was rejected). A
+substring inside one hump is NOT evidence: ``remember`` is not satisfied by
+``remembers``, nor ``count`` by ``counted``, nor ``return`` by ``returns`` -
+each of those was measured passing an ``OK`` in revision 1 by collision with the
+row's own prose. Component matching is case-insensitive; the matched word is
+printed with the flag (``clusterShift=camel(cluster)``) so a pass that rests on
+a fragment is visible to whoever adjudicates it.
+
 Line indexing
 -------------
-Every file is read as bytes, decoded UTF-8, split on "\\n" and one trailing
-\\r is dropped per line: some worktree files are CRLF while git stores LF, and a
-tool that forgets this reports line numbers that look wrong for reasons that
-have nothing to do with the code.
+Every file is read as bytes, decoded UTF-8, one leading BOM dropped, split on
+"\\n" and one trailing \\r is dropped per line: some worktree files are CRLF
+while git stores LF, and a tool that forgets this reports line numbers that look
+wrong for reasons that have nothing to do with the code. The selftest indexes an
+LF twin of the same stored bytes, a BOM twin, and a lone-CR file, so this
+handling is measured rather than assumed.
 
 Output is ASCII only - the register is Persian and the host console is cp1252 -
 so every non-ASCII character in a printed snippet becomes "?".
+
+The --report file
+-----------------
+TAB-separated: one header line, then exactly one line per citation OCCURRENCE
+(every class, including OK), so ``wc -l`` of the report minus its header equals
+the ``indexed`` total the console prints. There is no de-duplication, no merging
+of repeated citations, and no per-row collapsing: a citation written twice in
+one row is two occurrences and two lines. The run prints the agreement check
+itself. No field ever contains a raw double quote (they are single-quoted to
+"'"), so a naive comma/quote-splitting reader cannot swallow a row whose snippet
+holds a quote - split on "\\t" and the field count is always the header's.
 
 Usage
 -----
@@ -47,8 +83,9 @@ Exit codes: 0 every non-OK citation is adjudicated, 1 at least one is not,
 
 The --known key is the citation exactly as the gate prints it plus the row id,
 so an adjudication has to be copied from the finding line: ``LoginScreen.kt:383``
-and ``app/src/main/java/.../LoginScreen.kt:383`` are two different citations in
-two different rows and each needs its own line. Case is folded, spelling is not.
+and ``app/src/main/java/.../LoginScreen.kt:383`` and ``LoginScreen.kt:383,373``
+are three different citations, each needing its own line. Case is folded,
+spelling is not.
 """
 
 from __future__ import print_function
@@ -60,12 +97,39 @@ import sys
 
 # ---------------------------------------------------------------- constants --
 
-# A citation is a path-ish token, one of the audited extensions, colon, digits.
-CITATION_RE = re.compile(r"[A-Za-z0-9_./-]+\.(?:kt|kts|java|xml|py|gradle):[0-9]+")
+# A citation is a path-ish token, one of the audited extensions, colon, then
+# EVERY number the row writes about it: a single line, a "-" span, a "," list,
+# or a mix (``File.kt:100-105,140``). Revision 1 stopped at the first number, so
+# 79 span/list citations in the docs were classified on one endpoint only.
+CITATION_RE = re.compile(
+    r"[A-Za-z0-9_./-]+\.(?:kt|kts|java|xml|py|gradle)"
+    r":(?:[0-9]+(?:[-,][0-9]+)*)")
+
+# Any path-shaped token, cited or not: the same body as CITATION_RE with the
+# line suffix optional. Every one of these is masked out of the citing row
+# before the overlap test, because a file name written in a row is a pointer,
+# not a claim about the line under test. Revision 1 masked only the citation
+# under test, so a sibling path in the same row could satisfy an identifier:
+# row 106's ``MainViewModel.kt:645`` read OK on "Persian", a fragment of the
+# unrelated ``PersianNumberUtil.kt:367,378`` two cells away.
+PATH_TOKEN_RE = re.compile(
+    r"[A-Za-z0-9_./-]*[A-Za-z0-9_./-]+\.(?:kt|kts|java|xml|py|gradle)"
+    r"(?::[0-9]+(?:[-,][0-9]+)*)?")
 
 # "identifier-looking token" exactly as the contract defines it: a letter or
 # underscore followed by at least three word characters (so 4+ characters).
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{3,}")
+
+# Words in the citing row, used for the boundary test.
+WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+# camelCase / SNAKE / dotted humps of one name, so ``rotationDegrees`` yields
+# rotation + Degrees and ``MAX_ACCEPTED_RIAL`` yields the three words.
+HUMP_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z0-9]+|[A-Z]+")
+
+# A hump shorter than this is not evidence: without the floor, a cited
+# ``toPersianAmount`` would be satisfied by the English word "to".
+MIN_HUMP_CHARS = 4
 
 # The row's own id (register rows start ``| B-47 |``, ledger rows ``B-47: ...``).
 ROW_ID_RE = re.compile(r"\b[A-Za-z]{1,3}[A-Za-z0-9]{0,3}-[0-9]{1,4}\b")
@@ -80,8 +144,10 @@ MAX_CONSOLE_FINDINGS = 40   # contract: counts + first 40 findings
 # line holds. Without this, `ReceiptCameraPreview.kt:101` reads OK -- the path
 # carries "Preview", which contains "view", and "view" is a word on that KDoc
 # line -- while the contract requires NO_COMMON_IDENTIFIER for exactly that
-# case. Only the citation under test is blanked; other names written in the row
-# still count as claim text.
+# case. Revision 2 widens the mask from "the citation under test" to "every
+# path-shaped token in the row" (see PATH_TOKEN_RE); symbol references written
+# with a dot but no file extension (``PersianNumberUtil.formatWithCommas``) stay
+# in the window, because those are the row's own claim text.
 MASK_CITATION_TOKEN = True
 
 SOURCE_EXTS = (".kt", ".kts", ".java", ".xml", ".py", ".gradle")
@@ -92,10 +158,11 @@ PRUNE_DIRS = {".git", ".gradle", ".idea", ".qoder", "__pycache__", "build",
 
 RAW_EVIDENCE_DIR = "docs/reports/raw"   # contract: evidence dumps, not claims
 
-# Severity order used for grouping and for the "first 40" cut.
-CLASS_ORDER = ("MISSING_FILE", "OUT_OF_RANGE", "EMPTY_LINE",
+# Severity order used for grouping, for the worst-endpoint verdict of a span,
+# and for the "first 40" cut. Lowest index wins.
+CLASS_ORDER = ("MISSING_FILE", "BAD_LINE", "OUT_OF_RANGE", "EMPTY_LINE",
                "NO_COMMON_IDENTIFIER", "KNOWN", "OK")
-NONOK_CLASSES = ("MISSING_FILE", "OUT_OF_RANGE", "EMPTY_LINE",
+NONOK_CLASSES = ("MISSING_FILE", "BAD_LINE", "OUT_OF_RANGE", "EMPTY_LINE",
                  "NO_COMMON_IDENTIFIER")
 
 DEFAULT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,6 +173,17 @@ DEFAULT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def to_ascii(text):
     """Replace every non-ASCII character with '?' so cp1252 can print it."""
     return "".join(ch if ord(ch) < 128 else "?" for ch in text)
+
+
+def no_quote(text):
+    """Keep the report readable by a naive splitter: no raw double quotes.
+
+    A snippet from an XML or Kotlin source line carries double quotes, and a
+    comma/quote-aware reader silently merges those fields (that is how one wrong
+    ruling got shipped this session). Double quotes become single quotes, so the
+    TAB split is not the only safe way to read the file.
+    """
+    return text.replace('"', "'").replace("\t", " ").replace("\r", " ")
 
 
 def emit(stream, text):
@@ -123,6 +201,8 @@ def read_lines(path):
     """Bytes -> UTF-8 -> list of lines with CRLF handled and no phantom last line.
 
     Returns (lines, error). ``lines`` is 1-based indexable as lines[n-1].
+    A leading UTF-8 BOM is dropped so line 1 of a BOM file indexes and prints
+    the same text as line 1 of the same file without one.
     """
     try:
         with open(path, "rb") as handle:
@@ -130,6 +210,8 @@ def read_lines(path):
     except OSError as exc:                                # unreadable input -> 2
         return None, "unreadable: %s" % exc
     text = raw.decode("utf-8", "replace")
+    if text.startswith("\ufeff"):      # a BOM is not part of line 1's text
+        text = text[1:]
     lines = [ln[:-1] if ln.endswith("\r") else ln for ln in text.split("\n")]
     if lines and lines[-1] == "":
         lines.pop()          # a trailing newline is not an extra empty line
@@ -138,7 +220,7 @@ def read_lines(path):
 
 def snippet_of(line):
     """First SNIPPET_CHARS characters of a cited line, trimmed then ASCII-fied."""
-    return to_ascii(line.strip()[:SNIPPET_CHARS])
+    return no_quote(to_ascii(line.strip()[:SNIPPET_CHARS]))
 
 
 # ------------------------------------------------------------------ indexing --
@@ -178,22 +260,42 @@ class Repo(object):
         return 3
 
     def resolve(self, path_token):
-        """``path_token`` -> repo-relative POSIX path, or None (MISSING_FILE).
+        """``path_token`` -> repo-relative POSIX path, or None (MISSING_FILE)."""
+        return self.resolve_noted(path_token)[0]
+
+    def resolve_noted(self, path_token):
+        """``path_token`` -> (repo-relative path or None, how it was found).
 
         First as given relative to the root, then by basename search with the
-        contract's preference order.
+        contract's preference order. The note is what makes a silent fallback
+        visible: '' the row wrote the real path, 'partial' it wrote only the tail
+        of the directories, 'basename' it wrote only the file name, 'rebind' it
+        wrote directories the resolved file is NOT under (the tier order moved it
+        somewhere else), and '|xN' when N files carry that name and a tier had
+        to pick one.
         """
         token = path_token.replace("\\", "/")
         direct = os.path.join(self.root, *token.split("/"))
         if os.path.isfile(direct):
-            return rel_posix(self.root, direct)
+            return rel_posix(self.root, direct), ""
         base = token.rsplit("/", 1)[-1]
         hits = self._index().get(base)
         if not hits:
-            return None
+            return None, "missing"
         scored = sorted(((self._tier(rel_posix(self.root, h)), len(h), h)
                          for h in hits), key=lambda t: t[:2] + (t[2],))
-        return rel_posix(self.root, scored[0][2])
+        rel = rel_posix(self.root, scored[0][2])
+        written = token.split("/")[:-1]
+        found = rel.split("/")[:-1]
+        if not written:
+            note = "basename"
+        elif written == found[-len(written):]:
+            note = "partial"
+        else:
+            note = "rebind"
+        if len(hits) > 1:
+            note += "|x%d" % len(hits)
+        return rel, note
 
     # -- line cache --------------------------------------------------------
     def lines(self, rel):
@@ -236,50 +338,120 @@ def row_id_of(row_text):
 
 # -------------------------------------------------------------- measurement  --
 
-def shared_identifiers(line_ids, window):
-    """Which of the cited line's identifiers appear in the citing window.
+def endpoints_of(line_field):
+    """``113-121`` / ``367,378`` / ``991`` -> the ordered list of numbers written.
 
-    Substring containment, the contract's literal "appears anywhere in the
-    window". Word-boundary matching is the stricter alternative; it was not
-    chosen, so this gate under-flags rather than over-flags on partial names.
+    A "-" span contributes both of its ends, a "," list contributes every
+    member; the interior of a span is not invented here because the contract
+    says the endpoints are what the row asserts.
     """
-    return sorted(ident for ident in line_ids if ident in window)
+    numbers = []
+    for chunk in line_field.split(","):
+        for part in chunk.split("-"):
+            if part:
+                numbers.append(int(part))
+    return numbers
 
 
-def classify(repo, rel, lineno, line_ids, window):
-    """Return (cls, shared_list, target_rel, cited_line_text)."""
+def humps_of(name):
+    """The camelCase / SNAKE / dotted components of one name, lowercased.
+
+    Components shorter than MIN_HUMP_CHARS and pure numbers are dropped: they
+    are not evidence that the row names the thing ("to", "Of", "520").
+    """
+    out = set()
+    for hump in HUMP_RE.findall(name):
+        if len(hump) >= MIN_HUMP_CHARS and not hump.isdigit():
+            out.add(hump.lower())
+    return out
+
+
+def shared_identifiers(line_ids, window):
+    """Which of the cited line's identifiers the citing window really names.
+
+    Boundary containment, not substring: an identifier matches when the same
+    spelling stands alone as a word ("exact"), or when it shares a hump of four
+    or more characters with a word in the window ("camel", so ``rotation`` is
+    satisfied by ``rotationDegrees``). Substring inside one hump is not a match
+    -- that is what let ``remember`` pass on "remembers" in revision 1.
+
+    Returns a list of (identifier, kind, matched word), so the printed report
+    shows the boundary and the word that carried it.
+    """
+    hump_owner = {}
+    for word in WORD_RE.findall(window):
+        for hump in humps_of(word):
+            hump_owner.setdefault(hump, word)
+    matches = []
+    for ident in sorted(line_ids):
+        whole = re.compile(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(ident))
+        if whole.search(window):
+            matches.append((ident, "exact", ident))
+            continue
+        for hump in sorted(humps_of(ident)):
+            owner = hump_owner.get(hump)
+            if owner is not None and owner != ident:
+                matches.append((ident, "camel", owner))
+                break
+    return matches
+
+
+def format_shared(matches):
+    """``guestScopeNoteFa=exact  clusterShift=camel(cluster)`` for the report."""
+    return ["%s=%s" % (ident, kind) if kind == "exact"
+            else "%s=%s(%s)" % (ident, kind, word)
+            for ident, kind, word in matches]
+
+
+def classify_endpoint(repo, rel, lineno, window):
+    """One number in one citation -> (class, shared_matches, cited_line_text)."""
     if rel is None:
-        return "MISSING_FILE", [], None, ""
+        return "MISSING_FILE", [], ""
+    if lineno < 1:
+        # Checked before indexing: lines[0 - 1] is the LAST line of the file, so
+        # without this a ":0" could read OK against a line nobody cited.
+        return "BAD_LINE", [], ""
     lines = repo.lines(rel)
     if lineno > len(lines):
-        return "OUT_OF_RANGE", [], rel, ""
+        return "OUT_OF_RANGE", [], ""
     text = lines[lineno - 1]
     if not text.strip():
-        return "EMPTY_LINE", [], rel, text
-    shared = shared_identifiers(line_ids, window)
-    if shared:
-        return "OK", shared, rel, text
-    return "NO_COMMON_IDENTIFIER", [], rel, text
+        return "EMPTY_LINE", [], text
+    matches = shared_identifiers(set(IDENT_RE.findall(text)), window)
+    if matches:
+        return "OK", matches, text
+    return "NO_COMMON_IDENTIFIER", [], text
 
 
 def make_finding(doc_rel, row_no, row_text, match, repo):
-    """One citation in one row -> one finding dict."""
+    """One citation in one row -> one finding dict.
+
+    Every number the citation writes is classified; the finding carries the
+    worst verdict and the verdict of each endpoint judged.
+    """
     token = match.group(0)
     path_part, line_part = token.rsplit(":", 1)
-    lineno = int(line_part)
-    rel = repo.resolve(path_part)
+    endpoints = endpoints_of(line_part)
+    rel, note = repo.resolve_noted(path_part)
     start, end = match.span()
     claim_text = row_text
     if MASK_CITATION_TOKEN:
-        claim_text = row_text[:start] + " " * (end - start) + row_text[end:]
+        # Mask every path-shaped token in the row, not just the one under test,
+        # so a sibling pointer cannot lend its own file name to the claim.
+        claim_text = PATH_TOKEN_RE.sub(lambda m: " " * len(m.group(0)), row_text)
     window = claim_text[max(0, start - WINDOW_CHARS):end + WINDOW_CHARS]
-    if rel is not None:
-        cited = repo.lines(rel)
-        ids = set(IDENT_RE.findall(cited[lineno - 1])) if lineno <= len(cited) \
-            else set()
-    else:
-        ids = set()
-    cls, shared, target, text = classify(repo, rel, lineno, ids, window)
+
+    judged = []
+    for lineno in endpoints:
+        cls, matches, text = classify_endpoint(repo, rel, lineno, window)
+        judged.append({"line": lineno, "class": cls, "shared": matches,
+                       "text": text})
+    worst = min(judged, key=lambda j: CLASS_ORDER.index(j["class"]))
+    cls = worst["class"]
+    shared = worst["shared"]
+    text = worst["text"]
+    ids = set(IDENT_RE.findall(text)) if text else set()
+
     wide_shared = shared
     if cls == "NO_COMMON_IDENTIFIER":
         wide_shared = shared_identifiers(ids, claim_text)
@@ -289,14 +461,19 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
         "row": row_no,
         "id": row_id_of(row_text),
         "citation": token,
-        "target": target,
-        "line": lineno,
+        "path_written": path_part,
+        "target": rel,
+        "resolve_note": note,
+        "endpoints": endpoints,
+        "judged": judged,
+        "line": worst["line"],
         "snippet": snippet_of(text),
-        "shared": shared,
+        "shared": format_shared(shared),
+        "shared_kinds": sorted({kind for (_, kind, _) in shared}) or ["-"],
         "line_ids": sorted(ids),
         # extra diagnostic, not part of the classification:
         "wide_ok": bool(wide_shared),
-        "wide_shared": wide_shared,
+        "wide_shared": format_shared(wide_shared),
         "known": False,
         "reason": "",
     }
@@ -376,26 +553,39 @@ def display_snippet(finding):
     return "-"
 
 
+def endpoint_verdicts_text(judged):
+    """``113:NO_COMMON_IDENTIFIER,121:EMPTY_LINE`` - every endpoint judged."""
+    return ",".join("%d:%s" % (j["line"], j["class"]) for j in judged)
+
+
 def finding_fields(finding):
-    """Tab-separated machine-readable fields, all classes."""
-    return "\t".join([
+    """Tab-separated machine-readable fields, all classes.
+
+    Field order is fixed by FINDING_HEADER; every field is TAB-free and free of
+    double quotes, and there is one line per citation occurrence.
+    """
+    return "\t".join(no_quote(to_ascii(str(field))) for field in [
         finding["class"],
         finding["doc"],
         str(finding["row"]),
         finding["id"],
         finding["citation"],
         str(finding["target"] or "-"),
+        finding["resolve_note"] or "-",
         str(finding["line"]),
+        ",".join(str(n) for n in finding["endpoints"]),
+        endpoint_verdicts_text(finding["judged"]),
         ",".join(finding["shared"]) or "-",
         ",".join(finding["line_ids"])[:120] or "-",
         "wide-row-ok" if finding["wide_ok"] else "wide-row-no",
-        finding["reason"].replace("\t", " ") or "-",
-        display_snippet(finding).replace("\t", " "),
+        finding["reason"] or "-",
+        display_snippet(finding),
     ])
 
 
 FINDING_HEADER = "\t".join([
-    "class", "doc", "row", "id", "citation", "target", "line", "shared_ids",
+    "class", "doc", "row", "id", "citation", "target", "resolve_note", "line",
+    "endpoints", "endpoint_verdicts", "shared_ids_with_boundary",
     "cited_line_ids", "whole_row_diagnostic", "known_reason", "cited_line60"])
 
 
@@ -404,16 +594,50 @@ def sort_key(finding):
             finding["citation"])
 
 
+def where_resolved(finding):
+    """The resolved target, printed only when resolution moved off the written path.
+
+    A row that writes ``ui/screens/LoginScreen.kt`` and gets pointed at a copy
+    under ``app/src/test`` is a silent rebind, and it has to be visible on the
+    console and not only in the report's target column.
+    """
+    note = finding["resolve_note"]
+    if not note or note == "missing" or note == "basename" or \
+            finding["class"] == "MISSING_FILE":
+        return ""
+    if note != "partial" and finding["target"]:
+        return "  -> %s  [%s]" % (finding["target"], note)
+    return ""
+
+
 def print_console(findings, repo, doc_files, unused_known, stream):
     counts = dict((cls, 0) for cls in CLASS_ORDER)
     for finding in findings:
         counts[finding["class"]] += 1
     wide_rescued = sum(1 for f in findings
                        if f["class"] == "NO_COMMON_IDENTIFIER" and f["wide_ok"])
+    multi = sum(1 for f in findings if len(f["endpoints"]) > 1)
+    camel_only_ok = sum(1 for f in findings
+                        if f["class"] == "OK" and "camel" in f["shared_kinds"]
+                        and "exact" not in f["shared_kinds"])
+    rebinds = [f for f in findings if f["resolve_note"].startswith("rebind")]
     emit(stream, "doc_citation_audit  root=%s  doc_files=%d  citations=%d"
          % (rel_posix(repo.root, repo.root) or ".", len(doc_files), len(findings)))
     emit(stream, "counts: " + "  ".join("%s=%d" % (cls, counts[cls])
                                         for cls in CLASS_ORDER))
+    emit(stream, "indexed: %d citation occurrence(s), one report line each -- "
+                 "there is no de-duplication behind these counts"
+         % len(findings))
+    emit(stream, "endpoints: %d occurrence(s) name more than one line number; "
+                 "total numbers judged = %d"
+         % (multi, sum(len(f["endpoints"]) for f in findings)))
+    emit(stream, "overlap: %d OK verdict(s) rest on a camelCase component match, "
+                 "not a whole-word one (see shared_ids_with_boundary)"
+         % camel_only_ok)
+    if rebinds:
+        emit(stream, "note: %d citation(s) wrote a directory the resolved file is "
+                     "not under; the target is printed after each one"
+             % len(rebinds))
     if unused_known:
         emit(stream, "note: %d --known entries matched nothing (stale adjudication)"
              % len(unused_known))
@@ -436,11 +660,17 @@ def print_console(findings, repo, doc_files, unused_known, stream):
         if finding["class"] != current:
             current = finding["class"]
             emit(stream, "%s (%d)" % (current, counts[current]))
-        emit(stream, "  %s:%d %s %s %s | %s"
+        emit(stream, "  %s:%d %s %s %s%s | %s"
              % (finding["doc"], finding["row"], finding["id"],
                 finding["citation"], finding["class"],
-                display_snippet(finding)))
+                where_resolved(finding), display_snippet(finding)))
         shown += 1
+
+
+def report_line_count(path):
+    """Data lines in a written report, counted from the file itself."""
+    with open(path, "rb") as handle:
+        return len(handle.read().decode("ascii", "replace").rstrip("\n").split("\n")) - 1
 
 
 def write_report(path, findings):
@@ -471,6 +701,17 @@ class Case(object):
         # makes the claim named by the contract.
         self.row = row_text.replace("@@", citation)
         self.expect = expect      # class name, or "!EMPTY_LINE" for "not X"
+
+    def match_in_row(self):
+        """The match for THIS citation, not the first path token in the row.
+
+        Several cases write a second, sibling path on purpose (that is what fix 1
+        masks), so picking the leftmost match would judge the wrong citation.
+        """
+        for match in CITATION_RE.finditer(self.row):
+            if match.group(0) == self.citation:
+                return match
+        return None
 
 
 SELFTEST_CASES = [
@@ -530,7 +771,82 @@ SELFTEST_CASES = [
          "B-911 | " + "x" * 400 + " guestScopeNoteFa " + "y" * 50
          + " cites `@@` |",
          "OK"),
+    # FIX 1 -- identifier boundaries, and every path in the row masked.
+    # Each of these three was measured reading OK in revision 1.
+    Case("fix1 remember is not satisfied by the word remembers",
+         "app/src/main/java/com/rialkhan/app/ui/screens/ManualInputScreen.kt:168",
+         "B-920 | the screen remembers the value, see `@@` |",
+         "NO_COMMON_IDENTIFIER"),
+    Case("fix1 a sibling path no longer lends its own file name",
+         "app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt:645",
+         "B-921 | the money sweep lists `PersianNumberUtil.kt:367,378` and then "
+         "points at `@@` |",
+         "NO_COMMON_IDENTIFIER"),
+    Case("fix1 NEGATIVE a whole-word name in prose still counts",
+         "app/src/main/java/com/rialkhan/app/ui/screens/ManualInputScreen.kt:168",
+         "B-922 | the row names `clusterShift` itself, see `@@` |",
+         "OK"),
+    Case("fix1 a camelCase component counts, so rotation is found by "
+         "rotationDegrees",
+         "app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt:101",
+         "B-923 | the row claims the `rotationDegrees` value is taken at `@@` |",
+         "OK"),
+    # FIX 2 -- every endpoint judged, worst verdict wins.
+    Case("fix2 a span judges its far end too",
+         "LoginScreen.kt:373-383",
+         "B-924 | `guestScopeNoteFa` is defined at `@@` |",
+         "NO_COMMON_IDENTIFIER"),
+    Case("fix2 a list judges the past-the-end member",
+         "LoginScreen.kt:373,9999",
+         "B-925 | `guestScopeNoteFa` is defined at `@@` |",
+         "OUT_OF_RANGE"),
+    Case("fix2 a span whose far end is blank is EMPTY_LINE",
+         "LoginScreen.kt:373-375",
+         "B-926 | `guestScopeNoteFa` is defined at `@@` |",
+         "EMPTY_LINE"),
+    Case("fix2 a span with both ends named is OK",
+         "LoginScreen.kt:373-374",
+         "B-927 | `guestScopeNoteFa` returns `GUEST_SCOPE_LEAD_FA` at `@@` |",
+         "OK"),
+    # FIX 3 -- line numbers below 1, and a visible basename rebind.
+    Case("fix3 line zero is a finding, not the last line of the file",
+         "LoginScreen.kt:0",
+         "B-928 | anything at `@@` |",
+         "BAD_LINE"),
+    Case("fix3 a span starting at zero is a finding",
+         "LoginScreen.kt:0-373",
+         "B-929 | `guestScopeNoteFa` at `@@` |",
+         "BAD_LINE"),
+    Case("fix3 a directory that is wrong is resolved AND reported",
+         "app/src/main/java/com/wrong/dir/LoginScreen.kt:373",
+         "B-930 | `guestScopeNoteFa` is defined at `@@` |",
+         "OK"),
+    # A real quoted string on a real line: its snippet carries double quotes and
+    # non-ASCII, which is exactly what the report must not export raw.
+    Case("a quoted Persian string still prints as a safe snippet",
+         "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt:376",
+         "B-931 | the row cites `@@` only |",
+         "NO_COMMON_IDENTIFIER"),
 ]
+
+# Extra assertions the class-name check alone cannot make, each keyed to the
+# SELFTEST_CASES entry above by name: (kind, argument).
+PINNED_FLAGS = [
+    ("login 373 names the function that is really there",
+     "guestScopeNoteFa=exact"),
+    ("fix1 NEGATIVE a whole-word name in prose still counts",
+     "clusterShift=exact"),
+    ("fix1 a camelCase component counts, so rotation is found by rotationDegrees",
+     "rotation=camel(rotationDegrees)"),
+]
+
+# The rebind case must carry the resolved target and say which fallback moved it.
+PINNED_RESOLVE = ("fix3 a directory that is wrong is resolved AND reported",
+                  "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt",
+                  "rebind")
+
+# Zero must never print the last line of the file as its snippet.
+PINNED_ZERO = "fix3 line zero is a finding, not the last line of the file"
 
 PINNED_SNIPPETS = [
     ("app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt", 383,
@@ -554,12 +870,23 @@ def run_selftest(root):
         emit(sys.stderr, "selftest: no docs/ under root %s" % root)
         return 2
     results = []
+    by_name = {}
     for case in SELFTEST_CASES:
+        # The citation under test is picked by its own text, not by "first match
+        # in the row": the masking cases deliberately write a SECOND path in the
+        # row, and searching would audit that one instead.
+        match = case.match_in_row()
+        if match is None:
+            results.append((case.name, False,
+                            "CITATION_RE does not recover '%s' from its row"
+                            % case.citation))
+            by_name[case.name] = None
+            continue
         try:
-            finding = make_finding("SELFTEST.md", 1, case.row,
-                                   CITATION_RE.search(case.row), repo)
+            finding = make_finding("SELFTEST.md", 1, case.row, match, repo)
         except (IOError, OSError) as exc:
             results.append((case.name, False, "unreadable: %s" % exc))
+            by_name[case.name] = None
             continue
         got = finding["class"]
         want = case.expect
@@ -567,6 +894,44 @@ def run_selftest(root):
         detail = "%s ids=%s snippet='%s'" % (
             got, ",".join(finding["shared"]) or "-", finding["snippet"])
         results.append((case.name, ok, detail))
+        by_name[case.name] = finding
+
+    # The boundary flag has to be printed, not just decided internally: a pass
+    # that rests on a camelCase fragment must be readable in the report.
+    for name, want_field in PINNED_FLAGS:
+        finding = by_name.get(name)
+        if finding is None:
+            results.append(("boundary flag " + want_field, False,
+                            "case %r did not run" % name))
+            continue
+        got = ",".join(finding["shared"])
+        results.append(("boundary flag " + want_field, want_field in got,
+                        "shared=%s" % (got or "-")))
+
+    # The span/list parser, pinned directly: a mixed citation must judge every
+    # number the row wrote, in the order written.
+    parsed = [endpoints_of("991"), endpoints_of("113-121"),
+              endpoints_of("367,378"), endpoints_of("100-105,140")]
+    results.append(("endpoints parsed from span, list and mixed",
+                    parsed == [[991], [113, 121], [367, 378], [100, 105, 140]],
+                    "%s" % parsed))
+
+    name, want_target, want_note = PINNED_RESOLVE
+    finding = by_name.get(name)
+    results.append(("silent basename rebind is reported",
+                    finding is not None and finding["target"] == want_target
+                    and finding["resolve_note"] == want_note,
+                    "target=%s note=%s" % (finding and finding["target"],
+                                           finding and finding["resolve_note"])))
+
+    finding = by_name.get(PINNED_ZERO)
+    results.append(("line zero does not index the last line",
+                    finding is not None and finding["line"] == 0
+                    and finding["snippet"] == ""
+                    and finding["class"] == "BAD_LINE",
+                    "line=%s class=%s snippet='%s'"
+                    % (finding and finding["line"], finding and finding["class"],
+                       finding and finding["snippet"])))
 
     # Line-indexing guards: a CRLF or off-by-one bug shows up here first,
     # because the snippet text at the pinned line must match what the contract
@@ -599,6 +964,105 @@ def run_selftest(root):
     except (IOError, OSError, IndexError) as exc:
         results.append(("trailing CR stripped before indexing", False,
                         "unreadable: %s" % exc))
+
+    # FIX 4: the same stored bytes indexed as LF, with a BOM, and with a lone CR.
+    # The CRLF guard above only proves the real file has CRLF and that one line
+    # lost its CR; it never compares against a twin, so a reader could not tell
+    # whether line numbering is right or merely self-consistent.
+    import tempfile
+    twin_dir = tempfile.mkdtemp(prefix="dca-twins-")
+    try:
+        try:
+            with open(os.path.join(repo.root, *crel.split("/")), "rb") as handle:
+                crraw = handle.read()
+            lf_path = os.path.join(twin_dir, "twin-lf.kt")
+            with open(lf_path, "wb") as out:
+                out.write(crraw.replace(b"\r\n", b"\n"))
+            lf_lines, lf_err = read_lines(lf_path)
+            crlf_lines = repo.lines(crel)
+            results.append(("LF twin of the CRLF file gives the same line count",
+                            lf_err is None and len(lf_lines) == len(crlf_lines),
+                            "lf=%d crlf=%d %s" % (len(lf_lines or []),
+                                                  len(crlf_lines), lf_err or "")))
+            same_text = (lf_err is None and clno <= len(lf_lines)
+                         and lf_lines[clno - 1] == crlf_lines[clno - 1])
+            results.append(("LF twin indexes the SAME line number for the same text",
+                            same_text,
+                            "line %d lf='%s'" % (clno, to_ascii(
+                                (lf_lines or [""])[clno - 1])[:50])))
+            mixed = crraw.replace(b"\r\n", b"\n", 1)      # one lone-LF in a CRLF file
+            mx_path = os.path.join(twin_dir, "twin-mixed.kt")
+            with open(mx_path, "wb") as out:
+                out.write(mixed)
+            mx_lines, mx_err = read_lines(mx_path)
+            results.append(("one lone-LF line does not shift the numbering",
+                            mx_err is None and len(mx_lines) == len(crlf_lines)
+                            and mx_lines[clno - 1] == crlf_lines[clno - 1],
+                            "got %d lines want %d" % (len(mx_lines or []),
+                                                      len(crlf_lines))))
+            bom_path = os.path.join(twin_dir, "twin-bom.kt")
+            with open(bom_path, "wb") as out:
+                out.write(b"\xef\xbb\xbf" + crraw.replace(b"\r\n", b"\n"))
+            bom_lines, bom_err = read_lines(bom_path)
+            results.append(("BOM is dropped, not glued onto line 1",
+                            bom_err is None and len(bom_lines) == len(crlf_lines)
+                            and bom_lines[0] == crlf_lines[0]
+                            and not bom_lines[0].startswith("\ufeff"),
+                            "line1=%r" % to_ascii((bom_lines or [""])[0])[:48]))
+            cr_path = os.path.join(twin_dir, "twin-cr.kt")
+            with open(cr_path, "wb") as out:
+                out.write(crraw.replace(b"\r\n", b"\r"))
+            cr_only, cr_err = read_lines(cr_path)
+            # A lone-CR file is not split: it comes back as one giant line, so a
+            # citation into it is OUT_OF_RANGE - a loud finding, never a false OK.
+            verdict = ("OUT_OF_RANGE" if cr_only and len(cr_only) == 1
+                       else "split:%d" % len(cr_only or []))
+            results.append(("lone-CR file cannot produce an OK (numbering is loud)",
+                            cr_err is None and len(cr_only or []) == 1,
+                            "%s -> %s" % (len(cr_only or []), verdict)))
+        except (IOError, OSError, IndexError) as exc:
+            results.append(("newline twin harness", False, "error: %s" % exc))
+    finally:
+        for name in os.listdir(twin_dir):
+            os.remove(os.path.join(twin_dir, name))
+        os.rmdir(twin_dir)
+
+    # The two views of one measurement: --report holds exactly one line per
+    # citation occurrence, and no field carries a raw double quote.
+    rep_dir = tempfile.mkdtemp(prefix="dca-report-")
+    try:
+        rep_findings = [by_name["login 373 names the function that is really there"],
+                        by_name["a path that exists nowhere"],
+                        by_name["fix2 a span judges its far end too"],
+                        by_name["a quoted Persian string still prints as a safe snippet"]]
+        quoted = by_name["a quoted Persian string still prints as a safe snippet"]
+        results.append(("a quoted line really does put a double quote in the raw snippet",
+                        '"' in repo.lines(quoted["target"])[quoted["line"] - 1],
+                        "raw=%r" % repo.lines(quoted["target"])[
+                            quoted["line"] - 1].strip()[:60]))
+        rep_path = os.path.join(rep_dir, "report.txt")
+        write_report(rep_path, rep_findings)
+        with open(rep_path, "rb") as handle:
+            blob = handle.read()
+        data_lines = len(blob.decode("ascii", "replace").rstrip("\n").split("\n")) - 1
+        field_counts = set(len(row.split("\t")) for row in
+                           blob.decode("ascii", "replace").rstrip("\n").split("\n"))
+        results.append(("report has one line per citation occurrence",
+                        data_lines == len(rep_findings),
+                        "report=%d indexed=%d" % (data_lines, len(rep_findings))))
+        results.append(("report carries no raw double quote",
+                        b'"' not in blob,
+                        "%d quote(s)" % blob.count(b'"')))
+        results.append(("every report line splits into the header's fields",
+                        len(field_counts) == 1 and field_counts.pop()
+                        == len(FINDING_HEADER.split("\t")),
+                        "field counts=%s" % sorted(field_counts)))
+    except (IOError, OSError) as exc:
+        results.append(("report agreement harness", False, "error: %s" % exc))
+    finally:
+        for name in os.listdir(rep_dir):
+            os.remove(os.path.join(rep_dir, name))
+        os.rmdir(rep_dir)
 
     rel, want = PINNED_LINE_COUNT
     try:
@@ -637,10 +1101,19 @@ def run_selftest(root):
             out.write(b"# comment line is ignored\n")
             out.write(b"LoginScreen.kt:383 B-900 re-pinned by controller\n")
         entries, known_err = load_known(known_path)
-        findings = [make_finding("SELFTEST.md", 1, SELFTEST_CASES[1].row,
-                                 CITATION_RE.search(SELFTEST_CASES[1].row), repo),
-                    make_finding("SELFTEST.md", 1, SELFTEST_CASES[3].row,
-                                 CITATION_RE.search(SELFTEST_CASES[3].row), repo)]
+        # These two rows must keep their place in the list: pin by name first, so
+        # a reordering fails loudly instead of adjudicating the wrong citation.
+        pinned_two = ("login 383 short path = same verdict via basename",
+                      "scan 307 font size is not active = true")
+        rows = [(case.row, case.match_in_row())
+                for case in (SELFTEST_CASES[1], SELFTEST_CASES[3])]
+        results.append(("known case rows are still the pinned two",
+                        tuple(case.name for case in
+                              (SELFTEST_CASES[1], SELFTEST_CASES[3])) == pinned_two,
+                        "got %s" % ", ".join(repr(c.name) for c in
+                                             (SELFTEST_CASES[1], SELFTEST_CASES[3]))))
+        findings = [make_finding("SELFTEST.md", 1, row, match, repo)
+                    for row, match in rows]
         unused = apply_known(findings, entries)
         classes = [f["class"] for f in findings]
         unadjudicated = [f for f in findings if f["class"] != "OK"
@@ -720,14 +1193,21 @@ def main(argv=None):
 
     unused_known = apply_known(findings, known_entries)
 
+    agreement = None
     if args.report:
         try:
             write_report(args.report, findings)
+            agreement = report_line_count(args.report)
         except (IOError, OSError) as exc:
             emit(sys.stderr, "error: %s" % exc)
             return 2
     if not args.quiet:
         print_console(findings, repo, doc_files, unused_known, sys.stdout)
+    if agreement is not None:
+        emit(sys.stdout, "report agreement: indexed %d citation occurrence(s), "
+                        "%s has %d data line(s) -> %s"
+             % (len(findings), args.report, agreement,
+                "AGREE" if agreement == len(findings) else "DISAGREE"))
 
     unadjudicated = [f for f in findings
                      if f["class"] in NONOK_CLASSES]
@@ -737,11 +1217,12 @@ def main(argv=None):
     if args.quiet:
         emit(sys.stdout, "doc_citation_audit counts: " + "  ".join(
             "%s=%d" % (cls, counts[cls]) for cls in CLASS_ORDER))
+        emit(sys.stdout, "indexed: %d citation occurrence(s)" % len(findings))
     if unadjudicated:
         emit(sys.stdout, "FAIL %d unadjudicated citation(s) "
-                         "(MISSING_FILE=%d OUT_OF_RANGE=%d EMPTY_LINE=%d "
-                         "NO_COMMON_IDENTIFIER=%d)"
-             % (len(unadjudicated), counts["MISSING_FILE"],
+                         "(MISSING_FILE=%d BAD_LINE=%d OUT_OF_RANGE=%d "
+                         "EMPTY_LINE=%d NO_COMMON_IDENTIFIER=%d)"
+             % (len(unadjudicated), counts["MISSING_FILE"], counts["BAD_LINE"],
                 counts["OUT_OF_RANGE"], counts["EMPTY_LINE"],
                 counts["NO_COMMON_IDENTIFIER"]))
         emit(sys.stdout, "verdict: adjudicate them in --known or re-pin the rows. "
