@@ -338,3 +338,24 @@ line has a relative within six lines. The gate's OK verdict only means an identi
 the claim window -- it is not proof the sentence is true. Re-pointing present-tense defect
 sentences at today's fixed code would have manufactured 70-something GREEN citations that lie,
 which is the exact failure this whole gate exists to catch. Reading stays per row.
+
+--------------------------------------------------------------------------------
+13. THE RELATIONSHIP CLAIMS: A LIMIT OF THE RULE, WRITTEN DOWN INSTEAD OF ARGUED AWAY
+
+Three keys (B-8 ReceiptVisionScannerTest.kt:25, B-16 BentoGridDashboard.kt:48, B-16
+MainViewModel.kt:1449) are red for a reason that is not rot: the rows claim a RELATIONSHIP --
+'this is the test class', 'these three sites rewrite the same display rule' -- and the identifier
+rule compares the cited line with the row's +/-200 character window. A line that is nothing but
+the class declaration of the file the citation already names can share no identifier with its own
+window; a call that delegates to the shared helper does not, either, because the row's sentence
+describes the delegation rather than naming it. All three lines were read today and hold exactly
+what the row says. They are waived with the reading quoted, and the class is named as a limit of
+the rule so that nobody later mistakes these reds for evidence of rot -- or, worse, widens the
+window until the relationship claims pass on their own, which is RULING 2 of w6-07 refusing to
+make a number go down.
+
+Same pass: 2 re-pins and 1 label, and the pair of runs measured for the record -- with the
+adjudication file 146 unadjudicated of 296 indexed occurrences (NO_COMMON=144 KNOWN=63 OK=87),
+without it 209 (MISSING_FILE=11 OUT_OF_RANGE=9 EMPTY_LINE=28 NO_COMMON=161). Both runs index the
+same 296 citations. The recipe's breakdown now counts six groups and was brought back to a fixed
+point with the same convergence loop used in section 12.
