@@ -7,29 +7,42 @@ cites `SomeFile.kt:NNN` may be pointing at a line that exists but no longer hold
 Verified by the controller, not taken from the implementer's report:
 
   python tools/doc_citation_audit.py --selftest   -> SELFTEST 0 failed / 22 passed, exit 0
-  python tools/doc_citation_audit.py --quiet      -> 182 unadjudicated citation(s), TRUE exit 1
-  summary line, occurrences: MISSING_FILE=7  OUT_OF_RANGE=2  EMPTY_LINE=11  NO_COMMON_IDENTIFIER=162  OK=66
-  --report file, one line per finding: 209 lines -- MISSING_FILE=7  OUT_OF_RANGE=2  EMPTY_LINE=11
-                                       NO_COMMON_IDENTIFIER=138  OK=51
-  within those 138: 41 cite a line carrying no identifier at all, 21 would read OK on a whole-row window,
-  117 stay NO_COMMON however wide the window is.
+  python tools/doc_citation_audit.py --quiet      -> 183 unadjudicated citation(s), TRUE exit 1
+  citations indexed: 249 across 5 doc files
+  class counts: MISSING_FILE=7  OUT_OF_RANGE=3  EMPTY_LINE=11  NO_COMMON_IDENTIFIER=162  OK=66
+  the 162 split cleanly three ways: 44 cite a line carrying no identifier at all, 24 would read OK on a
+  whole-row window, and the remaining 94 name a Latin symbol that is not on the cited line.
 
-Two of these numbers are the same measurement seen two ways, and the tool does not say so on its own: the summary
-counts every citation occurrence (162) while the report de-duplicates to one line per finding (138). Both are
-defensible; shipping a gate whose two outputs disagree by 24 without labelling why is not. That is recorded as a
-follow-up on the tool, not as a reason to distrust the run.
+THE FIRST SET OF NUMBERS IN THIS FILE WAS WRONG, AND A REVIEWER CAUGHT IT
 
-The implementer reported 162 / 149 unique with 44 no-identifier and 24 wide-row flips. Its run was made against
-the register before this session's last two clauses were appended to it, and it said so in its own hand-off
-("my numbers are a snapshot of docs/ISSUES.md at md5 f7ddd3cb..."). The numbers above are the current ones; the
-difference between the two sets is the register moving underneath a reader, which is the hazard this whole gate
-exists to catch.
+This file originally stamped the run as "182 unadjudicated, OUT_OF_RANGE=2", and described the report as holding
+138 lines with 41 no-identifier and 21 window-flips. On top of that it wrote a ruling: that the summary counts
+occurrences while the report de-duplicates one line per finding, and that the tool ought to label its two views.
+Re-measured with the correct reader, at the commit that shipped those claims:
+
+- There is no second view. The report carries one line per citation -- 249 data lines for 249 citations -- and the
+  tool has no de-duplication: `audit_docs` appends a finding per occurrence, `write_report` writes every one. The
+  ruling described code that does not exist, and had it stayed, someone would have been sent to build a feature
+  that was never missing.
+- The bad numbers were mine, not the tool's: I parsed the TSV with a comma-delimited CSV reader, whose quote
+  handling swallowed rows whose snippet field contains a double quote. Kotlin source lines are full of quotes, so
+  about forty findings vanished from my count. Splitting on tabs -- what the file actually uses -- reproduces the
+  implementer's figures exactly: 162 / 44 / 24.
+- `OUT_OF_RANGE` really is 3. The third finding is this gate's own recipe line: the bullet added to
+  `docs/STEPS.md` quotes `VoiceWaveform.kt:95` as its example of a rotted citation, so the gate indexes the
+  sentence documenting the defect as a new instance of it. RULING: that citation gets adjudicated in `--known`
+  with the reason "quoted as evidence inside the verification recipe, not claimed as a location". It is not
+  reworded away -- the recipe should keep naming the rot it is reporting, and a gate that flinches at its own
+  documentation is a gate that will flinch at harder cases later.
+- The implementer's run was made before this session's last two clauses were appended to the register, and it
+  said so ("snapshot of docs/ISSUES.md at md5 f7ddd3cb"). That is true but it moved nothing: 162 / 44 / 24 held
+  before and after. The claim I wrote in its place -- that the gap between our two sets of numbers was the
+  register moving underneath a reader -- was a plausible story covering a parsing bug of mine.
 
 The exit code had to be re-measured because the first reading was wrong: piping the run through `tail` reported
 `exit=0` while the gate was actually failing, since a pipeline reports the last command's status. That is the same
 trap this project already documents (`cmd | tail` eats the exit code), and it re-manifested inside the very pass
 whose subject is false evidence. The number above comes from a redirect to a file and `$?` read directly.
-
 RULING 1 -- the implementer's guess about the 7 MISSING_FILE findings is refuted, and the real cause is worse
 news for the register. It reported that `AdvancedInvoiceCard.kt` and `InvoiceMath.kt` "exist in several
 .qoder/worktrees copies, so probably unmerged work, do not adjudicate as rotted". Measured with
@@ -40,10 +53,10 @@ T-16) cite a component that no longer exists at all. Those are closed rows. `wit
 because it matches class names and report paths, so a closed row can lean its whole proof on a file that was
 removed -- and today that is a fact about the register, not a hypothesis.
 
-RULING 2 -- the +/-200-character claim window stays, and the 21 findings that would flip on a wider window are adjudicated rather than quietly re-ruled. The implementer measured that 21 of the current 138 reported NO_COMMON_IDENTIFIER lines would read OK if the window were the whole row
+RULING 2 -- the +/-200-character claim window stays, and the 24 findings that would flip on a wider window are adjudicated rather than quietly re-ruled. The implementer measured that 21 of the current 138 reported NO_COMMON_IDENTIFIER lines would read OK if the window were the whole row
 (the implementer measured 24 of its own 162, and the gap between those runs is the register moving
 underneath them, not a different rule), because these rows run 800+ characters and the symbol is
-named further than 200 characters from the pointer. Widening the window silently would have turned those 21 green
+named further than 200 characters from the pointer. Widening the window silently would have turned those 24 green
 by changing the question. The report keeps a `whole_row_diagnostic` column so each can be ruled individually.
 
 RULING 3 -- one contract clause was impossible as written and the implementer's fix is accepted, because it was
@@ -62,22 +75,36 @@ WHAT THE GATE DOES NOT SEE, STATED SO NOBODY READS GREEN AS CLEAN
   overlaps are accidental.
 - A citation one line off reads NO_COMMON and it will not tell you the right line -- it does not search the
   neighbourhood.
-- 41 of the 138 reported lines point at a line holding no identifier at all (`}`, `*/`, `(`), which is a signal to read, not a
+- 44 of the 162 point at a line holding no identifier at all (`}`, `*/`, `(`), which is a signal to read, not a
   ruling.
 - It sees no doc-to-doc pin: its pattern is restricted to code extensions, so `docs/STEPS.md:6` citing
   `docs/ISSUES.md:273` is outside it. That one pin was verified by hand today -- line 273 of the register still
   begins `| T-29` -- but nothing guards it.
-- It prunes `.qoder`, `build`, `.gradle`, `__pycache__` and `docs/reports/raw/**`, and reads the working tree as
-  it stands, which concurrent sessions write into.
+- It prunes `.qoder`, `build`, `.gradle`, `__pycache__` and `docs/reports/raw/**`, and reads the working
+  tree as it stands, which concurrent sessions write into.
+- A citation to line 0 would index the LAST line of a file and could pass. No such citation exists in the
+  docs today, so it is latent; the selftest has no `:0` case, and the basename fallback can silently bind
+  a dead path to any same-named file (0 live cases measured).
+- Its `OK` verdict is substring containment, and that manufactures false passes. Measured on the rows this
+  session shipped, 4 of the 66 `OK`s match only by collision: a row citing a `remember` call passes
+  because the row's own prose says "remembers"; another passes on "count" inside "counted"; a third on
+  "return" inside "returns"; and one on the word "Persian" belonging to a sibling path quoted in the
+  same row (only the citation under test is masked). So `OK` is the weak verdict, and the fix is
+  word-boundary matching plus masking every path-shaped token in the row -- not a wider window.
+- It under-reads spans: `File.kt:113-121` and `File.kt:367,378` are judged on their first number only, and
+  79 such citations exist in the docs, so an unjudged endpoint can go blank, move, or vanish silently.
 
 BACKLOG, IN THE ORDER THE WORK SHOULD HAPPEN
 
-1. The 2 OUT_OF_RANGE are certain: `docs/STEPS.md` rows B-59 and B-60 cite `VoiceWaveform.kt:95` and `:96` in a
-   file that has 73 lines. Cheap, unambiguous re-pin.
+1. The 3 OUT_OF_RANGE are certain: `docs/STEPS.md` rows B-59 and B-60 cite `VoiceWaveform.kt:95` and `:96`
+   in a file that now has 73 lines (the panel those rows describe was deleted by `21791e6`, and the row's own
+   claim that a declaration still exists there is falsified: searching `app/src/main` for `LiveVoicePanel` finds
+   one mention, and it is inside a KDoc comment at `SpeechHelper.kt:530`). The third is this gate's recipe bullet
+   quoting one of those numbers as its example, and the ruling for it is a `--known` adjudication as a quotation.
 2. The 11 EMPTY_LINE are certain rot too (a citation landing on a blank line).
 3. The 7 MISSING_FILE need dated clauses naming `3f4d0b3`, not `--known` waivers, because the honest statement is
    "this closed row proves itself with a file that was deliberately deleted".
-4. The 117 name-mismatch NO_COMMON_IDENTIFIER lines are the real work: each needs reading the row and either re-pinning
+4. The 94 name-mismatch NO_COMMON_IDENTIFIER citations are the real work: each needs reading the row and either re-pinning
    or adjudicating with a written reason.
 5. The 24 window-boundary ones last, with the ruling already made in RULING 2.
 
