@@ -1,0 +1,58 @@
+THE THIRD BREAK ON ROW B-39, AND THE ONLY ONE THAT TESTS THE COMMON STATE
+
+Row B-39 had been falsified twice this session -- once by changing the wording inside the online destination tag
+(commit `9b7d7b9`), once by making the offline route hand back the online sentence (commit `7803130`). Neither touched
+`TransportNotMeasured`, which is the state the app actually falls back to most often: any recogniser outside the two
+packages the fleet has measured, candidates that disagree with each other, or Google's service while the platform also
+reports a local engine. Two cases claim to guard that state and a third claims its sentence keeps its promises. Until
+now nothing had proved any of them could fail.
+
+PREDICTION WRITTEN BEFORE THE RESULT WAS SEEN (mirrored case by case against the assertions on disk, not guessed)
+
+  expected RED   aServiceTheAppDidNotMeasureIsNeverCalledGoogles        -- assertFalse(transport.contains(GOOGLE_ENGINE_TAG))
+  expected RED   theAskedButUnnamedRouteNeverClaimsTheAppNeverAsked     -- asserts a MAY clause and "no Google tag"
+  expected RED   everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnes...  -- assertNotEquals(transport, online)
+  expected GREEN all 14 HonestLoginCopyTest cases                       -- none of them drives the transport state
+
+THE BREAK (one line, ASCII, no Persian text touched)
+
+  SpeechHelper.kt:378   RecogniserRoute.TransportNotMeasured -> RecogniserRouteTransportFa
+                 became RecogniserRoute.TransportNotMeasured -> RecogniserRouteOnlineFa
+
+RESULT, names copied from the result XML:
+
+  Task :app:testDebugUnitTest FAILED -- 28 tests completed, 3 failed -- BUILD FAILED in 21m 58s
+  com.rialkhan.app.util.MicRouteDisclosureHonestyTest | tests 14 failures 3 errors 0
+      RED: aServiceTheAppDidNotMeasureIsNeverCalledGoogles
+      RED: theAskedButUnnamedRouteNeverClaimsTheAppNeverAsked
+      RED: everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine
+  com.rialkhan.app.auth.HonestLoginCopyTest | tests 14 failures 0 errors 0
+
+Prediction: three expected, three measured, same names, and the door class stayed green exactly as predicted. No
+guard was hollow on this branch. `theAskedButUnnamedRouteNeverClaimsTheAppNeverAsked` reddened on its "no engine is
+named" assertion rather than on its honesty-about-asking assertion, which is the reason the two are separate cases
+and why the third one existed at all.
+
+A MEASUREMENT ABOUT THIS HOST, RECORDED BECAUSE IT CHANGES PLANNING
+
+21m 58s for this run, against 4m 20s for the identical shape of run earlier the same evening. Nothing about the code
+explains it: the difference is that a read-only review agent was working through the same tree during this build. The
+cost of running a verification build beside an agent is roughly five times here, not the three times recorded
+previously, so a device or falsification run should be scheduled when no agent is active whenever the choice exists.
+
+RESTORE
+
+`restored byte-identical sha256 4cd3ca33069a` against the hash recorded before the break (32383 bytes). `git status`
+for the file is empty afterwards, and the same hash is what the earlier two breaks restored to -- all three were
+applied to and unwound from the same committed bytes.
+
+WHAT THIS DOES NOT PROVE
+
+- It does not make the transport sentence correct in other ways. It proves only that three named guards bite when the
+  transport state is made to claim Google's online lane.
+- It does not witness the state on a device. The emulator answers `cmd package query-services` with "No services
+  found" for the recognition action, so it can only ever show `NotMeasured`; the transport branch needs the owner's
+  handset, which is why row B-39 stays open.
+- The break reached only the mapping line: the transport copy constant `RecogniserRouteTransportFa` appears twice in
+  the file (its declaration and this mapping), so no wording was edited and no Persian travelled through a write
+  channel in this pass.
