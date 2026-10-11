@@ -3,7 +3,7 @@
 منبعِ شمارش: `docs/ISSUES.md` (سطرهای باز)، بند‌های بازِ `PRD.md` / `SPEC.md` / `TASKS.md` / `TEST_PLAN.md`، و فهرستِ کارِ همان نشست. هیچ قدمی از روی حدس نوشته نشده؛ اگر چیزی روشن نبود، «نامعلوم» نوشته شده.
 
 ## open register rows with NO step, and why that is deliberate
-- **T-29** (docs/ISSUES.md:225) - retracted and KEPT as a methods record. Its own text says nothing is to be built, and the retraction witness was re-checked on disk: `docs/reports/raw/p3-13-scan-detail.xml` (21,021 bytes) holds both Google's English sentence and the «جزئیات فنی» line. A step would be invented work, so this row stays stepless on purpose.
+- **T-29** (docs/ISSUES.md:273) - retracted and KEPT as a methods record. Its own text says nothing is to be built, and the retraction witness was re-checked on disk: `docs/reports/raw/p3-13-scan-detail.xml` (21,021 bytes) holds both Google's English sentence and the «جزئیات فنی» line. A step would be invented work, so this row stays stepless on purpose.
 - **B-31** - the silent Drive-send. Its measured half is closed (b31-05, b31-07) and its remaining half lives in step 05, now named explicitly, so it is no longer an unowned open row.
 - Everything else open in docs/ISSUES.md maps to a numbered row above: B-11/B-12 to 11, B-32 to 04, B-33 to 03, C-2 to 13, C-4 to 14, T-18 to 12.
 
