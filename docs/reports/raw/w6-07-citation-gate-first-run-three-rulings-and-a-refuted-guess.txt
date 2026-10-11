@@ -168,3 +168,47 @@ Measured in one minute of work, twice:
 Current state after both fixes: 268 occurrences indexed, 19 adjudicated, 177 unadjudicated, exit 1 --
 `MISSING_FILE=0  OUT_OF_RANGE=1  EMPTY_LINE=17  NO_COMMON_IDENTIFIER=159  OK=72`. The single remaining
 out-of-range pointer is B-50's `HistoryMapper.kt` span, deliberately left red because nobody has re-read that row.
+
+
+ADDENDUM 5 -- THE REVIEWER OF REVISION 2 FOUND A CRITICAL HOLE, TWO MINOR ONES, AND TWO ERRORS IN THIS FILE
+
+Measured at HEAD by the controller after the review, to settle the disagreement rather than trust either party:
+
+  no --known : indexed 268 | MISSING_FILE=11  OUT_OF_RANGE=9  EMPTY_LINE=17  NO_COMMON=159  OK=72 | FAIL 196
+  with --known: indexed 268 | MISSING_FILE=0   OUT_OF_RANGE=1  EMPTY_LINE=17  NO_COMMON=159  OK=72 | KNOWN 19 | FAIL 177
+  report agreement: 268 occurrences vs 268 report data lines -> AGREE (printed by the tool itself)
+
+1. CRITICAL, and it is a hole in the very rule addendum 3 claimed was fixed. A range written with a non-ASCII dash --
+   `LoginScreen.kt` line 373 joined to 9999 by an en dash -- is indexed as a single-number pointer to 373, which is
+   OK, so the past-EOF end the row asserts is never judged. "Every endpoint judged" is therefore true only for the
+   ASCII hyphen and comma. The fix is to widen the separator class to U+2010..U+2014 and U+2212, and to flag any match
+   whose written text still carries digits after it. Recorded as task follow-up, not patched silently here.
+2. MAJOR, same family: a pointer written with a space after the colon is not indexed at all, so a past-EOF claim
+   simply disappears from the count. A gate that silently omits is worse than one that flags wrongly; the fix is to
+   count and print non-conforming pins.
+3. MAJOR: an adjudication key is (citation, row-id) only, so one line silences every occurrence sharing that id --
+   the B-16 line covers both docs/ISSUES.md row 97 and row 216. A future live claim in any row beginning with the same
+   id would be pre-waived. Fix: require the doc path in the key, or list which rows each adjudication silenced.
+4. THIS FILE WAS WRONG ABOUT ITS OWN FOLLOW-UP. Addendum 4 said "make the tool print unused adjudication lines" was
+   a future fix; the reviewer read the source and found it already ships, and the controller confirmed the message
+   exists in the summary path. What is actually missing is narrower and now stated correctly: the unused entries are
+   counted, not listed, and the count is suppressed under the quiet flag.
+5. THIS FILE UNDER-STATED A WEAKER THING THAN IT CLAIMED, AND THE TOOL'S OWN COMMENT ARGUES FOR THE WEAKNESS. The
+   source takes the leftmost id-shaped token ANYWHERE in the row and its docstring justifies that as "the row's id
+   rather than one it cites in passing". Measured counterexample: the recipe bullet in `docs/STEPS.md` has no id cell
+   at all, so its derived id was `w6-07` before my rewrite and `B-50` after it, purely because a different defect id
+   became the leftmost one in the prose. That re-keyed its adjudication with no change to the tool. So the fragility
+   in addendum 4 is worse than written and the justification is false for rows without an id cell.
+6. WEAK-CAMEL OVER-CLAIM: the docstring says a substring inside one camel hump is not evidence, but a row naming
+   `BooleanState` still reads OK on a line holding `granted: Boolean`. Tolerable only because the run prints the 15
+   camel-only OKs; the honest fix is to label each such OK `weak-camel` inline instead of in an aggregate note.
+7. DISAGREED, WITH EVIDENCE: the review suggested re-pinning the T-16 pointer into `HistoryMapper.kt` instead of
+   adjudicating it. There is nothing to re-pin to for the claim it carries: the concept it praised
+   (`InvoiceTotals` / `finalRial`) has zero occurrences anywhere in `app/src/main`, measured today, so the pointer is
+   about a deleted design, not a moved line. The clause in commit 9c33646 says that in the register's own words, and
+   the adjudication stays.
+
+The recipe bullet's two stale digits are corrected in this same commit: it claimed 197 raw and 10 out-of-range, which
+was the snapshot taken before the rewording the bullet itself describes. Addendum 3's phrase "same tree" is hereby
+retired for the same reason -- the tree moved under the report, which is precisely the failure mode this gate exists
+to catch, and the report was not immune to it.
