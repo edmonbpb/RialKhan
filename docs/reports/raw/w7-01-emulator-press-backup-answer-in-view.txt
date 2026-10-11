@@ -1,0 +1,87 @@
+Device press on emulator-5554: the backup answer is now in view without scrolling, and one trade-off is recorded
+
+2026-10-11, 16:00-16:05 local. Controller-run on `emulator-5554` (1080x1920, API 34, product SH-M24). The
+second adb entry, the UFI 4G modem, was not touched; a third entry `127.0.0.1:5555` exists and was not touched
+either. What was installed and why is stated in the report to the owner: the rebuilt DEBUG package
+`app/build/outputs/apk/debug/app-debug.apk` (71,556,790 B, packaged at 21:20) was installed with
+`adb install -r` over the existing `.rkdev` dev build -- `com.rialkhan.app.rkdev` versionName 2.1.0,
+lastUpdateTime moved from 2026-10-10 21:21:23 to 2026-10-11 21:24:00. The production package
+`com.rialkhan.app` was not replaced; the dev build carries the `.rkdev` suffix and installs beside it.
+
+WITNESS ONE -- register row B-38, backup-tab acceptance, the thing the JVM guard cannot do
+
+Procedure: open the app, tap the settings tab, tap the backup sub-tab, read the layout, press
+"ساخت فایل پشتیبان" (button bounds [628,1094][948,1155]) ONCE, wait four seconds, dump the hierarchy, and
+scroll NOTHING.
+
+Backup tab before the press, top-down by node top-y:
+   759 "پشتیبان‌گیری محلی"   (the local-backup card header)
+  1094 "ساخت فایل پشتیبان"   (build button)
+  1274 "بازیابی از آخرین فایل" (restore button)
+  1532 "حساب گوگل و Drive"   (the Drive card header, which used to sit above the banner)
+
+Backup tab after one press, no scroll:
+   759 / 1094 / 1274 unchanged
+  1520..1632 NEW node: "فایل پشتیبان محلی ساخته شد." followed by the file path
+  (the Drive card header is no longer in the 700-1800 window: the banner was inserted above it)
+
+Verdict: this is exactly the acceptance the row asks for -- one press, no scroll, the message on screen -- and
+the raw path is no longer the only sign, because it follows a Persian sentence that says the file was built.
+The banner sits at y 1520-1632 inside the content viewport, which ends at y 1798 where the bottom bar row
+begins. That closes the measurement half of the backup-tab claim; the wiring half was already pinned by
+`BackupResultNoticeIsInsideScrolledContentTest` earlier today.
+
+The insertion does cost something, and it is recorded rather than smoothed: the Drive card header moved from
+1532 to below the fold on this 1080-tall screen. The row's own remedy said to put the answer directly under the
+card whose button was pressed, and that is what happened, so a user who wants the Drive section now scrolls.
+That is the trade the register chose, not an accident.
+
+WITNESS TWO -- the scan tab, what it shows and what it cannot show here
+
+Scan tab hierarchy, top-down:
+   336 "اسکن رسید" (title)
+   451 "رسید را در کادر قرار دهید یا از گالری انتخاب کنید" (the hint)
+  1460 capture row: "عکس گرفتن از رسید" / "فلاش"
+  1586-1628 zoom row: "1.0", "زوم کمتر", "زوم بیشتر"
+  (nav bar at 1798; the gallery card and the idle hint sit below it and need a scroll on this screen)
+
+The top-of-column shape is what the fix intends: the answer block composes between the hint and the viewfinder,
+so a result would appear at roughly y 520-1400, squarely in view. What this device CANNOT prove is the result
+itself: `emulator-5554` advertises no camera at all, so no scan can be produced here, and the gallery card is
+below the fold on a 1080-tall screen, so the "از گالری" route cannot be reached by tapping what is visible.
+The scan-tab press therefore still waits for a handset with a camera -- which is the same phone pass that needs
+a signed package.
+
+One design consequence belongs here. Because the answer now composes BEFORE the viewfinder, a screen that is
+showing an answer pushes the camera frame, the capture row and the gallery card down by the answer's own
+height. In the idle state nothing is inserted, so the capture row is exactly where it was. The phone pass
+should look at the answer-present state on a real screen and confirm the capture row is still reachable, and
+`ScanResultNoticeIsAboveFoldTest`'s second case is the guard that keeps the IDLE hint from being hoisted for
+the same reason -- an off-fold answer traded for an off-fold button is not a fix.
+
+WITNESS THREE -- the speech route, and why the emulator proves nothing about it
+
+`cmd package query-services -a android.speech.RecognitionService` on this emulator answers
+"No services found", and no speech/TTS/Google package is installed at all. That is the honest-fallback case
+the new `recogniserRouteFor` maps to `NotMeasured`, whose sentence says the app cannot tell and the audio may
+go over the internet -- the same sentence the old constant produced. So this device cannot distinguish the new
+probe from the stub it replaced: measuring the branch that names an engine requires a handset that actually
+binds a recogniser, i.e. the owner's SM-A155F, whose own reading is
+`docs/reports/raw/t13-01-package-visibility.txt`. What the emulator does prove is that asking the platform
+never produces a fabricated answer when the platform has nothing to say.
+
+RAW ARTIFACTS
+
+Hierarchy dumps were kept OUTSIDE the repository, in the OS temp directory, as `w7_1.xml`, `w7_2.xml`,
+`w7_3.xml`, `w7_5.xml`, `w7_6.xml`, `s1.xml`. They contain the app's own on-screen Persian text and local file
+paths for the dev build only -- no account address, no token. Two Git-Bash traps hit during the pass and are
+recorded so the next one does not lose output: `/sdcard/...` arguments get rewritten to
+`/Files/Git/sdcard/...` unless `MSYS2_ARG_CONV_EXCL='*'` is exported, and `monkey` is not present in this
+image, so the app was started with `am start -n com.rialkhan.app.rkdev/com.rialkhan.app.MainActivity` after
+resolving it with `cmd package resolve-activity --brief`.
+
+WHAT THIS CHANGES IN THE REGISTER
+
+Row B-38 keeps its open mark. It now has: a device press for the backup tab (this file), a wiring guard for the
+backup tab, a placement fix plus a seven-case guard for the scan tab, and one remaining measurement -- a
+result banner seen on a real camera phone without scrolling, plus the capture-row reachability question above.
