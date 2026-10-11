@@ -1,0 +1,53 @@
+The scan answer on a live screen: above the viewfinder with no scroll, and what that costs
+
+2026-10-11, 22:12-22:14 local. Controller-run on `emulator-5554` (1080x1920, API 34) with the debug build
+installed at 21:24. This is the scan-tab half of register row B-38, measured after the reorder landed in
+commit 326d1f5. The modem entry on the adb bus was not touched; device scratch files were removed afterwards.
+
+HOW THE RESULT WAS PRODUCED WITHOUT A CAMERA
+
+This emulator advertises no camera, so the shutter cannot be used, but the gallery route needs none:
+scan tab -> scroll down -> "انتخاب تصویر رسید از گالری" (the card sat at y=1152 once scrolled, below the fold
+in the idle state) -> system photo picker -> first image (content-desc "Photo taken on Oct 9, 2026, 2:58:41 PM")
+-> picker returns -> vision call runs -> answer composed. Twenty-eight seconds after the pick, with the column
+scrolled back to the top, the hierarchy read:
+
+   336 "اسکن رسید"                                  (title)
+   451 "رسید را در کادر قرار دهید یا از گالری انتخاب کنید"  (hint)
+   692 "مبلغ اصلی رسید"                              (the answer, inside the first screen)
+   762 "موتور خوانش: بینایی ماشین گوگل"
+   874 "واحدِ گزارش‌شده: ریال"
+  1086 بلندخوانی مبلغ / کپی در کلیپ‌بورد / معادل سازی قطعی
+  1266 "۲۰۰٬۰۰۰"  1416 "تومان"  1558 "۲٬۰۰۰٬۰۰۰ ریال"  1563 "معادل رسمی ریال:"
+  1798 bottom bar (never part of the app)
+
+Verdict on the row's acceptance: the answer to one action is on screen with no scrolling, which is what B-38
+asked for on this tab. The figure also arrives grouped through the Persian funnel (۲۰۰٬۰۰۰ / ۲٬۰۰۰٬۰۰۰), which
+is row B-16's display rule holding on a live render rather than in a string test. Artifact:
+`docs/reports/raw/w7-02-scan-answer-above-the-viewfinder.png` (208,003 bytes).
+
+WHAT IT COSTS, MEASURED RATHER THAN PREDICTED
+
+In the idle state the capture row sat at y=739 and the gallery card at y=1261. With the answer composed,
+neither appears anywhere in the 0-1798 window: the answer block, its buttons and the unit conversion fill the
+screen and push the camera frame, the capture row and the gallery card below the fold. Before this reorder the
+same screen showed the camera and the gallery with the answer underneath them, so the trade is real and
+two-sided: the answer went from unreadable to readable, and the capture controls went from readable to
+reachable-by-scroll while an answer is up. Nothing was claimed about this before it was seen -- the register
+row asked for exactly this measurement, and it is now written down with its cost.
+
+To scan a second receipt the user scrolls, taps the answer's own "پاک کردن نتیجه و اسکن دوباره" button
+(`ScanScreen.kt:707`, label value at `:1362`), or leaves the tab; whether that is the right ergonomics call
+belongs to the owner, not to a controller deciding alone.
+
+WHAT IS STILL NOT MEASURED HERE
+
+The camera route itself: this device has no camera, so the shutter path and -- importantly -- the question of
+whether the live viewfinder jumps or rebinds when an answer appears, are untested. `ScanScreen.kt` still has no
+`key(` around the preview call, and the preview subtree now sits after a conditional group that appears and
+disappears. That risk is recorded in the row and is the reason step 35 stays open alongside the phone pass.
+
+One more thing this run does NOT settle: the picker was reached by scrolling. On a short screen the gallery card
+is below the fold in the idle state, so a user who never scrolls cannot pick a photo either. That is a separate
+reachability question from the banner, was not claimed as fixed here, and is not what the row's acceptance
+asked for -- but it is visible in these numbers and belongs in the same phone pass.
