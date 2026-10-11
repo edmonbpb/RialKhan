@@ -373,19 +373,6 @@ private fun GuestScopeNote() {
 internal fun guestScopeNoteFa(route: RecogniserRoute): String =
     GUEST_SCOPE_LEAD_FA + recogniserRouteFa(route) + GUEST_DRIVE_NEEDS_SESSION_FA
 
-/**
- * B-59 — the older boolean form, kept so the wording of a *measured* route stays pinnable while no
- * production path is allowed to claim one. `false` means "measured: the online engine answered", which
- * is what `docs/reports/raw/qa-48-device-second-pass.txt` recorded on the owner's handset — a report of
- * a reading, not a default the app may assume. Nothing on this screen calls it; the door goes through
- * [currentRecogniserRoute] instead.
- */
-internal fun guestScopeNoteFa(offlineSpeechPackageInstalled: Boolean): String =
-    guestScopeNoteFa(
-        if (offlineSpeechPackageInstalled) RecogniserRoute.OfflineModelPresent
-        else RecogniserRoute.OnlineEngineAnswered,
-    )
-
 private const val GUEST_SCOPE_LEAD_FA = "حالت مهمان هیچ بخشی را نمی‌بندد. "
 private const val GUEST_DRIVE_NEEDS_SESSION_FA =
     "بارگذاری در گوگل درایو تنها چیزی است که به نشست گوگل نیاز دارد؛ تا درِ گوگل " +

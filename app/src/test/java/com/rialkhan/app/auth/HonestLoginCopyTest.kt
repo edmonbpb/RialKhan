@@ -3,6 +3,7 @@ package com.rialkhan.app.auth
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.ui.screens.guestScopeNoteFa
 import com.rialkhan.app.ui.viewmodel.chatRowsToPersistFor
+import com.rialkhan.app.util.RecogniserRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -167,7 +168,9 @@ class HonestLoginCopyTest {
         // speech package, and the handset measured the system service answering with
         // "Failed to get language pack of required locale: error 12" and then going online. So the door
         // the person reads before the microphone may open must name the destination, not hint at it.
-        val note = guestScopeNoteFa(offlineSpeechPackageInstalled = false)
+        // B-39 drove this off the deleted boolean overload; `false` was exactly the route where the
+        // platform ruled out a local engine, so the claim is now pinned on that route directly.
+        val note = guestScopeNoteFa(RecogniserRoute.OnlineEngineAnswered)
 
         assertTrue("the door stopped saying where the audio goes: $note", note.contains(ONLINE_DESTINATION_TAG))
         assertTrue("the locale the recogniser was asked in vanished: $note", note.contains(LOCALE_TAG))
@@ -178,10 +181,10 @@ class HonestLoginCopyTest {
     fun theGuestDoorNoLongerPromisesThatNothingGoesToGoogle() {
         // "no data of any kind is sent to Google" - the words that were measured false, rebuilt here as
         // codepoints so the guard cannot pass by matching a mangled copy of the shape.
-        for (offlinePackage in listOf(false, true)) {
-            val note = guestScopeNoteFa(offlineSpeechPackageInstalled = offlinePackage)
+        for (route in listOf(RecogniserRoute.OnlineEngineAnswered, RecogniserRoute.OfflineModelPresent)) {
+            val note = guestScopeNoteFa(route)
             assertFalse(
-                "the blanket promise is back, on the branch where offlinePackage=$offlinePackage",
+                "the blanket promise is back, on the branch where route=$route",
                 note.contains(NO_DATA_TO_GOOGLE_CLAIM),
             )
         }
@@ -191,8 +194,8 @@ class HonestLoginCopyTest {
     fun theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt() {
         // Both branches say something about the voice lane; neither is the old blanket claim, and the
         // offline one may not repeat the online destination it is denying.
-        val online = guestScopeNoteFa(offlineSpeechPackageInstalled = false)
-        val offline = guestScopeNoteFa(offlineSpeechPackageInstalled = true)
+        val online = guestScopeNoteFa(RecogniserRoute.OnlineEngineAnswered)
+        val offline = guestScopeNoteFa(RecogniserRoute.OfflineModelPresent)
 
         assertNotEquals("the promise is one fixed sentence, so it cannot depend on the state", online, offline)
         assertFalse("the offline branch still sends the audio to Google's online engine: $offline", offline.contains(ONLINE_DESTINATION_TAG))
@@ -204,7 +207,7 @@ class HonestLoginCopyTest {
     fun theDoorStillSaysGuestModeClosesNothingAndNamesTheOneLimit() {
         // The true halves of the old promise survived the correction: everything opens, and only Drive
         // backup needs a Google session. Losing either would trade one dishonest line for another.
-        val note = guestScopeNoteFa(offlineSpeechPackageInstalled = false)
+        val note = guestScopeNoteFa(RecogniserRoute.OnlineEngineAnswered)
 
         assertTrue("the door no longer says guest mode opens everything: $note", note.contains(GUEST_OPENS_EVERYTHING))
         assertTrue("the local backup route is gone from the promise: $note", note.contains(LOCAL_BACKUP_BUTTON))

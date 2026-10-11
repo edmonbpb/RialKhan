@@ -1,0 +1,58 @@
+WHAT WAS BUILT
+
+The login door had two ways to build the same guest-mode sentence: one that takes the route the device
+reports (`guestScopeNoteFa(route: RecogniserRoute)`, LoginScreen.kt:373) and one that takes a bare
+`Boolean` meaning "an offline speech package is installed". Only the route version has a production caller
+(LoginScreen.kt:351, inside `GuestScopeNote`), so the Boolean version was a branch alive only for its own
+tests -- the very pattern row B-59 criticises. This removes it (LoginScreen.kt: 13 lines deleted, 0 added)
+and re-points the four cases that drove it (HonestLoginCopyTest.kt: 10 lines added, 7 deleted):
+
+  theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown   false -> RecogniserRoute.OnlineEngineAnswered
+  theGuestDoorNoLongerPromisesThatNothingGoesToGoogle                   loop over listOf(false, true) -> listOf(OnlineEngineAnswered, OfflineModelPresent)
+  theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt                 false/true -> OnlineEngineAnswered/OfflineModelPresent
+  theDoorStillSaysGuestModeClosesNothingAndNamesTheOneLimit             false -> RecogniserRoute.OnlineEngineAnswered
+
+`false` meant "no offline package", which after the B-39 rework is exactly the condition the platform
+answers with `OnlineEngineAnswered` (every candidate recogniser is one of the two measured Google packages
+AND the framework reports nothing answering locally), so the re-pointing keeps the same claim rather than
+moving it. The assertion counts did not change: HonestLoginCopyTest still holds 14 cases and
+MicRouteDisclosureHonestyTest still holds 14.
+
+WHY A GREEN BUILD AFTER THIS WOULD HAVE PROVED NOTHING
+
+Deleting a function that only tests call cannot fail a build, and re-pointing four cases onto the route
+that produces the same sentence cannot change their verdict -- unless the re-pointing quietly moved them
+off the thing they used to check. So the proof required is a deliberate break of the sentence itself, run
+against the re-pointed cases.
+
+THE BREAK (SpeechHelper.kt, one line, the online-destination tag only)
+
+  "(Google online speech recognition / fa-IR). "  ->  "(Google local speech recognition / fa-IR). "
+
+Expected: one red, the door case. Measured: two reds, and the second is a finding about my own prediction,
+not about the code. Both names below are copied out of the result XML, not inferred.
+
+  Task :app:testDebugUnitTest  (exit 1, BUILD FAILED in 12m 32s, 33 actionable tasks: 7 executed, 26 up-to-date)
+  com.rialkhan.app.auth.HonestLoginCopyTest        | tests 14 failures 1 errors 0 skipped 0
+      RED: theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown  (HonestLoginCopyTest.kt:175)
+  com.rialkhan.app.util.MicRouteDisclosureHonestyTest | tests 14 failures 1 errors 0 skipped 0
+      RED: everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine       (MicRouteDisclosureHonestyTest.kt:239)
+  28 tests completed, 2 failed
+
+So the door guard still bites after the re-pointing (the predicted red), and the route-disclosure class
+holds a second, independent guard over the same tag (the un-predicted red). Nothing here is a hollow
+witness: a break that reddens two classes for one changed string is a sign the claim is pinned in two
+places, which is the opposite of the failure mode this project has been chasing.
+
+RESTORE
+
+`restored byte-identical sha256 4cd3ca33069a` -- the pre-break bytes were hashed before the edit
+(sha256 4cd3ca33069aafe842140cad78dc362856324c992b9f5d304cd252ef35c3b78d, 32383 bytes) and the undo was
+asserted against that hash rather than eyeballed. Re-measured from disk after the run: the online tag
+occurs once, the broken form occurs zero times, sha256 4cd3ca33069a, 32383 bytes.
+
+WHAT THIS ROW STILL DOES NOT HAVE
+
+The online branch can still only be witnessed on the owner's handset: the emulator answers
+`cmd package query-services` with "No services found" for `RecognitionService`, so on it the only route the
+door can ever show is "not measured". The register row therefore stays open on its device half.
