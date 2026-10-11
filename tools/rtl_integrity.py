@@ -133,6 +133,27 @@ SKIP_DIRS = {".git", ".gradle", "build", ".kotlin", "node_modules", ".idea", "tm
 SUFFIXES = {".kt", ".kts", ".java", ".xml", ".md", ".json", ".txt", ".html"}
 
 
+def to_ascii(text):
+    """Replace every non-ASCII character with '?'.
+
+    The host console is cp1252 on this machine, and a finding whose snippet holds Persian used to
+    raise UnicodeEncodeError inside print: the run died AFTER reporting nothing and exited 1, which
+    reads like a red gate and is really no measurement at all. Measured 2026-10-11 by the reviewer
+    with the environment stripped. A checker must be able to report a defect in the only language
+    the defects are written in.
+    """
+    return "".join(ch if ord(ch) < 128 else "?" for ch in text)
+
+
+def named_ascii(text):
+    """Non-ASCII characters become <U+XXXX>, so a detail survives any console and stays diagnosable.
+
+    The fused-script detail quotes the offending PAIR ('O' + a Persian letter); '?' would hide
+    which letter was meant, and the codepoint is the thing a repair is written from.
+    """
+    return "".join(ch if ord(ch) < 128 else "<U+%04X>" % ord(ch) for ch in text)
+
+
 def scan(path):
     out = []
     try:
@@ -141,7 +162,7 @@ def scan(path):
         return out
     for num, line in enumerate(body.splitlines(), 1):
         for kind, detail in findings_in(line):
-            out.append((num, kind, detail, line.strip()[:90]))
+            out.append((num, kind, named_ascii(detail), to_ascii(line.strip()[:90])))
     return out
 
 
@@ -182,14 +203,16 @@ def selftest():
         if hits:
             failures.append("legal line flagged (%s): %s" % (hits[0][0], line[:40]))
     for detail in failures:
-        print("SELFTEST FAIL: %s" % detail)
+        print("SELFTEST FAIL: %s" % to_ascii(detail))
     print("--- selftest: %d failure(s)" % len(failures))
     return failures
 
 
 def main(argv):
     args = argv[1:]
-    if args == ["--selftest"]:
+    if "--selftest" in args:
+        # was `args == ["--selftest"]`, so `python tools/rtl_integrity.py docs --selftest` fell
+        # through to a whole-tree scan instead of the check the caller asked for.
         return 1 if selftest() else 0
     roots = [Path(a) for a in args if not a.startswith("-")] or [Path(".")]
     missing = [str(p) for p in roots if not p.exists()]

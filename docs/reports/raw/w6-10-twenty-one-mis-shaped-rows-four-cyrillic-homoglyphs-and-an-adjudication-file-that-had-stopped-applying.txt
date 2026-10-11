@@ -141,3 +141,56 @@ step-number id (revision 4) had not been started.
 7. RE-MEASURED AFTER THIS FILE'S OWN RE-STAMP
 
 Every figure in sections 1 to 4 was measured on the tree BEFORE the recipe bullet in section 6 was re-stamped. Re-running the gate after that edit moved three of them, because the bullet is itself a document the gate reads: 297 indexed occurrences became 296, 204 unadjudicated became 203, and BAD_LINE went 1 -> 0 (the finding was this file's own `tools/rtl_integrity.py: 0 findings` colon form, which the re-stamp wrote as an arrow instead). nonconforming pin went 1 -> 0 and no id cell 40 -> 39 for the same reason. Final measured state, from the run after the re-stamp: MISSING_FILE=1, BAD_LINE=0, OUT_OF_RANGE=7, EMPTY_LINE=31, NO_COMMON_IDENTIFIER=164, TABLE_SHAPE=0, KNOWN=12, OK=81, FAIL 203 unadjudicated + 0 mis-shaped rows, and the Persian gate prints `0 finding(s) in 2 file(s)` with exit 0 over docs/ISSUES.md and docs/STEPS.md. A number quoted in a document the gate reads is a number that can rot from your own last edit, which is the whole reason this file exists.
+
+--------------------------------------------------------------------------------
+8. THE READ-ONLY REVIEW, AND WHAT IT FOUND IN THE CONTROLLER'S OWN REPAIRS
+
+The reviewer (read-only, no Gradle) attacked commit `bc9eed6`. Two of its findings were
+BLOCKERs against the repairs this file describes in sections 1 and 2, and both were confirmed
+against disk before anything was changed -- an agent's report is intent, not evidence:
+
+ (a) row B-21 asserted that the search rule "now" lives at `MainViewModel.kt:1223-1229`.
+     Measured: line 1223 declares `fun onVisionImage(bitmap: Bitmap, ...)` and line 1210
+     declares `fun onOcrResult(...)`. `historyRowMatches` is declared at :1475, called at :204
+     and at :1482, and its per-part helper at :1512. So the re-pin attempt written in an earlier
+     session landed on another wrong number, and the sentence praising the reviewer for catching
+     the first one had become the bigger falsehood. Fixed by a dated amendment naming the four
+     measured lines, and by saying out loud that the numbers in this row are evidence of its own
+     day, not today's address of the rule -- the rule it describes is not even the rule that
+     stands now, because B-35 later replaced the substring test with equality (:1516) and the
+     parts with `asked.all` (:1482).
+ (b) the `|`-in-a-code-span repair in section 1 (B-21: `|| words.all` rewritten as
+     `or words.all`) destroyed the only copy of the operator the falsification turned over.
+     Neither cited range contains `||`, so the row could no longer be checked against anything.
+     Restored as `\|\| words.all`: the gate's own cell splitter (`table_cells`, which splits on
+     unescaped pipes) reads the row as five cells, measured after the edit -- TABLE_SHAPE is
+     still 0 and the row is indexed normally.
+ (c) MAJOR: `tools/rtl_integrity.py` could not print a finding on this host's default console.
+     A repo-wide run died inside print with `UnicodeEncodeError` on U+0647 AFTER reporting
+     nothing, and exited 1 -- the shape of a red gate, with no measurement behind it. This is a
+     code fix, not a document edit: snippets are now ASCII ('?' each) and the detail keeps the
+     codepoint it names (`'O<U+0647>'`), so the same finding survives any console and stays
+     diagnosable. Falsified on a real finding in `.agents/teamwork/ORIGINAL_REQUEST.md`, run
+     with `PYTHONIOENCODING` unset: the committed copy crashed with a traceback, the fixed copy
+     printed the finding and exited 1. The selftest's own failure lines were ASCII-fied for the
+     same reason. `--selftest` is also recognised when it is not the only argument.
+ (d) MAJOR: the em-dash padding this file's section 1 wrote into 32 rows of `docs/STEPS.md`
+     contradicted the header it had just created. In that file a bare dash already means "none",
+     and the new column's label says a BLANK cell means "the witness is in the row's own text",
+     yet 0 rows were blank and 17 of the 32 padded rows do name a report file in their own
+     prose (`docs/reports/raw/b31-06-*`, `b35-01-*`). The padding is now blank, which is what the
+     header promises, and no claim moved.
+
+Verified as claimed (the reviewer's own measurements, reproduced here): TABLE_SHAPE 21 before
+and 0 after; shape findings excluded from the report and from the unadjudicated count; the
++/-200 window never widened (the whole-row value is computed after classification and only
+annotates the report); per-range Cyrillic probes present; both tool sources pure ASCII; the
+MISSING-path refusal returns 1 AFTER the findings print, so it cannot mask a finding; and a
+`--known` key matched only the document and row-id it names, tested on a synthetic copy outside
+the repo with `--root`.
+
+MINOR, and this file's own number is now wrong: the repo-wide count quoted in section 3 as
+"6 findings in 641 files" is 642 files, because `docs/reports/raw/w6-10-...txt` -- this file --
+is itself scanned (`.txt` is in SUFFIXES). Restated rather than corrected silently: 6 findings
+in 642 files on the tree that contains this sentence.
+

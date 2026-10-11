@@ -6,6 +6,12 @@
 # refused: an id scraped out of prose is not the row's identity, and a waiver that cannot
 # name the row it excuses is the thing this file must never become.
 # Every reason here names the commit that carries the ruling, so silence in this file is always traceable.
+# SCOPE OF A KEY, stated because a reader must not guess: a line excuses every occurrence of
+# that citation in every row of that document that carries that row-id. One line silenced two
+# rows in the reviewer's synthetic repo precisely because two rows shared an id there. In this
+# register ids are unique per table, so today each key matches one row; if a future edit gives
+# two rows the same id, the key excuses both, and that is the reason the reason field has to
+# name a commit rather than an intention.
 #
 # Ruled 2026-10-11 by the controller. Two classes are admitted here and nothing else:
 #   (a) the component was deliberately deleted, and the row itself gained a dated clause saying it closed by
