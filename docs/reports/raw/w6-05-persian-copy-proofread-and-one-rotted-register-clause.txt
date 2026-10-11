@@ -1,0 +1,90 @@
+WHAT WAS READ, AND WHY NO GATE WOULD HAVE FOUND THIS
+
+Two classes of Persian damage are invisible to the committed text gate (`tools/rtl_integrity.py`), and both
+were measured here rather than assumed:
+
+1. A letter DROPPED or SUBSTITUTED inside the same script family. The gate's four rules are foreign-script
+   runs, Indian digits, Latin glued to Persian, and double spaces between Persian letters -- plus the
+   mixed-letter-form rule added on 2026-10-11. A word that stays inside U+0600-U+06FF trips none of them, so
+   `0 finding(s)` says nothing about spelling. This is the gap the persian-text skill warns about; the only
+   detector is reading the text with a reader that knows the language.
+
+2. A citation that points at a line which exists but does not hold what the row claims. That is the subject of
+   the next section and is why a new gate is being built.
+
+USER-VISIBLE COPY: 107 SENTENCES READ, ZERO DEFECTS
+
+Extracted every double-quoted literal holding at least 12 Persian characters from the eight production files
+touched by the last eight commits (`GoogleSignInLauncher.kt`, `FloatingFinancialIsland.kt`,
+`VoiceCustomizationSheet.kt`, `VoiceWaveform.kt`, `LoginScreen.kt`, `ManualInputScreen.kt`, `ScanScreen.kt`,
+`SpeechHelper.kt`), de-duplicated, and read all of them on screen: 107 distinct sentences, 0 with a dropped
+letter, 0 with an Arabic letter form inside a Persian word, 0 with an English word pasted into the middle of
+Persian prose. The two English parentheticals that do appear in `SpeechHelper.kt` are deliberate technical copy
+carried beside the Persian (`(offline speech package / fa-IR)` at :344 and the online destination tag at :352),
+and the mixed form is what the gate's allow-list exists for.
+
+So the write channel that produced today's deliveries is not corrupting user-facing text. The damage below is
+older than that, and it is in the register, not in the app.
+
+THE REGISTER DOES CARRY ONE ROTTED CLAUSE, AND IT IS MEASURED
+
+Scanning the docs for four bad shapes taken from a sentence that was read on screen 2026-10-11:
+
+  nooyeste-shape (U+0646 U+0648 U+06CC U+0633 U+062A U+0647)  -> 1 occurrence
+  noaste-shape   (U+0646 U+0648 U+0633 U+062A U+0647)         -> 1 occurrence
+  mande-shape    (U+0645 U+0646 U+062F U+0647)                -> 1 occurrence
+  shokasti-shape (U+0634 U+06A9 U+0633 U+062A U+06CC)         -> 1 occurrence
+
+All four sit inside ONE clause: the last sentence of the FIX column of row B-47 in `docs/ISSUES.md`, which as
+it stands on disk reads (quoted exactly, damage included):
+
+  — **... 2026-10-10:** ... ...`, ... : `CameraActiveBindingTest`; ...
+
+The controls prove the shapes are not the words themselves: the correct forms appear 75 times (neveshte),
+53 times (mande), 296 times (shode) and 63 times (shekast) across the same five scanned docs files, so the four
+hits above are not the common case. One needle was wrong on first writing and is recorded as wrong rather than
+quietly dropped: a shape I had labelled "bad shahed" is in fact the correct spelling of "witness"
+(U+0634 U+0627 U+0647 U+062F), which is why the same scan reported 135 hits for it. It was a false alarm by the
+scanner, not a defect in the text, and it is left in this report because an uncorrected count is how a green
+light with a bug inside it gets built.
+
+The damaged sentence is NOT pasted into this file, because the same write channel that can drop a letter is the
+one that would be quoting it, and a corrupted quote of a corruption is worthless evidence. Read it from disk
+instead, which is reproducible:
+
+  python -c "import io; r=[l for l in io.open('docs/ISSUES.md',encoding='utf-8').read().split(chr(10)) if l.startswith('| B-47 ')][0]; print(r.split(chr(124))[4][-330:])"
+
+and the four shapes can be re-counted at any time with the codepoints listed above. That is the whole point of
+the persian-text skill's rule: the needle that must be compared is stated as codepoints, the prose that must be
+read is read off the disk.
+
+WHAT IS KNOWN ABOUT HOW IT GOT THERE
+
+`git log` for the B-47 row was not consulted for a culprit in this pass, so no author is blamed here. The
+clause itself dates 2026-10-10, the same session that ran with subagent tools dead and the owner's authorisation
+to work inline (the witness `docs/reports/raw/b47-01-camera-binding-guard-and-break.txt` says so in its own
+second paragraph). That is a channel this project has already measured corrupting Persian, which is consistent
+with the shapes found -- consistent, not proven, and written that way deliberately.
+
+THE FACTS THE ROTTED CLAUSE WAS TRYING TO SAY (re-derived from disk, not from the damaged sentence)
+
+- `CameraActiveBindingTest` exists at `app/src/test/java/com/rialkhan/app/CameraActiveBindingTest.kt` with five
+  cases: theScreenDoesNotPinTheCameraOn, theCameraFlagIsDerivedFromTheScreensRealState,
+  thePreviewIsMountedWithThatDerivedFlag, thePreviewUnbindsWhenTheFlagGoesFalse,
+  theTorchIsPutOutWhenThePreviewLeaves.
+- Its witness `docs/reports/raw/b47-01-camera-binding-guard-and-break.txt` records the deliberate break:
+  replacing `active = cameraActive,` with `active = true,` reddened exactly two of those five and left three
+  green, and the file itself says the row stayed open because two of its four closing conditions are device
+  facts a wiring test cannot see.
+- The production side is real today: `ScanScreen.kt:279` derives `cameraActive` from
+  `!isVisionScanning && !isPreparingImage && !isListingLocalNumbers && visionResult == null && ...` and mounts
+  the preview with it at `ScanScreen.kt:421`; `ReceiptCameraPreview.kt` puts the torch out and unbinds both when
+  the flag goes false (:162-167) and in `onDispose` (:247-251).
+
+WHAT IS STILL NOT COVERED BY ANY GATE
+
+Nothing in the repo checks Persian spelling, and nothing checks a `file:line` citation. The first needs a
+reader (this pass, and any future one); the second is being turned into `tools/doc_citation_audit.py`, which is
+why the stale pins in row B-47 (`ScanScreen.kt:307`, `ReceiptCameraPreview.kt:101`, `:130`, `:133-135`) are
+listed here and left un-repaired until that gate reports its own measured list -- repairing them by hand first
+would have made the gate's first run disagree with the evidence it is being shipped with.
