@@ -88,3 +88,43 @@ reader (this pass, and any future one); the second is being turned into `tools/d
 why the stale pins in row B-47 (`ScanScreen.kt:307`, `ReceiptCameraPreview.kt:101`, `:130`, `:133-135`) are
 listed here and left un-repaired until that gate reports its own measured list -- repairing them by hand first
 would have made the gate's first run disagree with the evidence it is being shipped with.
+
+ADDENDUM 1 -- THE CULPRIT COMMIT IS NOW MEASURED, NOT INFERRED
+
+The paragraph above said "consistent with the inline-work channel, not proven, and written that way
+deliberately". Walking every revision of the file makes it a measurement: `git rev-list --reverse HEAD --
+docs/ISSUES.md` yields 149 revisions, and for each of the four shapes the FIRST revision carrying it is
+`8e3485d` (2026-10-10, "the unsigned package cannot be installed, which closes the blocker chain for every
+device row"). 25 of the 149 revisions carry the shapes, so 24 revisions after the introducer left them standing
+through to HEAD, including four commits made today. The damage is confined to line 125 of this file (row B-47)
+and appears nowhere else in the docs -- that was re-measured per file, not by a single sweep.
+
+REPAIR APPLIED (2026-10-11, same session as this report)
+
+The rotted closing clause of B-47's FIX cell was replaced by a script that builds the whole document in memory
+and asserts before writing: each damaged shape occurs exactly once before and zero times after, the pipe count
+of the row does not move, the newline count of the file does not move, every other line is byte-identical, and
+the replacement payload does not reintroduce any shape. The replacement text was rebuilt from
+`b47-01-camera-binding-guard-and-break.txt`, not from the damaged sentence, so the repair cannot inherit the
+corruption it is fixing. Cross-check after the write: the correct form of "written" went 75 -> 76 occurrences
+across the same docs corpus, which is what a repair should do, and `tools/witness_audit.py` still resolves
+every closed row (raw-report paths named went 89 -> 90, because the repaired clause now cites this file too).
+
+ADDENDUM 2 -- A METHOD THAT FAILED, WITHDRAWN RATHER THAN REPORTED AS CLEAN
+
+A hapax-legomena scan was tried as a way to find more damaged words automatically: take the Persian words a
+suspect commit introduced and flag any that occur exactly once in the whole docs corpus, on the theory that a
+correct word recurs while a corrupted one does not. The run reported "0 hapax" and an 11-word control group at
+frequency 2 -- and the frequency-2 group contained BOTH legitimate words and all of the damaged ones.
+
+That result is not evidence of cleanliness; it is a bug in the script. Its file list was
+`glob("docs/*.md") + glob("docs/**/*.md")`, and the recursive pattern already includes the non-recursive one, so
+every top-level document was counted twice and every frequency was doubled -- which is exactly why nothing could
+come out as a hapax and why the damaged words looked like the "twice" control group. The method is withdrawn as
+written. What it would have taken to be a real detector is a deduplicated corpus and a frequency floor derived
+from the corrected counts, and until someone builds and validates that, the only working detector for this class
+of defect remains a reader who knows the language -- which is the conclusion this report was already making.
+
+A second false alarm from the same pass is kept on the record: the needle `U+0634 U+0627 U+0647 U+062F` was
+labelled a damaged form of "witness" but is the correct spelling, and a wider shape built on it also matched the
+legitimate word "witness-bearing" (`شاهددارِ`, line 216). Both are recorded as scanner errors, not as defects.
