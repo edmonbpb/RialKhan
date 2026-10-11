@@ -322,83 +322,23 @@ fun ScanScreen(
 
                 Spacer(modifier = Modifier.height(Space.XL))
 
-                ReceiptCameraPreview(
-                    // B-47 — this used to be the constant `true`, which held the sensor open for the
-                    // whole life of the tab, including while the result card was up. The answer now
-                    // comes from the state the screen already keeps, so binding follows the viewfinder.
-                    active = cameraActive,
-                    // Read here rather than inside the preview, so binding the sensor follows the same
-                    // answer the button below is acting on.
-                    granted = cameraGranted,
-                    torchOn = torchOn,
-                    onTorchChanged = { torchOn = it },
-                    // The helper hands over an upright frame, so the residual rotation is zero and
-                    // both the model and the local engine see the same picture the user saw.
-                    onCaptured = { bitmap -> readFrame(bitmap, rotationDegrees = 0) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // B-55 — this used to be pinned at a flat 300 of height. The component is the
-                        // picture *plus* a control block of three 48dp rows with 8dp between them, so
-                        // that pin left the viewfinder about 132dp and the framing guide stuck out of
-                        // it. The figure now comes from the same arithmetic the rows use: a 250dp
-                        // viewfinder floor, the block, and the gap between the two = 418dp.
-                        .height(receiptCameraFrameHeightDp().dp),
-                )
-
-                Spacer(modifier = Modifier.height(Space.Large))
-
-                if (cameraAction != CameraPermissionAction.None) {
-                    CameraPermissionGate(
-                        action = cameraAction,
-                        onRequest = {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        },
-                        onOpenSettings = { openCameraAppSettings() },
-                    )
-                    Spacer(modifier = Modifier.height(Space.Large))
-                }
-
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MinTouchTarget)
-                        .clickable { galleryLauncher.launch("image/*") },
-                    backgroundColor = palette.glassBackground,
-                    borderColor = palette.glassBorder,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Space.Large, vertical = Space.Medium),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
-                            contentDescription = "انتخاب از گالری",
-                            tint = palette.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Space.Medium))
-                        Text(
-                            text = "انتخاب تصویر رسید از گالری",
-                            fontSize = fs(15),
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary,
-                        )
-                    }
-                }
-
+                // B-38 - the answer a press produces is composed BEFORE the viewfinder, not under
+                // it. The column used to open with the title, a 418dp camera frame and the gallery
+                // card, so on the short screen this row measured, every result banner landed below
+                // the fold and one press changed nothing the user could see. The scroll-anchor pair
+                // in ScrollAnchor.kt cannot answer for this screen: anchoredScrollOffset()
+                // deliberately leaves the offset alone while the user is at the top, and a shutter
+                // press always happens at the top. So the banners move instead of the scroll, which
+                // is what the register asks for: one press, no scroll, the message is visible.
+                // The busy strips travel with the outcome, so the press answers while it is still
+                // reading rather than only once the reading is off the fold.
                 if (isVisionScanning) BusyStrip(BusyVisionReadingFa)
                 if (isPreparingImage) BusyStrip(BusyPreparingImageFa)
                 if (isListingLocalNumbers) BusyStrip(BusyLocalNumbersFa)
 
                 Spacer(modifier = Modifier.height(Space.X2L))
 
-                val result = visionResult
-                if (result == null) {
-                    IdleScanCard()
-                } else {
+                visionResult?.let { result ->
                     VisionOutcome(
                         result = result,
                         reading = reading,
@@ -473,6 +413,81 @@ fun ScanScreen(
                         )
                     }
                 }
+
+                ReceiptCameraPreview(
+                    // B-47 — this used to be the constant `true`, which held the sensor open for the
+                    // whole life of the tab, including while the result card was up. The answer now
+                    // comes from the state the screen already keeps, so binding follows the viewfinder.
+                    active = cameraActive,
+                    // Read here rather than inside the preview, so binding the sensor follows the same
+                    // answer the button below is acting on.
+                    granted = cameraGranted,
+                    torchOn = torchOn,
+                    onTorchChanged = { torchOn = it },
+                    // The helper hands over an upright frame, so the residual rotation is zero and
+                    // both the model and the local engine see the same picture the user saw.
+                    onCaptured = { bitmap -> readFrame(bitmap, rotationDegrees = 0) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // B-55 — this used to be pinned at a flat 300 of height. The component is the
+                        // picture *plus* a control block of three 48dp rows with 8dp between them, so
+                        // that pin left the viewfinder about 132dp and the framing guide stuck out of
+                        // it. The figure now comes from the same arithmetic the rows use: a 250dp
+                        // viewfinder floor, the block, and the gap between the two = 418dp.
+                        .height(receiptCameraFrameHeightDp().dp),
+                )
+
+                Spacer(modifier = Modifier.height(Space.Large))
+
+                if (cameraAction != CameraPermissionAction.None) {
+                    CameraPermissionGate(
+                        action = cameraAction,
+                        onRequest = {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        onOpenSettings = { openCameraAppSettings() },
+                    )
+                    Spacer(modifier = Modifier.height(Space.Large))
+                }
+
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTarget)
+                        .clickable { galleryLauncher.launch("image/*") },
+                    backgroundColor = palette.glassBackground,
+                    borderColor = palette.glassBorder,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Space.Large, vertical = Space.Medium),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = "انتخاب از گالری",
+                            tint = palette.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(Space.Medium))
+                        Text(
+                            text = "انتخاب تصویر رسید از گالری",
+                            fontSize = fs(15),
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(Space.X2L))
+
+                // B-38 - the idle hint stays below the viewfinder on purpose: it is not the answer
+                // to a press, and hoisting it would push the 418dp frame - and the capture row
+                // inside it - down by the hint's own height on exactly the screens this row says
+                // are already too short.
+                if (visionResult == null) IdleScanCard()
             }
 
             SnackbarHost(

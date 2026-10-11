@@ -1,0 +1,97 @@
+The scan tab's answer moved above the viewfinder, and the first break that "proved" it proved nothing
+
+2026-10-11. Controller-run, code written by one expert-engineer agent in its own worktree (it died at its turn
+ceiling, so the whole delivery was read and judged from disk before anything was merged). Closes the scan-tab
+half of register row B-38.
+
+WHAT THE DEFECT WAS
+
+B-38 was measured on two tabs. The backup-tab half was fixed and guarded earlier today
+(`docs/reports/raw/w6-02-two-desk-guards-and-two-breaks-that-landed.txt`). The scan-tab half was measured on
+2026-10-09 at 1080x1920 on an emulator (`docs/reports/raw/ldp-03-outcome-before-scroll.png` against
+`ldp-04-outcome-after-scroll.png`): every scan result banner and both buttons after it were built below the
+navigation bar, and the screen did not change visibly until the user scrolled. Re-measured today before the
+change: `ScanScreen.kt` had exactly one `.verticalScroll(rememberScrollState())` (line 291), no scroll-to or
+anchor call anywhere in the file, and the outcome banners at :610-614 and :638, behind a title, a 418dp camera
+frame and the gallery card.
+
+WHAT WAS CHOSEN, AND WHY NOT THE SCROLL
+
+The repo already owns a scroll-anchor pair (`scrollAnchorShift` / `anchoredScrollOffset` in
+`ui/screens/ScrollAnchor.kt`, driven by `ManualInputScreen.kt`). It was deliberately NOT used here:
+`anchoredScrollOffset` refuses to move while the offset is zero -- that refusal is documented as the point of
+the rule -- and a shutter press always happens at the top of the column. Moving the user was impossible, so the
+answer was moved instead. The result block (`visionResult?.let { VisionOutcome(...) }`) and the three
+"is reading" strips now compose BEFORE the viewfinder: outcome at :341, `ReceiptCameraPreview(` at :417,
+idle hint still below the frame at :490. The camera call stayed at the column's top level, outside the `let`,
+verified by reading the structure rather than trusting the diff summary.
+
+A PRODUCTION FUNCTION WAS REFUSED
+
+The agent also added `noticeIsAboveFold(blocksAboveDp, noticeHeightDp, viewportHeightDp)` to ScrollAnchor.kt --
+correct arithmetic, but nothing in production called it, because the placement fix makes the question moot.
+An uncalled production function is the pattern this register has had to take back twice already (the measured
+branch nothing reaches, row B-59; the unmounted panel that cost a whole row, B-60), so the rule was moved into
+the test file as a private helper and `ScrollAnchor.kt` was left untouched. Verified:
+`grep noticeIsAboveFold app/src/main` returns zero.
+
+THE FIRST BREAK WAS WRONG AND THE GUARD STAYED GREEN -- the real finding of this pass
+
+First attempt: brace-count the block out of the column and reinsert it near the bottom. Gradle ran, exit 0,
+BUILD SUCCESSFUL, 7 tests / 0 failures. The honest reading of that is not "the fix is safe" but "the break
+missed", and it had: the brace walk started at the busy-strip line and did not stop at the outcome's closing
+paren, so the block it cut (lines 335-438) included the camera call itself. Moving the answer and the camera
+together preserved exactly the relation the guard measures, so nothing could go red. A green suite over a
+no-op break is the worst possible artifact: it looks like proof.
+
+Second attempt, fixed by construction: block bounded by explicit anchors (busy strip through the line before
+`ReceiptCameraPreview(`), reinserted before the idle card, and -- the part that matters -- the produced text
+mirrored through the guard's own line arithmetic BEFORE any write, asserting `index(outcome) > index(camera)`.
+The mirror printed `scroll=290 outcome=413 camera=334 idle=489`, so the flip was real before Gradle was
+bothered for eight minutes. Result: exit 1, and exactly two cases reddened, each naming the defect:
+
+  theAnswerIsComposedBeforeTheViewfinderInsideTheScrolledColumn
+      "B-38 is back: the outcome opens at line 414, after the 418dp camera frame at line 335, so on a short
+       screen the title, the frame and the gallery card fill the first screen and the banner lands below them"
+  theStripThatSaysTheScreenIsReadingTravelsWithTheAnswer
+      "the reading strip went back below the camera frame (strip line 408, frame line 335)"
+
+The other five cases of the class stayed green, which is the disjointness the register asks for: one break,
+the named cases it should reach, nothing collateral.
+
+Afterwards the file was restored by hash, not by eye: sha256 0a72ce5da358 / 64,518 bytes matched the value
+recorded before the break, and the following forced full run reported `:app:compileDebugKotlin FROM-CACHE`,
+which is only possible if those bytes are identical to the state the cache was keyed on.
+
+FALL-OUT CHECK, BECAUSE THE REORDER MOVED 82 LINES
+
+Five other test classes read `ScanScreen.kt` by text (CameraRangeTest, CameraActiveBindingTest,
+CameraWindowAndSupportFlagsTest, PersianGroupingSeparatorTest, ReceiptVisionScannerTest). The whole lane was
+re-run forced, not cached: `:app:testDebugUnitTest` executed, 65 suites, 801 tests, 0 failures, 0 errors,
+0 skipped, counted from the result XML. Nothing in the reorder reached those guards' needles.
+
+THREE DEAD LINE PINS WERE FOUND ON THE WAY, ALL STALE BEFORE TODAY
+
+`PersianGroupingSeparatorTest` cited `ScanScreen.kt:949` for the chip expression, `:584` for the refusal banner
+and `:338` for the `"image/*"` wildcard. Measured at HEAD the real sites were :976, :1149 and :365 -- so all
+three were already wrong before this change, by 27, 565 and 27 lines. The reorder moved them to :991, :1164 and :457. The three 949 sites and
+the two others were re-pinned to the measured lines, including the one inside closed row B-22 of the register,
+and the move is recorded in that row's own text. No gate reddens a stale case name or line pin -- the closure
+gate matches test CLASS names only -- which is exactly why this had to be written down rather than assumed
+looked-after.
+
+ONE COMMENT THAT CLAIMED A PROTECTION ITS FILE DID NOT HAVE
+
+`LocalBackupBannerStaysWithItsCardTest` opens by saying its Persian needles are codepoint escapes and that the
+file is therefore pure ASCII, so no editor could corrupt it. It is not pure ASCII: it holds the needles as raw
+Persian text, which is why the count above U+007F even moves with the sentence that describes it. The header now
+says what is true -- needles are sliced from the production file, never retyped, and an edit here still has to
+be read back from disk and gated.
+
+WHAT THIS DOES NOT PROVE
+
+The guard reads placement out of source; it cannot show pixels. The row stays open on the one thing only a
+screen can settle: pressing scan on a 1080x1920 device and seeing the message without scrolling. That needs a
+package on a handset, which needs the release signing password loaded -- the owner's call, not mine.
+The 418dp figure and the Space.* values the fold arithmetic consumes are read from `Dimens.kt` and
+`receiptCameraFrameHeightDp()`, never typed, so a token change moves the verdict instead of rotting it.

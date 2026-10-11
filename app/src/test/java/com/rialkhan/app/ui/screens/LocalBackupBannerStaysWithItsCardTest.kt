@@ -15,8 +15,10 @@ import org.junit.Test
  * phone the press that produced it was already off-screen when the answer arrived. A device press
  * still decides whether the banner is now genuinely in view; this guard only stops it drifting back.
  *
- * Persian needles are codepoint escapes, taken programmatically from the production strings they match,
- * so this file is pure ASCII and `Write`/`Edit` cannot corrupt either the needle or the target.
+ * Persian needles are string literals sliced out of the production file they match, never retyped from
+ * memory. This file is NOT pure ASCII: measured 2026-10-11 it carries them as raw text, and the count above U+007F
+ * moves with this comment, so an edit here still has to be read back from disk and put through
+ * tools/rtl_integrity.py — the sentence this one replaces promised a protection the file never had.
  */
 class LocalBackupBannerStaysWithItsCardTest {
 
