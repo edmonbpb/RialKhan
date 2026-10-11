@@ -1,0 +1,27 @@
+# Adjudication file for tools/doc_citation_audit.py (--known).
+# Format: <citation-as-written> <row-id> <reason>. Matching is on (citation, row-id), case-folded; the reason is
+# free text and is printed next to the finding, so an adjudicated citation never disappears -- it only stops the red.
+# Every reason here names the commit that carries the ruling, so silence in this file is always traceable.
+#
+# Ruled 2026-10-11 by the controller. Two classes are admitted here and nothing else:
+#   (a) the component was deliberately deleted, and the row itself gained a dated clause saying it closed by
+#       removal (commits 9c33646 / b1d9d22) -- the pointer stays because the register never rewrites history;
+#   (b) the number survives only as a quotation inside a clause that declares it rotted, including inside the
+#       verification recipe (that one is RULING 2 of w6-07: adjudicate, do not reword the recipe).
+# Everything else -- the 17 EMPTY_LINE, the 159 name-mismatch, the B-50 span that really is out of range and has
+# not been re-read -- stays unadjudicated on purpose. Lowering the rule is not a fix.
+
+AdvancedInvoiceCard.kt:541 B-16 component deleted deliberately by 3f4d0b3; row B-16 gained a dated clause in 9c33646 stating it closed by removal, and 16 display calls through one body (UiKit.kt:199) were re-measured in the same clause
+AdvancedInvoiceCard.kt:546 B-19 component deleted by 3f4d0b3; ruled in 9c33646 -- the three-name display rule still exists (UiKit.kt:199, MainViewModel.kt:1449, the engine), only this call site is gone
+AdvancedInvoiceCard.kt:113 T-8 component deleted by 3f4d0b3; percentInRange has zero occurrences in app/src/main today, so the guard loop the row criticised exists nowhere; row says closed-by-removal in 9c33646
+InvoiceMath.kt:81 T-8 file deleted by 3f4d0b3; same ruling recorded in 9c33646
+AdvancedInvoiceCard.kt:100 T-10 the always-on VAT switch left the tree with the card (3f4d0b3); the word survives only as a receipt-line term in two domain files; row says closed-by-removal in 9c33646
+AdvancedInvoiceCard.kt:427-455 T-16 component deleted by 3f4d0b3; InvoiceTotals and finalRial have zero occurrences in app/src/main today; ruled in 9c33646
+HistoryMapper.kt:81-105 T-16 file shrank below that range; the clause in 9c33646 states what the mapper does today (rows built through PersianNumberUtil.convertRialToToman) and where historyNoteOrNull moved to (MainViewModel.kt:1327)
+VoiceWaveform.kt:95 B-59 quotation only: the step-ledger clause written in b1d9d22 names this number to declare it out of range (the file has 73 lines), and re-points the claim at VoiceCustomizationSheet.kt:152
+VoiceWaveform.kt:96 B-60 quotation only: named as out of range by the clause in b1d9d22, because LiveVoicePanel has no declaration anywhere in app/src/main today (single match is a KDoc at SpeechHelper.kt:530)
+# RETIRED 2026-10-11: this file used to carry `VoiceWaveform.kt:95 w6-07 -- quotation inside the recipe bullet`.
+# The bullet no longer writes that pointer in citation form (measured: naming it there made the gate index its
+# own prose and OUT_OF_RANGE went 1 -> 3), so the key matched nothing. A stale adjudication line is a silent
+# waiver waiting for some future citation to land on it, so it is deleted rather than left inert. The live
+# adjudications for the same number stay keyed to the two step-ledger rows that quote it as evidence.

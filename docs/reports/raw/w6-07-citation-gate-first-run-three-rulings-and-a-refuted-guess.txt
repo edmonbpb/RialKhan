@@ -111,3 +111,60 @@ BACKLOG, IN THE ORDER THE WORK SHOULD HAPPEN
 Until that backlog closes, the gate is a reporting instrument with a red verdict, not a pass-list member. It is
 recorded in the documented verification path with that status written out, because a gate added to a recipe as
 though it passed would be exactly the kind of witness this repo has spent this whole week un-building.
+
+
+ADDENDUM 3 -- REVISION 2 LANDED, AND THE COUNTS MOVED TWICE FOR TWO DIFFERENT REASONS
+
+The implementer of the four fixes died at `Reached the maximum turn limit (60)` (62 calls, ~8.4M tokens) while
+adding a fifth selftest case, but the work was on disk: `tools/doc_citation_audit.py` grew 545 lines and the
+controller verified it rather than trusting the report -- `--selftest` 50 assertions / 0 failed / exit 0 (was 22),
+`python -m py_compile` clean, two consecutive `--report` runs md5-identical (`ab1c27f1d4ce7ac6...`), source still 0
+non-ASCII bytes, real run exit 1 read from a redirect.
+
+Numbers at revision 2, same tree:
+
+  indexed 269 occurrences (was 249)   raw unadjudicated 197 (was 183)
+  MISSING_FILE 11  OUT_OF_RANGE 10  EMPTY_LINE 17  NO_COMMON_IDENTIFIER 159  OK 72
+  with tools/doc_citation_known.txt: KNOWN 20, unadjudicated 177, MISSING_FILE 0, OUT_OF_RANGE 1
+
+Both jumps have separate causes and conflating them would be a new false witness:
+
+- 249 -> 269 is the register repairs. The five "closed by deletion" clauses and the two step-ledger clauses each
+  quote the very pins they declare rotted, so the gate legitimately indexes 20 more citations, of which 11 are
+  MISSING_FILE/OUT_OF_RANGE entries created by prose written today. A gate that counts quotations is a gate that
+  must be given an adjudication file with reasons, not a rule that ignores them.
+- 162 -> 159 NO_COMMON and 66 -> 72 OK are the rule changes: word-boundary containment (which retired four
+  collision `OK`s), endpoint-per-span judgement (which promotes some previously single-number verdicts), and the
+  new camelCase transparency line the tool prints instead of hiding component matches.
+
+The one OUT_OF_RANGE left unadjudicated is `HistoryMapper.kt:89-105` under row B-50. It is deliberately NOT in the
+adjudication file: no one has re-read that row, and adding it because it is convenient is exactly how a red gate
+gets whitewashed. The EMPTY_LINE backlog (17) and the 159 name-mismatch findings are likewise untouched.
+
+What revision 2 did NOT get done: the agent's last sentence was about giving the report-quoting assertion teeth
+(a selftest case pinning a cited line that really holds double quotes, so a comma-reader cannot silently drop it
+again). That case is not on disk, so the hazard that produced this file's original wrong numbers is mitigated only by
+the tool's new explicit "there is no de-duplication behind these counts" line, not by a test. It is the first item of
+the follow-up.
+
+
+ADDENDUM 4 -- THE GATE ATE ITS OWN RECIPE, AND ADJUDICATION KEYS TURNED OUT TO BE TEXT-DEPENDENT
+
+Measured in one minute of work, twice:
+
+1. Re-stamping the recipe bullet with revision 2's numbers required naming the surviving out-of-range pointer, and
+   writing it in the usual colon-plus-number form made the gate index the recipe's own prose: OUT_OF_RANGE went 1 -> 3 and
+   the total indexed went 269 -> 270. Rewording to "line 95 of `VoiceWaveform.kt`" put it back to 1 with 268
+   occurrences. The lesson is written into the bullet itself, because a reader who does not know it will reintroduce
+   it within a day.
+2. While the bullet still carried that pointer, its adjudication line stopped matching with NO change to the tool:
+   KNOWN went 20 -> 19. The reason is that the tool derives a row's id from the row TEXT (it reported the bullet's id
+   as `w6-07` before my edit and `B-50` after, because a rewrite changed which defect id appears first in the line).
+   So `--known` keys are text-dependent: editing a row can silently un-adjudicate a ruling on it. That is a real
+   weakness of the adjudication format, it is now recorded here and in the known file's comments, and the fix (key on
+   the doc plus the row's id CELL, or make the tool print unused adjudication lines) is a follow-up rather than
+   something quietly worked around by rewording.
+
+Current state after both fixes: 268 occurrences indexed, 19 adjudicated, 177 unadjudicated, exit 1 --
+`MISSING_FILE=0  OUT_OF_RANGE=1  EMPTY_LINE=17  NO_COMMON_IDENTIFIER=159  OK=72`. The single remaining
+out-of-range pointer is B-50's `HistoryMapper.kt` span, deliberately left red because nobody has re-read that row.
