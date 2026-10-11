@@ -82,13 +82,29 @@
 ## چطور دوباره بشمارید
 سطرهایِ بازِ `docs/ISSUES.md` را با `grep -n "^| [TBCA]-" docs/ISSUES.md` ببینید؛ برچسبِ `[ک]` یعنی «فقط در کد تأیید شده»، `[د]` یعنی «روی گوشی دیده شده». قدم‌های این فایل از همان سطرهایِ باز و بند‌هایِ بازِ چهار سند بیرون آمده‌اند، نه از حافظۀ نشست.
 
-**RECOUNT RECIPE, CORRECTED AND MEASURED 2026-10-08.** The `grep` above does NOT list only open rows — it lists
-every register row, and its `[TBCA]` class is Latin-only. Measured just now: it prints **80** lines, and the file
-really holds **80** id rows, of which **71** carry a ✅ and **9** are open. So using that command as an open-row
-list overstates by nine. Two commands that were run here and agree with each other:
+**RECOUNT RECIPE, CORRECTED AND RE-MEASURED 2026-10-11.** The `grep` above does NOT list only open rows — it
+lists every register row, and its `[TBCA]` class is Latin-only. Measured 2026-10-11: it prints **104** lines and
+the file really holds **104** id rows, of which **90** carry a ✅ and **14** are open. So using that command as an
+open-row list overstates by fourteen. The numbers above are a snapshot, not a constant: they were **80 / 71 / 9**
+when this paragraph was first written on 2026-10-08, and quoting them without re-measuring is how a recipe starts
+teaching a state that no longer exists. Re-run the counters instead of trusting the digits. Two commands that were
+run here on 2026-10-11 and agree with each other:
 
-- `python tools/witness_audit.py` → prints `closed rows 71`, `open rows 9`, plus the
+- `python tools/witness_audit.py` → prints `closed rows 90`, `open rows 14`, plus the
   witness counts, and fails (exit 1) if any closed row cites a file or test class that is not on disk.
+- `python tools/rtl_integrity.py docs/ISSUES.md docs/STEPS.md` → checks RTL prose for a foreign script (Devanagari,
+  Thai, CJK, Kana, Hangul), Indic digits inside an Arabic-script line, a Latin letter welded onto a Persian one, a
+  collapsed ZWNJ, and since 2026-10-11 an Arabic-only letter form (`U+064A`, `U+0649`, `U+0629`) inside a word that
+  also holds Persian letters. Fails (exit 1) on any finding. `--selftest` proves each rule still fires. Two limits
+  are stated so the gate is not over-read: it cannot see a wrong-but-legal Persian letter, and **`0 finding(s) in 0
+  file(s)` means the path was wrong, not that the text is clean**. Added to this recipe 2026-10-11, after the same
+  omission was found in `dex_key_scan.py`: thirteen closed rows of the register had been written with corrupted
+  Persian (`"k-d d-r m-w-q-h-A-y-i s-r-y-t b-s-t-h"`, Arabic yeh inside a Persian word) by `d89d60e`, whose own
+  commit message records `tools/rtl_integrity.py: 0 findings` over the text it had just damaged. The rule now fires
+  on all thirteen, and the repair is `docs/reports/raw/w6-01-arabic-letter-form-rule-and-thirteen-rotted-rows.txt`.
+- `python tools/credential_scan.py` → counts, never prints, how often each value of the owner's credential file
+  occurs in the repository, and writes `docs/reports/raw/leak-01-credential-scan.txt`. Like `dex_key_scan.py` it
+  existed and was absent from this recipe until 2026-10-11.
 - `python tools/androidtest_compile_check.py` → runs `:app:compileDebugAndroidTestKotlin` and fails (exit 1) if the instrumented lane does not compile, printing the compiler error lines. It compiles the lane only; it runs no test and needs no device. The unit gate does not compile this lane, which is how a broken one hid behind a green suite until 2026-10-11; see `docs/reports/raw/w5-13-the-instrumented-lane-hid-broken-behind-green.txt`.
 - `python tools/dex_key_scan.py <release apk> [<debug apk> ...]` → counts, never prints, how often the owner's
   Gemini key (the `GEMINI_API_KEY` value in the root `.env`) occurs in each APK's `classes*.dex`, and fails

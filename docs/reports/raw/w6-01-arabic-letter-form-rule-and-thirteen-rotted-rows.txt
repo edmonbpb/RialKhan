@@ -1,0 +1,87 @@
+A fifth rule for the text gate, found by a defect the fourth could not see
+
+2026-10-11. Controller-run. Trigger: an independent read-only verifier was asked to re-derive the day's
+claims from disk instead of trusting them, and it came back with three that did not hold. One of them is
+this file.
+
+WHAT WAS FOUND
+
+The register carries a closure sentence in THIRTEEN rows (B-45, B-46, B-48, B-49, B-51, B-52, B-53, B-54,
+B-55, B-56, B-57, B-58, B-59 -- the twelve rows closed by d89d60e plus B-57 after its retraction). The
+sentence was intended to read "the code was already in the tree and the tests were green". What sat on
+disk was unreadable Persian: one word held an Arabic yeh U+064A directly beside a Persian yeh U+06CC, and
+the words around it had lost or swapped letters. Transliterated with hyphens so this report stays ASCII:
+"k-d d-r m-w-q-h-A-y-i s-r-y-t b-s-t-h" where capital A marks U+064A and the final "i" is U+06CC.
+
+The row for B-57 carried worse: "b-r-g-w-s-t-h" for "returned", "a-n-q-a-d" for "repaired", "m-s-b-z" for
+"green", plus a `ReceiptCameraPreview.kt:166` citation whose file had since moved to `ui/camera/`.
+
+This is not a foreign-script injection, so nothing in the gate could see it. The four rules cover a script
+from outside the Arabic family, Indic digits, a Latin letter fused onto a Persian one, and a collapsed
+ZWNJ. A letter substituted INSIDE the family -- yeh for yeh, the Arabic form for the Persian form -- is
+valid to all four. The corruption is same-family, and the gate was same-family blind.
+
+THE EVIDENCE THAT THE GATE WAS BLIND, NOT THE TEXT CLEAN
+
+  git show HEAD:docs/ISSUES.md   (before the repair, 16 lines since changed)
+  old gate, HEAD's tools/rtl_integrity.py, on those bytes  -> "0 finding(s) in 1 file(s)"
+  new gate, this tree's tools/rtl_integrity.py, same bytes  -> "13 finding(s) in 1 file(s)"
+  new gate on the repaired file                             -> "0 finding(s) in 1 file(s)"
+
+The commit that wrote the damage, d89d60e, ends its own message with the line
+"tools/witness_audit.py: 85 closed, 19 open, 0 dangling. tools/rtl_integrity.py: 0 findings."
+So the green line is on record beside the bytes it failed to see. That is the failure mode this project
+keeps hitting: a gate reported clean, the report was trusted, and the defect survived into thirteen rows.
+
+THE RULE ADDED
+
+tools/rtl_integrity.py gained mixed_letter_forms(): a word-run (maximal sequence of U+0600-U+06FF plus
+ZWNJ) is flagged when it holds U+064A, U+0649 or U+0629 AND at the same time holds U+06CC or one of the
+Persian-only letters U+067E U+0686 U+0698 U+06AF. Requiring a Persian marker in the same run is what keeps
+a genuine Arabic quotation silent -- "alayh"-style words carry the Arabic yeh and no Persian letter, so
+they stay quiet. Ranges are built from codepoints through char_class(), as before, because pasting literal
+endpoints once produced a class that flagged every Persian file in the repository.
+
+    python tools/rtl_integrity.py --selftest  -> "--- selftest: 0 failure(s)", exit 0
+
+The selftest gained one dirty line (the shipped shape, escaped as codepoints so the checker file remains
+pure ASCII) and one clean line (a Persian word holding U+06CC next to an Arabic word holding U+064A, which
+must stay silent). Both directions are asserted: a rule that only fires on damage and never on legality is
+unmeasured, and a rule that fires on legality gets silenced with --allow and stops being a gate.
+
+THE REPAIR
+
+docs/ISSUES.md, 16 lines changed, no line inserted or deleted (the script asserts the newline count is
+unchanged, because other documents cite rows by line):
+  - the shared clause in all thirteen rows replaced by "the code was already in the tree and the tests were
+    green" -- the clause was EXTRACTED from the file by ASCII anchors and asserted byte-identical across its
+    13 copies before any replacement, so no corrupted Persian was ever retyped from memory;
+  - B-57 cell 3 rewritten to the measured history: closed on a proxy, reopened when inverting the support
+    flag left CameraRangeTest green (w5-02, w5-03), given a guard whose break then reddened two cases
+    (w5-04), still open on the device half;
+  - B-60 cell 4 corrected: the row had demanded that the deletion be coordinated with two test classes
+    "because those two rows give lines to this file". Measured 2026-10-11 neither class mentions
+    VoiceWaveform or LiveVoicePanel. The only guard is the non-mount assertion in
+    AssistantScreenAvatarAndVoiceKeyTest, which reads one file and matches one exact needle, so mounting
+    the panel from another file would not be caught;
+  - two one-off mixed-form words elsewhere in the file (an "editing" and a "ninth") fixed the same way,
+    by codepoint-built needles with the expected count asserted first.
+
+Measured after: U+064A in docs/ISSUES.md went 15 -> 0. Persian-family codepoints 94210, ZWNJ 2239. Line
+endings unchanged (318 LF, 0 CRLF, both before and after -- the file is not restriped).
+
+WHAT THE NEW RULE STILL CANNOT SEE
+
+It detects a letter FORM that does not belong to the language of its neighbours. It does not detect a
+wrong letter of the right form: "returned" written with the wrong Persian letter, as B-57 had it, is
+invisible to every rule in this tool. Only reading the prose back from disk catches that, and the gate
+output must never be quoted as proof of spelling. The register's own method section says the same thing
+about the four older rules: "0 finding(s)" means "no foreign script", not "the sentence is correct".
+
+STILL OPEN AFTER THIS PASS
+
+The verifier also refuted the claim that every open row is device- or owner-gated. Four of the fourteen
+have desk work in them: T-29 is a retained lesson with no work at all, B-57 and B-39 need wiring that can
+be written without a phone (B-39's currentRecogniserRoute() still returns the NotMeasured stub), B-38
+states outright that the scan-tab banners have no source guard. That correction belongs to the rows, not
+to this file, and is recorded there.

@@ -53,6 +53,11 @@ ARABIC_LETTERS = char_class((0x0621, 0x06FA))
 DOUBLE_SPACE_IN_WORD = re.compile(ARABIC_LETTERS + " {2,}" + ARABIC_LETTERS)
 ZWNJ = chr(0x200C)
 
+PERSIAN_YEH = chr(0x06CC)
+ARABIC_ONLY_FORMS = (chr(0x0649), chr(0x064A), chr(0x0629))
+PERSIAN_ONLY_LETTERS = char_class((0x067E, 0x067E), (0x0686, 0x0686), (0x0698, 0x0698), (0x06AF, 0x06AF))
+WORD_RUN = re.compile(char_class((0x0600, 0x06FF), (0x200C, 0x200C)) + "+")
+
 LATIN = re.compile("[A-Za-z]")
 ESCAPED = re.compile("\\\\[nrt\\\"'\\\\]?")
 CODE_SPAN = re.compile("`[^`]*`")
@@ -79,6 +84,23 @@ def fused_junctions(line):
     return hits
 
 
+def mixed_letter_forms(line):
+    """Word-runs holding a Persian letter AND an Arabic-only letter form.
+
+    A substituted letter inside the Persian family cannot be seen by a foreign-script rule, and this
+    blind spot put unreadable prose into the issue register: "m-w-q-h-A-y-i" carries Arabic yeh
+    U+064A beside Persian yeh U+06CC inside one word. Requiring a Persian marker in the same run
+    keeps a genuine Arabic quotation silent, since those words hold no Persian-only letter.
+    """
+    hits = []
+    for run in WORD_RUN.findall(line):
+        if PERSIAN_YEH in run or re.search(PERSIAN_ONLY_LETTERS, run):
+            for ch in ARABIC_ONLY_FORMS:
+                if ch in run:
+                    hits.append("%s -> U+%04X %s" % (run[:20], ord(ch), unicodedata.name(ch, "?")))
+    return hits
+
+
 def findings_in(line):
     """Every rule this tool owns, applied to one line: [(kind, detail), ...]."""
     out = []
@@ -92,6 +114,10 @@ def findings_in(line):
                     ", ".join(repr(h) for h in fused[:4])))
     if DOUBLE_SPACE_IN_WORD.search(line) and ZWNJ not in line:
         out.append(("zwnj-lost", "candidate collapsed ZWNJ (double space, no ZWNJ)"))
+    mixed = mixed_letter_forms(line)
+    if mixed:
+        out.append(("mixed-letter-form", "Arabic letter form inside a Persian word: %s" %
+                    ", ".join(mixed[:3])))
     return out
 
 
@@ -122,11 +148,15 @@ def selftest():
         "indic-digits": "\u0645\u0628\u0644\u063a \u0967\u0968 \u0631\u06cc\u0627\u0644",
         "fused-script": "\u06af\u06cc\u0632\u06cc\u062f\u0647blocked",
         "zwnj-lost": "\u0645\u062a\u0646  \u0641\u0627\u0631\u0633\u06cc",
+        # the shipped defect shape: Arabic yeh U+064A welded inside a word that also holds U+06CC
+        "mixed-letter-form": "\u0645\u0648\u062c\u0648\u0642\u0647\u0627\u064A\u06CC \u0634\u0631\u064A\u0637",
     }
     clean = [
         # number + Persian comma, Persian digits + dp, and a code span: all normal in this repo.
         "\u0645\u0628\u0644\u063a = 403\u060c \u0648 \u06f4\u06f8dp \u062f\u0631 `Foo.kt:12`",
         "Kotlin writes \"\\n\" \u0648 \u0627\u06cc\u0646 \u062e\u0637 \u0633\u0627\u0644\u0645 \u0627\u0633\u062a",
+        # a genuine Arabic word (Arabic yeh, no Persian marker) beside a Persian one (U+06CC): legal.
+        "\u0645\u06cc\u200c\u06a9\u0646\u062f \u0639\u0644\u064A\u0647 \u0631\u0627",
     ]
     failures = []
     for kind, line in dirty.items():
