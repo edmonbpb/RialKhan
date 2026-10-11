@@ -303,3 +303,38 @@ which is what the row's own clause names as today's site.
 Measured after revision 4, both runs on this tree: with --known 157 unadjudicated
 (OUT_OF_RANGE=1 KNOWN=56 NO_COMMON=155), no id cell=11; without it 213 unadjudicated, no id
 cell=11; both index 296 occurrences, and the gate still exits 1. Selftest: SELFTEST 0 failed / 90 passed.
+
+--------------------------------------------------------------------------------
+12. TWO HONEST RE-PINS, THREE HONEST LABELS, AND WHY THEY ARE DIFFERENT ACTS
+
+Re-pinned (the row names a thing that still exists, and it had only moved):
+  B-15 SettingsScreen.kt:873-901 -> :918, which is `private fun fa(v: Number): String =
+       persianAmount(v.toLong())`; the banner strings at 921-922 are built from fa(), and the row's
+       claim is that the counts and the file size pass through persianAmount.
+  B-11 ChimePlayer.kt:170-190 -> :293, which holds `AudioTrack.Builder`. The old range is now the
+       pure-KDoc classification helpers, and line 174 only MENTIONS the builder in a comment -- a
+       pin on a comment is how a witness quietly stops being one.
+
+Labelled instead of re-pinned (the row states its DEFECT in present tense, and the fix removed
+that defect, so moving the number would attach the sentence to code that contradicts it):
+  B-2  MainViewModel.kt:536-541 -- 536 is a manual-input reset today; `saveKey` runs at :786 inside
+       the validated branch and :780 is the B-2 comment recording the old every-keystroke write.
+  B-3  MainViewModel.kt:454-455 -- 454 declares `setVoicePitch`; the row's live witness is the
+       named test, not a line number.
+  B-18 CloudBackupEngine.kt:401-414 -- 448-462 today ENDS with `pruneOlderSnapshots(...)` at :460.
+       The row's sentence says old files are never counted or deleted. Re-pointing that pin would
+       have produced a citation that agrees with nothing in the row, which is worse than a stale
+       one because the gate would have called it OK.
+Each of the three gained the register's own words for 'before the correction' inside the row BEFORE
+any waiver was written, and the script asserts the label is present in the row it excuses.
+
+Measured after this pass: 296 occurrences indexed in both runs; with the adjudication file 152
+unadjudicated (NO_COMMON 150, MISSING_FILE 1, OUT_OF_RANGE 1, KNOWN 59, OK 85); without it 211
+(MISSING_FILE 11, OUT_OF_RANGE 9, EMPTY_LINE 28, NO_COMMON 163). The recipe's figures were
+rewritten from those runs and re-measured until a run left the file stating what it measures.
+
+Rejected approach, recorded because it is the trap: a bulk re-pin of the 72 findings whose cited
+line has a relative within six lines. The gate's OK verdict only means an identifier is shared with
+the claim window -- it is not proof the sentence is true. Re-pointing present-tense defect
+sentences at today's fixed code would have manufactured 70-something GREEN citations that lie,
+which is the exact failure this whole gate exists to catch. Reading stays per row.

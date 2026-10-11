@@ -92,3 +92,13 @@ docs/ISSUES.md ScanScreen.kt:943 B-16 class (c): the citing row labels this numb
 
 docs/STEPS.md VoiceWaveform.kt:95 step-50 REINSTATED 2026-10-11: the citing row calls this address dead in its own dated clause, and the file ends at line 73 (readlines() today: 73, last line a closing brace), so 95 cannot exist. Before revision 4 this key was impossible: a step row's first cell is a number, so the gate read no id and refused a waiver keyed to '-'.
 docs/STEPS.md VoiceWaveform.kt:96 step-51 REINSTATED 2026-10-11: same dead address, quoted by the row as evidence that nothing in the waveform file says where voice goes. Today's real sites were re-read for this line: VoiceCustomizationSheet.kt:152 holds `text = micRouteNoticeFa(context),` and SpeechHelper.kt:417 holds `fun recogniserRouteFor(`, which is what the row's own clause names.
+
+# ADJUDICATED 2026-10-11 (second class-(c) group). Each of these three rows states its defect in
+# PRESENT tense, so the label "before the correction" was written INTO the row first and only then
+# waived here -- the script asserts the label is present in the row it excuses. Two re-pins taken in the
+# same pass (B-15 -> SettingsScreen.kt:918, B-11 -> ChimePlayer.kt:293) needed no waiver: the thing the
+# row names still exists, it had only moved.
+
+docs/ISSUES.md MainViewModel.kt:536-541 B-2 class (c), label written today: the row states the defect in present tense and 536 is a manual-input reset now; `saveKey` runs at :786 inside the validated branch and :780 is the B-2 comment recording the old every-keystroke behaviour. The row's live witness is the named test, not this number.
+docs/ISSUES.md MainViewModel.kt:454-455 B-3 class (c), label written today: 454 declares `setVoicePitch`; the export path the row describes was changed by the fix, and the row's own witness names `ApiKeySaveAndExportGlyphTest.theExportGroupingIsTheEngineOwnGrouping`.
+docs/ISSUES.md CloudBackupEngine.kt:401-414 B-18 class (c), label written today: 448-462 today ENDS with `pruneOlderSnapshots(justWritten = target.name)` at :460, so re-pointing this pin would attach the sentence 'nowhere are old files counted or deleted' to the code that contradicts it; the number stays as the state the row was filed against. Verified today: SNAPSHOT_PREFIX in the target name at :454 and `target.delete()` inside the write-failure branch at :457.
