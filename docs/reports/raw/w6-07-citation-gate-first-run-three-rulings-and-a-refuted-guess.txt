@@ -1,0 +1,86 @@
+THE GATE'S FIRST RUN, AND THE RULINGS THAT CAME WITH IT
+
+`tools/doc_citation_audit.py` was built to answer the one question the closure gate cannot: a register row that
+cites `SomeFile.kt:NNN` may be pointing at a line that exists but no longer holds what the row claims, and
+`tools/witness_audit.py` only checks test-class names and report paths, so such a row passes forever.
+
+Verified by the controller, not taken from the implementer's report:
+
+  python tools/doc_citation_audit.py --selftest   -> SELFTEST 0 failed / 22 passed, exit 0
+  python tools/doc_citation_audit.py --quiet      -> 182 unadjudicated citation(s), TRUE exit 1
+  summary line, occurrences: MISSING_FILE=7  OUT_OF_RANGE=2  EMPTY_LINE=11  NO_COMMON_IDENTIFIER=162  OK=66
+  --report file, one line per finding: 209 lines -- MISSING_FILE=7  OUT_OF_RANGE=2  EMPTY_LINE=11
+                                       NO_COMMON_IDENTIFIER=138  OK=51
+  within those 138: 41 cite a line carrying no identifier at all, 21 would read OK on a whole-row window,
+  117 stay NO_COMMON however wide the window is.
+
+Two of these numbers are the same measurement seen two ways, and the tool does not say so on its own: the summary
+counts every citation occurrence (162) while the report de-duplicates to one line per finding (138). Both are
+defensible; shipping a gate whose two outputs disagree by 24 without labelling why is not. That is recorded as a
+follow-up on the tool, not as a reason to distrust the run.
+
+The implementer reported 162 / 149 unique with 44 no-identifier and 24 wide-row flips. Its run was made against
+the register before this session's last two clauses were appended to it, and it said so in its own hand-off
+("my numbers are a snapshot of docs/ISSUES.md at md5 f7ddd3cb..."). The numbers above are the current ones; the
+difference between the two sets is the register moving underneath a reader, which is the hazard this whole gate
+exists to catch.
+
+The exit code had to be re-measured because the first reading was wrong: piping the run through `tail` reported
+`exit=0` while the gate was actually failing, since a pipeline reports the last command's status. That is the same
+trap this project already documents (`cmd | tail` eats the exit code), and it re-manifested inside the very pass
+whose subject is false evidence. The number above comes from a redirect to a file and `$?` read directly.
+
+RULING 1 -- the implementer's guess about the 7 MISSING_FILE findings is refuted, and the real cause is worse
+news for the register. It reported that `AdvancedInvoiceCard.kt` and `InvoiceMath.kt` "exist in several
+.qoder/worktrees copies, so probably unmerged work, do not adjudicate as rotted". Measured with
+`git log --diff-filter=D`: both files were DELETED, deliberately, by commit `3f4d0b3` ("B-50 clause 4: the
+pre-invoice card is gone from the tree, code, save type, label and tests"). The worktree copies are stale
+snapshots from before that deletion, not pending work. Consequence: five register rows (B-16, B-19, T-8, T-10,
+T-16) cite a component that no longer exists at all. Those are closed rows. `witness_audit` calls them resolved
+because it matches class names and report paths, so a closed row can lean its whole proof on a file that was
+removed -- and today that is a fact about the register, not a hypothesis.
+
+RULING 2 -- the +/-200-character claim window stays, and the 21 findings that would flip on a wider window are adjudicated rather than quietly re-ruled. The implementer measured that 21 of the current 138 reported NO_COMMON_IDENTIFIER lines would read OK if the window were the whole row
+(the implementer measured 24 of its own 162, and the gap between those runs is the register moving
+underneath them, not a different rule), because these rows run 800+ characters and the symbol is
+named further than 200 characters from the pointer. Widening the window silently would have turned those 21 green
+by changing the question. The report keeps a `whole_row_diagnostic` column so each can be ruled individually.
+
+RULING 3 -- one contract clause was impossible as written and the implementer's fix is accepted, because it was
+measured rather than asserted. The contract asked for identifier overlap inside a window that *includes the
+citation itself* while also demanding that `ReceiptCameraPreview.kt:101` come back NO_COMMON_IDENTIFIER. Those
+cannot both hold: the path carries "Preview", which contains "view", and "view" is on that KDoc line. It blanks
+only the citation under test, pins that behaviour in the selftest, and flags it as a one-line flip. Verified: the
+selftest's `MASK_CITATION_TOKEN` cases pass, and five deliberate rule breaks each turned at least one case red,
+so no assertion is decorative.
+
+WHAT THE GATE DOES NOT SEE, STATED SO NOBODY READS GREEN AS CLEAN
+
+- It checks only that a Latin name the row wrote within 200 characters also appears on the cited line. A row that
+  names the right symbol and describes the wrong behaviour is green forever. `OK` is the weak verdict.
+- Matching is substring, not word-boundary, on purpose (`rotation` is satisfied by `rotationDegrees`), so some
+  overlaps are accidental.
+- A citation one line off reads NO_COMMON and it will not tell you the right line -- it does not search the
+  neighbourhood.
+- 41 of the 138 reported lines point at a line holding no identifier at all (`}`, `*/`, `(`), which is a signal to read, not a
+  ruling.
+- It sees no doc-to-doc pin: its pattern is restricted to code extensions, so `docs/STEPS.md:6` citing
+  `docs/ISSUES.md:273` is outside it. That one pin was verified by hand today -- line 273 of the register still
+  begins `| T-29` -- but nothing guards it.
+- It prunes `.qoder`, `build`, `.gradle`, `__pycache__` and `docs/reports/raw/**`, and reads the working tree as
+  it stands, which concurrent sessions write into.
+
+BACKLOG, IN THE ORDER THE WORK SHOULD HAPPEN
+
+1. The 2 OUT_OF_RANGE are certain: `docs/STEPS.md` rows B-59 and B-60 cite `VoiceWaveform.kt:95` and `:96` in a
+   file that has 73 lines. Cheap, unambiguous re-pin.
+2. The 11 EMPTY_LINE are certain rot too (a citation landing on a blank line).
+3. The 7 MISSING_FILE need dated clauses naming `3f4d0b3`, not `--known` waivers, because the honest statement is
+   "this closed row proves itself with a file that was deliberately deleted".
+4. The 117 name-mismatch NO_COMMON_IDENTIFIER lines are the real work: each needs reading the row and either re-pinning
+   or adjudicating with a written reason.
+5. The 24 window-boundary ones last, with the ruling already made in RULING 2.
+
+Until that backlog closes, the gate is a reporting instrument with a red verdict, not a pass-list member. It is
+recorded in the documented verification path with that status written out, because a gate added to a recipe as
+though it passed would be exactly the kind of witness this repo has spent this whole week un-building.
