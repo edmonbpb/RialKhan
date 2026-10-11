@@ -1,0 +1,64 @@
+WHY THIS BREAK EXISTS, AND WHOSE QUESTION IT ANSWERS
+
+Every delivery in this project owes one read-only reviewer. This one got none: the reviewer agent for commit
+`9b7d7b9` died with `Reached the maximum turn limit (30)` after 44 tool calls and about 2.38 million subagent
+tokens, and left no report on disk. A second agent, dispatched to sweep the docs for rotted `file:line`
+citations, reported status `completed` after 22 calls and about 1.99 million tokens and also wrote nothing --
+which is why "completed" is not treated as delivery here.
+
+The load-bearing question that reviewer was asked first was: **did re-pointing the four cases from the deleted
+Boolean overload onto `RecogniserRoute` keep their claim, or did two of them become vacuous?** The reason that
+question is sharp is on disk: `SpeechHelper.kt:413` and `:468` state that `OfflineModelPresent` is **never
+produced** by `recogniserRouteFor` -- the only public way to learn a locale's offline model
+(`SpeechRecognizer.checkRecognitionSupport`) answers on a callback, and a disclosure read *before* the
+microphone opens cannot wait for one. So two of the four re-pointed cases
+(`theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt`, and the `OfflineModelPresent` half of
+`theGuestDoorNoLongerPromisesThatNothingGoesToGoogle`) drive a route no production path can hand back today.
+Deleting the `Boolean` overload was justified by exactly that reasoning -- "a branch alive only for its own
+tests" -- so the re-pointing had to be proven not to have re-created the same thing one level down.
+
+THE BREAK (one line, pure ASCII, no Persian touched)
+
+  SpeechHelper.kt:376   `RecogniserRoute.OfflineModelPresent -> RecogniserRouteOfflineFa`
+                 became `RecogniserRoute.OfflineModelPresent -> RecogniserRouteOnlineFa`
+
+That is a different claim from the first break in this series (which changed the wording of the online
+destination tag inside the copy). This one breaks the *mapping* from a route state to its sentence, so it asks
+whether the offline cases actually watch that mapping. Measured, from the result XML:
+
+  Task :app:testDebugUnitTest FAILED -- 28 tests completed, 2 failed -- BUILD FAILED in 4m 20s
+  com.rialkhan.app.auth.HonestLoginCopyTest
+      RED: theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt
+  com.rialkhan.app.util.MicRouteDisclosureHonestyTest
+      RED: everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine
+
+VERDICT: the re-pointing is not hollow. Both guards that are supposed to care about the offline sentence went
+red when the offline route was made to speak the online sentence. The claim survives the deletion of the
+Boolean.
+
+WHAT THIS BREAK DOES NOT COVERS, STATED RATHER THAN IMPLIED
+
+`theGuestDoorNoLongerPromisesThatNothingGoesToGoogle` stayed GREEN under this break, and it could not have done
+otherwise: it asserts that the blanket "no data of any kind goes to Google" claim is absent from both sentences,
+and the online sentence it was handed does not contain that claim either. So that case is a guard against one
+specific dishonesty returning, not a guard that the offline branch says anything in particular. Recording it as
+a passing witness for the offline branch would have been the false kind of green.
+
+Also measured, not assumed: the offline copy constant `RecogniserRouteOfflineFa` occurs 3 times in the file
+(its declaration, this mapping line, and a mention in the surrounding KDoc), which is why the break had to be
+made at the mapping rather than by editing the constant -- editing the constant would also have moved the two
+cases that judge the copy itself, and the break would have stopped isolating the mapping.
+
+RESTORE
+
+`restored byte-identical sha256 4cd3ca33069a` against the hash recorded before the break (32383 bytes). The
+same hash as after the earlier online-tag break in this series, because both breaks were applied to and
+restored from the same committed bytes -- `git diff` on `SpeechHelper.kt` is empty.
+
+OPEN, AND NOT FIXABLE AT THE DESK
+
+`OfflineModelPresent` still has no production producer. Two consequences are owed and neither is a desk fact:
+either the app eventually asks `checkRecognitionSupport` and waits for the callback (a design decision the
+owner has not made), or the enum value and its sentence stay unreachable and the honest thing is to say so in
+the register rather than let the passing tests imply the offline branch is live. The register row for B-39
+carries this as a stated limitation.
