@@ -1,0 +1,143 @@
+w6-10  2026-10-11  controller  RAW EVIDENCE (claims live in docs/ISSUES.md and docs/STEPS.md)
+
+Subject: the register's table shapes, four Cyrillic homoglyphs the Persian gate could not see, the
+adjudication file migrated to the gate's revision-3 key, and two recipe counts that had rotted.
+Every number below is copied from the command output printed under its own heading, run on this tree.
+
+--------------------------------------------------------------------------------
+1. TABLE SHAPES: 21 findings -> 0
+
+Before (gate revision 3, redirected, exit read from the file not a pipe):
+  doc_citation_audit counts: MISSING_FILE=11  BAD_LINE=1  OUT_OF_RANGE=9  EMPTY_LINE=31
+  NO_COMMON_IDENTIFIER=164  TABLE_SHAPE=21  KNOWN=0  OK=81
+  FAIL 216 unadjudicated citation(s) + 21 mis-shaped table row(s)
+
+The 21 were 16 rows of docs/STEPS.md and 5 rows of docs/ISSUES.md. Two different causes:
+
+  (a) docs/STEPS.md:18 declared FOUR columns and the sixteen rows written after it carry five (one
+      carried six). The header was what was short, so the header gained the fifth column and the
+      thirty-two older rows gained the same em-dash placeholder this table already uses for an empty
+      cell; the six-cell row folded its two trailing cells together. Result: 32 rows padded, 1
+      folded, 15 already five. The new column label is Persian and came from a payload file; the
+      four existing labels were carried over from the disk bytes, never retyped.
+  (b) docs/ISSUES.md: five rows had one phantom cell. B-20 (:101) and B-27 (:108) additionally never
+      closed their last cell, so their closing pipe was missing too; B-21 (:102) carried a real `||`
+      inside a code span; T-16 (:256) and T-33 (:278) each gained a dated clause written as a new
+      cell. Every repair was structural and ASCII-only: one interior `|` became an em dash, the
+      `|| words.all` code span became `or words.all` (the operator named in words, the exact form
+      stays in the witness that measured it), and the two unterminated rows got their closing `|`.
+      A byte-level comparison after the edit shows only pipe positions moved; no Persian byte changed.
+
+After:
+  doc_citation_audit counts: ... TABLE_SHAPE=0 ...
+  FAIL 216 unadjudicated citation(s) + 0 mis-shaped table row(s)
+
+Verdict rule, unchanged: a mis-shaped row is repaired in the document, never waived. This class is
+not adjudicable, and making it adjudicable would hide the very defect the check exists to find.
+
+--------------------------------------------------------------------------------
+2. FOUR CYRILLIC HOMOGLYPHS, INVISIBLE TO THE PERSIAN GATE UNTIL TODAY
+
+  docs/ISSUES.md:228  U+0441  CYRILLIC SMALL LETTER ES   inside a Persian verb ("it does not build
+                      these"), which reads as the Persian seen at every font size the owner uses.
+  docs/STEPS.md:53    U+0435 U+0440 U+0442               the three last letters of a transliteration
+                      of the English word "assert", which is what commit `9f8375f` deleted.
+
+tools/rtl_integrity.py listed Devanagari, Thai, CJK, Kana and Hangul as foreign. Cyrillic was not in
+the list, so the gate reported a clean tree over text that was visibly wrong:
+
+  OLD gate (the committed HEAD copy, byte-for-byte) on the same two files:
+    --- 0 finding(s) in 2 file(s)     old_exit=0
+  NEW gate (with the Cyrillic range 0x0400-0x04FF added) on the same bytes:
+    4 finding lines, one per codepoint, each naming the script and the codepoint
+    --- 4 finding(s) in 2 file(s)     new_exit=1
+
+That is the falsification: the same bytes, red now and green before, and the defect was in the tree
+rather than in a fixture. After the two repairs the same run prints `--- 0 finding(s) in 2 file(s)`
+with exit 0.
+
+Also measured in the same run: the source tree carries none of this. A scan of every .kt, .kts,
+.xml, .py and .txt file outside the build and worktree directories found 0 files holding a Cyrillic
+character. The four were only ever in the prose of the two documents.
+
+The selftest gained one probe PER RANGE (devanagari, thai, cjk, kana, hangul, cyrillic), because the
+dirty-case table keys on the rule name and "foreign" is one name: without per-range probes a range
+that silently stopped matching would still pass on another range's case. `--- selftest: 0 failure(s)`,
+and the file is still pure ASCII (`isascii()` true), which the repair script asserts.
+
+--------------------------------------------------------------------------------
+3. TWO MORE HOLES IN THAT SAME GATE, BOTH FOUND BY USING IT
+
+  (a) a path that does not exist was accepted silently. Asking it to check docs/PRD.md printed
+      `--- 0 finding(s) in 0 file(s)` and exited 0, i.e. the same shape as a clean result. It now
+      prints a MISSING line naming the path and exits 1. Measured: bogus path -> exit 1 with the
+      MISSING line; the two real docs -> exit 0.
+  (b) the repo-wide run walked `.qoder/worktrees/*` -- other sessions' checkouts -- and reported
+      findings that belong to no one here: 234 findings in 16547 files, and the run did not finish
+      inside two minutes. `.qoder` is now in SKIP_DIRS the way it already is in the citation gate.
+      Re-measured after the prune: 6 findings in 641 files in 12 seconds, and no path containing
+      `.qoder` appears in the output.
+
+The 6 that remain are all `fused-script` findings inside `.agents/teamwork/*` -- the swarm's own
+briefing artefacts, tracked in git but not part of this register -- where a Latin letter sits
+against a Persian one (e.g. `Oه`, `yه`). They are left alone and named here rather than fixed or
+waived, because that prose is not this plan's deliverable and the documented recipe runs this gate
+on the register and the changed files, not on the whole tree.
+
+--------------------------------------------------------------------------------
+4. THE ADJUDICATION FILE MIGRATED TO THE DOC-QUALIFIED KEY
+
+Revision 3 made the key (doc path, citation, row id) and refuses a line whose first field is not a
+.md path, so all nine lines of tools/doc_citation_known.txt came back "not applied" and KNOWN was 0.
+
+Seven were rewritten with `docs/ISSUES.md` in front. Measured with --known:
+  KNOWN=12  (the seven keys silence twelve occurrences: MISSING_FILE went 11 -> 1, OUT_OF_RANGE 9 -> 7)
+  FAIL 204 unadjudicated citation(s) + 0 mis-shaped table row(s)
+  no "not applied" note and no "stale adjudication" note printed, i.e. nothing is waived that the
+  gate did not actually match.
+
+Two were RETIRED instead of migrated, and the reason is measured: they excused the
+VoiceWaveform.kt:95 / :96 quotations in docs/STEPS.md rows 66 and 67, whose first cell is a step
+number in Persian digits. The gate reads a row's id from the first cell only, so both rows report
+id "-" and revision 3 refuses an adjudication keyed to "-". Writing B-59/B-60 as the row id would
+have produced a line that matches nothing while looking like it excuses something. Those six
+occurrences stay red on purpose; the fix is a step-number id the gate can read, which is the next
+revision of the tool, not an edit to the adjudication file.
+
+The remaining MISSING_FILE is docs/ISSUES.md:216, id "-", citing AdvancedInvoiceCard.kt:541 -- the
+same deleted component, in a row that has no id cell, so it is unadjudicable for the same reason and
+left red rather than excused.
+
+--------------------------------------------------------------------------------
+5. TWO COUNTS IN THE RECIPE THAT HAD ROTTED
+
+  - the bullet that printed `80 total, 71 closed, 9 open` for the register: re-measured with the
+    recipe's own rule (`grep -n "^| [TBCA]-"`) -> 104 rows, 90 carrying a check mark, 14 open, which
+    is also what tools/witness_audit.py prints (closed rows 90, open rows 14). The 80/71/9 pair is
+    kept in the text as the 2026-10-08 snapshot, because the paragraph above it already says these
+    numbers are a snapshot and not a constant.
+  - the bullet that counted THIS ledger's table as `41 rows, 12 closed, 29 open, recount
+    2026-10-09`: re-measured today -> 48 rows, 12 closed, 36 open, which agrees with the summary
+    sentence at the top of the file. 41 was the state before seven rows were added.
+
+Counting note, so nobody repeats my error: an earlier attempt of mine counted 93 id rows by walking
+each table from its header and stopping at the first line that is not a row. That stops short,
+because the register holds blank lines inside its tables; the grep rule above is the one the recipe
+defines, and the walk agreed with it once the blank-line stop was removed.
+
+--------------------------------------------------------------------------------
+6. WHAT WAS NOT DONE HERE
+
+The 204 remaining findings are not read. The backlog is 31 EMPTY_LINE, 164 NO_COMMON_IDENTIFIER and
+7 OUT_OF_RANGE plus the two classes named above; the tool also prints that 32 of the
+name-mismatch findings would read OK if the claim window were the whole row instead of +/-200
+characters, and that ruling stands as RULING 2 of w6-07: the window is not widened to make a number
+go down.
+
+Independent read-only review of revision 3 was still owed at the time of writing, and the
+step-number id (revision 4) had not been started.
+
+--------------------------------------------------------------------------------
+7. RE-MEASURED AFTER THIS FILE'S OWN RE-STAMP
+
+Every figure in sections 1 to 4 was measured on the tree BEFORE the recipe bullet in section 6 was re-stamped. Re-running the gate after that edit moved three of them, because the bullet is itself a document the gate reads: 297 indexed occurrences became 296, 204 unadjudicated became 203, and BAD_LINE went 1 -> 0 (the finding was this file's own `tools/rtl_integrity.py: 0 findings` colon form, which the re-stamp wrote as an arrow instead). nonconforming pin went 1 -> 0 and no id cell 40 -> 39 for the same reason. Final measured state, from the run after the re-stamp: MISSING_FILE=1, BAD_LINE=0, OUT_OF_RANGE=7, EMPTY_LINE=31, NO_COMMON_IDENTIFIER=164, TABLE_SHAPE=0, KNOWN=12, OK=81, FAIL 203 unadjudicated + 0 mis-shaped rows, and the Persian gate prints `0 finding(s) in 2 file(s)` with exit 0 over docs/ISSUES.md and docs/STEPS.md. A number quoted in a document the gate reads is a number that can rot from your own last edit, which is the whole reason this file exists.

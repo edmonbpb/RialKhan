@@ -26,6 +26,39 @@ Rules (the contract, implemented literally)
                         the row claims
   OK                    at least one shared token
 
+  TABLE_SHAPE           a markdown table row does not carry as many cells as its
+                        OWN nearest preceding header row (not a fixed column
+                        count). Reported in both directions: extra cells usually
+                        mean a literal pipe was written inside prose, which
+                        silently shifts every cell to its right; missing cells
+                        mean the row lost a column. This class is about rows,
+                        not citations, so it is printed and counted separately
+                        and never written into --report (see "The --report file").
+                        It is not adjudicable: a waiver would hide the very
+                        shape defect the check exists to find.
+
+Pointer parsing (what counts as a citation)
+-------------------------------------------
+A pointer is ``<path>:<numbers>``. The numbers may be joined by a comma or by a
+dash, and the dash class is deliberately wider than ASCII: the register writes
+ranges with an en dash (U+2013) as often as with a hyphen, and revision 2
+indexed such a range as its FIRST number only -- the second endpoint was never
+judged and the row read OK. U+2010, U+2011,
+U+2012, U+2013, U+2014 and U+2212 are separators now.
+
+Two ways a pointer can be written badly are indexed anyway and flagged, because
+a gate that omits a claim silently is worse than one that mis-flags it:
+
+  nonconforming-pin     whitespace between the colon and the first number
+                        (``LoginScreen.kt: 383``). Revision 2 did not index
+                        these at all, so a past-the-end pointer simply vanished
+                        from the count.
+  truncated-pointer     the character right after the parsed number is still a
+                        digit, a comma or a dash of any kind (including a dash
+                        outside the separator class, or a dangling separator
+                        with no number after it). The parse stopped mid-pointer;
+                        whatever was written past it is not judged.
+
 Every number written in the citation is judged, not just the first: a span
 ``File.kt:113-121`` or a list ``File.kt:367,378`` is split into endpoints, each
 endpoint is classified on its own, and the finding carries the WORST verdict
@@ -43,12 +76,34 @@ identifier boundaries: either the same spelling stands alone as a word
 (``exact``), or it shares a camelCase component of four or more characters with
 a word in the window (``camel`` - so ``rotation`` is satisfied by
 ``rotationDegrees``, which is why a strict whole-word rule was rejected). A
-substring inside one hump is NOT evidence: ``remember`` is not satisfied by
-``remembers``, nor ``count`` by ``counted``, nor ``return`` by ``returns`` -
-each of those was measured passing an ``OK`` in revision 1 by collision with the
-row's own prose. Component matching is case-insensitive; the matched word is
-printed with the flag (``clusterShift=camel(cluster)``) so a pass that rests on
-a fragment is visible to whoever adjudicates it.
+substring that is NOT a whole hump of a window word is not evidence:
+``remember`` is not satisfied by ``remembers``, nor ``count`` by ``counted``,
+nor ``return`` by ``returns`` - each of those was measured passing an ``OK`` in
+revision 1 by collision with the row's own prose. Component matching is
+case-insensitive; the matched word is printed with the flag (``clusterShift=
+camel(cluster)``) so a pass that rests on a fragment is visible to whoever
+adjudicates it.
+
+Hump matching is TWO-DIRECTIONAL, and that is the honest limit of an OK. The
+cited line's word only has to be one hump of a longer word in the window, so a
+row naming ``BooleanState`` reads OK against a line holding ``granted:
+Boolean,`` - the row never says anything about a Boolean, it just happens to
+contain the word as a piece. Such a pass is labelled ``weak-camel``: on the
+finding row itself (the ``pointer_flags`` column of --report and, on the
+console, a dedicated ``weak-camel OK`` section printed after the findings), not
+only in the aggregate count, because an aggregate count cannot be adjudicated
+one row at a time. ``weak-camel`` is a label, not a class: it never turns a
+passing citation into a finding and never removes one.
+
+Line numbers of a row
+---------------------
+A row's id is read from its FIRST CELL only (the text between the leading pipe
+and the next one, or the text before the first colon in a ledger line). Revision
+2 took the leftmost id-shaped token ANYWHERE in the row, which is not the row's
+id: measured on a step-ledger recipe line that has no id cell, the same row
+reported ``w6-07`` before a prose edit and ``B-50`` after it, silently
+un-matching its own adjudication. A row with no id cell reports ``-`` and an
+adjudication can never match it -- silence has to name the row it excuses.
 
 Line indexing
 -------------
@@ -64,46 +119,83 @@ so every non-ASCII character in a printed snippet becomes "?".
 
 The --report file
 -----------------
-TAB-separated: one header line, then exactly one line per citation OCCURRENCE
+TAB-separated, and the delimiter is stated inside the file itself: the header's
+first field is the comment ``#DELIMITER=TAB#class``, so a reader that never saw
+this docstring still finds the delimiter in line 1. Data rows carry the class in
+that field. One header line, then exactly one line per citation OCCURRENCE
 (every class, including OK), so ``wc -l`` of the report minus its header equals
 the ``indexed`` total the console prints. There is no de-duplication, no merging
 of repeated citations, and no per-row collapsing: a citation written twice in
-one row is two occurrences and two lines. The run prints the agreement check
-itself. No field ever contains a raw double quote (they are single-quoted to
-"'"), so a naive comma/quote-splitting reader cannot swallow a row whose snippet
-holds a quote - split on "\\t" and the field count is always the header's.
+one row is two occurrences and two lines. TABLE_SHAPE rows are NOT written here
+-- they are not citation occurrences, and adding a second line kind to a file
+the controller parses would move the line count under a reader that does not
+know about it.
+
+Quote-safe: no field ever contains a raw double quote, a TAB, a CR or a newline.
+Double quotes from Kotlin/XML source lines are exported as single quotes
+(``'``), because a quote-aware reader treats a raw ``"`` as the start of a quoted
+field, swallows the following TABs and eats whole rows -- that is how about forty
+register findings were lost from a TSV parsed with a comma reader this session,
+and three published numbers were wrong because of it. Split on "\t" and the field
+count is always the header's; the header names every column, so a reader that
+splits on the wrong character gets a field count that disagrees with the header
+instead of a silently merged row.
 
 Usage
 -----
   python tools/doc_citation_audit.py [--root PATH] [--report OUT.txt]
                                      [--known KNOWN.txt] [--quiet] [--selftest]
 
-Exit codes: 0 every non-OK citation is adjudicated, 1 at least one is not,
-2 bad arguments or unreadable input.
+Exit codes: 0 every non-OK citation and every table row is adjudicated, 1 at
+least one is not, 2 bad arguments or unreadable input.
 
-The --known key is the citation exactly as the gate prints it plus the row id,
-so an adjudication has to be copied from the finding line: ``LoginScreen.kt:383``
-and ``app/src/main/java/.../LoginScreen.kt:383`` and ``LoginScreen.kt:383,373``
-are three different citations, each needing its own line. Case is folded,
-spelling is not.
+The --known key is (doc path, citation exactly as the gate prints it, row id),
+so an adjudication has to be copied from the finding line and can only excuse a
+row in the document it names: ``LoginScreen.kt:383`` and
+``app/src/main/java/.../LoginScreen.kt:383`` and ``LoginScreen.kt:383,373`` are
+three different citations, each needing its own line, and one line in
+``docs/ISSUES.md`` never silences the same pointer written in ``docs/STEPS.md``.
+Case is folded, spelling is not. A line written without the doc path is not
+applied at all: it is printed as a legacy adjudication and counted, because a
+key that matches every document is a standing waiver for documents nobody
+adjudicated. The run prints which rows each applied adjudication silenced, so an
+entry that excuses more rows than its author meant is visible on the console.
 """
 
 from __future__ import print_function
 
 import argparse
+import csv
 import os
 import re
 import sys
+import unicodedata
 
 # ---------------------------------------------------------------- constants --
+
+# FIX 1: the dash characters that join a line range, built from code points so
+# this source stays pure ASCII. U+2010 HYPHEN, U+2011 NON-BREAKING HYPHEN,
+# U+2012 FIGURE DASH, U+2013 EN DASH, U+2014 EM DASH, U+2212 MINUS SIGN.
+RANGE_DASH_ORDS = (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212)
+RANGE_DASHES = "".join(chr(ord_) for ord_ in RANGE_DASH_ORDS)
+
+# Everything that may sit between two line numbers inside one pointer.
+NUM_SEPARATORS = "-" + RANGE_DASHES + ","
+NUM_SEP_CLASS = "[" + re.escape(NUM_SEPARATORS) + "]"
 
 # A citation is a path-ish token, one of the audited extensions, colon, then
 # EVERY number the row writes about it: a single line, a "-" span, a "," list,
 # or a mix (``File.kt:100-105,140``). Revision 1 stopped at the first number, so
 # 79 span/list citations in the docs were classified on one endpoint only.
+#
+# FIX 1 adds the non-ASCII dashes to the separator class. FIX 2 adds the
+# optional whitespace after the colon and captures it as ``ws``: a pointer
+# written ``LoginScreen.kt: 383`` used to be invisible to the gate (the
+# reviewer's scratch held 6 pointers, the tool indexed 5, and the past-the-end
+# one vanished), so it is indexed now and labelled nonconforming-pin.
 CITATION_RE = re.compile(
-    r"[A-Za-z0-9_./-]+\.(?:kt|kts|java|xml|py|gradle)"
-    r":(?:[0-9]+(?:[-,][0-9]+)*)")
+    r"(?P<path>[A-Za-z0-9_./-]+\.(?:kt|kts|java|xml|py|gradle))"
+    r":(?P<ws>[ \t]{0,8})(?P<lines>[0-9]+(?:%s[0-9]+)*)" % NUM_SEP_CLASS)
 
 # Any path-shaped token, cited or not: the same body as CITATION_RE with the
 # line suffix optional. Every one of these is masked out of the citing row
@@ -111,10 +203,12 @@ CITATION_RE = re.compile(
 # not a claim about the line under test. Revision 1 masked only the citation
 # under test, so a sibling path in the same row could satisfy an identifier:
 # row 106's ``MainViewModel.kt:645`` read OK on "Persian", a fragment of the
-# unrelated ``PersianNumberUtil.kt:367,378`` two cells away.
+# unrelated ``PersianNumberUtil.kt:367,378`` two cells away. The suffix accepts
+# the same wider separator class and the same optional whitespace, so a masked
+# token and an indexed pointer cover the same characters.
 PATH_TOKEN_RE = re.compile(
     r"[A-Za-z0-9_./-]*[A-Za-z0-9_./-]+\.(?:kt|kts|java|xml|py|gradle)"
-    r"(?::[0-9]+(?:[-,][0-9]+)*)?")
+    r"(?::[ \t]{0,8}[0-9]+(?:%s[0-9]+)*)?" % NUM_SEP_CLASS)
 
 # "identifier-looking token" exactly as the contract defines it: a letter or
 # underscore followed by at least three word characters (so 4+ characters).
@@ -131,8 +225,16 @@ HUMP_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z0-9]+|[A-Z]+")
 # ``toPersianAmount`` would be satisfied by the English word "to".
 MIN_HUMP_CHARS = 4
 
-# The row's own id (register rows start ``| B-47 |``, ledger rows ``B-47: ...``).
-ROW_ID_RE = re.compile(r"\b[A-Za-z]{1,3}[A-Za-z0-9]{0,3}-[0-9]{1,4}\b")
+# A row's own id shape. The id must sit at the START of the row's first cell
+# (see row_id_of), so this is only half of the rule.
+ROW_ID_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3}-[0-9]{1,4})\b")
+ROW_ID_AT_START = re.compile(r"[\s>*+-]*[*_]*\s*" + ROW_ID_RE.pattern)
+
+# FIX 7: markdown table shape. A cell break is a pipe that is not backslash
+# escaped -- that is how a renderer counts, and it is exactly why an UNESCAPED
+# literal pipe written inside prose shifts every cell to its right.
+TABLE_PIPE_RE = re.compile(r"(?<!\\)\|")
+TABLE_SEP_CELL_RE = re.compile(r"^:?-+:?$")
 
 WINDOW_CHARS = 200          # contract: +/-200 char window inside the citing row
 SNIPPET_CHARS = 60          # contract: first 60 characters of the cited line
@@ -159,9 +261,12 @@ PRUNE_DIRS = {".git", ".gradle", ".idea", ".qoder", "__pycache__", "build",
 RAW_EVIDENCE_DIR = "docs/reports/raw"   # contract: evidence dumps, not claims
 
 # Severity order used for grouping, for the worst-endpoint verdict of a span,
-# and for the "first 40" cut. Lowest index wins.
+# and for the "first 40" cut. Lowest index wins. TABLE_SHAPE is a ROW finding,
+# not a citation verdict: it never appears in an endpoint's judged list, and
+# NONOK_CLASSES stays citation-only so the unadjudicated-citation count cannot
+# be padded or diluted by table rows.
 CLASS_ORDER = ("MISSING_FILE", "BAD_LINE", "OUT_OF_RANGE", "EMPTY_LINE",
-               "NO_COMMON_IDENTIFIER", "KNOWN", "OK")
+               "NO_COMMON_IDENTIFIER", "TABLE_SHAPE", "KNOWN", "OK")
 NONOK_CLASSES = ("MISSING_FILE", "BAD_LINE", "OUT_OF_RANGE", "EMPTY_LINE",
                  "NO_COMMON_IDENTIFIER")
 
@@ -326,14 +431,150 @@ def find_doc_files(root):
     return sorted(found, key=lambda p: rel_posix(root, p))
 
 
-def row_id_of(row_text):
-    """The citing row's own id: the leftmost id-shaped token, else ``-``.
+def first_cell_of(row_text):
+    """The row's own first cell, or the whole line when it is not a table row.
 
-    Register and ledger rows both put their own id in the first cell, so the
-    leftmost match is the row's id rather than one it cites in passing.
+    Register rows are ``| B-47 | ... |`` so the first cell is the text between
+    the leading pipe and the next unescaped one. Ledger rows are ``B-47: ...``
+    so the text before the first colon plays the same part; a row written with
+    cells but no leading pipe (``B-900 | prose |``) is split on the first pipe.
     """
-    hit = ROW_ID_RE.search(row_text)
-    return hit.group(0) if hit else "-"
+    stripped = row_text.strip()
+    if stripped.startswith("|"):
+        cells = table_cells(stripped)
+        return cells[0] if cells else ""
+    head = re.split(r"[:|]", stripped, maxsplit=1)[0]
+    return head
+
+
+def row_id_of(row_text):
+    """The citing row's own id: read from its FIRST CELL only, else ``-``.
+
+    FIX 4. Revision 2 took the leftmost id-shaped token anywhere in the row and
+    its docstring called that the row's id. Measured counterexample: a step-ledger
+    recipe line with no id cell reported ``w6-07`` before a prose edit and
+    ``B-50`` after one, which silently un-matched its adjudication -- so an id
+    found in prose is not the row's id, and a row with no id cell must say so.
+    """
+    hit = ROW_ID_AT_START.match(first_cell_of(row_text).strip())
+    return hit.group(1) if hit else "-"
+
+
+def table_cells(text):
+    """Split a markdown table row into cells, or None when the line is not one.
+
+    Cell breaks are unescaped pipes; an escaped ``\\|`` is prose inside a cell.
+    Leading and trailing pipes are row delimiters, not empty cells.
+    """
+    stripped = text.strip()
+    if not stripped.startswith("|"):
+        return None
+    body = stripped[1:]
+    if body.endswith("|") and not body.endswith("\\|"):
+        body = body[:-1]
+    return TABLE_PIPE_RE.split(body)
+
+
+def is_separator_row(cells):
+    """True for the ``| :-- | :-- |`` row that makes a header a header."""
+    if not cells or len(cells) < 2:
+        return False
+    return all(cell.strip() and TABLE_SEP_CELL_RE.match(cell.strip())
+               for cell in cells)
+
+
+def check_table_shape(doc_rel, lines):
+    """FIX 7: every table row must carry as many cells as its OWN header.
+
+    The nearest preceding header row is the one that governs a row, never a
+    hard-coded column count: the register's B-section table has five columns and
+    its C-section table has five, while the ledger has four, so a fixed number
+    would "fix" healthy rows. The header stays in force across blank lines (a
+    register row separated from its header by a blank line is still the same
+    table for a human reader) but is dropped as soon as real prose or a heading
+    appears, so prose two sections down is never judged against an old count.
+    """
+    out = []
+    total = len(lines)
+    header_cells, header_row = None, 0
+    index = 0
+    while index < total:
+        cells = table_cells(lines[index])
+        if cells is None:
+            if lines[index].strip():            # prose, not padding: table over
+                header_cells, header_row = None, 0
+            index += 1
+            continue
+        ahead = table_cells(lines[index + 1]) if index + 1 < total else None
+        if is_separator_row(cells):
+            if header_cells is not None and len(cells) != header_cells:
+                out.append(make_shape_finding(doc_rel, lines, index + 1,
+                                              header_row, header_cells, cells))
+            index += 1
+            continue
+        if ahead is not None and is_separator_row(ahead):
+            header_row, header_cells = index + 1, len(cells)
+            if len(ahead) != header_cells:      # the separator must match too
+                out.append(make_shape_finding(doc_rel, lines, index + 2,
+                                              header_row, header_cells, ahead))
+            index += 2
+            continue
+        if header_cells is not None and len(cells) != header_cells:
+            out.append(make_shape_finding(doc_rel, lines, index + 1,
+                                          header_row, header_cells, cells))
+        index += 1
+    return out
+
+
+def make_shape_finding(doc_rel, lines, row_no, header_row, header_cells, cells):
+    """One badly shaped table row, reported in whichever direction it is wrong."""
+    delta = len(cells) - header_cells
+    text = lines[row_no - 1]
+    return {
+        "class": "TABLE_SHAPE",
+        "doc": doc_rel,
+        "row": row_no,
+        "id": row_id_of(text),
+        "citation": "-",
+        "target": doc_rel,
+        "resolve_note": "-",
+        "line": 0,
+        "endpoints": [],
+        "judged": [],
+        "snippet": to_ascii(text.strip()[:SNIPPET_CHARS]),
+        "shared": [],
+        "shared_kinds": ["-"],
+        "line_ids": [],
+        "wide_ok": False,
+        "wide_shared": [],
+        "known": False,
+        "reason": "",
+        "flags": ["cells-%+d" % delta, "header-at-%d" % header_row],
+        "cells": len(cells),
+        "header_cells": header_cells,
+        "header_row": header_row,
+        "delta": delta,
+        "direction": "extra" if delta > 0 else "missing",
+    }
+
+
+def trailing_truncation(row_text, end):
+    """FIX 1: the character that shows a pointer was cut short, or ``""``.
+
+    Anything still pointing at more line numbers after the parsed number means
+    the gate could not take the whole pointer: a dash outside the separator
+    class (U+2015, or whatever gets pasted next month), a comma-space list the
+    parser stopped at, a dangling separator with no number after it. Silent
+    truncation is the failure mode this function exists to make loud.
+    """
+    if end >= len(row_text):
+        return ""
+    char = row_text[end]
+    if char.isdigit() or char in NUM_SEPARATORS:
+        return char
+    if unicodedata.category(char) == "Pd":       # any dash punctuation
+        return char
+    return ""
 
 
 # -------------------------------------------------------------- measurement  --
@@ -343,10 +584,15 @@ def endpoints_of(line_field):
 
     A "-" span contributes both of its ends, a "," list contributes every
     member; the interior of a span is not invented here because the contract
-    says the endpoints are what the row asserts.
+    says the endpoints are what the row asserts. FIX 1: the non-ASCII dash
+    characters are folded onto "-" first, so a range written with an en dash
+    judges both of its ends instead of quietly losing the second one.
     """
+    flat = line_field
+    for char in RANGE_DASHES:
+        flat = flat.replace(char, "-")
     numbers = []
-    for chunk in line_field.split(","):
+    for chunk in flat.split(","):
         for part in chunk.split("-"):
             if part:
                 numbers.append(int(part))
@@ -427,10 +673,14 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
     """One citation in one row -> one finding dict.
 
     Every number the citation writes is classified; the finding carries the
-    worst verdict and the verdict of each endpoint judged.
+    worst verdict and the verdict of each endpoint judged. ``flags`` records the
+    ways the POINTER itself was written badly (F1 truncation, F2 whitespace
+    after the colon) and the ways the PASS is weak (F5 weak-camel, F4 no id
+    cell), so an adjudicator sees them on the row instead of in an aggregate.
     """
     token = match.group(0)
-    path_part, line_part = token.rsplit(":", 1)
+    path_part = match.group("path")
+    line_part = match.group("lines")
     endpoints = endpoints_of(line_part)
     rel, note = repo.resolve_noted(path_part)
     start, end = match.span()
@@ -440,6 +690,13 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
         # so a sibling pointer cannot lend its own file name to the claim.
         claim_text = PATH_TOKEN_RE.sub(lambda m: " " * len(m.group(0)), row_text)
     window = claim_text[max(0, start - WINDOW_CHARS):end + WINDOW_CHARS]
+
+    flags = []
+    if match.group("ws"):
+        flags.append("nonconforming-pin")
+    residual = trailing_truncation(row_text, end)
+    if residual:
+        flags.append("truncated-pointer-u%04x" % ord(residual))
 
     judged = []
     for lineno in endpoints:
@@ -451,6 +708,13 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
     shared = worst["shared"]
     text = worst["text"]
     ids = set(IDENT_RE.findall(text)) if text else set()
+    shared_kinds = sorted({kind for (_, kind, _) in shared}) or ["-"]
+    if cls == "OK" and shared_kinds != ["exact"]:
+        # FIX 5: an OK with no whole-word evidence rests on a hump alone.
+        flags.append("weak-camel")
+    row_id = row_id_of(row_text)
+    if row_id == "-":
+        flags.append("no-id-cell")
 
     wide_shared = shared
     if cls == "NO_COMMON_IDENTIFIER":
@@ -459,7 +723,7 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
         "class": cls,
         "doc": doc_rel,
         "row": row_no,
-        "id": row_id_of(row_text),
+        "id": row_id,
         "citation": token,
         "path_written": path_part,
         "target": rel,
@@ -469,73 +733,120 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
         "line": worst["line"],
         "snippet": snippet_of(text),
         "shared": format_shared(shared),
-        "shared_kinds": sorted({kind for (_, kind, _) in shared}) or ["-"],
+        "shared_kinds": shared_kinds,
         "line_ids": sorted(ids),
         # extra diagnostic, not part of the classification:
         "wide_ok": bool(wide_shared),
         "wide_shared": format_shared(wide_shared),
         "known": False,
         "reason": "",
+        "flags": flags,
     }
 
 
 def audit_docs(repo, doc_files):
-    """Every citation in every doc row. Raises IOError on unreadable input."""
+    """Every citation in every doc row, plus every badly shaped table row.
+
+    Returns (citation findings, table-shape findings). They are kept apart
+    because the report file is defined as one line per citation occurrence, and
+    because a shape finding has no citation to adjudicate against.
+    Raises IOError on unreadable input.
+    """
     findings = []
+    shapes = []
     for path in doc_files:
         doc_rel = rel_posix(repo.root, path)
         lines, err = read_lines(path)
         if err:
             raise IOError("%s (%s)" % (err, doc_rel))
+        shapes.extend(check_table_shape(doc_rel, lines))
         for row_no, row_text in enumerate(lines, 1):
             for match in CITATION_RE.finditer(row_text):
                 findings.append(
                     make_finding(doc_rel, row_no, row_text, match, repo))
-    return findings
+    return findings, shapes
 
 
 # ------------------------------------------------------------- adjudication  --
 
 def load_known(path):
-    """Parse ``<path>:<line> <row-id> <reason>`` lines. Returns (entries, err)."""
-    entries = set()
+    """Read an adjudication file. Returns (entries, unusable, err)."""
+    entries = []
     if not path:
-        return entries, None
+        return set(), [], None
     try:
         with open(path, "rb") as handle:
             raw = handle.read()
     except OSError as exc:
-        return entries, "cannot read --known %s: %s" % (path, exc)
-    for text in raw.decode("utf-8", "replace").split("\n"):
-        row = text.strip()
+        return set(), [], "cannot read --known %s: %s" % (path, exc)
+    return load_known_text(raw.decode("utf-8", "replace"))
+
+
+def load_known_text(text):
+    """Parse ``<doc> <citation> <row-id> [<reason>]`` lines.
+
+    Returns (entries, unusable, err). FIX 3: the document path is part of the
+    key, so one adjudication can never pre-waive the same pointer written in
+    another document. A line without it is not applied at all -- it comes back in
+    ``unusable`` with the reason and is printed on the console, because silently
+    honouring a document-wide key is the bug being closed. FIX 4: a row id of
+    ``-`` (a row with no id cell) is refused for the same reason.
+    """
+    entries = set()
+    unusable = []
+    for line in text.split("\n"):
+        row = line.strip()
         if not row or row.startswith("#"):
             continue
-        parts = row.split(None, 2)
-        citation = parts[0]
-        row_id = parts[1] if len(parts) > 1 else "-"
-        reason = parts[2] if len(parts) > 2 else ""
-        entries.add((citation.lower(), row_id.lower(), reason))
-    return entries, None
+        parts = row.split(None, 3)
+        if not parts[0].lower().endswith(".md"):
+            unusable.append((row, "first field must be the doc path (docs/ISSUES.md)"))
+            continue
+        if len(parts) < 3:
+            unusable.append((row, "needs <doc> <citation> <row-id> [<reason>]"))
+            continue
+        doc, citation, row_id = parts[0], parts[1], parts[2]
+        reason = parts[3] if len(parts) > 3 else ""
+        if row_id == "-":
+            unusable.append((row, "row id '-' excuses nothing: a row with no id "
+                                  "cell has no identity to adjudicate"))
+            continue
+        entries.add((doc.lower(), citation.lower(), row_id.lower(), reason))
+    return entries, unusable, None
 
 
 def apply_known(findings, entries):
-    """Tag adjudicated citations KNOWN (they still print). Returns unused set."""
-    by_citation = {}
-    for citation, row_id, reason in entries:
-        by_citation.setdefault((citation, row_id), reason)
+    """Tag adjudicated citations KNOWN (they still print).
+
+    Returns (unused keys, silenced map). The key is (doc, citation, row id), so
+    an entry that excuses more rows than its author meant is printed as a list
+    of rows rather than as a silent count. A finding from a row with no id cell
+    is never matched: F4 makes that refusal loud instead of leaving it to
+    whoever notices the waiver.
+    """
+    by_key = {}
+    for doc, citation, row_id, reason in entries:
+        by_key.setdefault((doc, citation, row_id), reason)
     used = set()
+    silenced = {}
     for finding in findings:
         if finding["class"] == "OK":
             continue
-        key = (finding["citation"].lower(), finding["id"].lower())
-        reason = by_citation.get(key)
+        if finding["id"] == "-":
+            continue
+        key = (finding["doc"].lower(), finding["citation"].lower(),
+               finding["id"].lower())
+        reason = by_key.get(key)
         if reason is None:
             continue
         finding["class"] = "KNOWN"
         finding["known"] = True
         finding["reason"] = reason
         used.add(key)
-    return {(cit, rid) for (cit, rid) in by_citation if (cit, rid) not in used}
+        silenced.setdefault(key, []).append("%s:%d" % (finding["doc"],
+                                                       finding["row"]))
+    return {(doc, cit, rid) for (doc, cit, rid) in by_key
+            if (doc, cit, rid) not in used}, silenced
 
 
 # ----------------------------------------------------------------- reporting  --
@@ -559,7 +870,7 @@ def endpoint_verdicts_text(judged):
 
 
 def finding_fields(finding):
-    """Tab-separated machine-readable fields, all classes.
+    """Tab-separated machine-readable fields, all citation classes.
 
     Field order is fixed by FINDING_HEADER; every field is TAB-free and free of
     double quotes, and there is one line per citation occurrence.
@@ -580,13 +891,22 @@ def finding_fields(finding):
         "wide-row-ok" if finding["wide_ok"] else "wide-row-no",
         finding["reason"] or "-",
         display_snippet(finding),
+        ",".join(finding["flags"]) or "-",
     ])
 
 
+# FIX 6: the delimiter is written INTO the file, in the first header field, so a
+# reader that never saw the docstring still learns how to split the line. The
+# comment lives inside a field (not on a line of its own) so the report stays
+# exactly one header line plus one line per citation occurrence -- the promise
+# the agreement check and every external ``wc -l`` depend on.
+REPORT_DELIMITER_NOTE = "#DELIMITER=TAB#class"
+
 FINDING_HEADER = "\t".join([
-    "class", "doc", "row", "id", "citation", "target", "resolve_note", "line",
-    "endpoints", "endpoint_verdicts", "shared_ids_with_boundary",
-    "cited_line_ids", "whole_row_diagnostic", "known_reason", "cited_line60"])
+    REPORT_DELIMITER_NOTE, "doc", "row", "id", "citation", "target",
+    "resolve_note", "line", "endpoints", "endpoint_verdicts",
+    "shared_ids_with_boundary", "cited_line_ids", "whole_row_diagnostic",
+    "known_reason", "cited_line60", "pointer_flags"])
 
 
 def sort_key(finding):
@@ -610,10 +930,17 @@ def where_resolved(finding):
     return ""
 
 
-def print_console(findings, repo, doc_files, unused_known, stream):
+def flags_text(finding):
+    """``flags=weak-camel`` for a console line, or ```` when there is nothing."""
+    return (" flags=%s" % ",".join(finding["flags"])) if finding["flags"] else ""
+
+
+def print_console(findings, shapes, repo, doc_files, unused_known, silenced,
+                  unusable_known, stream):
     counts = dict((cls, 0) for cls in CLASS_ORDER)
     for finding in findings:
         counts[finding["class"]] += 1
+    counts["TABLE_SHAPE"] = len(shapes)
     wide_rescued = sum(1 for f in findings
                        if f["class"] == "NO_COMMON_IDENTIFIER" and f["wide_ok"])
     multi = sum(1 for f in findings if len(f["endpoints"]) > 1)
@@ -621,6 +948,11 @@ def print_console(findings, repo, doc_files, unused_known, stream):
                         if f["class"] == "OK" and "camel" in f["shared_kinds"]
                         and "exact" not in f["shared_kinds"])
     rebinds = [f for f in findings if f["resolve_note"].startswith("rebind")]
+    nonconf = [f for f in findings if "nonconforming-pin" in f["flags"]]
+    truncated = [f for f in findings
+                 if any(fl.startswith("truncated-pointer") for fl in f["flags"])]
+    no_id = [f for f in findings if "no-id-cell" in f["flags"]]
+    weak = [f for f in findings if "weak-camel" in f["flags"]]
     emit(stream, "doc_citation_audit  root=%s  doc_files=%d  citations=%d"
          % (rel_posix(repo.root, repo.root) or ".", len(doc_files), len(findings)))
     emit(stream, "counts: " + "  ".join("%s=%d" % (cls, counts[cls])
@@ -632,39 +964,91 @@ def print_console(findings, repo, doc_files, unused_known, stream):
                  "total numbers judged = %d"
          % (multi, sum(len(f["endpoints"]) for f in findings)))
     emit(stream, "overlap: %d OK verdict(s) rest on a camelCase component match, "
-                 "not a whole-word one (see shared_ids_with_boundary)"
-         % camel_only_ok)
+                 "not a whole-word one; all %d are labelled weak-camel on their own "
+                 "line (see pointer_flags)"
+         % (camel_only_ok, len(weak)))
+    # F1/F2/F4: pointers the parser had to stretch to catch, and rows whose
+    # identity is missing. Printed even at zero so a silence is always a fact
+    # about the docs, never about which lines the summary happens to mention.
+    emit(stream, "nonconforming pin: %d pointer(s) written with whitespace after "
+                 "the colon -- indexed anyway, flagged in pointer_flags"
+         % len(nonconf))
+    emit(stream, "truncated pointer: %d occurrence(s) still carry a digit, comma "
+                 "or dash after the last number parsed (see truncated-pointer-uXXXX)"
+         % len(truncated))
+    emit(stream, "no id cell: %d occurrence(s) cite from a row with no id cell; "
+                 "an adjudication can never match these" % len(no_id))
+    emit(stream, "table shape: %d row(s) do not match their own header row"
+         % len(shapes))
     if rebinds:
         emit(stream, "note: %d citation(s) wrote a directory the resolved file is "
                      "not under; the target is printed after each one"
              % len(rebinds))
+    for key in sorted(silenced):
+        rows = silenced[key]
+        emit(stream, "adjudication %s %s %s silenced %d row(s): %s"
+             % (key[0], key[1], key[2], len(rows), ", ".join(sorted(set(rows)))))
     if unused_known:
-        emit(stream, "note: %d --known entries matched nothing (stale adjudication)"
-             % len(unused_known))
+        emit(stream, "note: %d --known entries matched nothing (stale adjudication): %s"
+             % (len(unused_known), "; ".join(sorted("%s %s %s" % k
+                                                    for k in unused_known))))
+    for row, why in unusable_known:
+        emit(stream, "note: --known line not applied (%s): %s"
+             % (to_ascii(why), to_ascii(row[:70])))
     if wide_rescued:
         emit(stream, "note: %d of the NO_COMMON_IDENTIFIER findings would read OK "
                      "if the window were the whole row instead of +/-200 chars"
              % wide_rescued)
     bad = sorted([f for f in findings if f["class"] != "OK"], key=sort_key)
-    if not bad:
+    if bad:
+        emit(stream, "")
+        shown = 0
+        current = None
+        for finding in bad:
+            if shown >= MAX_CONSOLE_FINDINGS:
+                emit(stream, "  ... %d more (use --report for the full listing)"
+                     % (len(bad) - shown))
+                break
+            if finding["class"] != current:
+                current = finding["class"]
+                emit(stream, "%s (%d)" % (current, counts[current]))
+            emit(stream, "  %s:%d %s %s %s%s%s | %s"
+                 % (finding["doc"], finding["row"], finding["id"],
+                    finding["citation"], finding["class"],
+                    where_resolved(finding), flags_text(finding),
+                    display_snippet(finding)))
+            shown += 1
+    elif not shapes:
         emit(stream, "no findings")
-        return
-    emit(stream, "")
-    shown = 0
-    current = None
-    for finding in bad:
-        if shown >= MAX_CONSOLE_FINDINGS:
-            emit(stream, "  ... %d more (use --report for the full listing)"
-                 % (len(bad) - shown))
-            break
-        if finding["class"] != current:
-            current = finding["class"]
-            emit(stream, "%s (%d)" % (current, counts[current]))
-        emit(stream, "  %s:%d %s %s %s%s | %s"
-             % (finding["doc"], finding["row"], finding["id"],
-                finding["citation"], finding["class"],
-                where_resolved(finding), display_snippet(finding)))
-        shown += 1
+    if shapes:
+        # F7 printed as its own section, AFTER the citation findings, so it can
+        # never push a false witness off the console under the 40-line cap.
+        emit(stream, "")
+        emit(stream, "TABLE_SHAPE (%d)" % len(shapes))
+        for finding in sorted(shapes, key=sort_key)[:MAX_CONSOLE_FINDINGS]:
+            emit(stream, "  %s:%d %s %d cell(s) vs header %d at line %d (%s %d)%s"
+                 % (finding["doc"], finding["row"], finding["id"],
+                    finding["cells"], finding["header_cells"],
+                    finding["header_row"], finding["direction"],
+                    abs(finding["delta"]),
+                    "  | " + finding["snippet"][:40] if finding["snippet"] else ""))
+        if len(shapes) > MAX_CONSOLE_FINDINGS:
+            emit(stream, "  ... %d more table-shape row(s)"
+                 % (len(shapes) - MAX_CONSOLE_FINDINGS))
+    if weak:
+        # F5: a pass that rests on a hump alone is printed for adjudication, in
+        # its own capped section, so listing it never costs a real finding a slot.
+        emit(stream, "")
+        emit(stream, "weak-camel OK (%d) -- passing only because a word on the "
+                     "cited line is a piece of a longer word in the row" % len(weak))
+        for finding in sorted(weak, key=sort_key)[:MAX_CONSOLE_FINDINGS]:
+            emit(stream, "  %s:%d %s %s %s%s"
+                 % (finding["doc"], finding["row"], finding["id"],
+                    finding["citation"], ",".join(finding["shared"]) or "-",
+                    flags_text(finding)))
+        if len(weak) > MAX_CONSOLE_FINDINGS:
+            emit(stream, "  ... %d more weak-camel OK(s) (use --report)"
+                 % (len(weak) - MAX_CONSOLE_FINDINGS))
 
 
 def report_line_count(path):
@@ -827,6 +1211,138 @@ SELFTEST_CASES = [
          "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt:376",
          "B-931 | the row cites `@@` only |",
          "NO_COMMON_IDENTIFIER"),
+    # FIX 1: a range joined by a non-ASCII dash. Before the fix the pointer was
+    # indexed as its FIRST number, so this case did not even exist for the
+    # harness -- CITATION_RE could not recover the citation from its own row.
+    Case("fix1 an en dash range judges both endpoints",
+         "LoginScreen.kt:373" + chr(0x2013) + "383",
+         "B-940 | `guestScopeNoteFa` is defined across `@@` |",
+         "NO_COMMON_IDENTIFIER"),
+    Case("fix1 a dash outside the separator class truncates loudly",
+         "LoginScreen.kt:373",
+         "B-941 | `guestScopeNoteFa` is defined at @@" + chr(0x2015)
+         + "374 and further |",
+         "OK"),
+    Case("fix1 a dangling separator with no number after it is flagged",
+         "LoginScreen.kt:373",
+         "B-942 | `guestScopeNoteFa` is defined at @@- and onward |",
+         "OK"),
+    Case("fix1 a comma-space list is flagged as truncated",
+         "LoginScreen.kt:373",
+         "B-943 | `guestScopeNoteFa` is defined at @@, 374 |",
+         "OK"),
+    # FIX 2: a pointer with whitespace after the colon used to be invisible.
+    Case("fix2 a space pin past the last line is indexed",
+         "LoginScreen.kt: 9999",
+         "B-944 | anything at `@@` |",
+         "OUT_OF_RANGE"),
+    Case("fix2 a space pin still needs the same evidence to pass",
+         "LoginScreen.kt: 373",
+         "B-945 | `guestScopeNoteFa` is defined at `@@` |",
+         "OK"),
+    # FIX 5: an OK that rests on a hump alone must say so on its own row.
+    Case("fix5 a hump-only OK is labelled weak-camel",
+         "ReceiptCameraPreview.kt:130",
+         "B-946 | the row names `BooleanState` at `@@` |",
+         "OK"),
+    Case("fix5 NEGATIVE a whole-word OK is not weak-camel",
+         "ReceiptCameraPreview.kt:130",
+         "B-947 | the row names `granted` at `@@` |",
+         "OK"),
+    # FIX 4: an id found in prose is not the row's id.
+    Case("fix4 an id written in prose does not become the row id",
+         "LoginScreen.kt:373",
+         "- [ ] the recipe says w6-07 supersedes B-50, see `@@` for "
+         "`guestScopeNoteFa`",
+         "OK"),
+    Case("fix4 a table row without an id cell reports no id",
+         "LoginScreen.kt:373",
+         "| cites the file as `@@` | prose naming B-16 in a later cell |",
+         "NO_COMMON_IDENTIFIER"),
+]
+
+# FIX 1/2/4/5: the ways a POINTER or a PASS are weak have to be readable on the
+# finding row, so they are asserted as flags, not as classes. Each pair is
+# (case name, flag or flag prefix); every one of these was absent in revision 2.
+PINNED_POINTER_FLAGS = [
+    ("fix1 an en dash range judges both endpoints", "no-truncation"),
+    ("fix1 a dash outside the separator class truncates loudly",
+     "truncated-pointer"),
+    ("fix1 a dangling separator with no number after it is flagged",
+     "truncated-pointer"),
+    ("fix1 a comma-space list is flagged as truncated", "truncated-pointer"),
+    ("fix2 a space pin past the last line is indexed", "nonconforming-pin"),
+    ("fix2 a space pin still needs the same evidence to pass",
+     "nonconforming-pin"),
+    ("fix5 a hump-only OK is labelled weak-camel", "weak-camel"),
+    ("fix5 NEGATIVE a whole-word OK is not weak-camel", "not-weak-camel"),
+    ("fix4 an id written in prose does not become the row id", "no-id-cell"),
+    ("fix4 a table row without an id cell reports no id", "no-id-cell"),
+]
+
+# FIX 4: the row id comes from the first cell, always. These are pinned straight
+# against row_id_of so a regression names the row shape that broke.
+PINNED_ROW_IDS = [
+    ("| B-16 ? | cites AdvancedInvoiceCard.kt:541 for the display rule |",
+     "B-16"),
+    ("| **T-16** ? | a | b | c | d |", "T-16"),
+    ("B-900 | the row claims `guestScopeNoteFa` somewhere |", "B-900"),
+    ("B-40: the ledger step that cites LoginScreen.kt:373", "B-40"),
+    ("| cites AdvancedInvoiceCard.kt:541 like B-16 | more prose |", "-"),
+    ("- [ ] verify the recipe cites w6-07 and B-50 in the same sentence", "-"),
+    ("| 2026-10-11 | a row whose first cell is a date, not an id |", "-"),
+]
+
+# FIX 7: table-shape fixtures are BUILT here, never read from docs/, because the
+# controller edits docs/ISSUES.md while this gate runs and a real-docs assertion
+# would go red on someone else's commit and teach the reader to distrust a rule
+# that works. Each case is (name, doc text, expected deltas sorted).
+TABLE_FIXTURES = [
+    ("healthy five-column table",
+     "| # | what | where | why | status |\n"
+     "| :-- | :-- | :-- | :-- | :-- |\n"
+     "| B-1 x | a | b | c | d |\n"
+     "| B-2 x | a | b | c | d |\n",
+     []),
+    ("one row carries an extra column",
+     "| # | what | where | why | status |\n"
+     "| :-- | :-- | :-- | :-- | :-- |\n"
+     "| B-1 x | a | b | c | d |\n"
+     "| B-2 x | a | b | words.all | words.sum | d |\n",
+     [1]),
+    ("one row is missing a column",
+     "| # | what | where | why | status |\n"
+     "| :-- | :-- | :-- | :-- | :-- |\n"
+     "| B-1 x | a | b | c | d |\n"
+     "| B-3 x | a | b | d |\n",
+     [-1]),
+    ("each table is judged against its own header",
+     "| # | what | who | state |\n"
+     "|---|---|---|---|\n"
+     "| T-1 x | a | b | c |\n"
+     "### next section\n"
+     "| # | what | where | why | status |\n"
+     "| :-- | :-- | :-- | :-- | :-- |\n"
+     "| C-1 x | a | b | c | d |\n"
+     "| C-2 x | a | b | c | d |\n",
+     []),
+    ("an escaped pipe inside prose is not a cell break",
+     "| # | what | where | status |\n"
+     "|---|---|---|---|\n"
+     "| B-4 x | the filter is `a \\| b` in prose | c | d |\n",
+     []),
+    ("a separator row that disagrees with its header",
+     "| # | what | where | why | status |\n"
+     "| :-- | :-- | :-- | :-- |\n"
+     "| B-5 x | a | b | c | d |\n",
+     [-1]),
+    ("a row detached from its header by a blank line is still judged",
+     "| # | what | where | why | status |\n"
+     "| :-- | :-- | :-- | :-- | :-- |\n"
+     "| B-6 x | a | b | c | d |\n"
+     "\n"
+     "| B-7 x | a | b | c | d | extra |\n",
+     [1]),
 ]
 
 # Extra assertions the class-name check alone cannot make, each keyed to the
@@ -909,12 +1425,45 @@ def run_selftest(root):
                         "shared=%s" % (got or "-")))
 
     # The span/list parser, pinned directly: a mixed citation must judge every
-    # number the row wrote, in the order written.
+    # number the row wrote, in the order written. FIX 1 adds the non-ASCII dash
+    # forms, so an en dash span and a minus sign span are parsed like a hyphen.
     parsed = [endpoints_of("991"), endpoints_of("113-121"),
-              endpoints_of("367,378"), endpoints_of("100-105,140")]
+              endpoints_of("367,378"), endpoints_of("100-105,140"),
+              endpoints_of("373" + chr(0x2013) + "383"),
+              endpoints_of("100" + chr(0x2212) + "105" + chr(0x2014) + "110")]
     results.append(("endpoints parsed from span, list and mixed",
-                    parsed == [[991], [113, 121], [367, 378], [100, 105, 140]],
+                    parsed == [[991], [113, 121], [367, 378], [100, 105, 140],
+                               [373, 383], [100, 105, 110]],
                     "%s" % parsed))
+
+    # FIX 1/2/4/5: pointer and pass weaknesses asserted on the finding itself.
+    for name, want_flag in PINNED_POINTER_FLAGS:
+        finding = by_name.get(name)
+        if finding is None:
+            results.append(("flag " + want_flag + " on " + name, False,
+                            "case %r did not run" % name))
+            continue
+        got = finding["flags"]
+        if want_flag == "no-truncation":
+            hit = not any(fl.startswith("truncated-pointer") for fl in got)
+        elif want_flag == "not-weak-camel":
+            hit = "weak-camel" not in got
+        else:
+            hit = any(fl == want_flag or fl.startswith(want_flag)
+                      for fl in got)
+        results.append(("flag " + want_flag + " on " + name, hit,
+                        "flags=%s" % (",".join(got) or "-")))
+
+    # FIX 4: the row id is the first cell's, never the row's prose.
+    for row_text, want_id in PINNED_ROW_IDS:
+        got = row_id_of(row_text)
+        results.append(("row id of %s" % to_ascii(row_text[:34]),
+                        got == want_id, "got=%s want=%s" % (got, want_id)))
+    prose_case = by_name.get("fix4 an id written in prose does not become the "
+                             "row id")
+    results.append(("a prose id does not carry an adjudication any more",
+                    prose_case is not None and prose_case["id"] == "-",
+                    "id=%s" % (prose_case and prose_case["id"])))
 
     name, want_target, want_note = PINNED_RESOLVE
     finding = by_name.get(name)
@@ -1099,8 +1648,8 @@ def run_selftest(root):
         handle, known_path = tempfile.mkstemp(suffix=".txt", prefix="known-")
         with os.fdopen(handle, "wb") as out:
             out.write(b"# comment line is ignored\n")
-            out.write(b"LoginScreen.kt:383 B-900 re-pinned by controller\n")
-        entries, known_err = load_known(known_path)
+            out.write(b"SELFTEST.md LoginScreen.kt:383 B-900 re-pinned by controller\n")
+        entries, known_unusable, known_err = load_known(known_path)
         # These two rows must keep their place in the list: pin by name first, so
         # a reordering fails loudly instead of adjudicating the wrong citation.
         pinned_two = ("login 383 short path = same verdict via basename",
@@ -1114,7 +1663,7 @@ def run_selftest(root):
                                              (SELFTEST_CASES[1], SELFTEST_CASES[3]))))
         findings = [make_finding("SELFTEST.md", 1, row, match, repo)
                     for row, match in rows]
-        unused = apply_known(findings, entries)
+        unused, silenced = apply_known(findings, entries)
         classes = [f["class"] for f in findings]
         unadjudicated = [f for f in findings if f["class"] != "OK"
                          and not f["known"]]
@@ -1122,12 +1671,57 @@ def run_selftest(root):
                         classes == ["KNOWN", "NO_COMMON_IDENTIFIER"]
                         and len(unadjudicated) == 1,
                         "classes=%s" % ",".join(classes)))
+        # FIX 3: the doc path is part of the key, so the same pointer plus the
+        # same id written in ANOTHER document is not pre-waived by this entry.
+        other = make_finding("docs/OTHER.md", 1, rows[0][0], rows[0][1], repo)
+        apply_known([other], entries)
+        results.append(("adjudication does not cross documents",
+                        other["class"] == "NO_COMMON_IDENTIFIER"
+                        and not other["known"],
+                        "class=%s known=%s" % (other["class"],
+                                               other["known"])))
+        # FIX 3: an entry that excuses several rows has to say which ones. This is
+        # the measured B-16 shape: one key, two register rows on one citation.
+        fan = [make_finding("SELFTEST.md", n, rows[0][0], rows[0][1], repo)
+               for n in (97, 216)]
+        _fan_unused, fan_silenced = apply_known(fan, entries)
+        excused = {row for key in fan_silenced for row in fan_silenced[key]}
+        results.append(("adjudication prints every row it silenced",
+                        excused == {"SELFTEST.md:97", "SELFTEST.md:216"},
+                        "silenced=%s" % ",".join(sorted(excused))))
+        # FIX 3: a line that names no document is refused and reported, not
+        # honoured as the all-document key revision 2 treated it as.
+        legacy_entries, legacy_unusable, _err = load_known_text(
+            "LoginScreen.kt:383 B-900 old format, no document named\n")
+        legacy = make_finding("SELFTEST.md", 1, rows[0][0], rows[0][1], repo)
+        apply_known([legacy], legacy_entries)
+        results.append(("a legacy adjudication line is refused, not honoured",
+                        legacy["class"] == "NO_COMMON_IDENTIFIER"
+                        and not legacy["known"] and len(legacy_unusable) == 1,
+                        "class=%s unusable=%d" % (legacy["class"],
+                                                  len(legacy_unusable))))
+        # FIX 4: a row with no id cell can never be excused silently.
+        noid_entries, noid_unusable, _err = load_known_text(
+            "SELFTEST.md LoginScreen.kt:383 - no id cell here\n")
+        noid_row = "| cites `LoginScreen.kt:383` only | prose naming B-900 |"
+        noid = make_finding("SELFTEST.md", 1, noid_row,
+                            CITATION_RE.search(noid_row), repo)
+        apply_known([noid], noid_entries)
+        results.append(("no adjudication can match a row with no id cell",
+                        noid["id"] == "-" and not noid["known"]
+                        and len(noid_unusable) == 1 and not noid_entries,
+                        "id=%s known=%s unusable=%d entries=%d"
+                        % (noid["id"], noid["known"], len(noid_unusable),
+                           len(noid_entries))))
+        results.append(("a doc-qualified adjudication parses to one entry",
+                        len(entries) == 1 and not known_unusable,
+                        "entries=%d unusable=%d" % (len(entries),
+                                                    len(known_unusable))))
         os.remove(known_path)
     except Exception as exc:                       # noqa: BLE001 - selftest
         if known_path and os.path.exists(known_path):
             os.remove(known_path)
-        results.append(("known silences exactly one citation", False,
-                        "harness error: %s" % exc))
+        results.append(("adjudication harness", False, "harness error: %s" % exc))
     if known_err:
         results.append(("known file readable", False, known_err))
 
@@ -1181,17 +1775,17 @@ def main(argv=None):
     if not doc_files:
         emit(sys.stderr, "error: no docs/*.md under %s" % root)
         return 2
-    known_entries, known_err = load_known(args.known)
+    known_entries, unusable_known, known_err = load_known(args.known)
     if known_err:
         emit(sys.stderr, "error: %s" % known_err)
         return 2
     try:
-        findings = audit_docs(repo, doc_files)
+        findings, shapes = audit_docs(repo, doc_files)
     except (IOError, OSError) as exc:
         emit(sys.stderr, "error: unreadable input: %s" % exc)
         return 2
 
-    unused_known = apply_known(findings, known_entries)
+    unused_known, silenced = apply_known(findings, known_entries)
 
     agreement = None
     if args.report:
@@ -1202,31 +1796,50 @@ def main(argv=None):
             emit(sys.stderr, "error: %s" % exc)
             return 2
     if not args.quiet:
-        print_console(findings, repo, doc_files, unused_known, sys.stdout)
+        print_console(findings, shapes, repo, doc_files, unused_known, silenced,
+                      unusable_known, sys.stdout)
     if agreement is not None:
         emit(sys.stdout, "report agreement: indexed %d citation occurrence(s), "
                         "%s has %d data line(s) -> %s"
              % (len(findings), args.report, agreement,
                 "AGREE" if agreement == len(findings) else "DISAGREE"))
+        emit(sys.stdout, "report format: %d fields per line, split on one TAB "
+                         "(stated in the header's first field); no field holds a "
+                         "double quote, TAB, CR or newline"
+             % len(FINDING_HEADER.split("\t")))
 
     unadjudicated = [f for f in findings
                      if f["class"] in NONOK_CLASSES]
+    # F7: a mis-shaped row is a finding and it is NOT adjudicable -- the fix is
+    # to repair the row, so every one of them counts toward the verdict.
+    shape_open = [s for s in shapes if s["class"] == "TABLE_SHAPE"]
     counts = dict((cls, 0) for cls in CLASS_ORDER)
     for finding in findings:
         counts[finding["class"]] += 1
+    counts["TABLE_SHAPE"] = len(shape_open)
     if args.quiet:
         emit(sys.stdout, "doc_citation_audit counts: " + "  ".join(
             "%s=%d" % (cls, counts[cls]) for cls in CLASS_ORDER))
         emit(sys.stdout, "indexed: %d citation occurrence(s)" % len(findings))
-    if unadjudicated:
-        emit(sys.stdout, "FAIL %d unadjudicated citation(s) "
-                         "(MISSING_FILE=%d BAD_LINE=%d OUT_OF_RANGE=%d "
-                         "EMPTY_LINE=%d NO_COMMON_IDENTIFIER=%d)"
-             % (len(unadjudicated), counts["MISSING_FILE"], counts["BAD_LINE"],
-                counts["OUT_OF_RANGE"], counts["EMPTY_LINE"],
-                counts["NO_COMMON_IDENTIFIER"]))
+        emit(sys.stdout, "nonconforming pin=%d  truncated pointer=%d  "
+                         "no id cell=%d  weak-camel OK=%d"
+             % (sum(1 for f in findings if "nonconforming-pin" in f["flags"]),
+                sum(1 for f in findings
+                    if any(fl.startswith("truncated-pointer")
+                           for fl in f["flags"])),
+                sum(1 for f in findings if "no-id-cell" in f["flags"]),
+                sum(1 for f in findings if "weak-camel" in f["flags"])))
+    if unadjudicated or shape_open:
+        emit(sys.stdout, "FAIL %d unadjudicated citation(s) + %d mis-shaped "
+                         "table row(s) (MISSING_FILE=%d BAD_LINE=%d "
+                         "OUT_OF_RANGE=%d EMPTY_LINE=%d NO_COMMON_IDENTIFIER=%d "
+                         "TABLE_SHAPE=%d)"
+             % (len(unadjudicated), len(shape_open), counts["MISSING_FILE"],
+                counts["BAD_LINE"], counts["OUT_OF_RANGE"], counts["EMPTY_LINE"],
+                counts["NO_COMMON_IDENTIFIER"], counts["TABLE_SHAPE"]))
         emit(sys.stdout, "verdict: adjudicate them in --known or re-pin the rows. "
-                         "Lowering the rule is not a fix.")
+                         "Lowering the rule is not a fix. A mis-shaped row is "
+                         "repaired in the doc, never waived.")
         return 1
     emit(sys.stdout, "PASS %d citations, %d adjudicated as KNOWN"
          % (len(findings), counts["KNOWN"]))

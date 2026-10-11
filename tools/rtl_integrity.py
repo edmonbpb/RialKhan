@@ -3,7 +3,7 @@
 Edit/Write can inject characters from another script into RTL prose and still report success,
 so a green diff is not evidence. This walks the given paths and reports, per line:
 
-  * a Devanagari / Thai / CJK / Kana / Hangul character (never legal in this repo)
+  * a Devanagari / Thai / CJK / Kana / Hangul / Cyrillic character (never legal in this repo)
   * Indic-script digits sitting inside an Arabic-script line
   * a Latin letter fused onto an Arabic-script letter with no separator -- an English word dropped
     into the middle of a Persian sentence, which reads as a plausible typo
@@ -46,6 +46,12 @@ FOREIGN = re.compile(char_class(
     (0x4E00, 0x9FFF),  # CJK unified
     (0x3040, 0x30FF),  # Hiragana + Katakana
     (0xAC00, 0xD7AF),  # Hangul syllables
+    # Cyrillic, because it was measured, not guessed: on 2026-10-11 four Cyrillic
+    # codepoints sat inside register prose (U+0441 inside a Persian verb, and
+    # U+0435 U+0440 U+0442 inside a transliterated English word). Every one of them
+    # renders as a Persian letter at reading size, so the text looked clean, and the
+    # rules below cannot see it: the letters are inside the Persian family's own shape.
+    (0x0400, 0x04FF),  # Cyrillic
 ))
 ARABIC = re.compile(char_class((0x0600, 0x06FF), (0x0750, 0x077F)))
 INDIC_DIGITS = re.compile(char_class((0x0966, 0x096F), (0x09E6, 0x09EF)))
@@ -121,7 +127,9 @@ def findings_in(line):
     return out
 
 
-SKIP_DIRS = {".git", ".gradle", "build", ".kotlin", "node_modules", ".idea", "tmp"}
+# `.qoder` holds other sessions' worktrees: 16,547 files and 234 findings on 2026-10-11, all of them
+# someone else's checkout, which made a repo-wide run unattributable and took it past two minutes.
+SKIP_DIRS = {".git", ".gradle", "build", ".kotlin", "node_modules", ".idea", "tmp", ".qoder"}
 SUFFIXES = {".kt", ".kts", ".java", ".xml", ".md", ".json", ".txt", ".html"}
 
 
@@ -159,6 +167,13 @@ def selftest():
         "\u0645\u06cc\u200c\u06a9\u0646\u062f \u0639\u0644\u064A\u0647 \u0631\u0627",
     ]
     failures = []
+    # One probe per range, so a range that silently stops matching cannot ride on another
+    # range's case: the dict below keys on the rule name, and "foreign" is one name.
+    for name, codepoint in (("devanagari", 0x0915), ("thai", 0x0E01), ("cjk", 0x770B),
+                            ("kana", 0x3042), ("hangul", 0xAC00), ("cyrillic", 0x0435)):
+        probe = "\u0645\u0628\u0644\u063a " + chr(codepoint) + " \u0631\u06cc\u0627\u0644"
+        if not any(found == "foreign" for found, _ in findings_in(probe)):
+            failures.append("FOREIGN range %s (U+%04X) did not fire" % (name, codepoint))
     for kind, line in dirty.items():
         if not any(found == kind for found, _ in findings_in(line)):
             failures.append("%s did not fire on its own case" % kind)
@@ -177,11 +192,12 @@ def main(argv):
     if args == ["--selftest"]:
         return 1 if selftest() else 0
     roots = [Path(a) for a in args if not a.startswith("-")] or [Path(".")]
+    missing = [str(p) for p in roots if not p.exists()]
     files = []
     for root in roots:
         if root.is_file():
             files.append(root)
-        else:
+        elif root.is_dir():
             files.extend(
                 p for p in root.rglob("*")
                 if p.is_file() and not any(part in SKIP_DIRS for part in p.parts)
@@ -193,6 +209,12 @@ def main(argv):
             findings += 1
             print("%s:%d: %s: %s | %s" % (path.as_posix(), num, kind, detail, snippet))
     print("--- %d finding(s) in %d file(s)" % (findings, len(files)))
+    if missing:
+        # A path that does not exist must not be able to hide behind "0 finding(s)":
+        # that line reads as a clean repo when it means nothing was opened.
+        for path in missing:
+            print("MISSING path was given, nothing was scanned under it: %s" % path)
+        return 1
     return 1 if findings else 0
 
 

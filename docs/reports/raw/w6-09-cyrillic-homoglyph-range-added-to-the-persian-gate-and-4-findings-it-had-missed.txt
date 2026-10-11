@@ -1,0 +1,24 @@
+# w6-09  2026-10-11  controller  (raw evidence; claims live in docs/ISSUES.md and docs/STEPS.md)
+# subject: tools/rtl_integrity.py gained the Cyrillic range 0x0400-0x04FF because it is a measured blind spot, not a guessed one.
+
+## the defective bytes, counted from the docs before any repair
+docs/ISSUES.md:228 U+0441
+docs/STEPS.md:53 U+0435
+docs/STEPS.md:53 U+0440
+docs/STEPS.md:53 U+0442
+
+## OLD gate, byte-for-byte the committed HEAD copy, on the same two files
+--- 0 finding(s) in 2 file(s)
+old_exit=0
+
+## NEW gate (with the Cyrillic range) on the same bytes
+docs/ISSUES.md:228: foreign: U+0441 CYRILLIC SMALL LETTER ES | - **با یک‌بار کارِ دستیِ تو بسته می‌شوند (۹ سطر):** T-2، T-3، T-4، T-5، T-10، T-19، T-20، 
+docs/STEPS.md:53: foreign: U+0435 CYRILLIC SMALL LETTER IE | | ۳۷ | B-45: بنرِ شکستِ دی‌ان‌اس اینترت و خودِ گوگل را متهم می‌کند آن‌وقت که فقط پورتِ 53 
+docs/STEPS.md:53: foreign: U+0442 CYRILLIC SMALL LETTER TE | | ۳۷ | B-45: بنرِ شکستِ دی‌ان‌اس اینترت و خودِ گوگل را متهم می‌کند آن‌وقت که فقط پورتِ 53 
+docs/STEPS.md:53: foreign: U+0440 CYRILLIC SMALL LETTER ER | | ۳۷ | B-45: بنرِ شکستِ دی‌ان‌اس اینترت و خودِ گوگل را متهم می‌کند آن‌وقت که فقط پورتِ 53 
+--- 4 finding(s) in 2 file(s)
+new_exit=1
+
+## NEW gate selftest: one probe per range, so a range cannot ride on another range's case
+--- selftest: 0 failure(s)
+selftest_exit=0
