@@ -238,3 +238,44 @@ whole-row window; the window stays +/-200 characters), 7 OUT_OF_RANGE, 1 MISSING
 `docs/ISSUES.md:216` (a row with no id cell citing the deleted `AdvancedInvoiceCard.kt`, which
 therefore cannot be adjudicated and stays red), and the step ledger's own rows, which need a
 step-number id before anything written in them can be excused.
+
+--------------------------------------------------------------------------------
+10. CLASS (C), AND THE FIRST NAME-MISMATCH KEYS THAT WERE HISTORY RATHER THAN CLAIM
+
+Nine keys / ten occurrences of the name-mismatch findings are excused because the citing row
+itself calls the number the state BEFORE a change:
+
+  B-5   MainViewModel.kt:327                 'before the correction'; replaced in the same row
+  T-16  ScanScreen.kt:413                    same label
+  T-19  MainViewModel.kt:596-599             same label
+  T-19  MainViewModel.kt:797-805             same row, same label
+  T-25  FloatingFinancialIsland.kt:113-121   'this line was rotted', re-measured in the row
+  T-25  VoiceWaveform.kt:57                  same row, quoted twice
+  B-16  BentoGridDashboard.kt:49, MainViewModel.kt:1227, ScanScreen.kt:943
+        quoted by the row's own 2026-10-11 clause as flagged-but-unmeasured; this session
+        measured them and the row's tail now says what they moved to.
+
+Two guards are asserted per key before its line is written: the marker really occurs in the
+citing row, and the row is CLOSED -- an open row may not lean on history. The script also
+names the two rows (T-25) that carry no code pointer the gate accepts today; their evidence is
+a closure witness that tools/witness_audit.py confirms on disk, and that is said in the reason
+instead of being averaged away.
+
+Measured pair, both runs taken for this section, on this tree:
+  without --known : 213 unadjudicated (MISSING_FILE=11 OUT_OF_RANGE=9 EMPTY_LINE=28
+                    NO_COMMON=165), 295 occurrences indexed, exit 1
+  with    --known : 163 unadjudicated (KNOWN=50, OK=82), same 295 occurrences, exit 1
+  The two runs index the SAME number of citations: an adjudication changes a verdict, never
+  what was measured.
+
+Re-pinning lesson kept in full, because it is the kind of error that makes a record lie: my
+first digit swap substituted the new numbers everywhere in row B-16, including inside the
+clause that QUOTES the numbers the gate had flagged. A record of a measurement is not the
+measurement, so the quoted history was restored and only the witness cell kept the corrected
+pins.
+
+Still unread and deliberately not waived: the remaining name-mismatch keys (each needs a real
+code read -- either a moved pointer, fixable by a digit, or a false claim about the code,
+fixable only by changing the row), the OUT_OF_RANGE keys, one MISSING_FILE in a row with no id
+cell, and the findings in rows whose first cell carries no id at all, which no adjudication can
+reach until the step ledger gains step-number ids.
