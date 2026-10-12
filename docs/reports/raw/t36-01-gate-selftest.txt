@@ -22,3 +22,11 @@ nothing - the tool's own docstring records that it 'was broken for a whole sessi
 nothing'. Only a probe that plants the shape can show the rule still fires.
 
 Measured 2026-10-07 by the controller.
+
+CORRECTION 2026-10-13, written the day the fifth rule was added to this checker: the pin above
+(114-143) was already stale when this report was written, and the citation gate cannot see it because
+everything under docs/reports/raw/ is skipped by design. `selftest()` is at 183-227 in the current
+file, and the last line of that body is `return failures`. The method claimed here still holds -- the
+four planted defects were read out of the function rather than guessed -- but the numbers now name the
+lines they named at the time, not the lines they name today.
+

@@ -509,6 +509,22 @@ class ReceiptVisionScannerTest {
             sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
         )
 
+        // The device never emits the phrase bare: its HTTP stack appends its own connect-failure
+        // parenthetical, which is itself a connectivity marker. Two witnesses in one message, so the
+        // resolver one has to win by ordering, not by absence.
+        val twoWitnessMessage = ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN +
+            " \"generativelanguage.googleapis.com\" (failed to connect to" +
+            " generativelanguage.googleapis.com/142.250.73.106)"
+        assertTrue(
+            "the message has to also carry a connectivity marker, or it orders nothing",
+            twoWitnessMessage.contains("failed to connect"),
+        )
+        assertEquals(
+            "the resolver witness outranks the connect-failure marker in the same message",
+            VisionUnavailableReason.DnsBlocked,
+            ReceiptVisionScanner.classifyVisionFailure(twoWitnessMessage, false),
+        )
+
         assertEquals(
             "a timeout is still a route failure and may not be swept into the resolver bucket",
             VisionUnavailableReason.NoConnectivity,

@@ -1100,3 +1100,27 @@ A LINE-ENDING TRAP WORTH NAMING ONCE. A break script that restored its file by w
 identical `git diff` and a different sha256, because the checkout is CRLF on disk and the write channel emits
 LF. The guard caught it, the content was never wrong, and the fix was to keep the original bytes and write
 those back. Every restore after that one is byte-level, so the hash means what it says.
+
+A RULE ADDED AFTER IT MISSED ONE (2026-10-13). The Persian gate reported 0 finding(s) on the issue
+register while two of its rows spelled one word differently from every other row in the same file. The
+register's own older row holds U+062F U+06CC U+200C U+0627 U+0646 U+200C U+0627 U+0633; the two newer
+rows held U+062F U+06CC U+0617 U+0627 U+0646 U+0633. One letter-mark from the Arabic band U+0610-U+061A
+sits where a half-space plus an alef belongs, and the alef is gone as well -- a substitution and a drop,
+both inside the block every foreign-script rule in this tool is blind to by design, and the ZWNJ total
+that this project trusts moves by two, which nobody was reading per row.
+
+The gate now owns a fifth rule: any codepoint in U+0610-U+061A on a line that also carries a Persian
+letter is a finding. Harakat (U+064B-U+0652) are deliberately outside that band, because the register
+legitimately uses them for ezafe -- one of its rows spells the same word with a trailing zer, and a
+wider rule would have buried the two real findings under legal prose.
+
+MEASURED. Before the repair the rule named exactly the two rows (142 and 143) and nothing else, which is
+how it was accepted as a rule rather than a nuisance. A sweep of every tracked source and document file
+found the band in one file only, at two occurrences, so it costs nothing elsewhere. After the repair,
+the register, the plan, the test class, the checker itself and the new B-62 witness report 0 finding(s),
+and the whole docs tree (370 files) reports 0 finding(s), exit 0 both times. The repair took the correct
+spelling out of the register's own older row rather than from typing, and proved the two forms differ by
+exactly one mark replaced with two half-spaces and one returned alef. The selftest gained both a dirty
+case (the mark inside a Persian word) and a clean case (the correct spelling carrying an ezafe), which is
+the only reason a fifth rule could be shown to be alive on the day it was added.
+

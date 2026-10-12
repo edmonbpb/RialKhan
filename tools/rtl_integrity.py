@@ -64,6 +64,14 @@ ARABIC_ONLY_FORMS = (chr(0x0649), chr(0x064A), chr(0x0629))
 PERSIAN_ONLY_LETTERS = char_class((0x067E, 0x067E), (0x0686, 0x0686), (0x0698, 0x0698), (0x06AF, 0x06AF))
 WORD_RUN = re.compile(char_class((0x0600, 0x06FF), (0x200C, 0x200C)) + "+")
 
+# The Arabic letter-mark band U+0610-U+061A has no place in Persian orthography. Measured 2026-10-13:
+# two register rows carried "D-N-S" spelled with U+0617 (ARABIC SMALL HIGH ZAIN) where this repo's own
+# spelling is ZWNJ + ALEF, with the second ZWNJ dropped as well -- a letter lost inside the Persian
+# family's own block, which no foreign-script rule can see. Harakat (U+064B-U+0652) are deliberately
+# OUTSIDE this band: the register legitimately uses them for ezafe, and flagging them would bury the
+# real finding under legal prose.
+STRAY_LETTER_MARK = re.compile(char_class((0x0610, 0x061A)))
+
 LATIN = re.compile("[A-Za-z]")
 ESCAPED = re.compile("\\\\[nrt\\\"'\\\\]?")
 CODE_SPAN = re.compile("`[^`]*`")
@@ -124,6 +132,12 @@ def findings_in(line):
     if mixed:
         out.append(("mixed-letter-form", "Arabic letter form inside a Persian word: %s" %
                     ", ".join(mixed[:3])))
+    if PERSIAN_YEH in line or re.search(PERSIAN_ONLY_LETTERS, line):
+        marks = sorted({ord(ch) for ch in STRAY_LETTER_MARK.findall(line)})
+        if marks:
+            out.append(("stray-letter-mark",
+                        "Arabic letter mark inside Persian prose: %s" %
+                        ", ".join("U+%04X %s" % (cp, unicodedata.name(chr(cp), "?")) for cp in marks)))
     return out
 
 
@@ -179,6 +193,9 @@ def selftest():
         "zwnj-lost": "\u0645\u062a\u0646  \u0641\u0627\u0631\u0633\u06cc",
         # the shipped defect shape: Arabic yeh U+064A welded inside a word that also holds U+06CC
         "mixed-letter-form": "\u0645\u0648\u062c\u0648\u0642\u0647\u0627\u064A\u06CC \u0634\u0631\u064A\u0637",
+        # and the other shipped shape, measured 2026-10-13 in this repo's own register: U+0617 standing
+        # where the house spelling has ZWNJ + ALEF, with the second ZWNJ dropped as well.
+        "stray-letter-mark": "\u062f\u06cc\u0617\u0627\u0646\u0633 \u0628\u0633\u062a",
     }
     clean = [
         # number + Persian comma, Persian digits + dp, and a code span: all normal in this repo.
@@ -186,6 +203,8 @@ def selftest():
         "Kotlin writes \"\\n\" \u0648 \u0627\u06cc\u0646 \u062e\u0637 \u0633\u0627\u0644\u0645 \u0627\u0633\u062a",
         # a genuine Arabic word (Arabic yeh, no Persian marker) beside a Persian one (U+06CC): legal.
         "\u0645\u06cc\u200c\u06a9\u0646\u062f \u0639\u0644\u064A\u0647 \u0631\u0627",
+        # the correct spelling of the word above, carrying an ezafe zer: ZWNJ and harakat are both legal.
+        "\u062f\u06cc\u200c\u0627\u0646\u200c\u0627\u0633\u0650 \u062f\u0631 \u06a9\u0627\u0631",
     ]
     failures = []
     # One probe per range, so a range that silently stops matching cannot ride on another

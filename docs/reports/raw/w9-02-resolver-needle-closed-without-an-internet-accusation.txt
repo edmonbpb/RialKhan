@@ -1,0 +1,61 @@
+B-62 witness -- an unlabelled English resolver phrase stops producing the internet accusation
+filed and closed 2026-10-13, in the same session as the delivery it verifies
+
+WHAT WAS CLAIMED
+  B-45 gave a silent resolver a reason of its own and a sentence of its own, and took the DNS verdict out
+  of the vision scanner's connectivity-marker list -- but it left one hand-typed English phrase inside
+  that list: "unable to resolve host". A message shaped like the device resolver's own words, and
+  carrying no Persian label at all, therefore still became NoConnectivity, whose sentence tells the user
+  the internet or the route to Google is unavailable. That is the very accusation B-45 exists to stop,
+  arriving through a door the earlier fix never closed.
+
+THE CHANGE UNDER TEST  (commit f0097e7; its own diff measures 1 new @Test, 50 added test lines, 34
+  changed lines in the scanner)
+  The phrase became RESOLVER_SILENCE_MARKER_EN and a second needle for DNS_BLOCKED_MARKERS, which
+  classifyVisionFailure consults after the sanction check and the 5xx check and before
+  CONNECTIVITY_MARKERS is ever read. No Persian string was authored, moved or re-spelled by this change;
+  the sentence the user gets for the resolver reason is the one B-45 already wired, reached by reference
+  through AntiSanctionDns.DNS_FAILURE_HEADLINE_FA.
+
+MEASURED, IN ORDER
+  Every build below was started with --rerun. A from-cache build is not counted as a green here.
+
+  1. Full JVM suite on the delivery, before any break:
+       65 suites / 806 tests / 0 failures / 0 errors, BUILD SUCCESSFUL.
+       Freshness was checked by comparing the newest result XML with the newest source file on disk
+       (result 01:12:23, source 00:46:54 -- the results are newer, so they are this build's).
+  2. The guard extended with the reviewer's requirement: a message shaped the way the stack actually
+       throws, carrying the resolver phrase AND its own connect-failure parenthetical, which is itself a
+       connectivity marker. ReceiptVisionScannerTest: 57 cases / 0 failures.
+       The class held 56 cases before the delivery and 57 now; the delivery adds exactly one case, and
+       this extension widens that case rather than adding another.
+  3. BREAK A -- the needle line removed from DNS_BLOCKED_MARKERS (line delta asserted at -1):
+       gradle exit 1; XML tests=57 failures=1 errors=0
+       the one red, read out of the result XML by attribute: aResolverPhraseWithNoPersianLabelIsDnsBlockedAndNotTheInternetAccusation
+       first line of the failure: "a resolver that answered nothing is a resolver, label or no label
+         expected:<DnsBlocked> but was:<RequestRejected>"
+       restored byte-for-byte; git diff on the file afterwards: ''
+  4. BREAK B -- the resolver needles left in place, but made to defer to any connectivity marker
+       (line delta asserted at +1). Predicted before running: one red, the same case, the other assertion.
+       gradle exit 1; XML tests=57 failures=1 errors=0
+       the one red: the same case, on the ordering assertion --
+         "the resolver witness outranks the connect-failure marker in the same message
+          expected:<DnsBlocked> but was:<NoConnectivity>"
+       restored byte-for-byte; git diff on the file afterwards: ''
+  5. Full JVM suite again, on the restored tree:
+       65 suites / 806 tests / 0 failures / 0 errors, and fresh (result 01:30:10, source 01:29:44).
+
+WHY A SECOND BREAK WAS NEEDED
+  Break A reddens the case at its first assertion, so it proves the needle is load-bearing and says
+  nothing at all about the ordering claim the reviewer asked for. One break per row would have left that
+  claim in the register unmeasured. Break B is the one that bites it, and it was written down before it
+  was run.
+
+WHAT THIS DOES NOT PROVE
+  Nothing in this file was run on a handset. The message shape is the resolver phrase plus the connect
+  parenthetical as the stack emits them, not a capture from a phone -- and B-61 stays open exactly
+  because that capture has never happened. No UI behaviour is covered here: the screen's branch for the
+  resolver reason was measured when B-45 closed, not by this delivery. The register's acceptance clause
+  for B-62 asks for the labelled and the unlabelled message to classify as the resolver reason, and for a
+  red when that branch is removed; both are above, with the red's own name and message quoted from the
+  result file rather than inferred.
