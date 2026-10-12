@@ -515,9 +515,14 @@ class ReceiptVisionScannerTest {
         val twoWitnessMessage = ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN +
             " \"generativelanguage.googleapis.com\" (failed to connect to" +
             " generativelanguage.googleapis.com/142.250.73.106)"
-        assertTrue(
-            "the message has to also carry a connectivity marker, or it orders nothing",
-            twoWitnessMessage.contains("failed to connect"),
+        // The parenthetical is not decoration. Take the resolver half away and the very same text
+        // is a route failure -- a verdict read out of production's marker list, not from a literal
+        // this file retypes, so the assertion goes red if that marker ever stops matching.
+        val connectOnly = twoWitnessMessage.replace(ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN, "")
+        assertEquals(
+            "the same message minus the resolver witness is a route failure, by production's own list",
+            VisionUnavailableReason.NoConnectivity,
+            ReceiptVisionScanner.classifyVisionFailure(connectOnly, false),
         )
         assertEquals(
             "the resolver witness outranks the connect-failure marker in the same message",

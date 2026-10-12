@@ -46,7 +46,8 @@ MEASURED, IN ORDER
        65 suites / 806 tests / 0 failures / 0 errors, and fresh (result 01:30:10, source 01:29:44).
 
 WHY A SECOND BREAK WAS NEEDED
-  Break A reddens the case at its first assertion, so it proves the needle is load-bearing and says
+  Break A reddens the case at its first classification assertion (the unlabelled-shape check just
+  before it stayed green), so it proves the needle is load-bearing and says
   nothing at all about the ordering claim the reviewer asked for. One break per row would have left that
   claim in the register unmeasured. Break B is the one that bites it, and it was written down before it
   was run.
@@ -59,3 +60,30 @@ WHAT THIS DOES NOT PROVE
   for B-62 asks for the labelled and the unlabelled message to classify as the resolver reason, and for a
   red when that branch is removed; both are above, with the red's own name and message quoted from the
   result file rather than inferred.
+
+REVIEW AND A THIRD BREAK (same day, after a read-only reviewer read this delivery's commit)
+  The reviewer's finding: the ordering assertion asked whether the message it had JUST BUILT contained
+  "failed to connect". That is true by construction -- the test wrote the string two lines earlier -- so
+  it would stay green even if production stopped treating that phrase as a route marker. A guard that
+  inspects its own input is not a guard. The fix drops that assertion and asks production instead: take
+  the resolver half out of the same message with the needle itself, and the remaining text must classify
+  as the route reason. Now the pair says something no single assertion can: the same words are a route
+  failure by themselves, and a resolver failure once the resolver phrase is added.
+
+  BREAK C -- the marker "failed to connect" taken out of the connectivity list (line delta -1).
+  Predicted before running: exactly one red, the same case, and it must be the NEW assertion. Measured:
+  gradle exit 1; XML tests=57 failures=1 errors=0; the one red is
+  aResolverPhraseWithNoPersianLabelIsDnsBlockedAndNotTheInternetAccusation, and the result file's own
+  message reads "java.lang.AssertionError: the same message minus the resolver witness is a route failure, by production's own list expected:&lt;NoConnectivity&gt; but was:&lt;RequestRejected&gt;" -- the bare-needle assertions stayed green, which is what makes
+  this a witness for the new assertion rather than for the old one. Restored byte-for-byte, git diff ''.
+
+  Timings of the three gradle invocations in that run: 180 s (class green with the new assertion), 315 s
+  (class red under break C), 41 s (full suite after the restore): 65 suites / 806 tests / 0 failures /
+  0 errors, and fresh. The case count stays 57 throughout: the review fix widened a case, it did not
+  add one.
+
+  So this row now rests on three deliberate breaks, each with exactly one red and each naming a
+  different assertion: the needle (break A), the ordering of the two lists (break B), the reality of the
+  colliding route marker in production (break C). Break A alone would have let the ordering claim and
+  the marker claim into the register unmeasured.
+

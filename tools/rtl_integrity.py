@@ -8,6 +8,13 @@ so a green diff is not evidence. This walks the given paths and reports, per lin
   * a Latin letter fused onto an Arabic-script letter with no separator -- an English word dropped
     into the middle of a Persian sentence, which reads as a plausible typo
   * collapsed ZWNJ, seen as two spaces between Persian letters with no ZWNJ left behind
+  * an Arabic-only letter form (U+0649 / U+064A / U+0629) welded inside a word that also holds a
+    Persian one -- a substituted letter the foreign-script rules cannot see, because the substitution
+    stays inside the Persian family's own block
+  * a letter-mark from U+0610-U+061A on a line carrying Persian, which is how a collapsed half-space
+    shows up: measured 2026-10-13 as U+0617 sitting where ZWNJ + ALEF belongs, alef dropped with it.
+    Known limit: the rule needs a Persian marker on the line, so a Persian line built without yeh or
+    pe/cheh/zhain/geaf stays quiet; harakat (U+064B-U+0652) are legal and deliberately outside it.
 
 Two lessons are encoded in how the ranges below are built, and both came from this tool lying in
 the opposite direction -- printing "0 finding(s)" over text that was visibly corrupted:

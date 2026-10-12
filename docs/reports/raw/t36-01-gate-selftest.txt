@@ -30,3 +30,8 @@ file, and the last line of that body is `return failures`. The method claimed he
 four planted defects were read out of the function rather than guessed -- but the numbers now name the
 lines they named at the time, not the lines they name today.
 
+COUNTS 2026-10-13: the list above is the state of 2026-10-07 and is kept as written. The checker
+carries more rules now -- it emits 6 finding kinds and the selftest runs 6 dirty cases and 4 clean
+ones, so the sentence 'Six checks in total ... all four rules fired' no longer describes what
+--selftest does. Two of the added rules exist because the checker missed a real defect each time, and
+both misses are recorded in the gate-history witness rather than quietly patched over.
