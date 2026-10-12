@@ -750,3 +750,49 @@ then says so in a confused parenthetical. The diff is correct: it holds the seve
 thirteen and this section. The subject is not. Nothing was pushed, so the history is left alone and
 the error is recorded here instead of rewritten; anyone reading `git log` should take 6806b3a as
 "batch thirteen: seven citations re-pinned in rows B-19, B-20, B-22, B-23 and B-24".
+
+--------------------------------------------------------------------------------
+23. THE NO-ID CLASS DRAINED TO ZERO FINDINGS, AND THE STAMPING LOOP GOT THREE MORE FIGURES
+
+The gate refuses a waiver whose row id is '-': a prose line -- a sub-bullet, a bold-lead paragraph, a
+numbered item in a contract -- has no first cell, so nothing can be keyed to it. Ten findings sat in
+that class and could only be closed by making the citation true, or by stopping it pretending to be a
+pointer.
+
+Repaired by moving the number onto the line that holds what the sentence names:
+
+  the guest-door flake (x2)  AccessGateTest.kt:141 -> 142  waitUntilExactlyOneExists(hasText(
+                                                            GUEST_DOOR)) -- 141 is the GOOGLE door
+  the tap passes the object    ScanScreen.kt:938 -> 980    .clickable { onSelect(candidate) },
+                                                            the callback type at 957 is (OcrCandidate)
+  what is stored                HistoryMapper.kt:63 -> 62  rawAmount = candidate.formattedText
+  the replacement test    ReceiptVisionScannerTest:211->214 the KDoc naming the old case
+  the OCR chip display           ScanScreen.kt:943 -> 991  with the helper corrected beside it
+
+De-cited rather than moved, because the clause is past perfect -- the state HAD been that way before
+the consolidation -- and a colon pin claims a live pointer:
+
+  AdvancedInvoiceCard.kt:541 -> "`AdvancedInvoiceCard.kt` line 541"   (the file is gone; the script
+  BentoGridDashboard.kt:49   -> "`BentoGridDashboard.kt` line 49"      asserts the absence, not the
+  MainViewModel.kt:1227      -> "`MainViewModel.kt` line 1227"         memory of it)
+
+That is the first time the register's own convention -- "numbers quoted here are written without the
+colon form" -- was applied outside the recipe bullet, and it removed the last MISSING_FILE finding in
+the tree by refusing to let a quotation about a deleted component masquerade as a locator. Indexed
+citations therefore fell 296 -> 293: three fewer pointers, no fewer claims.
+
+Housekeeping the gate asked for itself: the waiver for `LoginScreen.kt:351` (row B-39) was reported as
+matching nothing, because after the surrounding prose moved that pin reads OK on its own. It was
+deleted with its old reason quoted, same rule as the two retirements on 2026-10-11.
+
+The recipe bullet lost three sentences that described the old state and gained three figures the loop
+now stamps: no-id occurrences (9), no-id FINDINGS (0) -- a distinction the prose used to blur -- and
+the gate's own warning that 10 findings would read OK on a whole-row window. The rewritten loop
+earned its keep on its first run: five of its eight patterns matched nothing, because I had typed the
+anchored sentences with a space before each comma and the document does not have one. The loop refused
+to write anything and printed x0 -- which is the designed behaviour, and the alternative (a stamp that
+quietly matched nothing) would have left three tokens in the file and eight figures unmeasured.
+
+Measured effect: FAIL 65 -> 55, OK 152 -> 159, indexed 293, MISSING_FILE 0, no-id findings 0, both
+runs exit 1. Session total 141 -> 55. Remaining: 54 name mismatches and one out-of-range span, spread
+over 41 measured rows -- the largest holding two -- and none of them in a line that cannot be keyed.

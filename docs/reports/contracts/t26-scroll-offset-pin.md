@@ -42,7 +42,7 @@ and pushing down there would be a jump of its own. That condition is the row, no
      - RULE B clamped at maxValue when the shift is positive,
      - RULE B in the middle (the ordinary case).
    Android-free and Robolectric-free: this host cannot fetch Robolectric jars.
-3. Trim the KDoc at `ManualInputScreen.kt:155-166` so it points at the two new functions by name
+3. Trim the KDoc at `ManualInputScreen.kt:162` (`scrollAnchorShift`; the trim has happened -- 163 names `anchoredScrollOffset` beside it) so it points at the two new functions by name
    instead of restating the arithmetic inline. Comments only in this commit.
 
 ## Hard constraints
