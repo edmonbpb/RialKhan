@@ -710,3 +710,36 @@ no-id line, so it cannot be excused by key at all: it can only be closed by re-p
 onto lines that hold what the sentence names, which is the next batch's job. One of the 72 is an
 out-of-range span and one is a deleted component named in a line that has no id cell to adjudicate
 against; the rest are name mismatches waiting to be read.
+
+--------------------------------------------------------------------------------
+22. BATCH THIRTEEN: FIVE MORE ROWS READ, TWO MORE NUMBERS MOVED BACK, AND A FOUR-ENDPOINT CITATION
+
+Seven findings in B-19, B-20, B-22, B-23 and B-24, all closed by re-pinning:
+
+  the OCR chip display          947 ->  991  'text = PersianNumberUtil.toPersianAmount(candidate
+                                             .amount)'  (947 is the opener of a KDoc block)
+  the rate line                 576 ->  585  'Text("... ${formatVoiceValue(rate, decimals = 1)} ...")'
+  the three separator styles 336-339 ->  46  'FORMATTED_AMOUNT_REGEX', which really does admit
+                                             U+002C, U+060C and a space
+  the image mime in the guard   265 ->  255  'receiptPicker.launch("image/*")'
+  the image mime, second file   339 ->  457  'galleryLauncher.launch("image/*")'
+  the chime outcome          193-194 -> 193  'internal fun chimeOutcomeOf(' (throwable branch at 199)
+  the sheet's banner     91-96,176-188 -> 206 'NoticeBanner(' (tone Idle 209, Blocked 211)
+
+Two things this batch adds to the record.
+
+The four-endpoint citation. A row can write `File.kt:91-96,176-188`, and the gate then judges every
+one of the four numbers, keeping the worst verdict. Two of those ends were a comment line and a
+colour argument, so no identifier could ever overlap and the citation was unprovable by construction
+-- not because the claim was false. Narrowing it to the line that carries the banner is both checkable
+and true, and the reason for the shrink is written beside the new number rather than left implicit.
+
+A corrected helper name. The B-19 clause said the OCR trim passes through `UiKit.persianDigits`. The
+assertion in this pass proves the helper still exists (so the sentence was not naming a phantom), but
+the line the clause describes calls `PersianNumberUtil.toPersianAmount` today. The pin moved and the
+mismatch was written into the gloss, because "the helper exists" and "this path uses it" are different
+claims and only the second one is what a reader would take away.
+
+Measured effect: NO_COMMON 70 -> 63, OK 145 -> 152, FAIL 72 -> 65, indexed 296. Twenty register rows
+now read zero unadjudicated (five more since section 21, each re-read to confirm). Session total
+141 -> 65: 62 findings made checkable again, 14 closed with a written reason.
