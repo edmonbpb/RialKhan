@@ -796,3 +796,25 @@ quietly matched nothing) would have left three tokens in the file and eight figu
 Measured effect: FAIL 65 -> 55, OK 152 -> 159, indexed 293, MISSING_FILE 0, no-id findings 0, both
 runs exit 1. Session total 141 -> 55. Remaining: 54 name mismatches and one out-of-range span, spread
 over 41 measured rows -- the largest holding two -- and none of them in a line that cannot be keyed.
+
+--------------------------------------------------------------------------------
+24. BATCH SIXTEEN: THE LAST OUT-OF-RANGE SPAN RULED, AND THE CLAUSE THAT DESCRIBED A WEAKER TEST
+
+Five more rows read (B-26, B-35 x2, B-37, B-38): the comment that says a vision result lands
+unfiltered, the assertion the row called weak, the amount-column equality that replaced the old
+two-line version, the probe wrapper, and the rescan button -- each moved onto a line asserted in the
+same pass. One of them carried a correction as well as a move: the row said the test asserts
+`SECOND_FIGURE + 1_000`, which is the weak form the row complained about; read today line 284 asserts
+the row's own second figure, so the sentence now says which form the line holds and when it was
+re-read.
+
+The register's last out-of-range span was ruled, not repaired. `HistoryMapper.kt:89-105` traces the
+pre-invoice card's save path; the card was deleted in wave 3a and the mapper file is 97 lines, so the
+far end cannot exist. Narrowing the pointer onto a surviving line would have made the sentence claim
+that the deleted path still runs there, which is a greener and worse lie than an out-of-range number.
+It is waived as a gone component with the line count in the reason.
+
+Measured effect: FAIL 55 -> 49, OK 159 -> 164, KNOWN 79 -> 80. With this the tree holds no MISSING_FILE,
+no OUT_OF_RANGE, no EMPTY_LINE, no BAD_LINE and no mis-shaped table row -- the only class left is the
+name mismatch, 49 occurrences, and every one of them sits in a row that has an id, so each can either
+be re-pinned or be ruled with a written reason. Session total 141 -> 49.
