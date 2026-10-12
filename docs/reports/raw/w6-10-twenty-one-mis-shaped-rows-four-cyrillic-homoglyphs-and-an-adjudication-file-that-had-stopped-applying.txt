@@ -581,3 +581,59 @@ made of 19 findings that read OK today (OK 90 -> 109) and 12 closed by a written
 line (KNOWN 65 -> 77). One of those twelve is a pointer this session moved onto the right line,
 which the identifier rule still cannot see. The recipe bullet re-stamped itself at every step
 without being told to.
+
+--------------------------------------------------------------------------------
+19. BATCH TEN: SIXTEEN POINTERS IN FOUR ROWS, AND TWO REGISTER CLAIMS THAT WERE WRONG RATHER THAN OLD
+
+A candidate-generator was added for this pass: for each red citation it takes the names the SENTENCE
+uses (the identifiers in the +/-300-char prose that also occur somewhere in the target file), ranks
+that file's lines by how many of those names they carry and how near the rotted number they sit, and
+prints the stored text of the top three beside the claim. It decides nothing -- every candidate was
+read, and the sentence decided. It also prints "NO CANDIDATE" when the sentence names nothing in
+that file, which is the honest shape of a class (f) finding.
+
+Sixteen citations moved across rows B-27, B-29, B-50 and step 37 of the ledger, each onto a line
+asserted to hold the substring quoted in the new text. Five illustrate the range of what "rotted"
+means here:
+
+  the rival-count funnel    507 -> 549  'limitations += "... ${PersianNumberUtil
+                                             .toPersianAmount(rivals.toLong())} ..."'
+                            (and 568 carries it out as `limitationsFa`)
+  the offline banner branch 652 -> 693  'reading?.limitationsFa?.takeIf { it.isNotEmpty() }'
+  the probe verdict       319-339 -> 346 'return GeminiProbeVerdict.TransportError'
+  the upsert witness        140 -> 143  'fun aMissingIdPlansTheCreatePost()'
+  the pinned version         37-38 -> 37 'versionCode = 2'
+
+Span citations shrank again for the reason recorded in section 18: a range whose far end is a closing
+brace can never share an identifier, so the honest pointer is the one line that carries the claim.
+
+Two of the sixteen were not stale but FALSE, and saying so is the point of keeping this file:
+
+  (a) B-27 asserts the rival-count string reaches the screen at ScanScreen.kt:652. Line 652 is the
+      `ReadingEngine.LocalMlKit` branch, and 653 renders a CONSTANT (`OfflineLimitationFa`). The
+      limitation list -- which is where the rival count lives -- is rendered at 693. So the pin had
+      always named the branch rather than the render site, and the corrected claim now points at the
+      list.
+  (b) B-50 warns that two guards pin the invoice-card file, so a tab-order change must redden them.
+      Read today: `PINNED_SOURCES` (334-343) lists eight surviving sources and no card file; a search
+      of app/src/test for the card's name returns 0 files. The card was deleted in wave 3a and its
+      pins went with it, so the trap this clause warns about no longer exists -- and the glyph test
+      it cites pins no line number either, its own KDoc names the range ends by symbol "so a
+      `file:line` citation cannot go quietly false".
+
+Both corrections are written into the row with the date and the measurement, next to the original
+sentence rather than instead of it.
+
+Measured effect:
+
+  before: NO_COMMON=108 KNOWN=77 OK=109 FAIL 110
+  after : NO_COMMON= 91 KNOWN=78 OK=125 FAIL  93   (indexed 296, exit 1)
+  same tree without the adjudication file: 171 unadjudicated (was 187)
+
+One finding was waived, not repaired: the B-27 sentence that reports the unfiltered rival count as a
+defect. The row carries its own done-marker and the funnel call now exists at 549, so the number
+names the pre-fix state -- class (c), reason quoting line 496 ('if (digits.isNotEmpty()) {').
+
+Four rows now read zero unadjudicated. Session total: 141 -> 93, with 35 findings made checkable
+again and 13 closed by a written waiver. The recipe bullet followed the numbers again (110 -> 93,
+109 -> 125, 187 -> 171) and reached its fixed point in two rounds.
