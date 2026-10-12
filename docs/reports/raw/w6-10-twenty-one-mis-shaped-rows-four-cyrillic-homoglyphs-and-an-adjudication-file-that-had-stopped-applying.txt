@@ -743,3 +743,10 @@ claims and only the second one is what a reader would take away.
 Measured effect: NO_COMMON 70 -> 63, OK 145 -> 152, FAIL 72 -> 65, indexed 296. Twenty register rows
 now read zero unadjudicated (five more since section 21, each re-read to confirm). Session total
 141 -> 65: 62 findings made checkable again, 14 closed with a written reason.
+
+CORRECTION, written the same minute it was noticed: the commit that carries this section (6806b3a)
+opens with the subject line of the PREVIOUS commit (1416e81) -- pasted by mistake -- and its body
+then says so in a confused parenthetical. The diff is correct: it holds the seven re-pins of batch
+thirteen and this section. The subject is not. Nothing was pushed, so the history is left alone and
+the error is recorded here instead of rewritten; anyone reading `git log` should take 6806b3a as
+"batch thirteen: seven citations re-pinned in rows B-19, B-20, B-22, B-23 and B-24".
