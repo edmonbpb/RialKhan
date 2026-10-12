@@ -859,3 +859,34 @@ The stamping loop, run after the change, reported a fixed point on the first pas
 unadjudicated 26, no-id occurrences 9 with zero findings among them, and six findings that would read
 OK on a whole-row window -- the number the bullet carries as a standing argument against widening the
 rule, now re-measured rather than remembered from March's run.
+
+--------------------------------------------------------------------------------
+26. BATCH NINETEEN: FIVE LIVE PINS, TWO GONE LAYOUTS, AND A REGISTER ROW WHOSE BUG IS ALREADY GONE
+
+Five present-tense claims were moved onto the lines that still do what the sentence says: the share
+intent, the composable whose three rows the sentence counts, the semantics call that gives the keypad
+its accessible name, the island action, and the camera flag.
+
+The camera flag is the one that found something. B-47 reads, in its own words, that ScanScreen "sends
+active = true always and never sets it false". Read today, lines 279-283 derive that flag from five
+conditions -- not scanning, not preparing an image, not listing local numbers, no vision result, no OCR
+result. So the sentence was not merely mis-numbered, it describes code the tree no longer contains,
+and the row is still open. Rather than close a row whose remaining half may be a handset measurement,
+the correction was written into the pointer cell with the date, so the next reader finds the code where
+it is and knows which half of the row is left.
+
+Two pins were ruled rather than moved, and the reason is a search, not a memory. The camera row says an
+overlay `Row` sits with `Modifier.align(Alignment.BottomCenter)` inside the same box as the preview:
+`BottomCenter` appears nowhere in that file today, and the preview is an `AndroidView` at 301. The chat
+row says one builder makes the request body for both image and text: line 570 reads `maxOutputTokens =
+if (imageBase64 != null) {`, which is the split that replaced it. Both cells got the register's own
+pre-correction label first, then a class (c) ruling quoting today's line.
+
+One tooling note: the script tripped on line 217 before it wrote anything, because that citation lives
+in a bullet, not a table row, so the 'is this the right row' check had no first cell to read. The check
+now knows the two shapes apart -- and it failed before writing, which is the only acceptable time to
+find out.
+
+Measured effect: FAIL 20 -> 13, KNOWN 103 -> 105, OK 170 -> 175, indexed 293. Session total 141 -> 13.
+The stamper reached its fixed point on the second round and reports the whole-row temptation at five
+findings -- down from 32 when this work began, because the repairs are real rather than window-widening.
