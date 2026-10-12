@@ -131,8 +131,8 @@ what the user needed".
   found absent from it while the artefact it watches was being measured by hand. Falsified by restoring the key
   into the release `buildConfigField`, rebuilding, and watching it fail; then restored byte-identically. See
   `docs/reports/raw/rel-11-release-key-guard.txt`.
-- counting id rows whose first cell lacks a ✅ → `104 total, 90 closed, 14 open` (re-measured 2026-10-11 with the rule in the paragraph above, and the same 90/14 that `tools/witness_audit.py` prints; the `80 / 71 / 9` this bullet used to carry is the 2026-10-08 snapshot).
+- counting id rows whose first cell lacks a ✅ → `106 total, 90 closed, 16 open` (re-measured 2026-10-13 with the rule in the paragraph above, and the same 90/16 that `tools/witness_audit.py` prints; the `104 / 90 / 14` of 2026-10-11 and the `80 / 71 / 9` of 2026-10-08 are earlier snapshots of the same count, and the two rows added since are B-61 and B-62, the residuals this file filed against itself)
 
-For this ledger's own table, count rows whose first cell holds a two-digit id: **48 rows, 12 closed, 36 open**, recount 2026-10-11 with a script over this file, not from memory.
+For this ledger's own table, count rows whose first cell holds a two-digit id: **48 rows, 22 closed, 26 open**, recount 2026-10-13 with a script over this file, not from memory; the top-of-file sentence and these three numbers are re-measured together by the session's stamping loop, which lives outside this repository -- if it is gone, count both tables by hand before touching either. What is proved here is the disagreement rather than the tool: the loop was shown a stale foot tally and re-measured it to the live one, and was shown a headline five rows too high and refused to write a single byte.
 and the summary sentence at the top of the file must equal that recount — it is derived from the table, not
 remembered. Anything that does not have a row here is written نامعلوم, never invented.
