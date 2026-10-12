@@ -637,3 +637,35 @@ names the pre-fix state -- class (c), reason quoting line 496 ('if (digits.isNot
 Four rows now read zero unadjudicated. Session total: 141 -> 93, with 35 findings made checkable
 again and 13 closed by a written waiver. The recipe bullet followed the numbers again (110 -> 93,
 109 -> 125, 187 -> 171) and reached its fixed point in two rounds.
+
+--------------------------------------------------------------------------------
+20. BATCH ELEVEN: ELEVEN POINTERS IN FOUR ROWS, AND THE ONE NUMBER NO DISK EVIDENCE CAN RESTORE
+
+Rows B-21, B-31, B-41 and B-49 closed with eleven re-pins and one waiver. The candidate-generator
+from section 19 did its job here: it surfaced `historyRowMatches` at 1475 and its AND rule at 1482
+('asked.all { historyPartMatches(item, it) }'), the `MARKERS` `CloudPushed` entry at 140, the
+25-second wait at 136, the unconditional `_geminiHealth` write at 763, `clearGeminiApiKey` at 808,
+`isModelUnavailableResponse` at 252, the error hand-off at 919 and the banner decision at 134. Each
+new number is asserted against the line's stored text before the row is touched.
+
+Two shapes are worth naming because they will recur:
+
+  * A claim whose cited line is correct but whose window is Persian becomes checkable by writing the
+    symbol beside the number: "`SettingsScreen.kt:430` (`HealthSummary`)". Nothing about the sentence
+    changes; what changes is that the gate now has an identifier on both sides to compare. Eleven of
+    this batch's findings closed that way or by narrowing a span.
+  * One number cannot be repaired at all. B-31 records which line was tampered with in a deliberate
+    break that was run and reverted; the file has been edited since, line 1402 today holds
+    'role = ChatMessageEntity.ROLE_ASSISTANT,', and no artifact on disk says what the experiment
+    broke. Re-pointing it would have meant choosing a line from memory and stamping it as evidence,
+    which is the exact failure this register exists to catch. It is waived as class (c) with the
+    current line quoted -- kept as history, labelled, and left visibly unprovable.
+
+Measured effect:
+
+  before: NO_COMMON=91 KNOWN=78 OK=125 FAIL 93
+  after : NO_COMMON=79 KNOWN=79 OK=136 FAIL 81     (indexed 296, exit 1)
+
+Eight register rows now read zero unadjudicated. Session total 141 -> 81: 46 findings made checkable
+again (OK 90 -> 136) and 14 closed by a written waiver (KNOWN 65 -> 79). The recipe bullet re-stamped
+both figures again, in two rounds, without being asked.
