@@ -850,8 +850,9 @@ line still shows the bug. And why not leave them red: because red with no reason
 is what trains a reader to ignore the gate.
 
 Measured effect: FAIL 49 -> 26, KNOWN 80 -> 103, indexed 293 unchanged (a label adds no citation),
-and the six remaining classes other than name-mismatch stay at zero. Session total 141 -> 26, in 21
-rows -- every one of the 26 now sits in a row that has an id, and all of them are in cells that claim
+and the six remaining classes other than name-mismatch stay at zero. Session total 141 -> 26, in 19
+rows (measured from the report: 26 findings across 19 distinct doc lines; the 21 first written was a
+remembered number, corrected on 2026-10-12 in the same minute it was re-counted) -- every one of the 26 now sits in a row that has an id, and all of them are in cells that claim
 live code, which is the half of the job that cannot be shortened: each needs its target line read.
 
 The stamping loop, run after the change, reported a fixed point on the first pass: indexed 293,
