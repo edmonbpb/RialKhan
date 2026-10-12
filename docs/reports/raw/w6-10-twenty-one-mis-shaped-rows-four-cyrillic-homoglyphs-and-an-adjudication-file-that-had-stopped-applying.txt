@@ -669,3 +669,44 @@ Measured effect:
 Eight register rows now read zero unadjudicated. Session total 141 -> 81: 46 findings made checkable
 again (OK 90 -> 136) and 14 closed by a written waiver (KNOWN 65 -> 79). The recipe bullet re-stamped
 both figures again, in two rounds, without being asked.
+
+--------------------------------------------------------------------------------
+21. BATCH TWELVE: B-53, T-14 AND LEDGER STEP 49 -- NINE POINTERS, ZERO WAIVERS
+
+Nine more findings, all closed by re-pinning, each onto a line asserted in the same pass:
+
+  the Drive-send button      736-740 -> 772  'BackupButton(' (label on 773, `enabled =
+                                              driveBackupEnabled(driveAccount)` on 775)
+  the whole-document send        87 ->   87  kept the number, added `upsert`/`body = document`
+  the guest gate                850 -> 880  'internal fun driveBackupEnabled(accountEmail...)';
+                                             a search for a 'guest' identifier in this file returns
+                                             nothing -- the gate is the account being null
+  the scan path's chime           389 -> 356 'speechHelper.speakWithChime(text)'
+  the manual path's chime         348 -> 396 'speechHelper.speakWithChime(it)'
+  the one-line falsification      301 -> 356 same line: speakWithChime back to speak reddens it
+  the ROLE_USER insert            891 -> 896 'role = ChatMessageEntity.ROLE_USER,'
+  the refusal predicate      332-336 -> 510  'fun transcriptionRejection('
+  the no-content-refusal guard 104-132 -> 121 'fun onlyTheTwoMeasuredCasesAreRefusals()'
+
+A bare pin travelled with them: the step-49 row said `generateResponse` is reached at ":917"; in the
+same file the call sits at 903, so the number moved even though the gate cannot index a pin with no
+file name in front of it. It is a claim like any other and the row should not carry a wrong one.
+
+Two of these had to be located by search rather than by reading the neighbour lines: neither the
+guest gate nor the Drive-send button is where the register wrote it, and the words it used ('guest
+mode off', 'the only route is tapping BackupButton') survive only as the account being null and as a
+multi-line `BackupButton(` call whose label is two lines below its name. A tool that ranks lines by
+the identifiers a sentence uses cannot follow a claim whose evidence is a Persian button label, so
+those two were found by grepping the file for the concept and reading what came back.
+
+Measured effect: NO_COMMON 79 -> 70, OK 136 -> 145, FAIL 81 -> 72, indexed 296 unchanged.
+Fifteen register rows now read zero unadjudicated -- B-39, B-40, B-25, B-36, B-27, B-29, B-50, B-21,
+B-31, B-41, B-49, B-53, T-14, ledger step 37 and ledger step 49 (each re-read with the row reader
+after this batch, all printing zero, not remembered). Session total 141 -> 72: 55 findings made
+checkable again (OK 90 -> 145) and 14 closed with a written reason (KNOWN 65 -> 79). What is left is
+spread thin rather than clustered: 52 rows carry the 72 findings -- 47 distinct register ids plus 6
+lines whose first cell holds no id -- and the largest single row holds four. That one is itself a
+no-id line, so it cannot be excused by key at all: it can only be closed by re-pinning its numbers
+onto lines that hold what the sentence names, which is the next batch's job. One of the 72 is an
+out-of-range span and one is a deleted component named in a line that has no id cell to adjudicate
+against; the rest are name mismatches waiting to be read.
