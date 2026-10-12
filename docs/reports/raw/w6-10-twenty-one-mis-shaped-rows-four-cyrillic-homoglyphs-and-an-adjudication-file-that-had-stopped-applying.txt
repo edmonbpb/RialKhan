@@ -431,3 +431,61 @@ unadjudicated count 141 -> 140, and the no-id count 12 -> 9 -- and the loop was 
 
 The hash taken before the sabotage was re-checked after the run: md5sum -c reported the file OK, so
 the restore is byte-identical rather than "probably written back the same".
+
+--------------------------------------------------------------------------------
+16. ROW B-39 READ IN FULL: TWO POINTERS MOVED, TEN OCCURRENCES WAIVED, AND ONE OK THAT ONLY LOOKS WEAK
+
+The largest single cluster in the backlog was one register row: 12 of the 141 unadjudicated
+findings. The row was printed the way the gate sees it -- doc line, citation, the file it resolves
+to, the stored text of the numbered line, the identifiers on that line, and the +-200-char window
+the gate compared -- and every one of the 12 was read before anything was written.
+
+Two of them were present-tense claims about code that had moved, so they moved back:
+
+  claim                          cited          line as read today                now
+  the app hands the audio to     SpeechHelper    "// decision lives in              SpeechHelper
+  the system service, and           .kt:215        [transcriptionRejection] ..."       .kt:237
+  recogniser.startListening(intent) is the call that supplies it
+  the wording of the promise     LoginScreen     "* (docs/reports/raw/qa-48..."     LoginScreen
+                                                       .kt:334                          .kt:351
+  text = guestScopeNoteFa(currentRecogniserRoute(context)),
+
+Ten occurrences stayed red and were adjudicated, 7 keys, each reason quoting the line as read:
+
+  class (a), component deliberately removed -- 5 occurrences. The row describes a second, Boolean
+      overload of the note builder and pins it at two lines. A read of that file today finds exactly
+      one definition of the name, taking a route; the Boolean variant was removed by step 36. The
+      two pinned lines now hold an unrelated Persian string and the outcome-to-tone mapping.
+  class (b), number quoted inside a clause that declares it rotted -- 4 occurrences. One pin sits in
+      a falsification record from 2026-10-10 and in the amendment that says the constant is gone;
+      its line reads '/**' today. Another sits in the clause that re-pinned it. A third names the
+      line as it stood DURING a deliberate break, and the row labels it as one -- the line today
+      holds the repaired mapping, so the sentence is a witness of the experiment, not of shipped
+      code.
+  class (f), relationship the identifier rule cannot express -- 2 occurrences. 'The routing judgement
+      lives at this line' and 'the wording of the promise is at this line' both name a file, not a
+      symbol, and the window around them is Persian logcat prose; no re-pin can make the rule see a
+      here-relationship, and the sentence would have to be rewritten to name a function to pass.
+      That is recorded as a limit of the rule rather than widened around.
+
+A third occurrence of the same citation was NOT touched, and finding it changed the plan. The row
+carries `LoginScreen.kt:334` three times: the present-tense claim, the amendment that declares it
+dead, and the superseded pre-fix instruction. The gate reported two findings, because the third
+reads OK. Checked rather than assumed -- that OK rests on a weak camel hump (the window quotes a
+logcat line whose words collide with identifiers on line 334: a camel match on 'recognizer' and
+'device', one exact match). So the discriminator for which occurrence to move could not be the
+count; it was made structural: the present-tense claim is the only one the gate's own file-name
+regex keeps followed by an ASCII full stop, and the only one inside 120 chars of the second
+re-pin. The script asserts 3 occurrences, exactly 1 candidate, and refuses to write otherwise.
+
+Measured effect on this tree, printed by the gate after the pass:
+
+  counts: MISSING_FILE=1 BAD_LINE=0 OUT_OF_RANGE=1 EMPTY_LINE=0 NO_COMMON_IDENTIFIER=127
+          TABLE_SHAPE=0 KNOWN=76 OK=91 / indexed 296 / FAIL 129 unadjudicated / exit 1
+  before the pass: NO_COMMON=139 KNOWN=65 OK=90 FAIL=141
+  the same tree without the adjudication file: 205 unadjudicated (was 206), both runs index 296
+
+141 -> 129, and row B-39 now reads zero unadjudicated findings. The recipe bullet disagreed with
+all of it the moment it was written -- the loop stamped 141 -> 129, 139 -> 127, 65 -> 76, 90 -> 91
+and the without-file pair 206 -> 205 in two rounds, then reported a fixed point -- which is the
+same self-reference this section keeps documenting: the document about the gate is an input to it.
