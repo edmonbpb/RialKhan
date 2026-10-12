@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.data.network.AntiSanctionDns
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
@@ -245,6 +246,10 @@ class ReceiptVisionScanner(
 
         /** دلیل هر رد شدنِ بینایی ماشین، به فارسی؛ تا هیچ شکستی به موفقیت خالی بدل نشود. */
         val UNAVAILABLE_MESSAGES_FA: Map<VisionUnavailableReason, String> = mapOf(
+            // B-45 — silent resolvers, worded by the only constant that is allowed to say so. Not an
+            // internet claim: the HTTPS 443 probe may well have been open when this was produced.
+            VisionUnavailableReason.DnsBlocked to
+                AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
             VisionUnavailableReason.NoApiKey to
                 "کلید API جِمینا ذخیره نشده است؛ برای خوانش دقیق رسید آن را در تنظیمات وارد کنید.",
             VisionUnavailableReason.NoConnectivity to
@@ -265,10 +270,14 @@ class ReceiptVisionScanner(
 
         // برچسب‌های خطای انتقالی که GeminiClient در پیام می‌گذارد؛ از همان تابع رسمی می‌آیند تا
         // هیچ‌گاه با متن دست‌نویسِ دیگری هم‌خوانی نیفتد.
+        // B-45 — DnsResolutionFailed is deliberately NOT in this list. A resolver that stayed silent
+        // on port 53 says nothing about the internet, and as long as it sat here it dragged the
+        // DNS-only case onto the NoConnectivity sentence, which accuses the internet and the route to
+        // Google. classifyVisionFailure decides DnsBlocked from that label before it ever reads this
+        // list, so the verdict has nowhere else to go.
         private val CONNECTIVITY_MARKERS: List<String> = listOf(
             GeminiProbeVerdict.TimedOut,
             GeminiProbeVerdict.ConnectionFailed,
-            GeminiProbeVerdict.DnsResolutionFailed,
             GeminiProbeVerdict.TlsFailed,
             GeminiProbeVerdict.TransportError,
         ).map { probeFailureLabelFa(it) } + listOf(
@@ -284,6 +293,14 @@ class ReceiptVisionScanner(
             "ssl",
             "tls",
         )
+
+        /**
+         * B-45 — the label GeminiClient prefixes onto a DNS-only transport failure. Built from the
+         * same official labeller the markers above come from, so the classifier and the client cannot
+         * drift apart, and no user-facing text is authored here.
+         */
+        private val DNS_BLOCKED_MARKER: String =
+            probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed).lowercase()
 
         // ---- توابع خالص: بدون تصویر، بدون شبکه، تست‌شدنی روی JVM خالی -------------------------
 
@@ -591,6 +608,12 @@ class ReceiptVisionScanner(
             if (httpCode != null && httpCode in 500..599) return VisionUnavailableReason.ServerUnavailable
             val message = messageFa?.lowercase()?.trim().orEmpty()
             if (message.isEmpty()) return VisionUnavailableReason.RequestRejected
+
+            // B-45 — decided before the connectivity markers, and not by them: the DNS label is the
+            // only witness a resolver stayed silent, and that is a different fact from "the internet
+            // is gone". Sanction and the 5xx status above keep priority exactly as they were.
+            if (message.contains(DNS_BLOCKED_MARKER)) return VisionUnavailableReason.DnsBlocked
+
             val isConnectivity = CONNECTIVITY_MARKERS.any { marker -> message.contains(marker.lowercase()) }
             return if (isConnectivity) {
                 VisionUnavailableReason.NoConnectivity
@@ -636,6 +659,15 @@ enum class VisionUnavailableReason {
     /** T-30 — Google itself said it cannot serve this right now (a 5xx). */
     ServerUnavailable,
     ImageUnavailable,
+
+    /**
+     * B-45 — the resolvers the anti-sanction route picked never answered on port 53. This is NOT
+     * [NoConnectivity]: on the measured network the same failure sat next to an open HTTPS port 443,
+     * so nothing here proves the internet or the route to Google is gone. The sentence is
+     * [AntiSanctionDns.DNS_FAILURE_HEADLINE_FA] by reference, never a copy, because that constant is
+     * the one place this fact is allowed to be worded.
+     */
+    DnsBlocked,
 }
 
 /**

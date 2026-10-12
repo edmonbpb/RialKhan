@@ -2,6 +2,7 @@ package com.rialkhan.app.domain.vision
 
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.data.network.AntiSanctionDns
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
@@ -396,11 +397,12 @@ class ReceiptVisionScannerTest {
     }
 
     @Test
-    fun transportAndDnsFailuresMapToNoConnectivity() {
+    fun transportFailuresStillMapToNoConnectivity() {
+        // B-45 -- DnsResolutionFailed is out of this list on purpose: a silent resolver now lands on
+        // DnsBlocked instead, which is the section below. Everything still here is a route failure.
         for (verdict in listOf(
             GeminiProbeVerdict.TimedOut,
             GeminiProbeVerdict.ConnectionFailed,
-            GeminiProbeVerdict.DnsResolutionFailed,
             GeminiProbeVerdict.TlsFailed,
             GeminiProbeVerdict.TransportError,
         )) {
@@ -411,6 +413,90 @@ class ReceiptVisionScannerTest {
                 ReceiptVisionScanner.classifyVisionFailure(message, false),
             )
         }
+    }
+
+    // ---- B-45: a DNS-only failure stops accusing the internet --------------------------------
+    //
+    // Measured 2026-10-12: with the anti-sanction resolvers silent on port 53 while HTTPS 443 to
+    // Google was open, the scan banner still claimed the internet or the route to Google was
+    // unavailable. The chain was: GeminiClient prefixes the transport verdict label, this classifier
+    // matched that label as a connectivity marker, and the NoConnectivity sentence did the accusing.
+    //
+    // Nothing here types user-facing text. The message under test is built by the very labeller
+    // production uses, and every expected string is read out of a production constant, so no
+    // remembered copy can satisfy the assertion -- which is the point of the guard.
+
+    /** The message shape GeminiClient's transport branch really builds for a DNS-only verdict. */
+    private fun dnsOnlyTransportMessage(): String =
+        probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed) +
+            " (java.net.UnknownHostException: generativelanguage.googleapis.com)"
+
+    @Test
+    fun aDnsOnlyVerdictIsDnsBlockedAndNotTheInternetAccusation() {
+        val message = dnsOnlyTransportMessage()
+        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
+        assertEquals(
+            "a resolver that stayed silent is not proof the internet is gone",
+            VisionUnavailableReason.DnsBlocked,
+            reason,
+        )
+        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
+    }
+
+    /**
+     * The sentence the user gets for DnsBlocked must be the measured fact and may not be the outage
+     * claim -- compared against the constants, never against a copy this file retypes.
+     */
+    @Test
+    fun theDnsBlockedSentenceNamesTheResolversNotTheInternet() {
+        val dnsSentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
+            .getValue(VisionUnavailableReason.DnsBlocked)
+        val outageSentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
+            .getValue(VisionUnavailableReason.NoConnectivity)
+
+        assertNotEquals(
+            "the DNS bucket may not borrow the sentence that accuses the internet",
+            outageSentence,
+            dnsSentence,
+        )
+        assertTrue(
+            "the sentence has to be the anti-sanction headline itself, by reference",
+            dnsSentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
+        )
+        assertFalse(
+            "no internet accusation may be hiding inside it",
+            dnsSentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
+        )
+    }
+
+    /** The fix must not turn into a blanket silence: a genuine route failure still says so. */
+    @Test
+    fun aTrueConnectivityVerdictStillMapsToNoConnectivity() {
+        for (verdict in listOf(
+            GeminiProbeVerdict.TimedOut,
+            GeminiProbeVerdict.ConnectionFailed,
+        )) {
+            val message = probeFailureLabelFa(verdict) + " (java.net.SocketTimeoutException)"
+            assertEquals(
+                "verdict $verdict is a route failure and stays on the route sentence",
+                VisionUnavailableReason.NoConnectivity,
+                ReceiptVisionScanner.classifyVisionFailure(message, false),
+            )
+        }
+    }
+
+    /** Priority is untouched: the sanction flag and a Google 5xx still outrank the DNS label. */
+    @Test
+    fun sanctionAndServerStatusStillOutrankTheDnsLabel() {
+        val message = dnsOnlyTransportMessage()
+        assertEquals(
+            VisionUnavailableReason.SanctionBlocked,
+            ReceiptVisionScanner.classifyVisionFailure(message, true),
+        )
+        assertEquals(
+            VisionUnavailableReason.ServerUnavailable,
+            ReceiptVisionScanner.classifyVisionFailure(message, false, httpCode = 503),
+        )
     }
 
     @Test
