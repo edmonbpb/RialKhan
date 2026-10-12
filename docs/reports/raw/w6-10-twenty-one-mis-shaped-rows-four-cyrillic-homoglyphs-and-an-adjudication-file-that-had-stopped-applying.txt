@@ -1050,3 +1050,53 @@ the row either way, which is why the word on it had to be checked by hand.
 Consequence for the plan: step 37 is no longer a documentation conflict. It is a code item with a named
 fix site and a named guard, and it is the first ledger row this session sends to an implementer rather
 than to the owner or a handset.
+
+30. BATCHES TWENTY-TWO TO TWENTY-SIX: THE SAME GATE, TURNED ON THE PLAN TABLE AND THEN ON THE CODE
+
+The citation backlog closed a phase, so the same discipline was pointed at the two documents that had been
+drifting beside it -- the defect register and the plan table -- and then at the code they describe. Four
+findings came out of it, in descending order of how much they cost to notice.
+
+EIGHT STEPS WERE ALREADY FINISHED. Measured with a script over both tables: 15 of the 22 open steps owned
+by this session name a register row that is already closed with a witness. Each of the 15 was read before
+acting and eight had nothing left but the stale marker; the summary sentence still said 36 open and 22
+mine, counted on 2026-10-10. The write-back script re-reads the register first and refuses to close a step
+whose defect is still open, keeps every row at five cells, and takes its Persian label by slicing it out of
+a closed row -- measured after the write: ZWNJ 252 before and after, line count 138 unchanged, Arabic-script
+characters +48, which is eight copies of one six-character label and nothing else.
+
+ONE REGISTER GREEN WAS FALSE. One step row and one register row contradicted each other: the register said
+closed, the step table said the closure's own acceptance clause is violated today. Neither was trusted. A
+read-only pass was sent out and every line it named was then re-read by the controller. Both documents were
+partly right: the sentence fix the closure cited is genuinely in the tree, while a DNS-only failure was still
+labelled, matched among connectivity markers, mapped onto the reason whose sentence accuses the internet, and
+displayed as its own banner with the true headline demoted into technical details. The closure marker came
+off the row. The step table was wrong too, in one word: the accusation reaches the screen as the second
+banner, not the title.
+
+THE FIX LANDED WITH THREE BREAKS. A delivery written in its own worktree by an agent, merged by the
+controller after the diff was read line by line, and then broken on purpose three times: one red for the
+reason branch, two red for the wording, one red and one deliberate green for a second row's guard. 65 suites
+and 805 tests with zero failures on the restored tree, counted from the result XML attribute by attribute,
+every result file newer than the newest source file. Two residuals the fix deliberately does not cover were
+filed as new rows rather than folded into a closure sentence.
+
+THE GATE THAT AUDITS CLOSED ROWS HAD A PREFIX BUG. Closing the reopened row made the witness gate demand a
+file named `GeminiProbe`, because its class pattern anchored the start of a word but not its end and so
+captured a prefix of `GeminiProbeVerdict`. The file's own comment claimed that case was handled; a comment
+describing a rule is not the rule. The pattern now ends on a boundary, a new closed fixture row names an
+identifier that merely contains `Probe`, and removing the boundary turns the selftest red with
+`SilentProbe` in its list of unresolved names -- 3 instead of 2 -- so the fixture is tested, not asserted.
+
+THE MEASURED MOVEMENT, ACROSS THE FIVE BATCHES. Register: 90 closed rows became 90 again after one reopen
+and one re-close, with two new rows filed. Plan table: 48 rows, closed 12 -> 20 -> 22, open 36 -> 28 -> 26,
+mine 22 -> 14 -> 12. Citations: 293 indexed occurrences became 300 as the fixes were described, every
+finding class stayed at zero, and the adjudication file shed one waiver that a re-pin had made inert. Three
+pointers in this file's own sections had to move because a delivery inserted lines into the files they
+named -- re-pinned by content, one de-cited because the line it named had been deleted, one narrowed because
+a span beginning on a comment close can never share an identifier, all four recorded in the sections above.
+
+A LINE-ENDING TRAP WORTH NAMING ONCE. A break script that restored its file by writing text back produced an
+identical `git diff` and a different sha256, because the checkout is CRLF on disk and the write channel emits
+LF. The guard caught it, the content was never wrong, and the fix was to keep the original bytes and write
+those back. Every restore after that one is byte-level, so the hash means what it says.
