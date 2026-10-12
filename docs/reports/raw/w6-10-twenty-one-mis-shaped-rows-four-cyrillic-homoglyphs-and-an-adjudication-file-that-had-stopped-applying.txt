@@ -489,3 +489,45 @@ Measured effect on this tree, printed by the gate after the pass:
 all of it the moment it was written -- the loop stamped 141 -> 129, 139 -> 127, 65 -> 76, 90 -> 91
 and the without-file pair 206 -> 205 in two rounds, then reported a fixed point -- which is the
 same self-reference this section keeps documenting: the document about the gate is an input to it.
+
+--------------------------------------------------------------------------------
+17. ROW B-40 CLOSED WITHOUT A SINGLE WAIVER, AND ONE STORED CLAIM FOUND CONTRADICTED BY THE CODE
+
+B-40 held 9 unadjudicated findings, the second-largest cluster. Every sentence in the row is present
+tense -- it says what the shipped code does now -- so per the ruling that a moved pointer is repaired
+by moving it back, none of them was waived. Each was re-pinned onto a line read from the file in the
+same pass, and the symbol name was written beside the number so the identifier rule can check the
+pair instead of failing on a Persian window:
+
+  the gate that refuses a transcript   210-230  ->  224  "when (val rejection =
+                                                        transcriptionRejection(words, ...)) {"
+  the refusal predicate                403-407  ->  510  "fun transcriptionRejection(...)"
+  the persistence gate (x3)         1431-1440   ->  1431  "internal fun chatTurnMayBeWritten("
+  the confidence decision            383-394    ->  491  "... is `EXTRA_CONFIDENCE_SCORES`, which
+                                                        this file has never read"
+
+The span citations are what made three of these structurally unfixable: the gate judges the WORST
+endpoint of a range, and a range that ends on a closing brace has nothing to share. Narrowing the
+pointer to the line that holds the declaration is both more honest and checkable -- the old form
+asserted a 10-line region for a single function.
+
+One claim in the row was not a stale pointer but a false statement about behaviour, and the disk
+contradicts it. Twice the row says `currentRecogniserRoute()` "is hardcoded `NotMeasured`". Read
+today, that function takes a context and passes two live platform queries -- the recogniser services
+the device offers, and the framework's own answer about a device-local engine -- into the judgement.
+Both occurrences were amended on the record rather than deleted: the corrected sentence keeps the
+original wording as what "was recorded here", states the re-read, and keeps the surrounding claim
+that is still true -- the transcript request really does set only LANGUAGE_MODEL, EXTRA_LANGUAGE and
+EXTRA_PARTIAL_RESULTS, read from lines 192-195. The row's conclusion survives the correction (the
+app still chooses no route); only its mechanism was misdescribed.
+
+Measured effect:
+
+  before this row: NO_COMMON=127 KNOWN=76 OK=91  FAIL 129 unadjudicated
+  after  this row: NO_COMMON=118 KNOWN=76 OK=100 FAIL 120 unadjudicated
+  without the adjudication file: 196 unadjudicated (was 205); indexed stays 296, exit 1 both runs
+
+KNOWN did not move for this row at all -- 9 findings closed by making them true, not by excusing
+them. The register backlog is now 120: 118 name mismatches, 1 out-of-range span, 1 missing file in a
+row with no id cell. The recipe bullet re-stamped itself again (129 -> 120, 91 -> 100, and the
+without-file pair 205 -> 196), which is the expected behaviour of the loop, not an exception.
