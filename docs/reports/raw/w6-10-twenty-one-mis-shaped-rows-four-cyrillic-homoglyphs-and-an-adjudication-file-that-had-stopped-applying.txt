@@ -531,3 +531,53 @@ KNOWN did not move for this row at all -- 9 findings closed by making them true,
 them. The register backlog is now 120: 118 name mismatches, 1 out-of-range span, 1 missing file in a
 row with no id cell. The recipe bullet re-stamped itself again (129 -> 120, 91 -> 100, and the
 without-file pair 205 -> 196), which is the expected behaviour of the loop, not an exception.
+
+--------------------------------------------------------------------------------
+18. ROWS B-25 AND B-36: NINE POINTERS MOVED BACK, AND THE CLOSING BRACE THAT MAKES A SPAN UNPROVABLE
+
+Read as the gate sees it, both rows were mostly honest claims with rotted numbers -- prose written
+from a file that has since been edited. Nine findings were re-pinned to lines read in the same
+minute, each with the identifier written beside the number in backticks so the +/-200 window and the
+cited line share something checkable:
+
+  ScanScreen       585  ->  627  "failure.detailFa?.let { NoticeBanner(text = it, ...)"
+  MainViewModel   645-651 -> 1543 "persianMoneyFa(item.rialAmount)," (inside historyExportRowFa)
+  MainViewModel   978-994 -> 1070 "private fun runBackup(action: suspend () -> SyncOutcome) {"
+  CloudBackupEngine 43   ->   54  "suspend fun push(...)"
+  SettingsScreen  688-690 ->  697 "viewModel.pushBackupToDrive(activity)"
+  MainViewModel    923   -> 1719  "} catch (error: Exception) {"
+  TokenSource       88   ->   89  "val answer = runCatching { withTimeoutOrNull(...) }"
+  PersianNumberUtil 367,378 and GlassComponents 312,371 kept their numbers and gained the symbol
+      names the lines actually hold ($tomanBaseWords / $rialFullWords, $tomanFa / $rialFa).
+
+Why the spans had to shrink. The gate judges the WORST endpoint of a range, and three of these
+ranges ended on a line with nothing on it: '}' or ')' or a comment. No identifier can overlap with a
+closing brace, so a span citation of a function is structurally unprovable at its far end -- the
+author was asserting "the region", and the rule can only check "the line". Narrowing to the
+declaration is both honest and checkable. Recorded rather than fixed in the rule: making the gate
+ignore a span's far end would quietly un-check every range in the register.
+
+One claim needed more than a number. B-36's clause says the catch "is `catch (failure: Throwable)`"
+and that an Error is therefore converted into a Persian sentence. Read today the branch is
+`Exception`, the `CancellationException` case above it rethrows, and an Error is NOT converted. That
+half-sentence is a description of the code as it stood when the clause was written, so it was kept
+and corrected beside it -- the correction names what changed and the date it was re-read -- rather
+than edited into silence. The same row's assertion that runBackup has no try/finally of its own was
+re-measured before being re-pinned: lines 1070-1098 hold neither keyword, the protection lives one
+call away in backupOutcomeOf, so the sentence stayed and only its number moved.
+
+One finding could not be repaired, and is waived: the clause in B-25 says a certain test "HAD pinned
+the latin ceiling string" and was itself corrected. Line 133 today reads 'val malformed =
+assertMalformed(...)' and 138 closes an argument list -- the pre-change state, labelled as such by
+the row's own past tense. That is class (c), one key, one occurrence.
+
+Measured effect:
+
+  before these rows: NO_COMMON=118 KNOWN=76 OK=100 FAIL 120
+  after  these rows: NO_COMMON=108 KNOWN=77 OK=109 FAIL 110   (indexed stays 296, exit 1)
+
+Both rows now read zero unadjudicated findings. Session total across the four passes: 141 -> 110,
+made of 19 findings that read OK today (OK 90 -> 109) and 12 closed by a written waiver quoting the
+line (KNOWN 65 -> 77). One of those twelve is a pointer this session moved onto the right line,
+which the identifier rule still cannot see. The recipe bullet re-stamped itself at every step
+without being told to.
