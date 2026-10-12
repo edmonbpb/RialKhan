@@ -61,7 +61,7 @@ RAW_PATH_RE = re.compile(r"docs/reports/raw/[A-Za-z0-9._-]+")
 CLASS_RE = re.compile(r"[A-Z][A-Za-z0-9]*(?:Test|Probe)")
 # A class name glued to a longer identifier (`ReceiptVisionScannerTestKt` is a file, not a class) is
 # not a witness reference; the word must stand on its own.
-CLASS_WORD_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*(?:Test|Probe)")
+CLASS_WORD_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*(?:Test|Probe)(?![A-Za-z0-9])")
 
 SKIP_DIRS = {".git", "build", ".gradle", "__pycache__", ".qoder"}
 REGISTER = Path("docs") / "ISSUES.md"
@@ -251,8 +251,9 @@ def selftest():
     present_raw = "docs/reports/raw/wgate-selftest-present.txt"
     absent_raw = "docs/reports/raw/wgate-selftest-absent.txt"
     present_class = "wgate-selftest-present-fixture"
-    # The name is the FULL class name, suffix included: CLASS_WORD_RE only matches when the word ends
-    # in Test or Probe, so the captured name is the one that is looked up as <name>.kt.
+    # The captured name must be the WHOLE identifier. Without the trailing boundary the pattern
+    # grabs a prefix of a longer word -- `GeminiProbe` out of `GeminiProbeVerdict` -- and reports a
+    # file that was never claimed. Row T-E is the fixture that keeps that honest.
     absent_class = "GhostHallucinatedTest"
 
     def fixture_row(identifier, closed, body):
@@ -265,6 +266,9 @@ def selftest():
         fixture_row("T-B", True, "`%s`" % absent_raw),
         fixture_row("T-D", True, "`%s`" % absent_class),
         fixture_row("T-C", False, "`%s` and `%s`" % (absent_raw, absent_class)),
+        # T-E: a CLOSED row naming an identifier that merely contains `Probe`, beside a
+        # class that really exists. It must add no unresolved reference.
+        fixture_row("T-E", True, "`SilentProbePlanner` and `%sTest`" % present_class),
     ]
 
     with tempfile.TemporaryDirectory(prefix="witness-audit-selftest-") as scratch:
@@ -279,7 +283,7 @@ def selftest():
         absent_raw_path = root.joinpath(*absent_raw.split("/"))
 
         print(
-            "SELFTEST fixture: 3 closed rows, 1 open row; per kind one witness present, one absent"
+            "SELFTEST fixture: 4 closed rows, 1 open row; per kind one witness present, one absent"
         )
         print("  root: %s" % root)
 
@@ -315,9 +319,9 @@ def selftest():
             )
         if first["ok"]:
             failures.append("audit reported ok while a named witness did not resolve")
-        if len(first["closed"]) != 3 or len(first["open"]) != 1:
+        if len(first["closed"]) != 4 or len(first["open"]) != 1:
             failures.append(
-                "closed/open split wrong: %d closed, %d open (expected 3 and 1)"
+                "closed/open split wrong: %d closed, %d open (expected 4 and 1)"
                 % (len(first["closed"]), len(first["open"]))
             )
         if "T-C" in by_name.values():

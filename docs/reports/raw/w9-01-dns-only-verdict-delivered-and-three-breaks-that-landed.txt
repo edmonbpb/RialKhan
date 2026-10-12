@@ -1,0 +1,65 @@
+9-01. THE DELIVERY THAT CAME OUT OF A DOCUMENT CONFLICT, AND THE THREE BREAKS THAT LANDED
+
+This is the witness for register row B-45, reopened on 2026-10-12 (see section 29 of
+docs/reports/raw/w6-10-twenty-one-mis-shaped-rows-four-cyrillic-homoglyphs-and-an-adjudication-file-that-had-stopped-applying.txt)
+and fixed on 2026-10-13 by commit 3c4989f, merged into master by the controller.
+
+WHAT THE CODE DOES NOW. A new case `DnsBlocked` was added to `VisionUnavailableReason`. Its sentence
+is `AntiSanctionDns.DNS_FAILURE_HEADLINE_FA` BY REFERENCE -- the delivery authored no Persian at all,
+and a count over the added lines measured zero characters in any Arabic script range on non-comment
+lines, so there is no hand-typed string to have corrupted. `GeminiProbeVerdict.DnsResolutionFailed`
+was taken out of the vision scanner's connectivity-marker list, and the classifier now decides
+`DnsBlocked` from the label produced by `probeFailureLabelFa` before it reads that list. The sanction
+check and the 5xx check keep their priority. `ScanScreen.kt` gained the one branch the exhaustive
+`when` in `remedy()` demanded, reusing an existing pair -- one `when` over the reason exists in the
+repo, verified by grep, so the compiler could not have hidden another.
+
+MEASURED BEFORE THE BREAKS. The full JVM suite was run once on the merged tree: BUILD SUCCESSFUL in
+4m 49s, exit 0. Its result files were then overwritten by the filtered break runs below, so the
+closure tally is taken from the FINAL clean run at the end of this file, not remembered.
+
+BREAK A -- the reason branch. The new branch was made to return `NoConnectivity` again.
+ReceiptVisionScannerTest: 56 tests, 1 failure, 0 errors. Red was
+`aDnsOnlyVerdictIsDnsBlockedAndNotTheInternetAccusation` -- exactly the predicted one, nothing else.
+The file was restored and `git diff` on it came back empty; the byte hash had differed only because
+the write channel normalises CRLF, which is recorded rather than smoothed over.
+
+BREAK B -- the sentence. The map entry for the new reason was handed the accusing sentence, sliced
+out of the same map's `NoConnectivity` entry (68 characters taken off the disk, not typed).
+56 tests, 2 failures, both predicted: `theDnsBlockedSentenceNamesTheResolversNotTheInternet` and
+`everyUnavailableReasonHasItsOwnHonestPersianMessage`. Restored byte-for-byte, `git diff` empty.
+So the new bucket's wording has a guard that bites, and the reason's identity has one too.
+
+BREAK C -- a second row's debt, paid in the same run. Step 45 of the plan table had been left open
+because B-54's split ceiling had never been broken on purpose. The `if` in the request builder was
+replaced by the single receipt ceiling. ReceiptAnswerTruncationTest: 10 tests, 1 failure, 0 errors.
+Red was `theReceiptVisionRequestReadsItsCeilingFromTheConstantNotALiteral`, the source reader. And
+`theCeilingIsChosenByWhetherTheRequestCarriesAPhoto` -- the test whose docstring promises it catches
+undoing the `if` -- STAYED GREEN, because it compares two compiled constants that the break does not
+touch. That green is the finding: the assertion is not a guard on the production path. The claim in
+that test's own comment is now known to be worth one case, not two. Restored byte-for-byte.
+
+THE INDEPENDENT REVIEW AND WHAT THE CONTROLLER RE-READ. A read-only reviewer ran concurrently with a
+break window and correctly flagged the tree as not containing the fix; the break had already been
+reverted by the time its report arrived, and the fix is at the line it names. Its four substantive
+claims were each re-read from disk by the controller and hold: `probeFailureLabelFa` returns a
+distinct string per verdict (`AppNetworkManager.kt:225-239`), so no two verdicts can be confused by
+substring; `classifyProbeFailure` tests `UnknownHostException` before `SocketTimeoutException`
+(`:330` before `:332`); the English literal "unable to resolve host" is still in the marker list
+(`ReceiptVisionScanner.kt:284`); and no document anywhere cites the test name the delivery renamed
+(searched across every .md and .txt: zero hits), so the rename left no false witness.
+
+TWO RESIDUALS, FILED AS NEW ROWS rather than buried here: B-61, because the 443 answer does not travel
+with the exception, so the app cannot tell a blocked resolver from a dead network and a fully offline
+phone now gets the softer sentence; and B-62, because that leftover English literal can still route a
+message that carries no Persian label onto the accusing sentence. Both are open, both name their own
+guard. Neither is a reason to keep B-45 open: the clause B-45 was filed about -- a banner accusing the
+internet on a DNS-only failure -- no longer happens, and no test anywhere lets it back in silently.
+
+CLOSURE TALLY ON THE RESTORED TREE. :app:testDebugUnitTest forced with --rerun, counted from the
+result XML: 65 suites / 805 tests / 0 failures / 0 errors / 0 skipped, counted from the result XML by attribute name, and every result file newer than the newest source file. No device was touched and nothing was installed.
+The Gradle line for that run was `BUILD SUCCESSFUL in 15s`, `3 actionable tasks: 3 executed, 4 from
+cache, 26 up-to-date` -- recorded because this project has twice read a cached build as a fresh green.
+What makes THIS one a run and not a cache hit: --rerun disables the up-to-date check and the cache for
+the task it names, every one of the 65 result files was rewritten inside that run (newest result
+00:00:45 against newest source 00:00:30), and the counter checks that ordering rather than trusting it.
