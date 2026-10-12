@@ -952,3 +952,53 @@ moved the class list and the cost pair (118 became 105), round two found nothing
 
 Session total across twenty batches: 141 unadjudicated citations became 0, 0 mis-shaped rows stayed 0,
 and the register backlog task this work was tracking is closed.
+
+28. BATCH TWENTY-TWO: EIGHT LEDGER ROWS WERE CLOSABLE BECAUSE THE REGISTER HAD ALREADY CLOSED THEIR DEFECT
+
+The plan's step table answers one question -- how many steps remain and whose hand -- and it had drifted
+again while the register was being drained. Measured with a script over both tables: of the 22 open rows
+owned by "me", 15 name a register row that is already marked closed with a witness. The summary sentence
+still said 36 open / 22 mine, counted on 2026-10-10.
+
+Each of the 15 was read before acting, and eight were closed. The script that writes them re-reads the
+register first and asserts the named id carries the closure mark, so a step cannot be closed against a
+defect that is still open; it asserts the row is a five-cell row (the mis-shape class this file invented
+stays at zero), it strips nothing from the owner or blocker cells, and it wraps the old text in
+strikethrough the way the file's own closed rows do. Every Persian fragment is sliced out of the file --
+the "closed" label is taken from a closed row by regular expression and its codepoints printed
+(0628 0633 062A 0647 0020 0634 062F) -- so the only RTL characters this batch put on disk are eight
+copies of six bytes already present. Measured after the write: ZWNJ 252 before and after, line count
+138 before and after, Arabic-script characters +48 = 8 x 6, exactly the spliced labels and nothing else.
+
+The seven rows that were NOT closed are the finding. Two of them refuse on the merits rather than on a
+missing device:
+  step 37 -- the register marks B-45 closed ("the code was already in the tree, tests green") while this
+     table's own evidence cell names four live pointers and says the row's acceptance clause is violated
+     today. Both cannot be true. Recorded on the row as a conflict and made a tracked item, adjudicated
+     by reading the sentence path again, not by picking the greener of the two documents.
+  step 45 -- B-54's split ceiling is real in the request builder and was re-read this session, but no
+     deliberate break has ever been run against its guard. The register closed it as pre-existing code,
+     which is exactly what this file's rule 1 refuses to call a witness. Tracked as a measurement gap.
+The other five (38, 41, 44, 46, 49) wait on a device: three receipts still unread by the app's eye, a
+dump of the history tab after a signed build, the handset's own speech engine, a screenshot showing the
+framing guide inside the live image, and the number of room-noise refusals on the owner's phone. None of
+them is closable by prose, so none was closed by prose.
+
+The reverse direction was measured too, because the same drift runs the other way: 20 closed ledger rows,
+0 of them naming a register row that is still open, and 0 naming an id the register does not have.
+
+The summary sentence was re-stamped by position over the ASCII digit runs of its bold -- the five numbers
+became 28 / 14 / 10 / 3 / 1 -- so no Persian byte was rewritten to change a figure. Measured from the
+table again after the write: 48 rows, 20 closed, 28 open; mine 14, owner 10, outside 3, unknown 1, and
+14+10+3+1 = 28.
+
+A mistake of mine in this batch, in the same shape the register keeps catching: the first version of the
+new recount sentence said "the seven rows left open that still name no handset". That was written before
+the five/two split was counted, and it is false -- five of the seven DO wait on a device. The sentence
+went through two corrections before the measured form ("five wait on a device and two are measurement
+gaps"), and the second correction also had to remove a nested-parenthesis claim that had quietly become
+wrong. A gate would not have caught any of it: the digits were right, the words were not.
+
+Gates after the batch: doc_citation_audit with the adjudication file PASS 293, every finding class zero,
+mis-shaped table rows 0, exit 0; rtl_integrity 0 findings in 1 file, exit 0; witness_audit closed rows
+90, open rows 14, references pointing at nothing 0, exit 0.
