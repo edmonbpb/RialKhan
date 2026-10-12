@@ -818,3 +818,43 @@ Measured effect: FAIL 55 -> 49, OK 159 -> 164, KNOWN 79 -> 80. With this the tre
 no OUT_OF_RANGE, no EMPTY_LINE, no BAD_LINE and no mis-shaped table row -- the only class left is the
 name mismatch, 49 occurrences, and every one of them sits in a row that has an id, so each can either
 be re-pinned or be ruled with a written reason. Session total 141 -> 49.
+
+--------------------------------------------------------------------------------
+25. TWENTY-THREE DEFECT-SITE PINS LABELLED AS PRE-CORRECTION, THEN RULED -- NOT WAIVED IN SILENCE
+
+The test-coverage rows (T-1..T-12, T-16, T-20, T-21, T-23, T-24, T-26, T-29, T-30, T-39) hold the
+register's oldest pins: each has a cell that says where the defect stood when the row was written, and
+every one of those rows is closed. Read against the tree today, 23 of those citations match nothing --
+the lines moved, or the shape they described was fixed out from under them.
+
+The rule that makes a class (c) excuse admissible is that the citing row itself must call the number
+the state before a change. Twenty of these cells carried no such word. So the label went in first and
+the waiver came second, in that order:
+
+  * the label is the register's own -- twelve codepoints already used by fourteen earlier rows -- and it
+    was sliced out of line 82 by index, not retyped. Retyping Persian through a tool channel is the
+    failure this repo has documented three times, and here it would have corrupted the very marker
+    that makes the excuse honest.
+  * after writing, the label was counted (37 occurrences in the file), checked for collapsed spacing
+    (zero variants with the space eaten), and the edited cell was read back from disk and looked at
+    with eyes: '`FloatingFinancialIsland.kt:120-126` (label) on `fs(40)`' -- correct, and the
+    Persian gate reports zero findings over both documents.
+  * every waiver quotes the cited line as it reads today, ASCII-printed through the same helper the
+    Persian gate uses to print its own findings, so the adjudication file stays readable on a console
+    where Persian raises inside print. The file is asserted pure ascii after writing.
+
+Why not simply re-pin all twenty-three: because these are not pointers to code a reader should open.
+The row is closed, its fix is named in the cell beside them, and re-pointing a historical defect-site
+at surviving code would create exactly the green citation that lies -- a locator claiming the shipped
+line still shows the bug. And why not leave them red: because red with no reason is noise, and noise
+is what trains a reader to ignore the gate.
+
+Measured effect: FAIL 49 -> 26, KNOWN 80 -> 103, indexed 293 unchanged (a label adds no citation),
+and the six remaining classes other than name-mismatch stay at zero. Session total 141 -> 26, in 21
+rows -- every one of the 26 now sits in a row that has an id, and all of them are in cells that claim
+live code, which is the half of the job that cannot be shortened: each needs its target line read.
+
+The stamping loop, run after the change, reported a fixed point on the first pass: indexed 293,
+unadjudicated 26, no-id occurrences 9 with zero findings among them, and six findings that would read
+OK on a whole-row window -- the number the bullet carries as a standing argument against widening the
+rule, now re-measured rather than remembered from March's run.
