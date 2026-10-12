@@ -1002,3 +1002,51 @@ wrong. A gate would not have caught any of it: the digits were right, the words 
 Gates after the batch: doc_citation_audit with the adjudication file PASS 293, every finding class zero,
 mis-shaped table rows 0, exit 0; rtl_integrity 0 findings in 1 file, exit 0; witness_audit closed rows
 90, open rows 14, references pointing at nothing 0, exit 0.
+
+29. BATCH TWENTY-THREE: THE SWEEP THAT REFUTED A REGISTER GREEN, AND THE WORD I PUT ON THE ROW FIRST
+
+Step 37 of the plan table and row B-45 of the register disagreed: the register carried the closure mark,
+the step table carried a measurement saying the closure's own acceptance clause is violated. The rule
+this project works by is that neither document wins on authority, so the claim was sent to a read-only
+pass and then re-read line by line by the controller before anything was written.
+
+The register's closure was not a lie and the step table was not a fiction -- both were true of different
+lines. What B-45 fixed is the SENTENCE: the throw in `AntiSanctionDns.kt:83` calls `dnsFailureMessage`
+with no 443 answer, so `port443Reachable` stays null and `:194` takes the branch that says only that
+port 53 stayed silent. What nobody fixed is the CLASSIFICATION: `GeminiClient.kt:664` puts the probe
+verdict's own label into the error message, `ReceiptVisionScanner.kt:271` lists the DNS-resolution
+label among its connectivity markers, `:596` therefore maps a DNS-only failure to the no-connectivity
+reason, and `:250` gives that reason the sentence that says the internet or the route to Google is not
+available. `ScanScreen.kt:626` shows that sentence as its own banner; `ScanScreen.kt:1155` puts the true
+headline behind the technical-details prefix. A user whose port 53 is blocked and whose 443 is open is
+still told the internet is down -- which is the accusation this row was filed to stop, now one screen
+element further along than the row described. The closure had cited the wave re-measure file, which
+records no DNS-only banner test, and nothing anywhere feeds a DNS-only message through the classifier.
+The marker came off the register row and the row now carries the mechanism, the fix site and the witness
+that would close it again.
+
+The step table's own cell was wrong in one place and it is corrected beside the original rather than
+overwritten: it claimed the banner TITLE was the accusation. The title is a reason-independent constant,
+so the accusation arrives as the SECOND banner. Two of its pointers were re-measured and hold; the
+mechanism sentence was replaced.
+
+A mistake of mine, caught by the file rather than by a gate. The script that writes the register note
+needs the register's own Persian word for "reopened" and refuses to type one, so it slices the word from
+the B-57 row, which carries both a closure and a reopening label. My regular expression took the FIRST
+bold date in that row -- the 2026-10-10 closure -- so B-45 went onto the disk reading "closed 2026-10-12"
+on a row that had just been reopened. Fixed in the same session by building the intended word from its
+codepoints, asserting the register's own B-57 row contains that exact word, and then replacing only the
+one occurrence carrying today's date; the length moved by four characters, which is the difference
+between the two labels and nothing else. A green gate would not have noticed: the label is Persian prose,
+and the citation gate does not read words.
+
+Measured effect: indexed citations 293 -> 301 (eight new pointers, all reading OK against the lines they
+name), OK 188 -> 196, KNOWN unchanged at 105, every finding class still zero, exit 0. The register moved
+from 90 closed / 14 open to 89 closed / 15 open. The stamper reached its fixed point in two rounds after
+the closure label was corrected. `rtl_integrity` reports 0 findings in 2 files and `witness_audit` reports
+0 references pointing at nothing -- a reopened row needs no witness, so the gate could not have flagged
+the row either way, which is why the word on it had to be checked by hand.
+
+Consequence for the plan: step 37 is no longer a documentation conflict. It is a code item with a named
+fix site and a named guard, and it is the first ledger row this session sends to an implementer rather
+than to the owner or a handset.
