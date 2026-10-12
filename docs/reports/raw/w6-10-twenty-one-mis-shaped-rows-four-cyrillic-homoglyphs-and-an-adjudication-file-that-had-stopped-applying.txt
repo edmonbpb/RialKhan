@@ -359,3 +359,75 @@ adjudication file 146 unadjudicated of 296 indexed occurrences (NO_COMMON=144 KN
 without it 209 (MISSING_FILE=11 OUT_OF_RANGE=9 EMPTY_LINE=28 NO_COMMON=161). Both runs index the
 same 296 citations. The recipe's breakdown now counts six groups and was brought back to a fixed
 point with the same convergence loop used in section 12.
+
+--------------------------------------------------------------------------------
+14. A RE-PINNED CITATION MAKES ITS OWN WAIVER STALE, AND THE HAND-COUNT DIED
+
+Four waivers were written for this batch; the gate accepted two and reported the other two as
+'matched nothing (stale adjudication)' -- the citations they excused had just been RE-PINNED to
+correct declarations and now read OK on their own. Both lines were deleted in the same pass, the way
+every retired adjudication in this file has been deleted since section 4: an unused key is a waiver
+waiting for some future citation to land on it. The note that caught it is the gate's own, so the
+class of error is covered without trusting my arithmetic.
+
+The recipe's hand-counted breakdown of the adjudicated total was removed outright. It had been
+re-stamped at 12, then 50, then 56, then 63 inside one session, because every re-pin and every new
+waiver moves the gate's count while the prose remembers the last one; the paragraph that carried it
+also still asserted an old measured pair (213 and 173) long after both had moved. What is written now
+is the total the gate prints plus both runs' figures, generated from the runs at the moment of
+writing, and a pointer to --report for the per-line reasons -- the one copy that cannot disagree.
+
+This batch's measured effect: 146 unadjudicated became 141, three citations read OK after moving to
+the declarations the rows describe (MainViewModel.kt:1449, CloudBackupEngine.kt:532,
+GoogleDriveSyncManager.kt:733-734), one present-tense defect sentence was labelled before the
+correction (ScanScreen.kt:943), and two history clauses were waived with the line quoted as read.
+
+--------------------------------------------------------------------------------
+15. THE STAMPING LOOP WAS EXTENDED, AND EXTENDING IT EXPOSED THREE CLAIMS OF MINE THAT HAD ROTTED
+
+The batch in progress when the previous session stopped had removed one duplicated hand-counted pair
+from the recipe bullet, and the loop that re-stamps that bullet covered only the WITH-adjudication
+figures. Both runs were re-measured by hand on this tree before anything was written:
+
+  WITH --known : MISSING_FILE=1 BAD_LINE=0 OUT_OF_RANGE=1 EMPTY_LINE=0 NO_COMMON_IDENTIFIER=139
+                 TABLE_SHAPE=0 KNOWN=65 OK=90 / indexed 296 / FAIL 141 unadjudicated / exit 1
+  WITHOUT      : MISSING_FILE=11 BAD_LINE=0 OUT_OF_RANGE=9 EMPTY_LINE=28
+                 NO_COMMON_IDENTIFIER=158 TABLE_SHAPE=0 KNOWN=0 OK=90 / indexed 296 / FAIL 206 / exit 1
+  the gate's own diagnostic line printed: no id cell=12
+
+The bullet agreed with every one of those numbers except three sentences nobody had re-read:
+
+  (a) it stated "(11 do now, and those are bullet lines with no first cell)" while the tool printed
+      12, and the 12 are not all bullets -- 10 of them sit in 6 register prose lines, 1 is this very
+      recipe bullet, 1 is a numbered item in a contract file;
+  (b) it stated "the no-id-cell count from 37 to 11" in a sentence a reader takes as current; 11 is
+      what revision 4 landed with, so the sentence now says "at that revision" and the live figure is
+      carried by (a);
+  (c) it stated that six waveform occurrences "stay red for that reason" -- the step-id keys revision
+      4 introduced are exactly what made those rows adjudicable, and all 8 sites naming that file in
+      the report now read KNOWN, 8 of 8.
+
+(a) and (c) are claims that this controller's own repairs invalidated: the prose edit that moved 11
+to 12 was mine, and the fix that drained the waveform backlog was mine too. Nothing caught either,
+because no check read the bullet -- the loop only re-measured the figures someone had previously
+thought to make machine-checkable. That is the shape of the hole: a verification script polices a
+subset of a document and the unpolished remainder rots at exactly the rate it always did.
+
+The loop now stamps 7 figure-bearing sentences, and where the prose NAMES a fact instead of counting
+it, the loop asserts it and refuses to write anything if it moved: that both runs index the same
+number of citations, that both exit 1, that every waveform site is adjudicated, that the remaining
+missing-file finding is still the register row with no id cell, and that the no-id split adds up to
+the total it claims.
+
+Bitten on purpose before being trusted. Two live figures were changed by hand in the document -- the
+unadjudicated count 141 -> 140, and the no-id count 12 -> 9 -- and the loop was run against it:
+
+  round 1: idx=296 un=141 no_id=12 wave=8/8 stale=2 problems=0
+      stale figure (verdict): reads 'it fails on 140 unadjudicated plus 0 mis-shaped table rows'
+                              want 'it fails on 141 unadjudicated plus 0 mis-shaped table rows'
+      stale figure (no-id-live): reads '(9 do today;' want '(12 do today;'
+  round 2: idx=296 un=141 no_id=12 wave=8/8 stale=0 problems=0
+  FIXED POINT after 2 round(s)
+
+The hash taken before the sabotage was re-checked after the run: md5sum -c reported the file OK, so
+the restore is byte-identical rather than "probably written back the same".

@@ -113,3 +113,19 @@ docs/ISSUES.md app/build.gradle.kts:17 B-1 class (c) with the label written toda
 docs/ISSUES.md ReceiptVisionScannerTest.kt:25 B-8 class (f), relationship claim: the row names the test class declaration and nothing else, and the line was read today as the class-declaration line of that test. The identifier rule cannot count a class name that is also the citation's own file, so the overlap is empty even though the pointer is exact.
 docs/ISSUES.md BentoGridDashboard.kt:48 B-16 class (f), relationship claim: read today the line is the card title getter built from persianAmount(rialAmount) followed by the rial word, and what the row asserts is that this site rewrites the same display rule -- a claim about two files, which no identifier test can decide.
 docs/ISSUES.md MainViewModel.kt:1449 B-16 class (f), relationship claim: read today the line declares persianMoneyFa delegating to PersianNumberUtil.toPersianAmount; same shape as the two above. Note the re-pins taken in this same pass (63-65 to 78-80 and 104-110 to 104): where the row's sentence could be satisfied by the line, the number moved instead of being waived.
+
+# DROPPED 2026-10-11, two lines the gate reported as stale: the citations they excused had been
+# RE-PINNED to correct declarations in the same pass and now read OK, so a waiver keyed to them would
+# have matched nothing today while waiting to excuse something later. Same rule as the retirements in
+# w6-10 sections 4 and 11: an unused adjudication is deleted, never left inert.
+#   removed: docs/ISSUES.md CloudBackupEngine.kt:532 B-18  (line reads OK today: SNAPSHOT_PREFIX)
+#   removed: docs/ISSUES.md GoogleDriveSyncManager.kt:733-734 B-18  (733/734 declare the latest and
+#            legacy file names; the identifier overlap the waiver claimed to need was there after all)
+
+# ADJUDICATED 2026-10-11 (fourth group): two history clauses, of which one first gained the
+# register's own label, and two relationship claims whose numbers were ALSO moved to the right
+# declarations -- waived because the sentence is about three files at once, not because a number
+# was inconvenient. Each reason quotes the line as read today.
+
+docs/ISSUES.md ScanScreen.kt:991 B-16 class (c): the row's own verb is past -- it says this point WAS outside the display filter, and that the point became row B-19. Read today the line is the fixed call, text = PersianNumberUtil.toPersianAmount(candidate.amount), so the number is not stale, the sentence is history.
+docs/ISSUES.md ScanScreen.kt:943 B-19 class (c) with the label written today into the row: the sentence says line 943 hits toPersianDigits on the candidate text; 943 is a lone closing paren today and the chip itself is the fixed call at :991. The number is kept as the state the row was filed against, and the live witness of the fix is the falsification the row names.
