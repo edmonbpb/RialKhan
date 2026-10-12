@@ -469,6 +469,56 @@ class ReceiptVisionScannerTest {
         )
     }
 
+    // ---- B-62: the unlabelled English resolver phrase stops accusing the internet --------------
+    //
+    // B-45 took the DNS verdict out of the connectivity marker list but left one hand-typed English
+    // literal inside that list. A message shaped like the device resolver's own words, and carrying no
+    // label at all, was still matched as a route failure and still got the sentence that accuses the
+    // internet and the route to Google. That literal is now a needle for the DNS decision, which runs
+    // before this list is read. As in the section above, nothing here types user-facing text: the
+    // message is the production needle and both sentences are read out of production constants.
+
+    /**
+     * The shape that survived the previous fix: only the English phrase, no label. It must resolve to
+     * the resolver reason whose sentence names the resolvers, while a genuine route shape keeps the
+     * route reason so this cannot degenerate into "everything is a DNS problem".
+     */
+    @Test
+    fun aResolverPhraseWithNoPersianLabelIsDnsBlockedAndNotTheInternetAccusation() {
+        val message = ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN
+        assertFalse(
+            "the message has to stay unlabelled, or this case tests the wrong shape",
+            message.contains(probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed)),
+        )
+
+        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
+        assertEquals(
+            "a resolver that answered nothing is a resolver, label or no label",
+            VisionUnavailableReason.DnsBlocked,
+            reason,
+        )
+        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
+
+        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
+        assertTrue(
+            "the sentence shown for that reason is the resolver headline itself, by reference",
+            sentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
+        )
+        assertFalse(
+            "and it carries no internet accusation anywhere inside it",
+            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
+        )
+
+        assertEquals(
+            "a timeout is still a route failure and may not be swept into the resolver bucket",
+            VisionUnavailableReason.NoConnectivity,
+            ReceiptVisionScanner.classifyVisionFailure(
+                probeFailureLabelFa(GeminiProbeVerdict.TimedOut),
+                false,
+            ),
+        )
+    }
+
     /** The fix must not turn into a blanket silence: a genuine route failure still says so. */
     @Test
     fun aTrueConnectivityVerdictStillMapsToNoConnectivity() {

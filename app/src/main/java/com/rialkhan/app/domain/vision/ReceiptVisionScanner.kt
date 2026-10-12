@@ -275,13 +275,15 @@ class ReceiptVisionScanner(
         // DNS-only case onto the NoConnectivity sentence, which accuses the internet and the route to
         // Google. classifyVisionFailure decides DnsBlocked from that label before it ever reads this
         // list, so the verdict has nowhere else to go.
+        // B-62 — the hand-typed English resolver phrase left in this list by that delivery is gone as
+        // well: a message carrying it without any label was still being read as a route failure. It
+        // now feeds the same DNS decision below, which runs before this list is ever consulted.
         private val CONNECTIVITY_MARKERS: List<String> = listOf(
             GeminiProbeVerdict.TimedOut,
             GeminiProbeVerdict.ConnectionFailed,
             GeminiProbeVerdict.TlsFailed,
             GeminiProbeVerdict.TransportError,
         ).map { probeFailureLabelFa(it) } + listOf(
-            "unable to resolve host",
             "failed to connect",
             "connection refused",
             "network is unreachable",
@@ -295,12 +297,22 @@ class ReceiptVisionScanner(
         )
 
         /**
-         * B-45 — the label GeminiClient prefixes onto a DNS-only transport failure. Built from the
-         * same official labeller the markers above come from, so the classifier and the client cannot
-         * drift apart, and no user-facing text is authored here.
+         * B-62 — the device's own English words for a resolver that answered nothing, kept as a needle
+         * rather than as a connectivity marker. Internal so the guard can reference it instead of
+         * retyping it; a message built only from this phrase must land on the resolver bucket.
          */
-        private val DNS_BLOCKED_MARKER: String =
-            probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed).lowercase()
+        internal const val RESOLVER_SILENCE_MARKER_EN: String = "unable to resolve host"
+
+        /**
+         * B-45 — the label GeminiClient prefixes onto a DNS-only transport failure, plus the English
+         * resolver phrase above: the two witnesses that name resolution failed. Built from the same
+         * official labeller the markers in the list above come from, so the classifier and the client
+         * cannot drift apart, and no user-facing text is authored here.
+         */
+        private val DNS_BLOCKED_MARKERS: List<String> = listOf(
+            probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed),
+            RESOLVER_SILENCE_MARKER_EN,
+        ).map { it.lowercase() }
 
         // ---- توابع خالص: بدون تصویر، بدون شبکه، تست‌شدنی روی JVM خالی -------------------------
 
@@ -609,10 +621,14 @@ class ReceiptVisionScanner(
             val message = messageFa?.lowercase()?.trim().orEmpty()
             if (message.isEmpty()) return VisionUnavailableReason.RequestRejected
 
-            // B-45 — decided before the connectivity markers, and not by them: the DNS label is the
-            // only witness a resolver stayed silent, and that is a different fact from "the internet
+            // B-45 — decided before the connectivity markers, and not by them: the resolver needles are
+            // the only witness a name lookup failed, and that is a different fact from "the internet
             // is gone". Sanction and the 5xx status above keep priority exactly as they were.
-            if (message.contains(DNS_BLOCKED_MARKER)) return VisionUnavailableReason.DnsBlocked
+            // B-62 — both needles answer here, so an unlabelled English resolver phrase can never fall
+            // through to the marker scan and pick up the internet accusation.
+            if (DNS_BLOCKED_MARKERS.any { marker -> message.contains(marker) }) {
+                return VisionUnavailableReason.DnsBlocked
+            }
 
             val isConnectivity = CONNECTIVITY_MARKERS.any { marker -> message.contains(marker.lowercase()) }
             return if (isConnectivity) {
