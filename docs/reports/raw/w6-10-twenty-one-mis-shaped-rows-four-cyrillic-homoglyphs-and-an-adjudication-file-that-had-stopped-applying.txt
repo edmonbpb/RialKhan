@@ -890,3 +890,65 @@ find out.
 Measured effect: FAIL 20 -> 13, KNOWN 103 -> 105, OK 170 -> 175, indexed 293. Session total 141 -> 13.
 The stamper reached its fixed point on the second round and reports the whole-row temptation at five
 findings -- down from 32 when this work began, because the repairs are real rather than window-widening.
+
+27. BATCH TWENTY: THE LAST THIRTEEN PINS, THE GATE'S FIRST GREEN, AND FOUR NUMBERS THE RECIPE HAD OUTLIVED
+
+Measured before this batch, with the adjudication file applied: FAIL 13, NO_COMMON_IDENTIFIER=13,
+KNOWN=105, OK=175, exit 1. Measured after it, same file, same tree: every finding class at zero,
+KNOWN=105, OK=188, indexed 293, PASS, exit 0. The bare run -- the one nobody types -- still fails on
+105 (MISSING_FILE=10, OUT_OF_RANGE=9, EMPTY_LINE=28, NO_COMMON_IDENTIFIER=58) and exits 1, so what is
+green today is thirteen re-pins plus one hundred and five written sentences, not a rule that stopped
+looking.
+
+The thirteen, each asserted against the target line before the row was touched:
+  B-42   GoogleSignInLauncher 503-505 became 527, where firebaseFailedFa ends its sentence with the reason
+  B-58   SpeechHelper 332-336 became 510, the line that opens `fun transcriptionRejection(`
+  B-58   VoiceRoomNoiseAndLanguagePackExitTest 104-112 became 105, aSingleWordUtteranceIsStillTreatedAsAQuestion
+  T-24   GeminiClient 397 became 611, `private var inFlight: okhttp3.Call? = null`
+  T-38   GoogleDriveSyncManager 137-153 became 271, the createsNewFile branch that adds `parents`
+  T-38   GoogleDriveSyncRequestTest 140 became 143, aMissingIdPlansTheCreatePost
+  T-39   CloudBackupEngine 180 became 202, `val fileId = index[name]`
+  step-32 SpeechHelper 214 became 226, the trySend of toEnglishDigits(words) that the guard has to cover
+  step-46 ScanScreen 339 became 417, the ReceiptCameraPreview call
+  step-46 ReceiptCameraPreview 341 became 490, `private fun CameraControlRow`
+  step-47 ReceiptCameraPreview 227 became 284, `setZoomRatio(next)?.let { lens ->`
+  step-50 SpeechHelper 417 stayed, with `fun recogniserRouteFor(` written beside it
+  step-50 VoiceCustomizationSheet 152 stayed, with `text = micRouteNoticeFa(context)` beside it
+
+Two of the thirteen name code that is gone rather than code that moved, and the row now says which.
+`300.dp` was searched for across the whole scan screen and asserted ABSENT before that pin was moved:
+the locked preview height the ledger filed is no longer in that file, so the cell keeps only the
+framing measurement it can still point at. The camera futures step-47 filed as discarded are consumed
+now, so the row records that its own defect has gone rather than keeping a pointer to a line that no
+longer shows it. A third pair was neither: the number already matched a real line and nothing the
+identifier rule can see sat beside it, so naming the symbol in the prose is what made them read OK
+without editing a line of Kotlin.
+
+The green was then reddened on purpose. A throwaway document under docs/reports was written naming one
+line far past the end of a real file and one wrong line in another; the gate printed FAIL 3 and exit 1.
+The file was deleted and the same tree printed PASS 293 again. A verdict that no false pointer can
+break is not a verdict.
+
+Batch twenty-one then rewrote the recipe's own bullet, because a line that still describes a red gate
+on the morning it went green is a document that has stopped tracking its tool. Nine sentences changed,
+and four of them were stale numbers rather than verdicts. Each was either re-measured or turned into
+history so it can no longer disagree with the tool:
+  "The 65 adjudicated occurrences are not enumerated in this bullet" -- the figure left the sentence;
+     the count lives in the one anchored class list the stamper re-measures.
+  "Nine keys, ten occurrences." -- now marked "at that revision". Measured today from the report: 43
+     distinct class (c) keys over 44 occurrences, 6 class (a), and 8 KNOWN rows whose written reason
+     names a closure witness, which is why "the two rows" became "the rows".
+  "settled at 295" -- dropped; the bullet points at the counts line instead of a remembered figure.
+  "the tool prints that 5 of the name-mismatch findings would read OK on a whole-row window" -- 13, and
+     the sentence now says WHICH run prints it. A green run has no name-mismatch findings at all, so the
+     note appears only on the bare run; had the stamper kept asking the run that used to print it, it
+     would have stamped a zero the tool never showed. That is a wrong figure made by a working loop.
+
+The stamper knows the green now: it parses either a FAIL line or a PASS line, stamps eight sentences,
+and asserts seven facts instead of rewriting them -- including "the run WITH the adjudication file
+passes and the run without it fails", "no finding is left in a line that has no id cell", and "no
+MISSING_FILE finding remains anywhere in the docs". It reached a fixed point in two rounds; round one
+moved the class list and the cost pair (118 became 105), round two found nothing stale.
+
+Session total across twenty batches: 141 unadjudicated citations became 0, 0 mis-shaped rows stayed 0,
+and the register backlog task this work was tracking is closed.
