@@ -1,0 +1,23 @@
+
+com.rialkhan.app.HistoryPersistenceTest:
+Error in historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(com.rialkhan.app.HistoryPersistenceTest):
+java.lang.AssertionError: the node never came on screen: androidx.compose.ui.test.SemanticsMatcher@fd3d847
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.HistoryPersistenceTest.ensureVisible(HistoryPersistenceTest.kt:501)
+	at com.rialkhan.app.HistoryPersistenceTest.historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(HistoryPersistenceTest.kt:300)
+
+
+Time: 10.546
+There was 1 failure:
+1) historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(com.rialkhan.app.HistoryPersistenceTest)
+java.lang.AssertionError: the node never came on screen: androidx.compose.ui.test.SemanticsMatcher@fd3d847
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.HistoryPersistenceTest.ensureVisible(HistoryPersistenceTest.kt:501)
+	at com.rialkhan.app.HistoryPersistenceTest.historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(HistoryPersistenceTest.kt:300)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+

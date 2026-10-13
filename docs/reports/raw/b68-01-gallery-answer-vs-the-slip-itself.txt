@@ -1,0 +1,67 @@
+RUN 2026-10-13, controller, emulator-5554 (1080x1920, SDK 34), guest mode, debug package
+com.rialkhan.app.rkdev built from HEAD today. The modem 6517e41c was not touched. The owner's handset
+R58X30GS9QJ is attached and was NOT used.
+
+WHAT THIS MEASURES
+Ledger step 38 has waited since 2026-10-09 for one thing: the three receipt amounts the owner's own
+gallery holds, read by the app's eye and compared with the ground truth recorded in
+docs/reports/raw/ph-00-receipt-gallery-and-the-token-ceiling.txt. The camera is not available on this
+emulator, but the gallery route is, and ph-00 established that route on the owner's phone. So the three
+photos were pushed to the device and handed to the app through its own "choose from gallery" control.
+
+HOW IT WAS DONE
+  1. Three files pushed with `adb push` into /sdcard/Download (their bytes were already on this machine,
+     pulled and read in the ph-00 session; nothing was copied off the phone today):
+     20261005_155738.jpg (card-reader slip, ground truth 1,000,000 Rial),
+     20261005_155716.jpg (paper POS slip, ground truth 5,000,000 Rial),
+     receipt-test.png (synthetic invoice, ground truth: total 15,000,000, discount 1,500,000,
+     tax 1,350,000, payable 14,850,000, balance 987,654,321).
+     A media scan indexed all three (content query rows 30, 31, 32).
+  2. Guest door tapped by its own label (the door layout had moved: the guest button sat at
+    [467,1686][840,1756], not where an earlier dump put it -- an old coordinate was what first sent this
+    run into the Google account sheet instead. That sheet was dismissed with BACK and no account was
+    chosen; the owner's Google identity was not used for anything here).
+  3. Scan tab -> "انتخاب تصویر رسید از گالری" at [241,1152][737,1222] -> the system photo picker
+    (com.android.providers.media.module PhotoPickerGetContentActivity) -> the first thumbnail of the three
+    just pushed, at (177,833).
+  4. The app answered. Its nodes were read with uiautomator, scrolled both ways.
+
+WHICH PHOTO AND HOW IT WAS IDENTIFIED
+The answer's own transcription carries the card line, the card-reader code and the terminal number of the
+paper POS slip (155716.jpg) -- each corrupted in one or two digits -- so the photo in question is that
+one. The card-reader slip (155738.jpg) and the synthetic invoice (receipt-test.png) share none of those
+figures.
+
+WHAT THE SLIP SAYS vs WHAT THE APP SHOWED   (masked: no full card or account figure is written here)
+  amount            slip 5,000,000 Rial        app 1,247,468 Rial        WRONG
+  amount in words   (not on the slip)          app spelled out "یکصد و بیست و چهار هزار و هفتصد و چهل و
+                    هشت ریال"                                              INVENTED
+  merchant          slip "کارگران ساختمانی"    app "شرکت توسعه صنعت ساختمان"  INVENTED
+  tracking          slip 6 digits (69...06)    app 8 digits (59...65)        WRONG
+  date and time     slip 1405/07/06 18:22      app 1403/07/08 18:44          WRONG
+  card line         slip 58..10**16..          app 88..10**16..              one digit corrupted
+  card-reader code  slip 2325410..             app 2225410..                 one digit corrupted
+  terminal          slip 81437048              app 81447704                  corrupted
+  "عملیات موفق"     present on the slip        present in the answer         right
+  THE DECIDING POINT: the amount the app chose appears NOWHERE in the raw text the same answer
+  transcribed. The figure is not a mis-selection among numbers on the slip -- it is not in the slip's own
+  transcription at all.
+
+WHY THIS IS THE CLASS THIS PRODUCT EXISTS TO PREVENT
+The register's first phase closed "every path that manufactures a believable wrong number". This is that
+path, alive on the current build: a figure the user has no way to doubt, printed next to a words line,
+against a receipt whose real amount is four times larger, and the merchant and date were rewritten to
+match a story rather than the paper. The scan path's own validation lets an amount through that its
+transcription does not contain.
+
+SCOPE AND LIMITS -- WHAT THIS RUN DOES NOT CLAIM
+  * One of the three photos was read. The other two were NOT exercised, so nothing is claimed about them
+    except that they are on the device and ready.
+  * A single answer from a hosted vision model is not a rate. This run proves the failure is reachable,
+    not how often it happens; no percentage is asserted anywhere in this file.
+  * The raw uiautomator dumps of these screens hold the owner's receipt text (card line, phone number).
+    They are deliberately kept OUT of the repository, in the session's temp directory, and only the
+    masked comparison above is committed.
+  * The key used is the debug build's own embedded test key. No account was touched, nothing published.
+  * Nothing in the app was changed by this run. Register row B-68 and ledger step 59 carry the fix, and
+    step 38 now records that its own touch happened and did not pass.

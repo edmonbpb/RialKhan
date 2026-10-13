@@ -1,0 +1,55 @@
+
+com.rialkhan.app.MoneyConversionTest:
+Error in keypadAmountIsPrintedAsRialAndAsItsExactTenth(com.rialkhan.app.MoneyConversionTest):
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.rialkhan.app.MoneyConversionTest.keypadAmountIsPrintedAsRialAndAsItsExactTenth(MoneyConversionTest.kt:122)
+
+Error in eighteenDigitAmountKeepsEveryDigitOnTheFigure(com.rialkhan.app.MoneyConversionTest):
+java.lang.AssertionError: the node never came on screen: androidx.compose.ui.test.SemanticsMatcher@6b2db4f
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.MoneyConversionTest.ensureVisible(MoneyConversionTest.kt:295)
+	at com.rialkhan.app.MoneyConversionTest.eighteenDigitAmountKeepsEveryDigitOnTheFigure(MoneyConversionTest.kt:202)
+
+Error in moneyFiguresAreWrittenInPersianGlyphs(com.rialkhan.app.MoneyConversionTest):
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.rialkhan.app.MoneyConversionTest.pressKey(MoneyConversionTest.kt:269)
+	at com.rialkhan.app.MoneyConversionTest.moneyFiguresAreWrittenInPersianGlyphs(MoneyConversionTest.kt:221)
+
+com.rialkhan.app.CopyBadgeExpiryTest:
+Error in theCopyConfirmationAppearsAndThenExpires(com.rialkhan.app.CopyBadgeExpiryTest):
+java.lang.AssertionError: «کپی شد» never appeared after the press on androidx.compose.ui.test.SemanticsMatcher@5fbbeaa: 60 frames were pumped, which is 960ms of virtual time and so less than the 1600ms the confirmation lasts — the tap never reached the copy button, and the expiry below would have been vacuous
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.CopyBadgeExpiryTest.theCopyConfirmationAppearsAndThenExpires(CopyBadgeExpiryTest.kt:147)
+
+
+Time: 100.122
+There were 4 failures:
+1) keypadAmountIsPrintedAsRialAndAsItsExactTenth(com.rialkhan.app.MoneyConversionTest)
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.rialkhan.app.MoneyConversionTest.keypadAmountIsPrintedAsRialAndAsItsExactTenth(MoneyConversionTest.kt:122)
+2) eighteenDigitAmountKeepsEveryDigitOnTheFigure(com.rialkhan.app.MoneyConversionTest)
+java.lang.AssertionError: the node never came on screen: androidx.compose.ui.test.SemanticsMatcher@6b2db4f
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.MoneyConversionTest.ensureVisible(MoneyConversionTest.kt:295)
+	at com.rialkhan.app.MoneyConversionTest.eighteenDigitAmountKeepsEveryDigitOnTheFigure(MoneyConversionTest.kt:202)
+3) moneyFiguresAreWrittenInPersianGlyphs(com.rialkhan.app.MoneyConversionTest)
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.rialkhan.app.MoneyConversionTest.pressKey(MoneyConversionTest.kt:269)
+	at com.rialkhan.app.MoneyConversionTest.moneyFiguresAreWrittenInPersianGlyphs(MoneyConversionTest.kt:221)
+4) theCopyConfirmationAppearsAndThenExpires(com.rialkhan.app.CopyBadgeExpiryTest)
+java.lang.AssertionError: «کپی شد» never appeared after the press on androidx.compose.ui.test.SemanticsMatcher@5fbbeaa: 60 frames were pumped, which is 960ms of virtual time and so less than the 1600ms the confirmation lasts — the tap never reached the copy button, and the expiry below would have been vacuous
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.CopyBadgeExpiryTest.theCopyConfirmationAppearsAndThenExpires(CopyBadgeExpiryTest.kt:147)
+
+FAILURES!!!
+Tests run: 4,  Failures: 4
+
+

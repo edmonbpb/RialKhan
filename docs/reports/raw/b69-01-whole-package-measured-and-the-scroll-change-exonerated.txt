@@ -1,0 +1,43 @@
+RUN 2026-10-13, controller, emulator-5554 (1080x1920, SDK 34), debug package com.rialkhan.app.rkdev
+built from HEAD. The modem 6517e41c untouched; the owner's handset R58X30GS9QJ attached and NOT used.
+
+WHY THIS RUN
+The read-only reviewer of commit be9dae0 raised a specific risk: `UiScroll.kt`'s scroll step is shared by
+six instrumented classes, and only `HistoryPersistenceTest` had been re-run after the step was moved from
+the node's centre to the left margin. The reviewer was right to ask. This run answers it over the whole
+package, and it found four cases that are red on this device for reasons that predate the change.
+
+WHAT WAS RUN, IN ORDER
+  1. Whole package, current tree (the new edge-column scroll step):
+       `am instrument -w com.rialkhan.app.rkdev.test/androidx.test.runner.AndroidJUnitRunner`
+       -> Tests run: 12, Failures: 4
+       raw: docs/reports/raw/b69-02-whole-package-run-on-emulator.txt
+     The four: `CopyBadgeExpiryTest.theCopyConfirmationAppearsAndThenExpires`, and
+     `MoneyConversionTest`'s `keypadAmountIsPrintedAsRialAndAsItsExactTenth`,
+     `eighteenDigitAmountKeepsEveryDigitOnFigure`, `moneyFiguresAreWrittenInPersianGlyphs`.
+  2. The same two classes, with `UiScroll.kt` replaced by the version from commit c97942f -- that is, the
+     OLD centre-column `swipeUp(startY=1700, endY=1350)` step:
+       -> Tests run: 4, Failures: 4, the same four, the same reasons
+       raw: docs/reports/raw/b69-03-same-four-classes-on-the-OLD-scroll-helper.txt
+
+WHAT THAT PROVES, AND WHAT IT DOES NOT
+Both helpers fail the same four cases in the same way, so the scroll-step change is EXONERATED for these
+failures: it neither caused them nor hides them. That is a bracketing measurement, not a general claim --
+the new step is still unverified on `AccessGateTest`, `DriveSendResultTest` and `ChimeTrackInitProbeTest`,
+whose cases passed in run 1 but do not exercise `scrollStep` on a keypad-bearing screen.
+
+WHAT THE FOUR FAILURES ACTUALLY SAY (their own messages, read from the raw output)
+  * `MoneyConversionTest` x3: "the node never came on screen" from its own `ensureVisible`
+    (`MoneyConversionTest.kt:295`) and one "The component is not displayed!" (`:122`) -- the same family
+    as B-67: figures this suite expects at coordinates the manual tab stopped having when B-50 replaced
+    its result card with the floating island.
+  * `CopyBadgeExpiryTest`: its own message says the tap "never reached the copy button", and that the
+    expiry check would have been vacuous otherwise. That is the suite refusing to report a pass it cannot
+    earn -- correct behaviour by that test, and an unexercised product path.
+
+SO WHERE THE DEVICE LANE STANDS, MEASURED
+  8 of 12 instrumented cases pass on this emulator today, including all three of `HistoryPersistenceTest`
+  and the new B-52 guard. 4 fail, all of them in the same stale-premise family B-67 was filed for, and
+  none of them caused by today's scroll fix. Nothing is claimed about the owner's phone: these numbers are
+  emulator-5554 only, on a debug build, and the signed release still needs his one-time permission for the
+  keystore passwords.

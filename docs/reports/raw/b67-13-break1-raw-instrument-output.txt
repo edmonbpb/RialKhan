@@ -1,0 +1,39 @@
+
+com.rialkhan.app.HistoryPersistenceTest:
+Error in historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(com.rialkhan.app.HistoryPersistenceTest):
+java.lang.AssertionError: Failed to assert count of nodes.
+Reason: Did not expect any node but found '1' node that satisfies: (ContentDescription = 'خروجی متنی و کپی' (ignoreCase: false))
+Node found:
+Node #349 at (l=216.0, t=361.0, r=336.0, b=481.0)px
+Role = 'Button'
+Focused = 'false'
+ContentDescription = '[خروجی متنی و کپی]'
+Actions = [OnClick, RequestFocus]
+MergeDescendants = 'true'
+Has 11 siblings
+
+	at androidx.compose.ui.test.AssertionsKt.assertCountEquals(Assertions.kt:286)
+	at com.rialkhan.app.HistoryPersistenceTest.historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(HistoryPersistenceTest.kt:297)
+
+
+Time: 12.42
+There was 1 failure:
+1) historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(com.rialkhan.app.HistoryPersistenceTest)
+java.lang.AssertionError: Failed to assert count of nodes.
+Reason: Did not expect any node but found '1' node that satisfies: (ContentDescription = 'خروجی متنی و کپی' (ignoreCase: false))
+Node found:
+Node #349 at (l=216.0, t=361.0, r=336.0, b=481.0)px
+Role = 'Button'
+Focused = 'false'
+ContentDescription = '[خروجی متنی و کپی]'
+Actions = [OnClick, RequestFocus]
+MergeDescendants = 'true'
+Has 11 siblings
+
+	at androidx.compose.ui.test.AssertionsKt.assertCountEquals(Assertions.kt:286)
+	at com.rialkhan.app.HistoryPersistenceTest.historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(HistoryPersistenceTest.kt:297)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+

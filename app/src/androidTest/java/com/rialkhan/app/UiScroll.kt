@@ -20,9 +20,9 @@ internal fun ComposeTestRule.scrollStep(forward: Boolean) {
     val target = onAllNodes(hasScrollAction())
     assertTrue("no scrollable container is on screen", target.fetchSemanticsNodes().isNotEmpty())
     target[0].performTouchInput {
-        // 350px of travel instead of the default three-quarter window: a full swipe releases a fling
-        // that runs to one end of the column or the other, and the two directions then alternate
-        // between the extremes without ever stopping on the row in between.
+        // 400px of travel in eight small moves instead of one three-quarter-window swipe: a full swipe
+        // releases a fling that runs to one end of the column or the other, and the two directions then
+        // alternate between the extremes without ever stopping on the row in between.
         //
         // B-67, measured 2026-10-13 on emulator-5554 — the X matters as much as the travel, and
         // `swipeUp(startY=, endY=)` cannot name an X at all: it drags at the node's centre, which on the
