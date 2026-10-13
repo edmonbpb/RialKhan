@@ -9,9 +9,17 @@ verdict applied to a pointer the gate never sees -- not an opinion about the Per
   python tools/bare_pointer_sweep.py           # counts, then the objective classes only
   python tools/bare_pointer_sweep.py --all     # also the identifier-heuristic misses
 
-Measured 2026-10-13 on this tree: 211 silent pointers, of which 11 name a blank line, a line past the
-end of their file, or a file that is gone. Written because register row B-63 asks for that count to be
-re-measured rather than remembered. Read-only: this prints, it never edits a document.
+UNBOUND is the class this sweep used to swallow: a bare number with no file named anywhere in its row
+and no identifier beside it had nothing to bind to, so it was dropped -- invisible to the citation gate
+(because it is unnamed) AND to this tool (because it is unbound). Two of those live in docs/ today: the
+waveform pair quoted inside the gate's own recipe bullet, on a line with no id cell, so no adjudication
+may excuse it and none pretends to. The rest of that history belongs to the dated witness, not here.
+
+Measured at its first run (2026-10-13): 211 silent pointers, of which 11 name a blank line, a line past
+the end of their file, or a file that is gone. Written because register row B-63 asks for that count to
+be re-measured rather than remembered -- which is what the walk does on every run, and the walk is only
+believed because a planted probe (a bare number on a line with a file, and one without) came back
+reported. Read-only: this prints, it never edits a document.
 """
 
 import io
@@ -27,8 +35,12 @@ import doc_citation_audit as A
 ANYFILE = re.compile(
     "(?P<path>[A-Za-z0-9_./-]+\\.(?:kt|kts|java|xml|py|gradle))"
     "(?::(?P<nums>[0-9]+(?:[-,][0-9]+)*))?")
-BARE = re.compile("(?<![\\w./-]):(?P<nums>[0-9]+(?:[-,][0-9]+)*)(?![-0-9])")
-OBJECTIVE = ("EMPTY_LINE", "OUT_OF_RANGE", "MISSING_FILE", "BAD_LINE")
+# A digit run followed by ANOTHER colon is a segment of a colon-separated sequence, not a line
+# number. Measured on this tree: the signing row prints a SHA-256 with colon separators, and "C3:90"
+# and ":72:" read to the bare-pointer pattern as line numbers, so the row was reported as pointing
+# into a Kotlin file that it never mentions.
+BARE = re.compile("(?<![\\w./-]):(?P<nums>[0-9]+(?:[-,][0-9]+)*)(?![-0-9:])")
+OBJECTIVE = ("EMPTY_LINE", "OUT_OF_RANGE", "MISSING_FILE", "BAD_LINE", "UNBOUND")
 
 
 def sweep():
@@ -76,6 +88,18 @@ def sweep():
                         if named is not None:
                             base = ev[3]
                     if base is None:
+                        # A bare number with no file in its row and no identifier beside it used to be
+                        # dropped, which is the one shape that lets a pointer hide from BOTH tools:
+                        # the citation gate cannot see an unnamed number, and this sweep had nothing
+                        # to bind it to. Report it as UNBOUND instead of losing it -- measured here at
+                        # one occurrence in docs/, then fixed by naming that row's file.
+                        for lineno in [int(x) for x in re.split("[-,]", m.group("nums"))]:
+                            total += 1
+                            per_doc[rel] += 1
+                            rows_out[rel].append((rn, "UNBOUND", "(no file named in this row)",
+                                                  lineno,
+                                                  row[max(0, m.start() - 40):m.start() + 40]
+                                                  .strip()[:44]))
                         continue
                     rel2 = repo.resolve(base if "." in base else base + ".kt")
                     for lineno in [int(x) for x in re.split("[-,]", m.group("nums"))]:
@@ -110,7 +134,8 @@ def main():
     for d, n in per_doc.most_common():
         print("   %-28s %d" % (d, n))
     print("\nreported: %d of %d%s" % (len(bad), total, " (all classes)" if want_all else
-                                      " (objective classes only: blank line, past the end, gone)"))
+                                      " (objective classes only: blank line, past the end, gone, "
+                                      "and a number no file in its row can be read against)"))
     print(dict(Counter(x[1] for x in bad)))
     for rel in sorted(rows_out):
         print("\n== %s" % rel)

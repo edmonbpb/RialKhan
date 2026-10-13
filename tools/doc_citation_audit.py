@@ -113,6 +113,15 @@ first, and a bullet line with no first cell of its own still reports ``-``. Six 
 out-of-range findings in this tree were step-ledger citations, which is how the cost of that hole
 was measured rather than argued.
 
+FIX 9 closes the next hole of the same kind, found by breaking the bare-pointer sweep on purpose. A
+step note written as a BULLET has no first cell, so naming its pointer made the finding visible and
+permanently unexcusable (``-``), while leaving it unnamed hid it from both tools. A bullet that opens
+with the step word and its number states its own identity in the position a table row's first cell
+occupies, so ``- **step 07** ...`` names its row as ``step-7``. An ordinary bullet that opens with
+prose still reports ``-``, and the selftest holds both directions: the rule was broken twice -- once
+by making every bullet claim no id (two checks went red) and once by making every bullet claim one
+(twelve went red) -- so neither the hole nor the excuse behind it is unmeasured.
+
 Line indexing
 -------------
 Every file is read as bytes, decoded UTF-8, one leading BOM dropped, split on
@@ -256,6 +265,26 @@ def step_id_of(cell):
     if not bare or not PERSIAN_DIGIT_RUN.match(bare):
         return None
     digits = "".join(PERSIAN_DIGIT_TO_ASCII.get(ch, ch) for ch in bare)
+    return "step-%d" % int(digits)
+
+
+# FIX 9: a step note written as a BULLET rather than a table row. The bare-pointer sweep's own break
+# probe measured what this leaves behind: a bullet carrying a bare number and no file name is dropped
+# by the sweep (nothing to bind it to), and once the file is named the citation gate sees the finding
+# but has no first cell to read an id from, so the row reports `-` and the finding cannot be excused
+# honestly at all. A bullet that opens with the step word and its number states its own identity --
+# as stable as the ledger's first cell, and in the same position -- so it names the row the same way.
+QADAM_WORD = "".join(chr(c) for c in (0x0642, 0x062F, 0x0645))
+BULLET_STEP = re.compile(r"^[\s>*+-]*[*_]*" + QADAM_WORD + r"\s*([0-9%s]{1,3})"
+                         % "".join(PERSIAN_DIGIT_TO_ASCII))
+
+
+def bullet_step_id_of(row_text):
+    """`step-N` for a line that opens with the step word and a step number, else None."""
+    hit = BULLET_STEP.match(row_text.strip())
+    if not hit:
+        return None
+    digits = "".join(PERSIAN_DIGIT_TO_ASCII.get(ch, ch) for ch in hit.group(1))
     return "step-%d" % int(digits)
 
 # FIX 7: markdown table shape. A cell break is a pipe that is not backslash
@@ -509,7 +538,9 @@ def row_id_of(row_text):
     if hit:
         return hit.group(1)
     step = step_id_of(cell)
-    return step if step else "-"
+    if step:
+        return step
+    return bullet_step_id_of(row_text) or "-"
 
 
 def table_cells(text):
@@ -1882,6 +1913,28 @@ def run_selftest(root):
                         f_hit["known"] and not f_miss["known"] and not step_unusable,
                         "hit=%s miss=%s unusable=%d" % (f_hit["known"], f_miss["known"],
                                                         len(step_unusable))))
+        # FIX 9: a step note written as a bullet names itself with the step word plus its number.
+        seven = chr(0x06F0) + chr(0x06F7)                    # 07 in Persian digits
+        nine = chr(0x06F0) + chr(0x06F9)                     # 09
+        bullet7 = ("- **%s %s** (2026-10-07) -- the register claim `LoginScreen.kt:383` was stale"
+                   % (QADAM_WORD, seven))
+        bullet9 = ("- **%s %s** (2026-10-07) -- `LoginScreen.kt:383` again" % (QADAM_WORD, nine))
+        plain = "- an ordinary bullet cites `LoginScreen.kt:383` and nothing else"
+        results.append(("a bullet step note yields its step id",
+                        row_id_of(bullet7) == "step-7", "got=%s" % row_id_of(bullet7)))
+        results.append(("a bullet that opens with prose still reports no id",
+                        row_id_of(plain) == "-", "got=%s" % row_id_of(plain)))
+        b_entries, b_unusable, _b_err = load_known_text(
+            "SELFTEST.md LoginScreen.kt:383 step-7 bullet step notes are adjudicable\n")
+        b_hit = make_finding("SELFTEST.md", 1, bullet7, CITATION_RE.search(bullet7), repo)
+        b_miss = make_finding("SELFTEST.md", 2, bullet9, CITATION_RE.search(bullet9), repo)
+        b_plain = make_finding("SELFTEST.md", 3, plain, CITATION_RE.search(plain), repo)
+        apply_known([b_hit, b_miss, b_plain], b_entries)
+        results.append(("a step-7 key excuses that bullet only, not its neighbours",
+                        b_hit["known"] and not b_miss["known"] and not b_plain["known"]
+                        and not b_unusable,
+                        "hit=%s miss=%s plain=%s unusable=%d" % (b_hit["known"], b_miss["known"],
+                                                                 b_plain["known"], len(b_unusable))))
         os.remove(known_path)
     except Exception as exc:                       # noqa: BLE001 - selftest
         if known_path and os.path.exists(known_path):

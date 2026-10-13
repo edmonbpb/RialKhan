@@ -1,0 +1,88 @@
+B-63 tranche four, close: the silent-pointer backlog drained, and the sweep's own two holes measured
+
+Date: 2026-10-13. Everything below is a re-run of a tool on this tree, not a remembered figure. The
+walk sizes and counts live in this file on purpose: they move when another session edits a document, and
+a live register row that states them would be false by the next hour.
+
+WHAT THE TRANCHE DRAINED
+
+  bare pointers examined   195 -> 40
+  failing the identifier   106 -> 2      (both are UNBOUND by construction, see below)
+  rows carrying a failure   39 -> 1
+  citations the gate can      0 -> 463   (a pointer is only auditable once the page names its file)
+  unadjudicated findings      0, refused 0, inert waivers 0
+
+Method held to the ruling that opened the tranche: read one row, print the line it claims, then either
+re-pin the number by digit or write the register's own pre-change label into that cell and adjudicate.
+No bulk repair was attempted, because a present-tense defect sentence re-aimed at the code that fixed
+it becomes a green witness that lies.
+
+NINE POINTERS WERE PROVED WRONG, NOT STALE
+
+  docs/ISSUES.md:93  B-11   :193-194  a range whose tail is a parameter the row never claims
+  docs/ISSUES.md:99  B-18   :417/:411/:419 -> 532/457/460  (about 120 lines out)
+  docs/ISSUES.md:105 B-24   :188/:165 -> 202/201
+  docs/ISSUES.md:115 B-37   :1606-1611 -> 1607-1612 (1606 is the KDoc terminator)
+  docs/ISSUES.md:116 B-38   :1362 -> 1367  (1362 is an unrelated constant)
+  docs/ISSUES.md:116 B-38   :723-728 -> 724 (a range ending on two closing braces)
+  docs/ISSUES.md:132 B-32   :7 -> docs/ISSUES.md:31  (a doc-to-doc pin; register line 7 is BLANK)
+  docs/ISSUES.md:244 T-2    :304 is the B-62 resolver-silence needle, not the raw text (333 is)
+  docs/ISSUES.md:245 T-3    :71 is the comment ABOVE the token lists; the list is 74
+  docs/ISSUES.md:251 T-9    :82 is an import; the file's own description opens at 95
+  docs/ISSUES.md:262 T-16   :517 is a closing paren; the note line is 551
+  docs/ISSUES.md:274 T-24   :418 and :432 are KDoc lines about other functions; the assignment is 633
+                            and the cancel is 653 -- and :432 PASSED the identifier test while naming
+                            the wrong line entirely, which is what "OK" can mean when a window shares
+                            a word by luck
+  docs/ISSUES.md:290 T-39   :222 is the brace closing the loop; the recording is 220
+  docs/STEPS.md:62   step-46 the flat 190.dp frame: the rectangle is gone from the file, which says so
+                            itself at 304 ("It used to be a flat 250 by 190")
+  docs/STEPS.md:53   step-37 :585 is a Spacer; the technical-detail prefix is composed at 1155
+  docs/STEPS.md:63   step-47 :221-223 are the exposure readings and a brace; the comment is at 224
+
+HOLE ONE, IN THE CITATION GATE: A BULLET HAD NO ID, SO NOTHING COULD EXCUSE IT
+
+A step note written as a bullet line ("**step 07** ...") has no first cell, so row_id_of returned "-"
+and this gate's own rule -- silence must name the row it excuses -- made the finding permanently
+unadjudicable. That is not a safe state: it means the only way to keep such a row green is to leave its
+pointers unnamed. FIX 9 lets a bullet that OPENS with the step word and its number name itself
+(step-7), which is as stable as the ledger's first cell and sits in the same position; an ordinary
+bullet that opens with prose still reports "-".
+
+  selftest: 92 checks -> 95 checks, all green
+  break A (every bullet claims no id):        2 checks FAIL
+  break B (every bullet claims an id):       12 checks FAIL
+So neither direction of the rule is unmeasured. docs/STEPS.md:78 was then named and adjudicated as
+class (c) -- the bullet's own words say the claim "was stale", which the gate reads from the cell before
+it accepts the excuse -- and the gate went from 462 to 463 indexed citations with 119 adjudicated.
+
+HOLE TWO, IN THE SWEEP: AN UNBOUND POINTER WAS DROPPED, NOT REPORTED
+
+The sweep binds a bare number to a file named in the SAME row. When the row names none and no
+identifier stands beside the colon, the pointer was skipped -- so it was invisible to the citation gate
+(unnamed) AND to the sweep (unbound). That is the one shape in which a pointer can hide from both tools
+at once, and it was silent. It is now a reported class, UNBOUND, in the default objective set.
+
+  planted probe, a bare number with no file in its row:  reported as UNBOUND, count 2 -> 3
+  probe deleted, count back to 2 -- both are the waveform pair inside the gate's own recipe bullet
+  (docs/STEPS.md:105, "the waveform file is 73 lines, so :95 and :96 cannot exist"). Naming them would
+  hand the gate two OUT_OF_RANGE findings on a line that has no id cell, and a waiver is exactly what
+  this class refuses to be; the bullet now states that reason in its own text.
+
+FALSE POSITIVE FOUND WHILE ADDING THAT CLASS
+
+A digit run followed by another colon is not a line number: the signing row prints a SHA-256 with colon
+separators and the sweep bound ":72" to a Kotlin file, reporting it as pointing at line 72 of a file the
+row never mentions. The pattern now rejects a trailing colon (40 examined / 3 reported -> 40 / 2). The
+first planted probe also proves the bound path still bites: a bare ":2" beside a named file came back
+EMPTY_LINE, and a bare ":186" came back NO_COMMON_IDENTIFIER.
+
+LIMITS THIS CLOSE DOES NOT REMOVE
+
+  9 further citations sit in rows with no id cell; all 9 read OK today, and none can be excused if it
+  ever fails -- the same shape as the waveform pair, one step away from needing the same treatment.
+  OK is still substring containment with camel-case splitting, so a pointer can pass by sharing a word
+  with its window rather than by being right (T-24's :432 is the measured example).
+  The sweep always exits 0: it is a survey, and the red/green authority stays with the citation gate.
+  Doc-to-doc pins (B-32's docs/ISSUES.md:31) are outside the citation pattern by design; that one was
+  verified by hand and the row says so.
