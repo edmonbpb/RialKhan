@@ -1,0 +1,25 @@
+
+com.rialkhan.app.HistoryPersistenceTest:
+Error in historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(com.rialkhan.app.HistoryPersistenceTest):
+java.lang.AssertionError: no «ذخیره در تاریخچه» button fully visible below the note field -- measured: viewport height 1848, note bottom 1608, save nodes [0,0][0,0] (after 15 scroll steps)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.HistoryPersistenceTest.clickConverterSaveButton(HistoryPersistenceTest.kt:409)
+	at com.rialkhan.app.HistoryPersistenceTest.saveConversion(HistoryPersistenceTest.kt:333)
+	at com.rialkhan.app.HistoryPersistenceTest.historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(HistoryPersistenceTest.kt:292)
+
+
+Time: 22.264
+There was 1 failure:
+1) historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(com.rialkhan.app.HistoryPersistenceTest)
+java.lang.AssertionError: no «ذخیره در تاریخچه» button fully visible below the note field -- measured: viewport height 1848, note bottom 1608, save nodes [0,0][0,0] (after 15 scroll steps)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.rialkhan.app.HistoryPersistenceTest.clickConverterSaveButton(HistoryPersistenceTest.kt:409)
+	at com.rialkhan.app.HistoryPersistenceTest.saveConversion(HistoryPersistenceTest.kt:333)
+	at com.rialkhan.app.HistoryPersistenceTest.historyHeaderKeepsShareAndClearAllAndHasNoCopyButton(HistoryPersistenceTest.kt:292)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
