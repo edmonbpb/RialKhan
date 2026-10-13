@@ -1,0 +1,46 @@
+RUN 2026-10-13, controller, emulator-5554 (1080x1920, SDK 34). The modem 6517e41c untouched; the
+owner's handset R58X30GS9QJ attached but NOT used (not named this turn). Debug package only,
+com.rialkhan.app.rkdev, built from HEAD today.
+
+QUESTION LEFT OPEN BY b67-06 AND b67-09
+`clickConverterSaveButton` reported exactly one semantics node carrying the save label and that node's
+box was [0,0][0,0] after fifteen scroll steps. Two readings were possible: the control is unreachable on
+a 1920-tall screen (a product defect), or the suite's own scroll gesture never moved the page (a test
+defect). This run decides it, by driving the same screen as a person would, outside the app's test lane.
+
+WHAT WAS DONE, IN ORDER
+  1. `am start` -> the guest door. Tapped the guest door by its own dump bounds: the door node
+     «sign in as guest» sat at [467,994][840,1064]; tapped its centre (653,1029). Inside the app.
+  2. Tapped the manual tab at [682,1822][842,1874] (centre 762,1848). Amount keyed from the app's own
+     keypad. Six full-width swipes at x=540, y 1700 -> 400, three in a row and three more:
+     the dump did NOT move. 13 labelled nodes before, 13 after, every one of them at the same y.
+     The amount field was still at [60,1410][1020,1605] -- i.e. the page had not scrolled a pixel.
+  3. ONE swipe moved to x=250 (same gesture, 1300 -> 500): the page scrolled immediately. Node count
+     went 13 -> 20 and every node changed its y (the figure field moved from [60,1410] to [60,890]).
+  4. Three more swipes in that left column: the note field appeared at [616,1329][972,1404] and the save
+     button «ذخیره در تاریخچه» appeared fully on screen at [331,1535][665,1610].
+
+WHY THE CENTRE COLUMN IS DEAD FOR DRAGS
+Every clickable node measured on this screen starts at x=60 or further right, and the centre of the
+window (x=540) falls inside them:
+  chip row          [107,308][409,464]  [433,308][719,464]  [743,308][1020,464]
+  zero-shortcut row [286,777][581,921]  [605,777][812,921]  [836,777][1020,921]
+  keypad rows       [60,1257][1020,1452] and [60,1488][1020,1656]
+A drag that begins inside a clickable is taken by that clickable, so the scroll container never sees it.
+That is exactly what the suite does: `UiScroll.kt` swipes the scrollable node with `startY`/`endY` only,
+which fixes the X at the node's centre, i.e. on the keypad on this tab.
+
+VERDICT
+The app is fine on a 1080x1920 screen: a person reaches the note field and the save button in two swipes
+of the left margin. The stale premise is in the test lane, and it is a GESTURE TARGET, not a distance:
+the scroll step must start outside every clickable column. Nothing here is a device limitation.
+
+CONSTRAINT FOUND WHILE TRYING TO FIX IT
+This project's Compose test artifact does not expose the horizontal form of the gesture:
+  - `swipeUp(start = Offset(...), end = Offset(...))` -> "No parameter with name 'start' found."
+  - `drag(from = Offset(...), direction = DragDirection.Up, distance = 400f)` and the import
+    `androidx.compose.ui.test.DragDirection` -> "Unresolved reference" (both), at compile time.
+So the fix cannot name an X through those two APIs. The remaining routes, in the order I would try them:
+the low-level pointer calls inside `performTouchInput` (touchDown / moveTo / up), an Espresso swipe on the
+scroll view itself, or making the note field and save button reachable by the semantics scroll the suite
+already tries first. Both experimental files were reverted rather than left broken: the tree must compile.

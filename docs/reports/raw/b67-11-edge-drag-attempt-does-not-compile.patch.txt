@@ -1,0 +1,37 @@
+diff --git a/app/src/androidTest/java/com/rialkhan/app/UiScroll.kt b/app/src/androidTest/java/com/rialkhan/app/UiScroll.kt
+index 786b5ef..1f77307 100644
+--- a/app/src/androidTest/java/com/rialkhan/app/UiScroll.kt
++++ b/app/src/androidTest/java/com/rialkhan/app/UiScroll.kt
+@@ -1,5 +1,7 @@
+ package com.rialkhan.app
+ 
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.test.DragDirection
+ import androidx.compose.ui.test.hasScrollAction
+ import androidx.compose.ui.test.junit4.ComposeTestRule
+ import androidx.compose.ui.test.performTouchInput
+@@ -24,7 +26,22 @@ internal fun ComposeTestRule.scrollStep(forward: Boolean) {
+         // 350px of travel instead of the default three-quarter window: a full swipe releases a fling
+         // that runs to one end of the column or the other, and the two directions then alternate
+         // between the extremes without ever stopping on the row in between.
+-        if (forward) swipeUp(startY = 1700f, endY = 1350f)
+-        else swipeDown(startY = 1350f, endY = 1700f)
++        //
++        // B-67, measured 2026-10-13 on emulator-5554 — the X matters as much as the travel. The default
++        // X is the node's centre, and on the manual tab the centre column is the keypad: a drag that
++        // starts on a keypad key is taken by that key, so fifteen scroll steps moved the page exactly
++        // nothing and the note field and save button below the keypad stayed unplaced, reported as one
++        // semantics node with a [0,0][0,0] box. Driving the same gesture 100px inside the edge, where
++        // only the scroll column sits, scrolls the page at once: the note field came to
++        // [616,1329][972,1404] and «ذخیره در تاریخچه» to [331,1535][665,1610], both fully on screen.
++        // So the lane is not too short and the app is not unreachable -- the gesture was landing on a
++        // button. `swipeUp(startY=, endY=)` cannot say where horizontally, so the step is written as a
++        // drag from the left margin, the one column this screen leaves free: every clickable node on the
++        // manual tab starts at x=60 or further right (measured from the dump: the three chip buttons at
++        // [107,308][409,464] and their two neighbours, the zero-shortcut row at [60,1257][1020,1452]),
++        // so x=30 can only reach the scroll column itself.
++        val edge = 30f
++        if (forward) drag(from = Offset(edge, 1400f), direction = DragDirection.Up, distance = 400f)
++        else drag(from = Offset(edge, 1000f), direction = DragDirection.Down, distance = 400f)
+     }
+ }
