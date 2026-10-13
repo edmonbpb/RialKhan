@@ -1,0 +1,45 @@
+B-72 falsification: the run-equality rule green, then broken in two directed ways (2026-10-13)
+
+GREEN BRACKET   :app:testDebugUnitTest --rerun over com.rialkhan.app.domain.vision
+                74 tests, 0 failures (10 truncation + 57 scanner + 7 support-guard cases)
+                class VisionAnswerSupportedByItsOwnTranscriptionTest: 7 tests, 0 failed
+
+BREAK A -- containment restored (the shipped rule put back)
+   result: 7 tests completed, 3 failed
+   red:
+     aFigureTenTimesTheAmountDoesNotSupportItEvenWhenThePaperCarriesBothSpellings
+     aNeighbourNumberContainingTheFigureDoesNotSupportTheAmountButThePrintedOneDoes
+     digitsInsideAnUnrelatedFieldDoNotSupportTheAmountButAWholeRunOnTheSameSlipDoes
+   green: the four pre-existing cases, untouched
+   meaning: the three NEW cases carry the NEW rule and nothing else does. A surgical red -- the
+            break landed on the arm it aimed at, which is what makes 'red before the fix' a
+            measurement of these three cases rather than of the file.
+
+BREAK B -- digit runs cut from raw_text instead of from the normalised key
+   result: 7 tests completed, 7 failed
+   red:
+     aFigureTenTimesTheAmountDoesNotSupportItEvenWhenThePaperCarriesBothSpellings
+     theSameAmountWrittenInPersianDigitsWithAGroupingMarkIsAccepted
+     aNeighbourNumberContainingTheFigureDoesNotSupportTheAmountButThePrintedOneDoes
+     aFieldTheTranscriptionDoesNotCarryIsMarkedUnverifiedWhileOneItCarriesIsNot
+     digitsInsideAnUnrelatedFieldDoNotSupportTheAmountButAWholeRunOnTheSameSlipDoes
+     anAmountThatItsOwnTranscriptionDoesNotCarryIsRefusedWithTheNewSentence
+     aTomanOnlyTranscriptionSupportsTheMatchingRialAmount
+   meaning: blunt on purpose, and the one name in that list that matters is
+            theSameAmountWrittenInPersianDigitsWithAGroupingMarkIsAccepted. It reddens because
+            cutting runs from the raw text splits a Persian grouped figure at U+066C into pieces,
+            leaving a correct reading with no witness. That is the exact mistake written down in
+            docs/reports/raw/b72-01-*.txt, so the warning in that file is a measurement, not a
+            remark: whoever implements this rule must take the runs from transcriptionKey output.
+
+TREE AFTER THE BREAKS
+   reverted byte-identical to the pre-break snapshot, sha256(16) 9c71f49625007c4d, 917 lines, CRLF
+   every break asserted its anchor occurred exactly once before writing, and the revert re-read the
+   file and compared the hash
+
+STILL NOT MEASURED
+   the device half of B-72's acceptance: the three owner receipts read on a handset, each returning
+   its printed figure or being refused outright. The emulator is off (b61-01) and starting it is the
+   owner's decision, so this row stays open on that half and nothing here claims otherwise.
+
+raw logs: $TEMP/b72-breaks.log, $TEMP/b72-<break>.log

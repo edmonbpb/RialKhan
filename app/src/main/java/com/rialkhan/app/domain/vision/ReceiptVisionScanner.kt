@@ -384,8 +384,14 @@ class ReceiptVisionScanner(
             // and that chosen number appeared nowhere in the `raw_text` the model had just written out.
             // Neither the Rial figure nor the Toman figure being in the transcription means the parser
             // has nothing to check the number against, so it says so instead of presenting it as fact.
-            val transcription = transcriptionKey(rawText)
-            if (amountSupportFigures(amount).none { figure -> transcription.contains(figure) }) {
+            // B-72 — the witness must be a WHOLE digit run of the transcription, not a substring of it:
+            // the key drops the thousands separators, so containment let the paper's 1,150,000 vouch for
+            // an answer claiming 1,500,000 (the Toman figure 150000 sits inside 1150000), let a slip
+            // printed at 15,000,000 Rial support 1,500,000 (which is that same sum in Toman, so the
+            // ten-times unit error certified itself), and let a digit run belonging to another field
+            // such as a card number stand in for the amount.
+            val witnessRuns = transcriptionDigitRuns(rawText)
+            if (amountSupportFigures(amount).none { figure -> figure in witnessRuns }) {
                 return malformed(text, amountNotInTranscriptionProblemFa(amount))
             }
 
@@ -461,6 +467,33 @@ class ReceiptVisionScanner(
         internal fun amountSupportFigures(amount: Long): List<String> =
             if (amount % 10L == 0L) listOf(amount.toString(), (amount / 10L).toString())
             else listOf(amount.toString(), "${amount / 10L}.${amount % 10L}")
+
+        /**
+         * B-72 — the whole numbers a `raw_text` actually shows, each one exactly as [transcriptionKey]
+         * leaves it. A support figure counts only when it EQUALS one of these, so a longer neighbour
+         * (1,150,000 for 1,500,000), a ten-times figure (15,000,000 for 1,500,000) and the digits of an
+         * unrelated field (a card number that happens to contain them) all stop being witnesses, while a
+         * figure printed whole on the slip — in either currency spelling, in Persian or Arabic-Indic
+         * digits, with or without grouping marks — still is.
+         *
+         * Deliberately taken from the output of [transcriptionKey] and never from `raw_text`: the key has
+         * already folded the thousands marks away, so cutting the runs out of the raw text splits a
+         * grouped Persian figure at U+066C into pieces and leaves a correct reading with no witness.
+         * That mistake is measured in the row's evidence. Spaces and hyphens survive normalisation on
+         * purpose, so "1 500 000" stays three runs and cannot weld into one number.
+         */
+        internal fun transcriptionDigitRuns(rawText: String): Set<String> =
+            KEY_DIGIT_RUN.findAll(transcriptionKey(rawText)).mapTo(mutableSetOf<String>()) { it.value }
+
+        /**
+         * B-72 — one number inside a [transcriptionKey] result: digits, and at most one decimal tail (the
+         * dot U+066B became, which is how a Toman figure with its sub-Toman digit reaches the key).
+         * [AMOUNT_DIGIT_RUN] is not reused for this: it was written for lines of raw text, where the
+         * paper's own grouping marks are still present, and it lets any of them sit inside a number — on
+         * the key only the decimal dot can, and treating runs there as anything looser would let two
+         * numbers printed side by side count as one.
+         */
+        private val KEY_DIGIT_RUN = Regex("""\d+(?:\.\d+)?""")
 
         /**
          * B-68 — which reported fields the transcription does not carry, named by the JSON keys the
