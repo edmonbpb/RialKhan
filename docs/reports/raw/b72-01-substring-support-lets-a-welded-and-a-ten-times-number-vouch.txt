@@ -1,0 +1,34 @@
+# B-72 evidence: the support check compares by substring, so a different number can vouch for the amount (2026-10-13)
+
+Rule re-implemented from app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt
+  transcriptionKey (:448)  toEnglishDigits + lowercase, DROPS ',' U+066C U+060C ZWNJ, U+066B -> '.'
+  amountSupportFigures (:461)  [amount, amount/10] when divisible by 10, else [amount, q.r]
+  the check at :388  any(figure in key)  -- CONTAINMENT, not run equality
+
+First run of this probe was WRONG and the mistake is worth keeping: separators were replaced by a
+space instead of dropped, and then a genuine reading reported unsupported. That is the reason the
+second column below is compared against the device run, not against expectation.
+
+amount(Rial)  figures offered as witnesses      transcription                                    supported  via
+1500000       1500000,150000                    '1,500,000'                                    TRUE       1500000,150000   <- the honest case
+1500000       1500000,150000                    '1,150,000'                                    TRUE       150000           <- WELDING: a different number
+1500000       1500000,150000                    '15,000,000'                                   TRUE       1500000,150000   <- TEN TIMES: the unit error
+1500000       1500000,150000                    card '6037991815000021'                        TRUE       150000           <- digits inside another field
+1500000       1500000,150000                    '9876543210'                                   FALSE      -
+1500000       1500000,150000                    '1 500 000'                                    FALSE      -               <- spaces kept, as designed
+8247048       8247048,824704.8                  the device transcription 'مبلغ: 8,247,048'      TRUE       8247048          <- agrees with b68-05
+
+READ OUT
+  1. A slip printed at 1,150,000 supports an answer claiming 1,500,000, because the Toman arm of the
+     answer (150000) sits inside the paper's digits (1150000). Any answer whose Toman form is a
+     substring of any longer digit run on the slip is 'supported'. Dropping the separators is what
+     makes this reachable: '1,150,000' becomes '1150000', and a comma-separated neighbour welds.
+  2. A slip printed at 15,000,000 RIAL supports an answer reporting 1,500,000 -- and 15,000,000 Rial
+     IS 1,500,000 Toman. The guard was built to carry both spellings as valid witnesses, so the
+     ten-times unit error, the oldest class of wrong figure in this app, becomes self-certifying.
+  3. A digit run in an unrelated field (a card number) can vouch for the amount.
+  4. The fix is already in the same file: AMOUNT_DIGIT_RUN (:626) and digitsOnly (:622) exist for
+     exactly this -- compare the answer's figures against whole digit RUNS, not against the text.
+     Run equality kills 1, 2 and 3 together, and keeps the honest case and the space rule as they are.
+
+raw probe: \/tmp/hazard2_probe.py (pure ASCII logic, Persian fixtures unused for the verdict)
