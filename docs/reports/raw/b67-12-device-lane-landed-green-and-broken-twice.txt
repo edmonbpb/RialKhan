@@ -1,0 +1,62 @@
+RUN 2026-10-13, controller, emulator-5554 (1080x1920, SDK 34), debug package com.rialkhan.app.rkdev.
+The modem 6517e41c was not touched; the owner's handset R58X30GS9QJ is attached and was NOT used.
+Nothing was published and no account was touched. The app's data on the emulator had already been
+backed up and cleared earlier today (docs/reports/raw/b67-06...), so this run wrote only rows it deleted
+again afterwards -- the suite removes the rows it signs by note.
+
+WHAT THIS RUN LANDS
+Register row B-52 (the history tab must not offer a copy-to-clipboard button, and must keep sharing) had
+been closed on a reading of the source, and its step retracted the claim that any test guarded it
+because no such test had ever existed. Ledger step 41 asked for a witness that executes the screen.
+Row B-67 was filed today for the obstacle: the instrumented class could not get anywhere, because two of
+its premises were stale. Both premises are now fixed, in the test lane only -- no app behaviour changed.
+
+THE FIX, AND WHY IT IS NOT A RETYPE
+1. `HistoryPersistenceTest.saveConversion` waited for a node holding the Toman figure WITH its sub-Toman
+   residue («70,000,000.7 in Persian digits»). Measured: that combined string belongs to
+   `PersianAmountCard`, which B-50 took off the manual screen; the visible figure comes from
+   `FloatingFinancialIsland.kt:137`, `text = persianAmount(counted)`, whole Toman, residue on its own
+   `:159` line. The wait now takes its expectation from `PersianNumberUtil.toPersianAmount` -- the very
+   function the island calls -- so the number the test expects and the number the screen prints can no
+   longer drift apart.
+2. `UiScroll.kt` scrolled with `swipeUp(startY=, endY=)`, which cannot name an X and therefore drags at
+   the node's centre. Measured on the manual tab, every clickable starts at x=60 or further right
+   (chips [107,308][409,464] and neighbours, keypad rows [60,1257][1020,1452], [60,1488][1020,1656]), so
+   the drag was taken by a keypad key: six centre swipes moved the page nothing (13 labelled nodes
+   before, 13 after, same y), one swipe at x=250 moved it at once. The step is now an explicit pointer
+   path down the left margin: `down(Offset(30f, 1400f))`, eight `moveTo` steps of 50px, `up()`. The
+   Offset-taking forms of `swipeUp` and the `drag`/`DragDirection` pair do not exist in this Compose test
+   artifact -- both were tried and refused at compile time (docs/reports/raw/b67-11).
+
+THE CASE THAT WAS OWED SINCE B-52
+`historyHeaderKeepsShareAndClearAllAndHasNoCopyButton`: saves a conversion, opens the history tab,
+filters to the note this run wrote, then asserts three things -- no node carries the contentDescription
+the removal commit deleted, exactly one clickable node carries the share description, and exactly one
+carries the clear-all description. Its three needles are ASCII \\uXXXX escapes generated from the tree
+(the deleted string read back out of `git show b4bac38`, the two live ones sliced from
+HistoryScreen.kt) and were compared codepoint-by-codepoint against the tree before the case was run, so
+no writing tool could quietly re-spell them. `tools/rtl_integrity.py` reports 0 finding(s) on both files.
+
+GREEN, THEN BROKEN TWICE, THEN GREEN AGAIN
+  baseline, whole class, after both fixes .................. OK (3 tests)
+  break 1 -- the deleted button put back, with the original
+             contentDescription sliced from `git show b4bac38^`.. FAILS as intended:
+      "Did not expect any node but found '1' node that satisfies:
+       (ContentDescription = 'خروجی متنی و کپی')  Node #349 ... Role = 'Button'"
+  break 2 -- one ASCII byte changed in the share description, so the kept
+             control no longer matches what the guard counts ...... FAILS as intended, at
+      HistoryPersistenceTest.kt:300 -> ensureVisible: "the node never came on screen"
+      (recorded honestly: the absence is noticed by the visibility step before the count step, which is
+      the same claim met earlier in the path, not a different assertion)
+  revert, rebuild, whole class ............................. OK (3 tests)
+The two red runs bracket the change: the same binary that passes with the original file fails when the
+deleted control returns, and fails when the kept control is renamed. Builds: :app:assembleDebug
+:app:assembleDebugAndroidTest, each reported BUILD SUCCESSFUL, and the artifact was installed before
+every run.
+
+WHAT THIS DOES NOT CLAIM
+The device lane as a whole is not green: only `HistoryPersistenceTest` was run here. `AccessGateTest`,
+`DriveSendResultTest`, `CopyBadgeExpiryTest`, `MoneyConversionTest` and `ChimeTrackInitProbeTest` were
+not exercised on this device today, and two of them have their own recorded preconditions. The signed
+release still needs the owner's one-time permission for the keystore passwords, and the camera-bound
+rows still need his handset, because this emulator has no camera at all.

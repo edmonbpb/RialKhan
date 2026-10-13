@@ -27,6 +27,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -104,6 +105,25 @@ class HistoryPersistenceTest {
 
         /** HistoryScreen.kt:204 — clears the search field. */
         const val CLEAR_SEARCH_ACTION = "پاک کردن جستجو"
+
+        /**
+         * B-52 — the three labels the history header is about, every one of them written as escapes so
+         * these lines stay pure ASCII: a needle that no writing tool can re-spell is the only kind that
+         * can be trusted to still mean the same phrase tomorrow. The first is the string the removal
+         * commit `b4bac38` deleted — read back out of that commit, not remembered — and the other two
+         * are sliced out of the header this suite is standing in front of.
+         *
+         * The same commit also deleted a Toast carrying «متن تاریخچه در کلیپ‌بورد کپی شد». That string
+         * is deliberately not asserted: a Toast is not a Compose node, so a count over this tree would
+         * read zero whether the toast still existed or not, and a check that cannot notice the thing it
+         * names is not a guard.
+         */
+        const val REMOVED_COPY_DESC = "\u062e\u0631\u0648\u062c\u06cc \u0645\u062a\u0646\u06cc \u0648" +
+            " \u06a9\u067e\u06cc"
+        const val SHARE_HISTORY_ACTION = "\u0627\u0634\u062a\u0631\u0627\u06a9\u200c\u06af\u0630\u0627\u0631\u06cc " +
+            "\u0645\u062a\u0646 \u062a\u0627\u0631\u06cc\u062e\u0686\u0647"
+        const val DELETE_ALL_ACTION = "\u067e\u0627\u06a9 \u06a9\u0631\u062f\u0646 \u0647\u0645\u0647 " +
+            "\u062a\u0627\u0631\u06cc\u062e\u0686\u0647"
 
         /** HistoryScreen.kt:709 — the empty state, reached when the filtered list has nothing left. */
         const val EMPTY_HISTORY = "تاریخچه خالی است"
@@ -253,6 +273,38 @@ class HistoryPersistenceTest {
         rule.onNodeWithText(tomanFigure).assertIsDisplayed()
     }
 
+    /**
+     * B-52 — the history header keeps the two controls it was asked to keep and carries no trace of the
+     * one it was asked to drop.
+     *
+     * The register closed this on a reading of the source, and the ledger step retracted the claim that
+     * a test guarded it because no such test had ever existed. So this case stands in front of the real
+     * header with a row of its own in the list: the copy-to-clipboard description that commit `b4bac38`
+     * deleted must match nothing, while the share control and the clear-all control must each match
+     * exactly one clickable node. An absence asserted without a node that can be put back is a note, not
+     * a guard, so each direction gets its own deliberate break in the run this file's witness records.
+     *
+     * The list is filtered to a note this run wrote, for the reason this suite already states above: the
+     * owner's history is real data and an identical row elsewhere would decide the counts.
+     */
+    @Test
+    fun historyHeaderKeepsShareAndClearAllAndHasNoCopyButton() {
+        saveConversion(700_000_007L, NOTE_PROBE)
+        openHistoryTab()
+        rule.onNode(hasSetTextAction()).performTextInput(SEARCH_PROBE)
+        rule.waitUntilExactlyOneExists(hasText(countOfOneRow()), TIMEOUT_MS)
+
+        rule.onAllNodes(hasContentDescription(REMOVED_COPY_DESC)).assertCountEquals(0)
+
+        val share = hasContentDescription(SHARE_HISTORY_ACTION) and hasClickAction()
+        ensureVisible(share)
+        rule.onAllNodes(share).assertCountEquals(1)
+
+        val clearAll = hasContentDescription(DELETE_ALL_ACTION) and hasClickAction()
+        ensureVisible(clearAll)
+        rule.onAllNodes(clearAll).assertCountEquals(1)
+    }
+
     // ---- flow helpers ----------------------------------------------------------------------
 
     /**
@@ -267,10 +319,15 @@ class HistoryPersistenceTest {
      */
     private fun saveConversion(rial: Long, note: String) {
         rule.onNodeWithText(AMOUNT_FIELD_LABEL).performTextInput(rial.toString())
-        // The Toman figure, which is unique on this screen. The converter card (GlassComponents.kt:371)
-        // is now the only place that prints this amount in Toman; the pre-invoice card that used to
-        // print the same Rial string is gone.
-        rule.waitUntilExactlyOneExists(hasText(tomanFigureOf(rial)), TIMEOUT_MS)
+        // B-67, measured 2026-10-13 on emulator-5554 — the manual screen's figure is the
+        // `FloatingFinancialIsland`'s: it prints the WHOLE Toman through the engine's own grouping
+        // (`FloatingFinancialIsland.kt:119` and `:137`, `persianAmount(counted)`) and puts the
+        // sub-Toman residue on a line of its own at `:159`. The combined «toman.residue» string belongs
+        // to `PersianAmountCard`, which B-50 took off this screen (`ManualInputScreen.kt:402`), so
+        // waiting for it here is what made every case in this class time out on every device. The
+        // expectation is now taken from `PersianNumberUtil.toPersianAmount` — the very function the
+        // island calls — so it cannot drift from the screen the way the hand-copied shape did.
+        rule.waitUntilExactlyOneExists(hasText(PersianNumberUtil.toPersianAmount(rial / 10L)), TIMEOUT_MS)
         rule.onNodeWithText(NOTE_FIELD_LABEL).performTextInput(note)
         Espresso.closeSoftKeyboard()
         clickConverterSaveButton()
@@ -349,7 +406,18 @@ class HistoryPersistenceTest {
             if (box == null) rule.scrollStep(forward = true)
             steps++
         }
-        assertTrue("no «$SAVE_BUTTON» button fully visible below the note field", box != null)
+        assertTrue(
+            "no «$SAVE_BUTTON» button fully visible below the note field -- measured: " +
+                "viewport height ${viewportHeight.toInt()}, note bottom " +
+                (rule.onAllNodes(noteLabel).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.bottom
+                    ?: -1f)?.toInt()
+                .toString() + ", save nodes " +
+                rule.onAllNodes(save).fetchSemanticsNodes().joinToString(" | ") { node ->
+                    val b = node.boundsInRoot
+                    "[${b.left.toInt()},${b.top.toInt()}][${b.right.toInt()},${b.bottom.toInt()}]"
+                } + " (after $steps scroll steps)",
+            box != null,
+        )
         val target = box as Rect
         rule.onNode(SemanticsMatcher("«$SAVE_BUTTON» at $target") { it.boundsInRoot == target })
             .performClick()

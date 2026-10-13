@@ -1,10 +1,9 @@
 package com.rialkhan.app
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeUp
 import org.junit.Assert.assertTrue
 
 /**
@@ -24,7 +23,24 @@ internal fun ComposeTestRule.scrollStep(forward: Boolean) {
         // 350px of travel instead of the default three-quarter window: a full swipe releases a fling
         // that runs to one end of the column or the other, and the two directions then alternate
         // between the extremes without ever stopping on the row in between.
-        if (forward) swipeUp(startY = 1700f, endY = 1350f)
-        else swipeDown(startY = 1350f, endY = 1700f)
+        //
+        // B-67, measured 2026-10-13 on emulator-5554 — the X matters as much as the travel, and
+        // `swipeUp(startY=, endY=)` cannot name an X at all: it drags at the node's centre, which on the
+        // manual tab is the keypad. Six centre-column swipes moved the page exactly nothing (13 labelled
+        // nodes before, 13 after, each at the same y), while one swipe at x=250 moved it at once and
+        // three more brought the note field to [616,1329][972,1404] and the save button to
+        // [331,1535][665,1610]. Every clickable measured on that tab starts at x=60 or further right
+        // (chips at [107,308][409,464] and neighbours, keypad rows at [60,1257][1020,1452] and
+        // [60,1488][1020,1656]), so a drag beginning at the centre is taken by a key and the scroll
+        // column never sees it. The step is therefore written as an explicit pointer path down the left
+        // margin, in small moves so no fling is released.
+        val edge = 30f
+        var y = if (forward) 1400f else 1000f
+        down(Offset(edge, y))
+        repeat(8) {
+            y += if (forward) -50f else 50f
+            moveTo(Offset(edge, y))
+        }
+        up()
     }
 }
