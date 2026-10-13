@@ -17,6 +17,12 @@ so a green diff is not evidence. This walks the given paths and reports, per lin
     shows up: measured 2026-10-13 as U+0617 sitting where ZWNJ + ALEF belongs, alef dropped with it.
     Known limit: the rule needs a Persian marker on the line, so a Persian line built without yeh or
     pe/cheh/zhain/geaf stays quiet; harakat (U+064B-U+0652) are legal and deliberately outside it.
+  * the third-person plural copula welded onto its participle with no half-space -- the one shape
+    where the four codepoints after the letter have no other reading, so it can be named exactly.
+    Measured 2026-10-13: one line in the whole tracked tree carried it, beside two more collapsed
+    half-spaces and a kasra sitting where one belongs. Those two are NOT ruled: a wrong harakat and a
+    missing half-space inside a plural both look identical to legal prose, and the waw + half-space
+    shape that seemed promising fired only on this repository's own house compounds.
 
 Two lessons are encoded in how the ranges below are built, and both came from this tool lying in
 the opposite direction -- printing "0 finding(s)" over text that was visibly corrupted:
@@ -80,6 +86,15 @@ WORD_RUN = re.compile(char_class((0x0600, 0x06FF), (0x200C, 0x200C)) + "+")
 # OUTSIDE this band: the register legitimately uses them for ezafe, and flagging them would bury the
 # real finding under legal prose.
 STRAY_LETTER_MARK = re.compile(char_class((0x0610, 0x061A)))
+
+# The third-person plural copula welded onto its participle: "they have remained" written as one word
+# instead of half-spaced. Measured 2026-10-13 across the whole tracked tree: exactly one line carried
+# it, and that line also held two more collapsed half-spaces plus a kasra sitting where one belongs --
+# all of it invisible to every rule above, because nothing but the ZWNJ was missing. The shape is
+# unambiguous: the four codepoints after a letter have no other reading, and a real ZWNJ, a space, or
+# the plural "ha" all break the match. Built from codepoints: this file stays pure ASCII.
+COLLAPSED_COPULA = re.compile(ARABIC_LETTERS +
+                              chr(0x0647) + chr(0x0627) + chr(0x0646) + chr(0x062f))
 
 # The Persian plural clitic, welded onto a Latin identifier on purpose: "the DAOs" written as
 # DAO + U+0647 U+0627 U+06CC. Measured 2026-10-13 across the whole tracked tree (748 files): all 7
@@ -161,6 +176,10 @@ def findings_in(line):
             out.append(("stray-letter-mark",
                         "Arabic letter mark inside Persian prose: %s" %
                         ", ".join("U+%04X %s" % (cp, unicodedata.name(chr(cp), "?")) for cp in marks)))
+    cop = COLLAPSED_COPULA.findall(line)
+    if cop:
+        out.append(("collapsed-copula",
+                    "third-person plural copula welded on, no half-space: %d occurrence(s)" % len(cop)))
     return out
 
 
@@ -219,6 +238,8 @@ def selftest():
         # and the other shipped shape, measured 2026-10-13 in this repo's own register: U+0617 standing
         # where the house spelling has ZWNJ + ALEF, with the second ZWNJ dropped as well.
         "stray-letter-mark": "\u062f\u06cc\u0617\u0627\u0646\u0633 \u0628\u0633\u062a",
+        # the copula welded on, exactly as one line of the register had it.
+        "collapsed-copula": "\u0645\u0627\u0646\u062f\u0647\u0627\u0646\u062f \u0631\u0627 \u0628\u062e\u0648\u0627\u0646",
     }
     clean = [
         # number + Persian comma, Persian digits + dp, and a code span: all normal in this repo.
@@ -231,6 +252,9 @@ def selftest():
         # a Latin identifier wearing the Persian plural clitic: the shape every fused-script finding
         # on the tracked tree turned out to be.
         "DAO" + PLURAL_CLITIC_RUNS[1] + " \u0648\u0627\u06a9\u0646\u0634\u06cc \u0628\u0631 \u0628\u0633\u062a",
+        # the copula done three legal ways -- half-spaced, inside a plural ezafe, and fully spaced.
+        ("\u0645\u0627\u0646\u062f\u0647\u200c\u0627\u0646\u062f \u0648 \u0648\u0627\u0698\u0647\u200c\u0647\u0627\u06cc"
+         " \u062a\u0627\u0632\u0647 \u0648 \u0631\u0641\u062a\u0647 \u0627\u0646\u062f"),
     ]
     failures = []
     # One probe per range, so a range that silently stops matching cannot ride on another

@@ -1,0 +1,71 @@
+B-65 witness -- Persian that is unreadable, and the three detectors measured for it
+filed and closed 2026-10-13, found by reading rather than by any check
+
+WHAT WAS CLAIMED
+  Both ledgers report "0 finding(s)" from tools/rtl_integrity.py, and the citation gate passes 314
+  pointers. Both statements are true, and register line 128 still held a clause that no Persian speaker
+  could read. The gap: a mangled Persian word is legal to every script rule -- the letters are in the
+  right block, the line carries half-spaces elsewhere, and the identifiers around it are correct.
+
+THE DAMAGE, AS MEASURED
+  * docs/ISSUES.md line 128 (row B-50, "closed 2026-10-10"). An entire clause in the fix column is not
+    Persian: nine runs of four-plus characters that the corpus of docs/ uses nowhere else. It entered
+    with commit 0b9ded9 and is absent from that commit's own parent revision (checked with
+    `git show <rev>:docs/ISSUES.md` on both), so it arrived written that way -- no earlier file holds
+    the intended words. The witnesses it names are in English and unambiguous, which is what made a
+    truthful rewrite possible at all.
+  * docs/ISSUES.md line 224. Three collapsed half-spaces in one sentence: a plural ezafe, a compound
+    adjective whose half-space had been replaced by a kasra mark, and a third-person plural copula
+    welded onto its participle.
+  * Nothing else was read for damage in this pass. Two rows read, both damaged -- that is the sample,
+    not a claim about the rest.
+
+REWRITES
+  Line 128: replaced by words taken from the delivery's own witnesses (order moved, two cards became
+  one, the pre-invoice card removed, both empty and populated states covered). The numbers in the row
+  -- 60 classes / 770 tests / 0 failures, and the two test names -- were already correct and were left
+  alone; the witness b50-02 line "After the guard: 60 classes, 770 tests, 0 failures" is their source.
+  The clause's Persian was rebuilt from words that already occur in docs/, asserted per word before the
+  write and re-asserted on the bytes read back. One replacement was rejected by that assertion before
+  it landed: a hand-typed "دروازۀ" carried the wrong final codepoint (the vocabulary check vetoed it
+  and the title was sliced off the register's own row instead).
+  Line 224: three exact spellings, each asserted to occur elsewhere in docs/ before being written, each
+  bad form asserted unique in the file before being replaced. ZWNJ count on the line went 2 -> 5.
+  After both: no word in line 128 is unmatched except legitimate house terms, listed for the eye.
+
+DETECTOR 1 -- ACCEPTED: collapsed copula
+  Shape: an Arabic-script letter immediately followed by U+0647 U+0627 U+0646 U+062F (he-alef-nun-dal),
+  with no half-space between. Chosen because that four-codepoint tail has no other reading: a real
+  half-space, a space, or the plural "ha" all break the match. Measured blast radius over every .md,
+  .kt and .xml in the tree outside the skip dirs: 1 line, and it was line 224.
+  Three witnesses, not one:
+    - it flags line 224 exactly as it shipped, judged against `git show HEAD:docs/ISSUES.md` -- the
+      bytes that were committed, not a fixture;
+    - break A, rule switched off -> `SELFTEST FAIL: collapsed-copula did not fire on its own case`;
+    - break B, rule widened so a half-space stops being forgiven -> the new clean-case line goes red.
+  Break B is recorded honestly: the first attempt at it (`chr(0x200c)` + "?" in the wrong slot) did not
+  actually widen the rule and came back green, which proves nothing; it was re-aimed between the two
+  letters and then turned the suite red. A break that stays green is a mis-set break, not a result.
+
+DETECTOR 2 -- REJECTED: waw + half-space
+  Hypothesis: a half-space immediately after the letter waw is always a collapse, since "and" is a
+  separate word. Measured: 4 lines in the tree. Reading all four, every one is this repository's own
+  house compound ("no-digit-no-letters", "two-finger", "build-embedded", and the same two-finger again
+  in the ledger). Zero garbles. Adding it would have manufactured four findings and trained everyone to
+  ignore the gate -- the exact failure B-64 was about. Not added.
+
+DETECTOR 3 -- REJECTED: near-miss hapax ranking
+  Hypothesis: a mangled word is used once AND sits one or two edits from a word used three or more
+  times. Measured: 1688 words used once in docs/, of which 884 are within two edits of a common word.
+  The ranked sample is decisive on precision: rows come back with 38, 38, 19, 18 such words and the
+  pairs are legal prose -- "avzhan/avzud", "khatut/khodne", "entezaab/entezaab"... The heuristic cannot
+  separate a rare real term from a broken one, so it has no use as a gate and none as a triage list.
+  Not added. The consequence is stated in the register row instead: this family needs a human reading,
+  and a Persian lexicon would be the only way to change that -- which is not available offline here and
+  will not be invented.
+
+HONEST LIMITS
+  * Only two rows were read in this pass; the rest of the register is unexamined for this defect class.
+  * The repairs preserve meaning only as far as the English witnesses describe the change. If a witness
+    is wrong, the rewritten clause is wrong with it.
+  * No automated check now covers a substituted real word ("dil" for "del", both legal Persian).
