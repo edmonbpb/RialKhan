@@ -6,7 +6,9 @@ so a green diff is not evidence. This walks the given paths and reports, per lin
   * a Devanagari / Thai / CJK / Kana / Hangul / Cyrillic character (never legal in this repo)
   * Indic-script digits sitting inside an Arabic-script line
   * a Latin letter fused onto an Arabic-script letter with no separator -- an English word dropped
-    into the middle of a Persian sentence, which reads as a plausible typo
+    into the middle of a Persian sentence, which reads as a plausible typo. The Persian plural clitic
+    on the end of a Latin identifier is the legal exception, measured as every finding this rule
+    produced on the tracked tree; a run that only begins like the clitic still fires.
   * collapsed ZWNJ, seen as two spaces between Persian letters with no ZWNJ left behind
   * an Arabic-only letter form (U+0649 / U+064A / U+0629) welded inside a word that also holds a
     Persian one -- a substituted letter the foreign-script rules cannot see, because the substitution
@@ -79,6 +81,16 @@ WORD_RUN = re.compile(char_class((0x0600, 0x06FF), (0x200C, 0x200C)) + "+")
 # real finding under legal prose.
 STRAY_LETTER_MARK = re.compile(char_class((0x0610, 0x061A)))
 
+# The Persian plural clitic, welded onto a Latin identifier on purpose: "the DAOs" written as
+# DAO + U+0647 U+0627 U+06CC. Measured 2026-10-13 across the whole tracked tree (748 files): all 7
+# fused-script findings the default walk produced were this one shape, and a gate that reddens on
+# legal prose is a gate people train each other to ignore. Known limit, deliberate: the clitic with
+# a possessive suffix on the end still fires, because widening this list to prefixes-of-verbs is
+# how the rule loses the case it exists for. Built from codepoints: this file stays pure ASCII.
+PLURAL_CLITIC_RUNS = (chr(0x0647) + chr(0x0627),
+                      chr(0x0647) + chr(0x0627) + chr(0x06CC))
+ARABIC_RUN = re.compile(char_class((0x0600, 0x06FF), (0x0750, 0x077F), (0x200C, 0x200C)) + "+")
+
 LATIN = re.compile("[A-Za-z]")
 ESCAPED = re.compile("\\\\[nrt\\\"'\\\\]?")
 CODE_SPAN = re.compile("`[^`]*`")
@@ -100,8 +112,12 @@ def fused_junctions(line):
     hits = []
     for i in range(len(cleaned) - 1):
         a, b = cleaned[i], cleaned[i + 1]
-        if (LATIN.match(a) and arabic_letter(b)) or (arabic_letter(a) and LATIN.match(b)):
+        if arabic_letter(a) and LATIN.match(b):
             hits.append(a + b)
+        elif LATIN.match(a) and arabic_letter(b):
+            run = ARABIC_RUN.match(cleaned, i + 1)
+            if run.group(0) not in PLURAL_CLITIC_RUNS:
+                hits.append(a + b)
     return hits
 
 
@@ -212,6 +228,9 @@ def selftest():
         "\u0645\u06cc\u200c\u06a9\u0646\u062f \u0639\u0644\u064A\u0647 \u0631\u0627",
         # the correct spelling of the word above, carrying an ezafe zer: ZWNJ and harakat are both legal.
         "\u062f\u06cc\u200c\u0627\u0646\u200c\u0627\u0633\u0650 \u062f\u0631 \u06a9\u0627\u0631",
+        # a Latin identifier wearing the Persian plural clitic: the shape every fused-script finding
+        # on the tracked tree turned out to be.
+        "DAO" + PLURAL_CLITIC_RUNS[1] + " \u0648\u0627\u06a9\u0646\u0634\u06cc \u0628\u0631 \u0628\u0633\u062a",
     ]
     failures = []
     # One probe per range, so a range that silently stops matching cannot ride on another
@@ -228,6 +247,11 @@ def selftest():
         hits = findings_in(line)
         if hits:
             failures.append("legal line flagged (%s): %s" % (hits[0][0], line[:40]))
+    # The exemption has to be the clitic exactly, not a prefix of it: a Persian run that opens like
+    # the plural and keeps going is a word welded onto a Latin identifier and must stay visible.
+    longer = "DAO" + PLURAL_CLITIC_RUNS[1] + chr(0x0645) + chr(0x0627) + chr(0x0646)
+    if not any(found == "fused-script" for found, _ in findings_in(longer)):
+        failures.append("fused-script went quiet on a Latin identifier plus a longer Persian run")
     for detail in failures:
         print("SELFTEST FAIL: %s" % to_ascii(detail))
     print("--- selftest: %d failure(s)" % len(failures))

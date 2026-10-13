@@ -459,6 +459,22 @@ def find_doc_files(root):
     return sorted(found, key=lambda p: rel_posix(root, p))
 
 
+def cell_of(row_text, pos):
+    """The pipe-delimited cell containing ``pos`` -- the scope a register label actually governs.
+
+    A row is a handful of cells: the defect, where it stood, the fix, the acceptance. "This number
+    is the state before the change" said at the head of one cell labels every pointer in that cell
+    and none in the next, so that is the boundary a class (c) premise has to be checked against.
+    """
+    if "|" not in row_text:
+        return row_text
+    left = row_text.rfind("|", 0, pos)
+    right = row_text.find("|", pos)
+    if left < 0:
+        left = 0
+    return row_text[left + 1: right if right >= 0 else len(row_text)]
+
+
 def first_cell_of(row_text):
     """The row's own first cell, or the whole line when it is not a table row.
 
@@ -768,6 +784,15 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
         "judged": judged,
         "line": worst["line"],
         "snippet": snippet_of(text),
+        # the raw citing row, so an adjudication's own premise can be re-checked against it
+        "row_text": row_text,
+        # the same +/-200-character window the identifier test uses: a class (c) waiver's label
+        # has to be here, because this is the clause the number is being read against
+        "claim_window": window,
+        # the cell the pointer sits in, which is the unit a register label actually governs: a
+        # row's evidence cell may open with "before the correction" and every pointer inside that
+        # cell is then labelled, while a phrase in some other cell says nothing about them
+        "claim_cell": cell_of(row_text, start),
         "shared": format_shared(shared),
         "shared_kinds": shared_kinds,
         "line_ids": sorted(ids),
@@ -851,6 +876,50 @@ def load_known_text(text):
     return entries, unusable, None
 
 
+CLASS_C_MARKERS = (
+    # the register's own label for "this number is where it stood before the change", built from
+    # codepoints so this file stays pure ASCII and no hand-typed RTL can carry a defect in
+    "".join(chr(c) for c in (0x067E, 0x06CC, 0x0634, 0x0020, 0x0627, 0x0632, 0x0020,
+                             0x0627, 0x0635, 0x0644, 0x0627, 0x062D)),
+    "".join(chr(c) for c in (0x067E, 0x06CC, 0x0634, 0x0020, 0x0627, 0x0632, 0x0020,
+                             0x0627, 0x06CC, 0x0646)),
+    "".join(chr(c) for c in (0x067E, 0x06CC, 0x0634, 0x200C, 0x062A, 0x0631)),
+    # the register's other two words for "this number was re-read and is the older state":
+    # "it was stale" and "re-read"
+    "".join(chr(c) for c in (0x06A9, 0x0647, 0x0646, 0x0647, 0x0020, 0x0628, 0x0648,
+                             0x062F)),
+    "".join(chr(c) for c in (0x0628, 0x0627, 0x0632, 0x062E, 0x0648, 0x0627, 0x0646, 0x06CC)),
+    "".join(chr(c) for c in (0x0627, 0x0632, 0x0020, 0x062F, 0x0631, 0x062E, 0x062A,
+                             0x0020, 0x0628, 0x06CC, 0x0631, 0x0648, 0x0646, 0x0020,
+                             0x0631, 0x0641, 0x062A)),
+    "pre-correction", "before the correction", "before the fix", "before it was fixed",
+    "closed by removal", "superseded", "retracted", "was rotted",
+    "had pinned", "then-current", "at that revision",
+)
+# Deliberately absent: the bare Persian for "was deleted", and English "no longer". Both occur in
+# cells for unrelated reasons, and a premise met by accident is not a premise check -- measured here,
+# where one of them let a class (c) waiver pass on a cell whose deletion sentence was about a
+# different component entirely.
+# Deliberately NOT included: "no longer" and the bare Persian for "was deleted". Both appear in
+# cells for unrelated reasons, and a marker that can be met by accident is not a premise check --
+# measured on this tree, where one of them let a waiver pass on a cell whose deletion sentence was
+# about a different component altogether.
+
+
+def row_marks_pre_correction(row_text):
+    """Does the citing row itself call this number the state before a change?
+
+    The words are written as escapes in a deliberately ASCII file: they are compared, never
+    displayed, and a hand-typed RTL needle is exactly how a spelling defect once entered the
+    checker that was supposed to catch it.
+    """
+    low = row_text.lower()
+    for marker in CLASS_C_MARKERS:
+        if marker in row_text or marker in low:
+            return True
+    return False
+
+
 def apply_known(findings, entries):
     """Tag adjudicated citations KNOWN (they still print).
 
@@ -859,6 +928,14 @@ def apply_known(findings, entries):
     of rows rather than as a silent count. A finding from a row with no id cell
     is never matched: F4 makes that refusal loud instead of leaving it to
     whoever notices the waiver.
+
+    A ``class (c)`` waiver asserts a fact about the citing row -- that the row
+    itself calls the number the state before a change. That premise used to be
+    checked only by the script that wrote the key, which lives outside the
+    repository and so could not fire again for anyone else: three keys were
+    measured saying "the row labels this pre-correction" of rows that carry no
+    such label. The check now lives here, and a refused key simply does not
+    apply -- the finding stays red and the key is reported unused.
     """
     by_key = {}
     for doc, citation, row_id, reason in entries:
@@ -874,6 +951,10 @@ def apply_known(findings, entries):
                finding["id"].lower())
         reason = by_key.get(key)
         if reason is None:
+            continue
+        if reason.lower().startswith("class (c)") and not row_marks_pre_correction(
+                finding.get("claim_cell") or finding.get("row_text", "")):
+            finding["c_refused"] = True
             continue
         finding["class"] = "KNOWN"
         finding["known"] = True
@@ -1676,6 +1757,29 @@ def run_selftest(root):
     else:
         results.append(("blank line is EMPTY_LINE", False, "no blank line found"))
 
+    # A class (c) waiver asserts something about the citing cell, so the cell has to be able to
+    # contradict it. Both cases cite the same blank line, which cannot pass on its own.
+    if blank:
+        c_row = "B-909 | cites `%s:%d`" % ("LoginScreen.kt", blank)
+        labelled = "B-909 | " + CLASS_C_MARKERS[0] + " cites `%s:%d`" % ("LoginScreen.kt", blank)
+        entries_c, _, _ = load_known_text(
+            "SELFTEST.md %s:%d B-909 class (c): the cell says so beside it\n"
+            % ("LoginScreen.kt", blank))
+        bare_finding = make_finding("SELFTEST.md", 1, c_row, CITATION_RE.search(c_row), repo)
+        labelled_finding = make_finding("SELFTEST.md", 1, labelled,
+                                        CITATION_RE.search(labelled), repo)
+        apply_known([bare_finding], entries_c)
+        apply_known([labelled_finding], entries_c)
+        results.append(("class (c) refused when the cell carries no label",
+                        bare_finding["class"] != "KNOWN" and bare_finding.get("c_refused"),
+                        "class=%s refused=%s" % (bare_finding["class"],
+                                                 bool(bare_finding.get("c_refused")))))
+        results.append(("class (c) applies when the cell says it",
+                        labelled_finding["class"] == "KNOWN",
+                        "class=%s" % labelled_finding["class"]))
+    else:
+        results.append(("class (c) premise cases", False, "no blank line found"))
+
     # Exit-code logic: an adjudication silences only the citation it names.
     known_err = None
     known_path = None
@@ -1847,6 +1951,16 @@ def main(argv=None):
         return 2
 
     unused_known, silenced = apply_known(findings, known_entries)
+
+    refused = [f for f in findings if f.get("c_refused")]
+    if refused:
+        emit(sys.stdout, "%d class (c) adjudication(s) REFUSED: the citing row never calls the "
+                         "number the state before a change, so the waiver's own premise is false"
+             % len(refused))
+        for f in refused[:8]:
+            emit(sys.stdout, "  %s:%s %s  %s" % (f["doc"], f["row"], f["id"], f["citation"]))
+        if len(refused) > 8:
+            emit(sys.stdout, "  ... %d more" % (len(refused) - 8))
 
     agreement = None
     if args.report:

@@ -1,0 +1,75 @@
+B-64 witness -- the text-integrity gate reddened the whole-tree walk on legal Persian prose
+filed and closed 2026-10-13, in the same session, on measurement
+
+WHAT WAS CLAIMED
+  docs/STEPS.md and docs/ISSUES.md say the foreign-script gate is clean. That claim was made from a
+  path-scoped run -- `python tools/rtl_integrity.py docs app tools`. Today the same tool was run with no
+  path argument at all, which is what "the whole repository" means for it, and it exited 1.
+
+THE MEASUREMENT (pre-fix, whole-tree default walk)
+  6 finding(s) in 646 file(s), exit 1. All six sat in .agents/teamwork/, tracked since commit dea42e1
+  (2026-10-04), and all six were the same rule: fused-script, "Latin touching a Persian letter".
+  Extracting the FULL run on each side of the reported junction, with the tool's own cleaning applied
+  (markdown code spans and Kotlin escapes removed), gives seven junctions over those six lines:
+
+    explorer_m1_2/analysis.md:798          TypeConverter + U+0647 U+0627 U+06CC
+    explorer_m2_3/analysis.md:14           DAO         + U+0647 U+0627
+    explorer_m2_3/analysis.md:14           Repository  + U+0647 U+0627 U+06CC
+    ORIGINAL_REQUEST.md:20                 DAO         + U+0647 U+0627 U+06CC
+    spec_miner_survey_1/survey_report.md:18  DAO        + U+0647 U+0627
+    spec_miner_survey_1/survey_report.md:32  InetAddress + U+0647 U+0627 U+06CC
+    spec_miner_survey_1/survey_report.md:277 TaskAffinity + U+0647 U+0627 U+06CC
+
+  U+0647 U+0627 and U+0647 U+0627 U+06CC are the Persian plural clitic -- the two forms that mean "the
+  ...s". "DAO + hay" is how this repository writes "the DAOs": a Latin identifier with a plural worn on
+  its end. It is not a dropped English word, which is the defect the rule exists to catch, and it is not
+  corruption: four files written by four different agents, four different identifiers, one shape.
+
+THE CHANGE UNDER TEST
+  tools/rtl_integrity.py, fused_junctions(). The Latin -> Arabic-script direction now measures the whole
+  Arabic run that abuts the identifier and skips it only when the run IS exactly one of the two clitic
+  forms. The clitic list is built from codepoints because this file is deliberately pure ASCII and must
+  stay so (re-measured after the edit: 0 non-ASCII bytes). The Arabic -> Latin direction, which is the
+  shape a dropped English word actually takes, was not touched.
+
+TWO DELIBERATE BREAKS, each predicted before running, both on temp copies of the checker
+  Break A -- widen the exemption to nothing (replace the membership test with `not in ()`, so the clitic
+  is flagged again). Predicted: the new clean-case fixture goes red.
+  Got: `SELFTEST FAIL: legal line flagged (fused-script): DAO??? ?????? ?? ???` and exit 1.
+  Break B -- widen the exemption to everything (replace the membership test with `if True:` inverted, so
+  no Latin-adjacent run is ever reported). Predicted: the new bounded-run assertion goes red.
+  Got: `SELFTEST FAIL: fused-script went quiet on a Latin identifier plus a longer Persian run`, exit 1.
+  Honest note on the sequence: the first patch intended as break B was written as `if True:` on the
+  membership line, which is break A in disguise -- it printed break A's message, not the one predicted.
+  Re-patched to the actual over-exemption (`if False:` on the append) and re-run; the message above is
+  from that second run. A break that produces the other break's message is a mis-set break, and it is
+  recorded here rather than quietly replaced.
+
+  Each break has its own fixture and its own message, so neither new assertion rides on the other.
+
+NOTE ON THE TWO COUNTS
+  The walk size is kept here, dated, and deliberately NOT written into the register row or the
+  ledger step: creating this witness file moved the default walk from 646 to 647 files, so a row
+  that quoted the figure would be stale the instant it was filed -- the same failure B-63 exists
+  to drain. Scoped runs on the day of measurement: `docs` 370 files, `docs app tools` 518,
+  `.agents` 112, whole tree 646 before the fix and 647 after it (this file).
+
+POST-FIX RE-MEASUREMENT
+  whole tree  : 0 finding(s) in 646 file(s), exit 0
+  docs app tools: 0 finding(s) in 518 file(s)
+  .agents only : 0 finding(s) in 112 file(s)
+  The pre-fix finding set was re-collected with the exemption switched off (break A copy, whole tree):
+  it produced the SAME six findings in the SAME six lines. So the exemption removed six false positives
+  and nothing else -- it did not buy the green by blinding the rule to a real case.
+  rtl_integrity.py --selftest: 0 failure(s), with the clean-case clitic line and the bounded-run
+  assertion both in the suite.
+
+HONEST LIMITS
+  * The clitic with a possessive suffix on the end ("our DAOs") still fires, because the exemption
+    matches the run exactly. Measured: no such line exists in the tracked tree today. Reported as a
+    known limit in the tool's own docstring rather than patched by widening the list, since widening it
+    is how the rule loses its teeth -- break B is the witness for that.
+  * The scoped-vs-default scope distinction is the real finding of this row: every "0 finding(s)" claim
+    in the two ledgers predates any whole-tree run. From today the whole-tree number is the one stamped.
+  * Four files in .agents/teamwork/ were left exactly as their authors wrote them; the checker changed,
+    not the prose.

@@ -53,18 +53,31 @@ def sweep():
                     # digits that are the tail of an already-numbered pointer are not a bare anchor
                     if any(a <= m.start("nums") < b for a, b in named):
                         continue
-                    events.append((m.start(), "b", m))
-                events.sort()
+                    # an identifier welded to the left of the colon is a nearer parent than any
+                    # file named earlier in the row: "AdvancedInvoiceCard :545" speaks about
+                    # AdvancedInvoiceCard, whatever file the sentence mentioned last
+                    ahead = re.search(r"([A-Za-z][A-Za-z0-9_]{2,})\s*$", row[:m.start()])
+                    events.append((m.start(), "b", m, ahead.group(1) if ahead else None))
+                events.sort(key=lambda z: z[0])
                 cur = None
                 for ev in events:
                     if ev[1] == "f":
                         cur = ev[2]
                         continue
-                    if cur is None:
+                    if cur is None and len(ev) < 4:
                         continue
                     m = ev[2]
-                    base = cur.rsplit("/", 1)[-1]
-                    rel2 = repo.resolve(base)
+                    base = cur.rsplit("/", 1)[-1] if cur else None
+                    # an identifier standing right beside the colon wins, but only when a real
+                    # file answers to it -- an English word in the sentence must not invent a
+                    # missing-file finding
+                    if len(ev) > 3 and ev[3]:
+                        named = repo.resolve(ev[3] if "." in ev[3] else ev[3] + ".kt")
+                        if named is not None:
+                            base = ev[3]
+                    if base is None:
+                        continue
+                    rel2 = repo.resolve(base if "." in base else base + ".kt")
                     for lineno in [int(x) for x in re.split("[-,]", m.group("nums"))]:
                         total += 1
                         per_doc[rel] += 1
@@ -81,6 +94,11 @@ def sweep():
 
 
 def main():
+    # the report prints cited lines, which are Persian; a cp1252 console would kill the run
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except AttributeError:      # only newer Pythons expose reconfigure
+        pass
     want_all = "--all" in sys.argv
     total, per_doc, rows_out = sweep()
     bad = [x for v in rows_out.values() for x in v]
