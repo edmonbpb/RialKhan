@@ -1,0 +1,96 @@
+RUN 2026-10-13, controller, emulator-5554 (model SH-M24, SDK 34). Serial named: emulator-5554.
+The modem 6517e41c was not touched. The owner's handset R58X30GS9QJ is attached but was NOT used:
+it is allowed only when the owner names it in the turn, and this turn did not.
+
+PURPOSE
+Close ledger step 41 (register B-52: the history tab's copy-to-clipboard button is gone, the share
+button stays) with a witness that executes the code instead of reading it. The route chosen was the
+instrumented Compose suite, because a dump of a hand-driven screen is a note while a named test that
+reddens is a guard.
+
+WHAT WAS BUILT
+  ./gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest
+  BUILD SUCCESSFUL in 2m 5s -- 71 actionable tasks: 5 executed, 66 up-to-date
+  app/build/outputs/apk/debug/app-debug.apk                    rewritten 2026-10-13 21:38
+  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk  rewritten 2026-10-13 21:55
+Both installed with `adb install -r` (Success, Success) on top of the 2026-10-11 build.
+Note on the command lane: `cmd.exe /d /s /c "gradlew.bat ..."` returned exit 0 while executing
+nothing -- its log held only the Windows banner, twice. `./gradlew.bat` directly on Git Bash is what
+actually built. An exit code from a wrapper that never reached the tool is not a build.
+
+STATE SAVED FIRST
+  databases/rialkhan.db 4096 B, .db-shm 32768 B, .db-wal 61832 B -- pulled to %TEMP%/emu-backup-112
+  shared_prefs + databases tarred (156160 B) to %TEMP%/emu-112-state.tar
+  The history table was empty on this device (the screen itself said "history is empty"), so the only
+  user-visible state lost below is a guest session recorded 2026-10-09.
+
+REPORTED DEVICE ACTION
+  `adb shell pm clear com.rialkhan.app.rkdev` -- wiped that guest session and the app's own prefs, on
+  the emulator, for our own debug package, after the backup above. It changed nothing on the owner's
+  phone and nothing on the modem.
+
+THE NEW CASE THAT WAS WRITTEN, AND WHAT IT DID
+A fourth case was added to HistoryPersistenceTest (the class that already saves a conversion, opens
+the history tab and reads the row back out of Room): the header must carry no node with the
+contentDescription the removal commit b4bac38 deleted, and must carry exactly one clickable node each
+for the share control and the clear-all control. Its three Persian needles are ASCII \\uXXXX escapes
+generated from the tree, not typed: the deleted description was read back out of `git show b4bac38`
+and the two live ones sliced out of HistoryScreen.kt. The generator's output was compared against the
+tree codepoint by codepoint before anything was committed -- 16, 24 and 20 characters, all MATCHES --
+and the hand-typed Persian inside the new comment was compared against the toast string the same
+commit deleted, and read back exact. tools/rtl_integrity.py: 0 finding(s) in 1 file(s).
+
+  am instrument -w -e class ...#historyHeaderKeepsShareAndClearAllAndHasNoCopyButton
+  -> FAILURES!!! Tests run: 1, Failures: 1
+     ComposeTimeoutException: Condition (exactly 1 nodes match (Text + EditableText contains
+     '70,000,000.7 in Persian digits')) still not satisfied after 10000 ms
+     at HistoryPersistenceTest.kt:324 -- inside the suite's own saveConversion(), BEFORE the new
+     assertions were ever reached.
+Raw output: docs/reports/raw/b67-01-instrumented-new-case-red-on-emulator.txt
+
+IT WAS RED BEFORE THIS CHANGE
+The same command on a case that predates it, savedConversionSurvivesReopenAndIsFilteredByItsNote:
+  -> Tests run: 1, Failures: 1, the identical exception at the identical line, with its own figure.
+So the class does not pass on this emulator today, and my case died on the inherited step, not on its
+own claim. Raw output: docs/reports/raw/b67-03-pre-existing-case-red-on-emulator.txt
+
+WHAT THE SCREEN ACTUALLY PRINTS (measured by hand, same build)
+Amount 700000007 typed into "tap or paste an amount"; scrolled to the converter card; uiautomator
+nodes on screen (docs/reports/raw/b67-02-emulator-converter-card-figure.txt):
+  'toman' label            [499,971][581,1027]
+  figure '70,000,000'      [449,1039][912,1208]      <- whole Toman only
+  words line                                        <- says "... toman and seven rial"
+  residue line '7 rial'                              <- the residue lives HERE
+  actions copy / play / share
+Nodes containing U+066B (the Persian decimal separator): 0. Not one node on the screen.
+
+WHAT THE CODE SAYS SHOULD HAPPEN
+  PersianNumberUtil.kt:345-349  -- a nonzero Rial residue is written INTO the Toman string:
+                                  "formatWithCommas(tomanAmount) + "." + remainderRial"
+  UiKit.kt:220-221              -- persianDecimalDigits maps that '.' to U+066B
+  GlassComponents.kt:258,337-342-- the card prints exactly that string through AmountFigure
+  ConversionResult.kt:12        -- the field's own contract documents "9.5" as a legal value
+The words line and the residue line prove the engine saw a residue of 7 Rial. The card's figure node
+proves the separator-and-digit suffix did not reach the screen. Either the card the suite waits for is
+not the card on this screen, or a money figure loses its sub-Toman residue between the engine and the
+Text. Both possibilities matter, and neither is decided by this run -- so nothing is closed on it.
+
+WHY THAT BLOCKS MORE THAN ONE STEP
+Three ledger rows want a device witness that starts by saving a conversion: step 41 (B-52, this one),
+step 38 (the three gallery receipts read by the app's eye), and the 13-row handset wave. All of them
+route through the same helper, so all of them are gated by the unresolved figure question above.
+
+WHAT WAS ALSO MEASURED, AND DOES NOT CLOSE STEP 41
+With the history table empty, the history tab's own dump has 50 nodes and carries neither the removed
+contentDescription (0) nor the two controls the register asked to keep (0 each) -- because the header
+row that holds them renders only when the list is non-empty (HistoryScreen.kt:139). An absence read
+from a screen that shows nothing is not evidence, so the reader script refuses to call it a verdict:
+its positive control plants each needle into a node that carries it and requires all four to be found
+before any absence counts (docs/reports/raw/b67-04-...py.txt, control: 4 of 4 found; the run against
+the empty screen stopped at the share-count assertion). Dump: docs/reports/raw/b67-05-....xml
+
+THE NEW CASE WAS NOT COMMITTED
+A guard that has never been green is not a witness. The case text stays in this report and in the
+session's scratch file, to be landed after the figure question is adjudicated -- with its two
+deliberate breaks recorded at the time it is landed: put the deleted IconButton back (the zero-count
+must redden), hide the share IconButton (the one-count must redden).

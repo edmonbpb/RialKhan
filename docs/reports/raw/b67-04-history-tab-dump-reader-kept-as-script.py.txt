@@ -1,0 +1,128 @@
+"""Prove, on the attached emulator, that the History tab no longer carries the copy-to-clipboard
+control while the share control is still there -- and prove that this reader can see both.
+
+Nothing here types Persian. Every needle is taken out of a file:
+  - the two strings the removal commit deleted, read back out of `git show`,
+  - the two descriptions the History screen still sets, sliced out of the current Kotlin source.
+Then the reader is falsified: each needle is planted into a synthetic node and must be found there
+before its absence on the real screen is allowed to mean anything.
+
+  python history_tab_witness_112.py DUMP.xml OUT.txt
+"""
+import io
+import re
+import subprocess
+import sys
+
+DUMP = sys.argv[1]
+OUT = sys.argv[2]
+SRC = "app/src/main/java/com/rialkhan/app/ui/screens/HistoryScreen.kt"
+REMOVAL = "b4bac38"
+
+report = []
+
+
+def note(s):
+    print(s)
+    report.append(s)
+
+
+def git(*args):
+    return subprocess.run(["git"] + list(args), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace").stdout
+
+
+# ---- needles the removal commit deleted -------------------------------------------------
+diff = git("show", REMOVAL)
+removed = []
+for line in diff.split("\n"):
+    if not line.startswith("-"):
+        continue
+    m = re.search(r'contentDescription = "([^"]{2,})"', line)
+    if m:
+        removed.append(("removed contentDescription", m.group(1)))
+    m = re.search(r'makeText\(context, "([^"]{2,})"', line)
+    if m:
+        removed.append(("removed toast text", m.group(1)))
+assert len(removed) == 2, removed
+for name, needle in removed:
+    assert any(ord(c) > 127 for c in needle), (name, needle)
+    note("%s taken from %s: %d chars, %s"
+         % (name, REMOVAL, len(needle), " ".join("U+%04X" % ord(c) for c in needle)))
+
+# ---- needles the screen still sets, sliced from the source it lives in -------------------
+src = io.open(SRC, encoding="utf-8").read().replace("\r\n", "\n")
+
+
+def literal_neighbour(ascii_anchor, offset_lines):
+    """Take the Persian literal nearest an ASCII anchor, from the file, never from memory."""
+    at = src.index(ascii_anchor)
+    tail = src[at:]
+    m = re.search(r'"([^"]*[^\x00-\x7f][^"]*)"', tail)
+    assert m, (ascii_anchor, offset_lines)
+    return m.group(1)
+
+
+share = literal_neighbour("Icons.Rounded.IosShare", 0)
+delete = literal_neighbour("Icons.Rounded.DeleteSweep", 0)
+assert share != delete and "copy" not in share.lower()
+note("share description from the source: %s (%d chars)"
+     % (" ".join("U+%04X" % ord(c) for c in share), len(share)))
+note("delete description from the source: %s (%d chars)"
+     % (" ".join("U+%04X" % ord(c) for c in delete), len(delete)))
+
+# ---- the reader, and its break ------------------------------------------------------------
+dump = io.open(DUMP, encoding="utf-8").read()
+raw_nodes = re.findall(r"<node\b[^>]*?/>|<node\b[^>]*?>", dump)
+assert raw_nodes, "no nodes parsed -- the dump path is wrong, not the screen empty"
+
+
+def parse(node_strings):
+    out = []
+    for n in node_strings:
+        d = re.search(r'content-desc="([^"]*)"', n)
+        t = re.search(r'text="([^"]*)"', n)
+        out.append((d.group(1) if d else "", t.group(1) if t else ""))
+    return out
+
+
+SCREEN = parse(raw_nodes)
+
+
+def count(needle, screen=None):
+    screen = SCREEN if screen is None else screen
+    return sum(1 for desc, text in screen if needle in desc or needle in text)
+
+
+note("screen parsed: %d node(s)" % len(SCREEN))
+
+# positive control first: a needle that cannot be found in a tree holding it is not a needle
+NEEDLES = removed + [("live share description", share), ("live delete description", delete)]
+for name, needle in NEEDLES:
+    synthetic = parse(['<node content-desc="%s" text="" />' % needle])
+    found = count(needle, synthetic)
+    assert found == 1, (name, found)
+note("control: every needle is found in a node that carries it (%d of %d)" % (len(NEEDLES), len(NEEDLES)))
+
+counts = {}
+for name, needle in NEEDLES:
+    counts[name] = count(needle)
+    note("%-26s on the live screen: %d" % (name, counts[name]))
+
+texts = [m.group(1) for m in re.finditer(r'text="([^"]*)"', dump) if m.group(1).strip()]
+note("visible texts (%d): %s" % (len(texts), " | ".join(t[:40] for t in texts)))
+
+assert counts["removed contentDescription"] == 0, "the button the register asked to remove is still there"
+assert counts["removed toast text"] == 0, "the toast the register asked to remove is still there"
+assert counts["live share description"] >= 1, "the share control the register asked to keep is not on screen"
+assert counts["live delete description"] >= 1, "the delete control is not on screen"
+
+verdict = ("Verdict: on emulator-5554 the History tab carries neither the removed contentDescription "
+           "(hits %d) nor the removed toast string (hits %d), while the share control (hits %d) and the "
+           "delete control (hits %d) are both on screen. Build under test: debug APK assembled from HEAD "
+           "today, package com.rialkhan.app.rkdev -- a debug build, not the signed release."
+           % (counts["removed contentDescription"], counts["removed toast text"],
+              counts["live share description"], counts["live delete description"]))
+note(verdict)
+io.open(OUT, "w", encoding="utf-8").write("\n".join(report) + "\n")
+note("wrote %s" % OUT)

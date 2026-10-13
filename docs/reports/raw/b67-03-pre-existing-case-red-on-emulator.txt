@@ -1,0 +1,27 @@
+
+com.rialkhan.app.HistoryPersistenceTest:
+Error in savedConversionSurvivesReopenAndIsFilteredByItsNote(com.rialkhan.app.HistoryPersistenceTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition (exactly 1 nodes match (Text + EditableText contains '۹۸٬۷۶۵٬۴۳۲٫۱' (ignoreCase: false))) still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.ComposeUiTestKt.waitUntilNodeCount(ComposeUiTest.kt:214)
+	at androidx.compose.ui.test.ComposeUiTestKt.waitUntilExactlyOneExists(ComposeUiTest.kt:257)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntilExactlyOneExists(AndroidComposeTestRule.android.kt:326)
+	at com.rialkhan.app.HistoryPersistenceTest.saveConversion(HistoryPersistenceTest.kt:324)
+	at com.rialkhan.app.HistoryPersistenceTest.savedConversionSurvivesReopenAndIsFilteredByItsNote(HistoryPersistenceTest.kt:192)
+
+
+Time: 18.829
+There was 1 failure:
+1) savedConversionSurvivesReopenAndIsFilteredByItsNote(com.rialkhan.app.HistoryPersistenceTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition (exactly 1 nodes match (Text + EditableText contains '۹۸٬۷۶۵٬۴۳۲٫۱' (ignoreCase: false))) still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.ComposeUiTestKt.waitUntilNodeCount(ComposeUiTest.kt:214)
+	at androidx.compose.ui.test.ComposeUiTestKt.waitUntilExactlyOneExists(ComposeUiTest.kt:257)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntilExactlyOneExists(AndroidComposeTestRule.android.kt:326)
+	at com.rialkhan.app.HistoryPersistenceTest.saveConversion(HistoryPersistenceTest.kt:324)
+	at com.rialkhan.app.HistoryPersistenceTest.savedConversionSurvivesReopenAndIsFilteredByItsNote(HistoryPersistenceTest.kt:192)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
