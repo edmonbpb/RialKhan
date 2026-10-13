@@ -183,3 +183,7 @@ docs/ISSUES.md ManualInputScreen.kt:342 B-50 the witness b50-02 item 1 lists the
 docs/ISSUES.md ManualInputScreen.kt:353 B-50 the same witness line names PersianAmountCard at 353 before the change; this row's own fix removed that card from the screen, so today 353 is a colour argument of the field -- labelled pre-change in the cell
 docs/ISSUES.md SpeechHelper.kt:200 B-40 the row names 200 solely to record that onError is NOT there; today 200 holds onRmsChanged, and the clause that quotes it declares it wrong
 docs/ISSUES.md FloatingFinancialIsland.kt:343 B-63 quoted to demonstrate the sweep's parent binding, not claimed as the location of anything; line 343 is the chip label the sentence names in the same clause, which is exactly why an adjacent name is not evidence
+docs/ISSUES.md HistoryScreen.kt:146 B-52 the row's fix deleted this button; the label standing in the same cell says so, and the line number is kept as the arrangement it removed
+docs/ISSUES.md HistoryScreen.kt:150 B-52 same pre-change arrangement, labelled in the cell; the icon line the row quotes is gone with the button
+docs/ISSUES.md HistoryScreen.kt:151 B-52 same pre-change arrangement, labelled in the cell
+docs/ISSUES.md HistoryScreen.kt:156-171 B-52 the share row this row kept; it has shifted since, and the cell declares the numbers as the state before the change
