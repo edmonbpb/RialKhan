@@ -24,6 +24,7 @@ That number is the one to re-read by eye. Read-only; exits 0; it never edits a d
 import io
 import os
 import re
+import sys
 
 ISS = os.path.join("docs", "ISSUES.md")
 
@@ -88,7 +89,7 @@ def witness_records_a_run(row_text):
 
 
 asked = disclosed = evidenced = 0
-silent, loose_only, strong_hits, by_report = [], [], [], []
+silent, loose_only, cited, by_report = [], [], [], []
 for n, row in enumerate(lines, 1):
     cells = row.split("|")
     if not row.startswith("| ") or len(cells) < 6 or DONE not in cells[1]:
@@ -98,26 +99,29 @@ for n, row in enumerate(lines, 1):
         continue
     asked += 1
     ident = cells[1].replace(DONE, "").strip()
-    fired = [d for d in DISC if d in row]
-    if fired:
-        disclosed += 1
-        if all(f in DISCLOSED_BY["loose"] for f in fired):
-            loose_only.append(ident)
-        continue
+    # Order matters, and getting it wrong was today's third bug: a row that CITES the run settles its own
+    # ask, and saying "it disclosed" instead hides that the proof exists. So: evidence first, then the
+    # report the row names, then the row's own words about what is still outstanding.
     if [e for e in EVID if e in row]:
         evidenced += 1
+        cited.append(ident)
         continue
     found = witness_records_a_run(row)
     if found:
         evidenced += 1
         by_report.append((ident, found[0], found[1]))
         continue
-    strong_hits.append(ident)
+    fired = [d for d in DISC if d in row]
+    if fired:
+        disclosed += 1
+        if all(d in DISCLOSED_BY["loose"] for d in fired):
+            loose_only.append((ident, fired))
+        continue
     silent.append((ident, n))
 
 print("closed rows whose ACCEPT asks the device:                 %d" % asked)
 print("  answer it: disclose the outstanding half                %d" % disclosed)
-print("  answer it: cite the device run inside the row            %d" % evidenced)
+print("  answer it: cite a device run (in its text, or a report it names) %d" % evidenced)
 print("  say neither -- read these by eye:                         %d  %s"
       % (len(silent), " ".join("%s(L%d)" % (i, n) for i, n in silent)))
 for ident, n in silent:
@@ -129,12 +133,30 @@ for ident, n in silent:
             print("     %-6s asked with %-12r in: ...%s..."
                   % (ident, d, cells[5][max(0, k - 40):k + 40]))
 print("  disclosures resting on the two ordinary words alone:      %d  %s"
-      % (len(loose_only), " ".join(loose_only)))
+      % (len(loose_only), " ".join(i for i, _f in loose_only)))
+print("  cited by the row's own text (serial, adb, screenshot, log): %d  %s"
+      % (len(cited), " ".join(cited)))
 print("  answered only by opening the report the row names:        %d  %s"
       % (len(by_report), " ".join(i for i, _p, _m in by_report)))
 for ident, path, marks in by_report:
     print("     %-6s %s  (%s)" % (ident, path, ", ".join(marks)))
 print("  (a strong disclosure is one of: never recorded / not done / a device test / a device witness)")
+
+if "--loose" in sys.argv:
+    # Those names are a work list only once their context has been read: "still" and "remains" are words a
+    # row can use for something else entirely. This prints, for each of them, the sentence around the
+    # ordinary word and the sentence around the device ask, so the reading is one command away.
+    for ident, fired in loose_only:
+        hit = [l for l in lines if l.startswith("| " + ident + " ")]
+        if not hit:
+            continue
+        cells = [c.strip() for c in hit[0].split("|")]
+        ask = [d for d in DEV if d in cells[5]]
+        at = hit[0].find(fired[0]) if fired else -1
+        wq = cells[5].find(ask[0]) if ask else -1
+        print("\n  == %s  disclosed by %r" % (ident, fired[:2]))
+        print("     marker : ...%s..." % hit[0][max(0, at - 60):at + 60])
+        print("     asks   : ...%s..." % cells[5][max(0, wq - 60):wq + 60])
 print("  NOTE the demand side is a keyword screen too: a row was found here whose word for \"touch\" is")
 print("  used as a metaphor (\"the decision touches the shape of the sheet\"), and one of these two is that")
 print("  kind. Read the printed context before believing either list.")
