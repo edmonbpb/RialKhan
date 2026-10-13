@@ -32,3 +32,31 @@ READ OUT
      Run equality kills 1, 2 and 3 together, and keeps the honest case and the space rule as they are.
 
 raw probe: \/tmp/hazard2_probe.py (pure ASCII logic, Persian fixtures unused for the verdict)
+
+SECOND RUN -- the candidate rule, measured before anyone writes it (same session, later)
+
+Rule tested: take the digit runs out of the NORMALISED key (after the separators are dropped), and let a
+figure count only when it EQUALS one of those runs. Nine cases, each with the expected verdict written
+down first:
+
+  case                                        substring  run-equal  expected
+  honest: the slip carries the figure              True      True       True
+  welded neighbour 1,150,000 vs 1,500,000          True     False      False
+  ten-times: paper 15,000,000 vs 1,500,000         True     False      False
+  digits inside a card number                      True     False      False
+  space-split digits '1 500 000'                  False     False      False
+  today's device figure 8,247,048                  True      True       True
+  Toman with its tail 124746.8 -> 1,247,468        True      True       True
+  Persian digits with the U+066C mark              True      True       True
+  Arabic-Indic digits with the same mark           True      True       True
+
+  failures: 0. Holes closed: the three the shipped rule leaves open. Honest cases kept: all of them,
+  including both non-Latin digit scripts and the sub-Toman tail that the current cases guard.
+
+THE FIRST ATTEMPT AT THIS RULE WAS WRONG AND THE MISTAKE IS THE POINT
+
+The first version pulled the runs from the RAW text instead of from the normalised key. It passed eight
+cases and failed the Persian one: '۱,۵۰۰,۰۰۰' was cut into '۱' / '۵۰۰' / '۰۰۰' at the U+066C mark, so the
+grouped spelling stopped supporting itself and a correct reading would have been refused. That is the
+exact regression this row exists to prevent, caught by running the rule instead of reasoning about it.
+Whoever implements it must take the runs from the output of transcriptionKey, not from raw_text.
