@@ -1,0 +1,40 @@
+closed_row_ask_audit.py -- one by-eye read, and the console bug that hid it (2026-10-13)
+
+1. WHY THIS FILE EXISTS
+   The audit prints "say neither -- read these by eye: 1  B-60(L142)". Pass two of that tool is a keyword
+   screen, and its own header says a keyword screen was already wrong twice on this file. So the row is
+   read here, by eye, and the verdict is written down instead of being left for the next reader to re-decide.
+
+2. WHAT THE SCREEN FIRED ON
+   It classified B-60 as a closed row whose ACCEPTANCE asks for a device because that cell holds the word
+   U+0644 U+0645 U+0633 ("l-m-s", touch). The line the audit printed, quoted from its own output file:
+
+       B-60   asked with 'لمس'        in: ...یمِ نهایی با مالک، چون شکلِ شیتِ صدا را لمس می‌کند...
+
+   The ACCEPTANCE cell of the row, read from the same line on disk:
+
+       در `app/src/main` هیچ اعلانی از این ترکیب‌پذیر نیست که سوار نشود، یا سطرِ دفتر بگوید کجا روی صفحه دیده می‌شود؛ تصمیمِ نهایی با مالک، چون شکلِ شیتِ صدا را لمس می‌کند
+
+3. THE READ
+   The word the screen matched is used in this row as a metaphor -- "because it touches the shape of the
+   sound sheet" -- in a sentence about a decision the owner has to make, not about a finger on a screen.
+   The row's acceptance asks for the owner's decision and for the deletion to hold (which is what the
+   evidence cell records: the guard that forbids re-mounting, the suites, the byte-identical substring
+   check), and nothing in it asks for a handset witness. So B-60 is NOT an unanswered device ask; it is an
+   artefact of the keyword screen, in the same class the tool already names for itself.
+   No marker was added to the row and no word was changed to make the count move: the count stays 1 and
+   this file is the adjudication.
+
+4. THE REAL DEFECT THE SAME RUN FOUND
+   Run bare -- no PYTHONIOENCODING in the environment -- the audit died inside print with
+   UnicodeEncodeError on this host's cp1252 console, having reported nothing at all, which reads like a
+   clean audit and is not one. Measured both ways on the same tree:
+     before: env -u PYTHONIOENCODING python tools/closed_row_ask_audit.py  ->  traceback, no verdict
+     after:  env -u PYTHONIOENCODING python tools/closed_row_ask_audit.py  ->  exit 0, the whole verdict
+   The fix is four lines at the top of the tool: stdout is reconfigured to UTF-8 with errors="replace", so
+   the run can neither die nor silently print nothing. The tool file is still pure ASCII (0 bytes above
+   127), which is what keeps Write and Edit from being able to damage it.
+
+5. QUOTED ROW TEXT, SLICED FROM docs/ISSUES.md (not retyped)
+   title:      `LiveVoicePanel` بعدِ B-51 هیچ‌جای تولیدی سوار نمی‌شود؛ کدِ مرده در فایلِ تولیدی ماند
+   evidence:   first 200 characters of the cell, 1573 in full

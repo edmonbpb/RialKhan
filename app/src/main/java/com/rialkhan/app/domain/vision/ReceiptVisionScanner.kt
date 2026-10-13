@@ -379,6 +379,16 @@ class ReceiptVisionScanner(
                 )
             }
 
+            // B-68 — the amount must have a witness inside the same answer's own transcription. On the
+            // measured slip the printed figure was 5,000,000 Rial while the app showed 1,247,468 Rial,
+            // and that chosen number appeared nowhere in the `raw_text` the model had just written out.
+            // Neither the Rial figure nor the Toman figure being in the transcription means the parser
+            // has nothing to check the number against, so it says so instead of presenting it as fact.
+            val transcription = transcriptionKey(rawText)
+            if (amountSupportFigures(amount).none { figure -> transcription.contains(figure) }) {
+                return malformed(text, amountNotInTranscriptionProblemFa(amount))
+            }
+
             val reportedUnitField = listOf(payload.amountUnit, payload.unit, payload.currency)
                 .firstOrNull { !it.isNullOrBlank() }
                 ?.trim()
@@ -412,8 +422,63 @@ class ReceiptVisionScanner(
                     limitationsFa = emptyList(),
                     alternativeNumberCount = 0,
                     reportedUnit = unit,
+                    // B-68 — additive: every reported value above stays exactly as the model wrote it,
+                    // and this list only records which of them the transcription does not carry.
+                    unverifiedFields = unverifiedTranscriptionFields(payload, rawText),
                 )
             )
+        }
+
+        /**
+         * B-68 — the refusal sentence for an amount the answer cannot show. One place, so the guard
+         * compares against [amountNotInTranscriptionProblemFa] instead of against a copy the test
+         * retypes and keeps agreeing with.
+         */
+        internal fun amountNotInTranscriptionProblemFa(amount: Long): String =
+            "مدل مبلغ ${PersianNumberUtil.toPersianAmount(amount)} ریال را گزارش کرد که هیچ‌جای «raw_text» در همان پاسخ پیدا نمی‌شود؛ ادعای خوانش موفق پذیرفته نمی‌شود."
+
+        /**
+         * B-68 — the comparison key for "is this in the text the model read?". Persian and Arabic
+         * digits become Latin ([PersianNumberUtil.toEnglishDigits]), the thousands marks a model
+         * sprinkles inside a number are dropped (the ASCII comma, U+066C, U+060C), the Persian decimal
+         * mark U+066B becomes a dot, ZWNJ and Latin letter case stop mattering. Spaces and hyphens are
+         * kept on purpose: dropping them would weld two neighbouring numbers into one bigger number
+         * and let an unrelated digit pair "support" an amount that was never transcribed.
+         */
+        internal fun transcriptionKey(text: String): String =
+            PersianNumberUtil.toEnglishDigits(text)
+                .lowercase()
+                .filterNot { it == ',' || it == '\u066C' || it == '\u060C' || it == '\u200C' }
+                .replace('\u066B', '.')
+
+        /**
+         * B-68 — the figures a `raw_text` may carry as support for [amount] Rial: the Rial number
+         * itself, and the Toman one. When the Rial residue is zero the Toman figure is `amount / 10`;
+         * when it is not, a slip written in Toman shows the sub-Toman digit after a decimal mark, and
+         * that spelling is matched as written (so "124746.8" supports 1247468 Rial, which is the same
+         * number). A receipt that transcribes neither form supports neither claim.
+         */
+        internal fun amountSupportFigures(amount: Long): List<String> =
+            if (amount % 10L == 0L) listOf(amount.toString(), (amount / 10L).toString())
+            else listOf(amount.toString(), "${amount / 10L}.${amount % 10L}")
+
+        /**
+         * B-68 — which reported fields the transcription does not carry, named by the JSON keys the
+         * prompt asks for. Nothing is removed or blanked here: the screen still shows what the model
+         * returned, and only the support becomes visible. A field the model left out is not listed,
+         * because an absent claim needs no refusal.
+         */
+        internal fun unverifiedTranscriptionFields(payload: GeminiReceiptPayload, rawText: String): List<String> {
+            val transcription = transcriptionKey(rawText)
+            val fields = listOf(
+                "store_name" to payload.storeName,
+                "tracking_code" to payload.trackingCode,
+                "date_time" to payload.dateTime,
+            )
+            return fields.mapNotNull { (fieldName, value) ->
+                val key = transcriptionKey(value?.trim().orEmpty())
+                if (key.isEmpty() || transcription.contains(key)) null else fieldName
+            }
         }
 
         /**
@@ -749,6 +814,13 @@ data class ReceiptReading(
     val limitationsFa: List<String>,
     val alternativeNumberCount: Int,
     val reportedUnit: AmountUnit = AmountUnit.fromLegacy(reportedUnitFa, amountMayBeToman),
+    /**
+     * B-68 — the JSON field names (`store_name`, `tracking_code`, `date_time`) whose reported value is
+     * not in the answer's own `raw_text`. Values are never removed or blanked: the screen still shows
+     * what the model returned, and this list only records which of them has no witness in the
+     * transcription. An empty list means every field the model filled in appears in the text it read.
+     */
+    val unverifiedFields: List<String> = emptyList(),
 ) {
     /** واحد روشن نشده: پرسیدن، نه فرض کردن. */
     val unitIsUnknown: Boolean get() = reportedUnit == AmountUnit.Unknown

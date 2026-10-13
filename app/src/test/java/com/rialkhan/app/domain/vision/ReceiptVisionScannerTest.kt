@@ -83,20 +83,20 @@ class ReceiptVisionScannerTest {
 
     @Test
     fun acceptsAnAmountTheModelWroteAsAPersianGroupedString() {
-        val json = """{"raw_text":"فروشگاه","amount_rial":"۱,۵۰۰,۰۰۰ ریال"}"""
+        val json = """{"raw_text":"فروشگاه 1500000","amount_rial":"۱,۵۰۰,۰۰۰ ریال"}"""
         assertEquals(1500000L, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial)
     }
 
     @Test
     fun acceptsAnAmountWrittenWithATrailingDecimalPoint() {
-        val json = """{"raw_text":"فروشگاه","amount_rial":"1500000.0"}"""
+        val json = """{"raw_text":"فروشگاه 1500000","amount_rial":"1500000.0"}"""
         assertEquals(1500000L, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial)
     }
 
     @Test
     fun unknownOptionalFieldsAreIgnoredInsteadOfBreakingTheParse() {
         val json = """
-            {"raw_text":"فروشگاه","amount_rial":250000,"confidence":"high","items":["a","b"]}
+            {"raw_text":"فروشگاه 250000","amount_rial":250000,"confidence":"high","items":["a","b"]}
         """.trimIndent()
         assertEquals(250000L, assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial)
     }
@@ -148,7 +148,7 @@ class ReceiptVisionScannerTest {
 
     @Test
     fun keepsTheLargestAmountTheRangeStillAllows() {
-        val json = """{"raw_text":"اسناد کلان تجاری","amount_rial":${ReceiptVisionScanner.MAX_ACCEPTED_RIAL}}"""
+        val json = """{"raw_text":"اسناد کلان تجاری ${ReceiptVisionScanner.MAX_ACCEPTED_RIAL}","amount_rial":${ReceiptVisionScanner.MAX_ACCEPTED_RIAL}}"""
         assertEquals(
             ReceiptVisionScanner.MAX_ACCEPTED_RIAL,
             assertRecognised(ReceiptVisionScanner.parseModelJson(json)).amountRial,

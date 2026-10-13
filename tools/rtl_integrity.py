@@ -96,6 +96,15 @@ STRAY_LETTER_MARK = re.compile(char_class((0x0610, 0x061A)))
 COLLAPSED_COPULA = re.compile(ARABIC_LETTERS +
                               chr(0x0647) + chr(0x0627) + chr(0x0646) + chr(0x062f))
 
+# A two-byte UTF-8 sequence that was decoded as Latin-1 and then saved again: the lead byte
+# (U+00C2-U+00C9) lands directly against a continuation byte (U+0080-U+00BF). Measured 2026-10-13 in
+# this register's own B-68 row, where the Persian quotation marks sat as U+00C2 U+00AB and
+# U+00C2 U+00BB: every letter around them was undamaged, so script, clitic, letter-form and copula
+# rules all read the line as clean prose, and what a reader sees is "A-with-circumflex" in front of a
+# guillemet. A real accented Latin word never puts one of these lead bytes against a control-range
+# continuation, which is what keeps the rule from firing on legitimate foreign prose.
+DOUBLE_ENCODED = re.compile(char_class((0x00C2, 0x00C9)) + char_class((0x0080, 0x00BF)))
+
 # The Persian plural clitic, welded onto a Latin identifier on purpose: "the DAOs" written as
 # DAO + U+0647 U+0627 U+06CC. Measured 2026-10-13 across the whole tracked tree (748 files): all 7
 # fused-script findings the default walk produced were this one shape, and a gate that reddens on
@@ -180,6 +189,12 @@ def findings_in(line):
     if cop:
         out.append(("collapsed-copula",
                     "third-person plural copula welded on, no half-space: %d occurrence(s)" % len(cop)))
+    dbl = DOUBLE_ENCODED.findall(line)
+    if dbl:
+        out.append(("double-encoded",
+                    "UTF-8 decoded as Latin-1: %d run(s), e.g. %s" % (
+                        len(dbl),
+                        ", ".join("U+%04X U+%04X" % (ord(run[0]), ord(run[1])) for run in dbl[:3]))))
     return out
 
 
@@ -240,6 +255,9 @@ def selftest():
         "stray-letter-mark": "\u062f\u06cc\u0617\u0627\u0646\u0633 \u0628\u0633\u062a",
         # the copula welded on, exactly as one line of the register had it.
         "collapsed-copula": "\u0645\u0627\u0646\u062f\u0647\u0627\u0646\u062f \u0631\u0627 \u0628\u062e\u0648\u0627\u0646",
+        # the sixth shipped shape, measured 2026-10-13 in this register's own B-68 row: a Persian
+        # quotation whose guillemets arrived as U+00C2 U+00AB / U+00C2 U+00BB, letters undamaged.
+        "double-encoded": "\u0627\u0632 \u00c2\u00ab\u06af\u0627\u0644\u0631\u06cc\u00c2\u00bb \u0622\u0645\u062f",
     }
     clean = [
         # number + Persian comma, Persian digits + dp, and a code span: all normal in this repo.
@@ -247,6 +265,9 @@ def selftest():
         "Kotlin writes \"\\n\" \u0648 \u0627\u06cc\u0646 \u062e\u0637 \u0633\u0627\u0644\u0645 \u0627\u0633\u062a",
         # a genuine Arabic word (Arabic yeh, no Persian marker) beside a Persian one (U+06CC): legal.
         "\u0645\u06cc\u200c\u06a9\u0646\u062f \u0639\u0644\u064A\u0647 \u0631\u0627",
+        # the same quotation the rule above is written from, with its guillemets intact: U+00AB U+00BB
+        # are ordinary Persian punctuation and must stay quiet on their own.
+        "\u0627\u0632 \u00ab\u06af\u0627\u0644\u0631\u06cc\u00bb \u0622\u0645\u062f",
         # the correct spelling of the word above, carrying an ezafe zer: ZWNJ and harakat are both legal.
         "\u062f\u06cc\u200c\u0627\u0646\u200c\u0627\u0633\u0650 \u062f\u0631 \u06a9\u0627\u0631",
         # a Latin identifier wearing the Persian plural clitic: the shape every fused-script finding

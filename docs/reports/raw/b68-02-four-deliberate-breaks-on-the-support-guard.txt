@@ -1,0 +1,33 @@
+# B-68 falsification: four deliberate breaks on the support guard (run 2026-10-13, controller build lane)
+
+target  app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt
+class   com.rialkhan.app.domain.vision.VisionAnswerSupportedByItsOwnTranscriptionTest
+command ./gradlew.bat :app:testDebugUnitTest --rerun --tests <that class>
+pristine sha256(16) de415c7bfb175320  -- every revert re-read the file and proved this hash again
+
+break A  A_inert_guard            transcriptionKey(rawText) + " " + amount   -> the guard can no longer refuse anything
+         sha 00f21eb0d0bf00c4  4 tests, 1 failed:
+           RED anAmountThatItsOwnTranscriptionDoesNotCarryIsRefusedWithTheNewSentence
+0
+         (the other three stayed green: one red, so the break is surgical)
+
+break B  B_no_digit_normalisation toEnglishDigits dropped from transcriptionKey -> Persian glyphs stop matching the Latin figure
+         sha 147e59fd8713da84  4 tests, 4 failed:
+           RED theSameAmountWrittenInPersianDigitsWithAGroupingMarkIsAccepted
+           RED aFieldTheTranscriptionDoesNotCarryIsMarkedUnverifiedWhileOneItCarriesIsNot
+           RED anAmountThatItsOwnTranscriptionDoesNotCarryIsRefusedWithTheNewSentence
+           RED aTomanOnlyTranscriptionSupportsTheMatchingRialAmount
+         (blunt on purpose: it names the whole class as depending on the normalisation)
+
+break C  C_no_toman_arm           amountSupportFigures returns only the Rial figure
+         sha 2d606092992e8664  4 tests, 1 failed:
+           RED aTomanOnlyTranscriptionSupportsTheMatchingRialAmount
+
+break D  D_no_field_labels        unverifiedTranscriptionFields flags nothing
+         sha c165d26871c1828d  4 tests, 1 failed:
+           RED aFieldTheTranscriptionDoesNotCarryIsMarkedUnverifiedWhileOneItCarriesIsNot
+           message: the unverified list is not just the field the transcription does not carry expected:<[store_name]> but was:<[]>
+
+final tree sha de415c7bfb175320 (byte-identical to the snapshot); green bracket run before the breaks:
+  ReceiptVisionScannerTest 57/0, VisionAnswerSupportedByItsOwnTranscriptionTest 4/0, ReceiptAnswerTruncationTest 10/0 -- BUILD SUCCESSFUL in 5m 1s
+  raw: $TEMP/b68-green-01.log, $TEMP/b68-breaks.log, $TEMP/b68-<break>.log

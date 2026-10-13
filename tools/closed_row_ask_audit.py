@@ -26,6 +26,16 @@ import os
 import re
 import sys
 
+# The verdict lines quote register prose, which is Persian. Measured 2026-10-13: run bare, with no
+# PYTHONIOENCODING in the environment, this tool died inside `print` with UnicodeEncodeError on the
+# host's cp1252 console -- it exited having reported nothing at all, and "nothing reported" reads like
+# a clean audit. A row-read gate that cannot print its own read is not a gate, so stdout is UTF-8 here
+# with unencodable bytes replaced rather than raised.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except (AttributeError, ValueError):
+    pass
+
 ISS = os.path.join("docs", "ISSUES.md")
 
 DEV = ["\u06af\u0648\u0634\u06cc",                                     # "phone"

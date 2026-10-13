@@ -1,0 +1,17 @@
+# B-70 evidence: the unverified-field list has a producer and no reader (measured 2026-10-13)
+
+$ grep -rn 'unverifiedFields' app/src/main --include=*.kt
+app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt:427:                    unverifiedFields = unverifiedTranscriptionFields(payload, rawText),
+app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt:823:    val unverifiedFields: List<String> = emptyList(),
+
+$ grep -rc 'unverifiedFields' in app/src/test:
+app/src/test/java/com/rialkhan/app/domain/vision/VisionAnswerSupportedByItsOwnTranscriptionTest.kt
+
+$ sed -n '682,684p;693p' app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt
+                    MetaRow(StoreLabelFa, receipt.storeName)
+                    MetaRow(TrackingLabelFa, receipt.trackingCode)
+                    MetaRow(DateTimeLabelFa, receipt.dateTime)
+        reading?.limitationsFa?.takeIf { it.isNotEmpty() }?.let { limits ->
+
+count of main-source hits: 2
+of which render/UI hits: 0
