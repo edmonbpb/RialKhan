@@ -1,0 +1,38 @@
+B-61: the port-53-blocked case, read from the screen the moment it happened (2026-10-13)
+
+WHY THIS IS A MEASUREMENT AND NOT A REASONING
+  B-61's acceptance has two halves: on a FULLY offline phone the sentence must say the internet is
+  not available; on a phone where ONLY name resolution is broken it must say the DNS servers did
+  not answer; and the two claims must never appear together. The first half is still unmeasured
+  (b61-01: the device died while it was being taken). The second half happened by itself earlier
+  today, during the B-68 gallery re-read, so it is read off the saved dump instead of being
+  argued from the source.
+
+WHAT THE SCREEN SAID (sliced from drdump-answer3.xml, nothing retyped)
+  بینایی ماشین قابل مشاوره نبود
+  اینترنت یا مسیر اتصال به گوگل در دسترس نیست؛ بینایی ماشین پاسخ نداد.
+  جزئیات فنی: خطای انتقال شبکه (سرورهای دی‌ان‌اسِ ضدتحریم پاسخ ندادند؛ اینترنت و خودِ گوگل ممکن است سالم باشند (هیچ‌کدام از سرورهای دی‌ان‌اس پاسخ ندادند (UDP و TCP پورت ۵۳): 178.22.122.100, 185.51.200.2) — روش عبور را عوض کن (پیش‌فرض سیستم)) — مدل‌های آزموده‌شده: gemini-2.5-flash
+
+WHAT WAS TRUE OF THE MACHINE AT THAT MOMENT (each probed in the same minute)
+  the emulator resolved the model host BY NAME  -> ping answered from 172.217.117.4, 277 ms
+  the emulator reached the internet by address  -> ping 8.8.8.8 answered, 0% packet loss
+  this host reached the same endpoint           -> HTTP 403 without a key in 1.2 s
+  the app's own probe, after its DNS method was switched to the system default -> 36 ms
+  the app's own detail line names the two anti-sanction servers it had tried, and says the
+  internet and Google itself may be fine
+
+THE VERDICT AGAINST THE ACCEPTANCE
+  The detail line is honest and specific -- it names the servers, says both transports stayed
+  silent, and warns that the internet may be fine. That part of the design works.
+  The HEADLINE, though, opens with 'the internet or the route to Google is not available', which
+  is the offline claim, on a device that resolved names in 277 ms and reached the endpoint in
+  36 ms. So both claims DO appear together on the same card: the headline asserts no internet,
+  the detail asserts only DNS. B-61's acceptance says they must never appear together, and
+  measured today they do. The row cannot be closed on the port-53 half, and the reason is not a
+  missing device -- it is this sentence.
+
+WHAT STILL NEEDS THE HANDSET
+  The fully-offline half: which exception a real outage raises, and whether the softer DNS
+  sentence is then wrongly chosen. Still unmeasured; see b61-01.
+  NOTE the two halves are independent. The finding above does not depend on the dead emulator:
+  it was taken while the device was alive, and the evidence is this dump.

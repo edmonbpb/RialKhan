@@ -1,0 +1,43 @@
+# B-73 root cause: the app's own DNS-only sentence is not in the list that would route it to DnsBlocked (2026-10-13)
+
+MEASURED TODAY ON THE DEVICE (b68-05 / b61-02): a card whose headline accused the internet and
+whose detail line said the resolvers were silent and the internet might be fine. Both claims, one card.
+The acceptance of B-61 says that must never happen.
+
+REPRODUCED ON THE DESK, with every string sliced out of the source (nothing retyped):
+
+  DNS_BLOCKED_MARKERS as shipped (ReceiptVisionScanner.kt:312-315):
+    1. the probe label  'نام میزبان با دی‌ان‌اس انتخابی resolve نشد'   (AppNetworkManager.kt:233 area)
+    2. the English needle 'unable to resolve host'               (RESOLVER_SILENCE_MARKER_EN :304)
+
+  the sentence the app itself builds when only the resolver is silent (AntiSanctionDns.DNS_FAILURE_HEADLINE_FA) begins 'خطای انتقال شبکه (سرورهای دی‌ان‌اسِ ضدتحریم پاسخ ندادند؛
+  اینترنت و خودِ گوگل ممکن است سالم باشند ...' -- and neither shipped marker is a substring of it.
+
+  classifyVisionFailure order (ReceiptVisionScanner.kt:694-703): DNS markers first, then connectivity.
+  'خطای انتقال شبکه' IS a connectivity marker (it is probeFailureLabelFa(TransportError), included
+  via CONNECTIVITY_MARKERS :281-286). So the DNS-only message loses the priority race it was given
+  by B-45, lands in NoConnectivity, and gets the headline INTERNET_OUTAGE_CLAIM_FA - the outage claim
+  the same message then contradicts.
+
+RESULT OF THE REPLICA
+  shipped markers   -> NoConnectivity  -> 'اینترنت یا مسیر اتصال به گوگل در دسترس نیست'
+  add the Persian DNS-only headline to DNS_BLOCKED_MARKERS -> DnsBlocked (its own headline is the
+  resolver sentence), and the genuinely offline message (transport label + 'failed to connect', no DNS
+  sentence) STILL routes to NoConnectivity -- so the fix does not flatten real outages.
+
+LINEAGE -- this is the third time the same class bit this app, and each time on the app's OWN wording
+  B-45 added the DnsBlocked bucket and put it first, because a DNS-only message was being routed to
+       the internet accusation.
+  B-62 added the unlabelled English resolver phrase to the list, because a resolver phrase without a
+       label fell through.
+  this row: the Persian sentence the app composes for the same fact was never added, so B-45's
+       priority has nothing to match on for the app's own messages.
+
+SMALLEST HONEST FIX, plus what a test must prove
+  one entry in DNS_BLOCKED_MARKERS: the resolver-silence Persian wording (AntiSanctionDns's own
+  constant, imported -- not a copy, so the two files cannot drift). A JVM case must feed the exact
+  composed message and assert DnsBlocked, and a second case must keep the offline message on
+  NoConnectivity; the deliberate break is removing the new entry and seeing the first case redden.
+  No device is needed for either.
+
+raw replica: $TEMP/b63_repro.py (constants read out of the source at run time)
