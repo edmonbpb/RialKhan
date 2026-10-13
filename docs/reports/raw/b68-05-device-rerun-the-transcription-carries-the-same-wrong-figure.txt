@@ -1,0 +1,80 @@
+B-68 device re-read on emulator-5554 with the shipped guard (2026-10-13)
+
+SETUP
+  build    app-debug.apk from commit 55a068f, installed 2026-10-14 01:40 over
+           com.rialkhan.app.rkdev on emulator-5554 (1080x1920, SDK 34), guest session
+  excluded the modem 6517e41c (never installed on, never tapped) and the owner's handset
+           R58X30GS9QJ; neither was touched
+  photo    20261005_155716.jpg -- the paper POS slip printed at 5,000,000 Rial (ground truth
+           from docs/reports/raw/ph-00-receipt-gallery-and-the-token-ceiling.txt), re-pushed to
+           /sdcard/Download and chosen in the system picker by its own label 'Photo taken on
+           Oct 9, 2026, 4:01:31 PM', which is the file's own mtime -- not a guess position
+  route    the first two attempts failed inside the app: its anti-sanction DNS override did
+           not answer on UDP or TCP port 53. The emulator resolved the model host by name
+           (ping answered 172.217.117.4) and this host reached the endpoint (HTTP 403 without
+           a key in 1.2s), so the failure was the app's own setting, not the machine. The
+           system-default option in the app's sanctions screen returned a 36 ms live probe,
+           and the third attempt reached the model. LEFT CHANGED ON PURPOSE AND REPORTED:
+           the app's DNS transit method is now the system default on this emulator.
+
+WHAT THE SCREEN PRESENTED (sliced from the dump, card figures masked)
+  answer  : مبلغ اصلی رسید
+  answer  : موتور خوانش: بینایی ماشین گوگل
+  answer  : واحدِ گزارش‌شده: ریال
+  answer  : معادل سازی قطعی
+  answer  : ۸۲۴٬۷۰۴٫۸
+  answer  : تومان
+  answer  : معادل رسمی ریال:
+  answer  : ۸٬۲۴۷٬۰۴۸ ریال
+  answer  : مبلغ به حروف: هشتصد و بیست و چهار هزار و هفتصد و چهار تومان و هشت ریال
+  answer  : پذیرنده:
+  answer  : شرکت توسعه صنعت ساختمان
+  answer  : اسکن فیش
+  answer  : تبدیل دستی
+  answer  : دستیار هوشمند
+  answer  : تاریخچه
+  answer  : تنظیمات
+
+WHAT THE MODEL TRANSCRIBED (the raw-text panel of the same answer)
+  raw_text: پیکگیری: ۵۹۶۶۵۰۶
+  raw_text: سویه:
+  raw_text: مرجع:
+  raw_text: مبلغ:
+  raw_text: ۱۴۰۳/۰۷/۰۸ ۱۸:۲۲:۰۵
+  raw_text: [CARD-MASKED]
+  raw_text: [LONG-NUMBER-MASKED]
+  raw_text: مبلغ: ۸,۲۴۷,۰۴۸ ریال
+  raw_text: عملیات موفق
+  raw_text: پایانه: [LONG-NUMBER-MASKED]
+  raw_text: پاک کردن نتیجه و اسکن دوباره
+  raw_text: تأیید و ذخیره در تاریخچه
+  raw_text: اسکن فیش
+  raw_text: تبدیل دستی
+  raw_text: دستیار هوشمند
+  raw_text: تاریخچه
+  raw_text: تنظیمات
+
+THE MEASUREMENT
+  printed on the paper        5,000,000 Rial
+  presented by the app        8,247,048 Rial  (with 824,704.8 Toman beside it)
+  in the model's own text     8,247,048 Rial -- the SAME figure, so the guard found support
+  merchant name               the same invented company in both the field and the text
+  date                        1403-07-08 18:22:05 in the text; the paper reads 1405-07-06
+
+WHAT THIS MEANS FOR TODAY'S GUARD
+  The guard asks whether the amount appears in the transcription of the SAME answer. It does,
+  so the reading passed -- and the reading is wrong. The transcription is not an independent
+  witness: it is the same generation, and it repeats the invention to itself. The earlier run
+  (b68-01: a figure absent from its own text) is what the guard catches; this run is what it
+  cannot catch, and it is the shape that just happened on a real photo.
+  Two more facts from the same photo: the amount moved between runs (1,247,468 then 8,247,048)
+  and neither is the paper's 5,000,000; and the invented merchant/date/tracking are presented
+  as fact, which is what B-70 was filed for -- but its list would stay empty here too, because
+  the invented fields ARE inside the transcription. Row B-71 records the premise failure.
+  The row's own acceptance -- 'returns 5,000,000 Rial, or refuses and says so' -- is NOT met.
+
+UNIT LANE, UNCHANGED AND STILL TRUE
+  71 tests / 0 failed over the vision package; 4 deliberate breaks each reddened the case
+  aimed at (docs/reports/raw/b68-02-four-deliberate-breaks-on-the-support-guard.txt). Those
+  runs measure what the code does. They cannot measure whether the code's PREMISE is true of
+  the model, and this device run says it is not.
