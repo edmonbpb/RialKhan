@@ -1,0 +1,46 @@
+Device lane lost -- 2026-10-13, from 21:12 local, emulator-5554 stopped answering
+
+WHAT I WAS DOING
+  Row B-61 needs one reading that has never been taken: what the app says on a device that is FULLY
+  offline, as opposed to a device whose name resolution alone is broken. To take it I disabled wifi and
+  mobile data on emulator-5554 from the shell, intending to trigger the probe, read the sentence, and
+  restore the network.
+
+WHAT HAPPENED
+  The `svc wifi disable` command never returned. It was killed at the tool timeout (the only visible
+  output was the state read that preceded it: airplane mode 0). After that, every shell call to
+  emulator-5554 hangs: `shell ls /system/bin/sh` timed out at 60s (exit 124), `shell getprop
+  sys.boot_completed` produced nothing, and `logcat -d -t 3` also timed out at 30s (exit 124) -- so it is
+  not one bad command, the whole transport is dead.
+  `adb devices -l` still lists emulator-5554 as `device product:SH-M24`, but that entry is stale:
+  `tasklist //FI "IMAGENAME eq emulator.exe"` reports NO tasks, and a full `tasklist` (248 lines) holds
+  no emulator or qemu process at all. `adb.exe` itself is running (pid 15680). The AVDs are intact:
+  bade29, bade29x, lite_probe.
+
+WHAT WAS NOT MEASURED -- say it plainly
+  The offline sentence for B-61 was never obtained. It is also UNKNOWN whether the wifi toggle ever
+  applied: the command that would have set it hung, and the follow-up read never ran. Nothing in this
+  incident should be read as a result for B-61, and no claim about offline behaviour is made anywhere.
+
+WHAT WAS NOT DONE, ON PURPOSE
+  No reboot, no power-off, no process kill, no `adb kill-server`, no emulator start. The standing rule
+  for this machine is that device state changes -- especially anything that stops or re-creates a
+  virtual device -- need the owner's instruction in the same turn, and another session may be sharing
+  this adb daemon. Recovery is therefore reported, not performed.
+
+WHAT IS BLOCKED UNTIL A DEVICE IS BACK
+  - B-61: the fully-offline sentence (this incident).
+  - B-69: the four stale instrumented cases have been rewritten by an agent and must be run with
+    `am instrument` on emulator-5554, one class at a time, each seen green and then broken on purpose.
+  - B-71: the probe that measures what the on-device OCR can read from the three owner receipts.
+  - B-72: the device re-read of the three receipts after the run-equality fix.
+  - Steps 35, 55, 60, 61, 62 of the plan ledger.
+  The JVM lanes are NOT blocked: the unit tests, the four deliberate breaks already recorded, and all
+  five document gates run on this host and stay green.
+
+DEVICE STATE LEFT BEHIND
+  emulator-5554: process absent; wifi/data toggle issued and unconfirmed; the app's DNS transit method
+  was set to the system default earlier in this session and that change is recorded in
+  docs/reports/raw/b68-05-device-rerun-the-transcription-carries-the-same-wrong-figure.txt. The modem
+  6517e41c was never touched. The owner's handset was never touched.
+
