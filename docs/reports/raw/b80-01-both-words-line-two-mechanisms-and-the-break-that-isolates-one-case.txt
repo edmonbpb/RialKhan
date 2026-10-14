@@ -1,0 +1,101 @@
+b80-01 - the both-words line: what the reviewer claimed, what two probes showed, and what the guard does now
+Controller, on the desk. Gradle run by the controller. Source of the claim:
+docs/reports/raw/vision-lane-04-reviewer-read-of-the-three-commits.txt finding F-01 (major) and S-02
+(listed by the reviewer as "suspected, not measured", with the one probe that would settle it).
+
+BANNER: this directory is skipped by the citation gate, so the numbers below were read off disk by hand at
+the moment of writing. Line numbers are words, not pins; symbols are the pin.
+
+==========================================================================================
+1. THE CLAIM, AND WHY THE COMMITTED CODE DID NOT LOOK LIKE IT
+
+The guard's own comment said, of the unit word beside a one-tenth figure: a line that says Rial, says no
+unit, or says BOTH, refuses. The reviewer read ReceiptOcrProcessor.nearestUnitIn and its hit collector
+and reported that "says both" is not implemented: the helper scores every unit token on the line by its
+distance from the figure and returns the NEARER one; it returns null only when the two words sit at the
+exact same character distance. So a line printing both words could vouch for a claim ten times the figure
+on it, as long as the Toman word happened to be closer. The reviewer flagged its own conclusion as read
+off source, not run, and named the single probe that would settle it.
+
+==========================================================================================
+2. TWO PROBES, AND A THIRD RESULT NEITHER OF US EXPECTED
+
+The probes were JVM runs of the shipped parser (a scratch test in the existing witness class, then kept
+as the permanent case). The fixture is the reviewer's own: an amount label, the figure 150,000, the Toman
+word, then a Rial word in brackets, with the model claiming 1,500,000.
+
+PROBE 1 - that fixture, as committed before this fix: REFUSED.
+  Not because of the rule. The guard cuts its digit runs out of a NORMALISED line (commas and the Persian
+  grouping marks removed) and then hands the run, e.g. "150000", to nearestUnitIn together with the RAW
+  line, where the paper's own spelling is "150,000". The run is not in that string, the figure's index
+  comes back as "not found", both unit tokens end up at the same score, and the helper answers null.
+  In other words: for any figure the paper groups, the both-words rule was unreachable, and the refusal
+  came from an index mismatch instead.
+
+PROBE 2 - same fixture, with the line normalised before the lookup: ACCEPTED.
+  Making the lookup see the same form the run was cut from lets the helper place the figure, it picks the
+  nearer word, the nearer word is Toman, and the tenth arm is vouched for: a claim ten times the figure
+  that the same line also labels Rial. This is the reviewer's hole, reproduced, and it says the hole is
+  real for every figure printed plain (no grouping mark), where the index does match.
+
+So the shipped guard had one rule and two mechanisms, and which one answered depended on how the paper
+grouped its digits.
+
+==========================================================================================
+3. THE DECISION AND THE FIX
+
+Refusing an ambiguous line, on presence, before any nearness is computed. unitBesideRun now asks the
+scanner's own token lists - ReceiptOcrProcessor.TOMAN_UNIT_TOKENS and RIAL_UNIT_TOKENS, the same lists the
+OCR engine uses to recognise a unit - and returns null when a line carries a token of BOTH vocabularies.
+Nearest-word logic still decides the unambiguous case, which is what keeps a Toman-priced slip working.
+Matching is the same substring-plus-ignoreCase style the helper itself uses, so the guard and the engine
+cannot disagree about what counts as a unit word on a line.
+
+Cost, said out loud: a slip that prints its figure in Toman and adds a Rial word on the SAME line is now
+refused as a tenth-arm witness, even though the Toman reading is probably right. That is a false refusal
+in a rare layout, chosen over a wrong figure. The amount's own exact spelling still vouches for itself on
+such a line - the tenth arm is the only thing this rule can reach.
+
+==========================================================================================
+4. THE CASE THAT NOW PINS IT, AND THE BREAK THAT ISOLATES IT
+
+New JVM case aTenthRunIsRefusedWhenItsLineNamesNoUnitOrNamesBothWordsAndAcceptedWhenItNamesOnlyToman:
+  a one-tenth run on a line naming NO unit                    refused
+  a one-tenth run grouped with commas on a both-words line     refused (mechanism: no index)
+  a one-tenth run printed PLAIN on a both-words line           refused (mechanism: presence) <- the rule
+  the same plain digits on a Toman-only line                   accepted (so the rule is not "never trust
+                                                                 a tenth")
+Its premise pin asserts the plain fixture really yields the tenth arm as one whole run, so the case cannot
+quietly stop exercising the rule.
+
+Seven deliberate breaks were taken on the final tree, each reverted byte-identically (pristine
+sha256(16) 9a20a5125053a8ca for the scanner), each named in the class comment with its real red count:
+  drop the unit question                        5 red of 12
+  refuse the tenth arm outright                4 red, among them aTomanOnlyTranscription...
+  let another field's run stand                1 red - the tracking case, its refusal
+  drop another field's run with no exception   1 red - the SAME case, its accepted half
+  remove the weld entirely                     2 red - the space case AND the containment case
+  loosen the weld to "drop every space"        1 red - the containment case, its "1500 000" assertion
+  remove the both-words presence rule          1 red - this new case only
+The last line is the isolation row B-75 said was missing: for the first time a unit-rule break reddens
+exactly one named case, and it does so through the PLAIN fixture, which is the shape presence alone
+decides.
+
+Full suite on this tree: 821 tests / 0 failures, 66 fresh result files, the test task executed (no
+FROM-CACHE, no UP-TO-DATE on its line).
+
+==========================================================================================
+5. CORRECTIONS THIS FORCED ON THE RECORD, AND WHAT IS STILL OPEN
+
+  * The register row B-75 claimed the space-separator clause "reddened exactly that one test". Measured
+    across the two weld directions: removing the weld reddens TWO cases; only loosening it reddens one.
+    The row is corrected rather than rewritten.
+  * The class comment listed seven break outcomes it had never run; it now states which were taken and
+    with what result, because a prediction surviving in a shipped comment reads as history.
+  * Still owed: the two mechanisms are still two. Normalising the line before the unit lookup (probe 2)
+    is the change that would make the grouped and plain shapes go through the SAME rule; it was reverted
+    here because, with presence decided first, it would only convert an accidental refusal into a decided
+    one, and shipping an unmeasured behaviour change in the same commit as the rule was the thing this
+    register keeps filing rows about. It belongs to row B-81's neighbourhood and is named in B-80.
+  * Still owed: the device half of B-75 and B-80. The three owner receipts have not been re-read on a
+    handset; no device is on.

@@ -583,19 +583,30 @@ class ReceiptVisionScanner(
 
         /**
          * B-75 — the unit word printed beside this run, on the one line the run was cut from, or `null`
-         * when that line names no unit or names two. [ReceiptOcrProcessor.nearestUnitIn] is handed the
+         * when that line names no unit or names either word TWICE (B-80: presence decides, because the
+         * helper itself answers the nearer of two, which a measured fixture caught vouching for a claim
+         * ten times the printed figure). [ReceiptOcrProcessor.nearestUnitIn] is handed the
          * line as its whole window on purpose: given the full transcription it walks outward by line
          * distance, and a Toman word some lines away would then vouch for a figure the paper never
          * priced in Toman — the exact thing this check exists to stop. Same two-word vocabulary and the
          * same tie-means-unknown rule as [decideAmountUnit], so the guard and the unit decision cannot
          * drift into two different scanners.
          */
-        private fun unitBesideRun(run: String, line: String): AmountUnit? =
-            when (ReceiptOcrProcessor.nearestUnitIn(run, listOf(line), 0)) {
+        private fun unitBesideRun(run: String, line: String): AmountUnit? {
+            // B-80 - measured, not assumed: the helper below answers the unit word that sits CLOSER
+            // to the figure, so a line printing both words used to resolve to whichever one happened
+            // to be nearer. Feeding "amount payable: 150,000 <toman> (<rial> for the tax)" at
+            // 1,500,000 through the shipped parser vouched for the tenth arm that way. A line that
+            // prices its figure twice is ambiguous paper, and an ambiguous line is not a witness.
+            val seesToman = ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            val seesRial = ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            if (seesToman && seesRial) return null
+            return when (ReceiptOcrProcessor.nearestUnitIn(run, listOf(line), 0)) {
                 ReceiptOcrProcessor.TOMAN_UNIT_FA -> AmountUnit.Toman
                 ReceiptOcrProcessor.RIAL_UNIT_FA -> AmountUnit.Rial
                 else -> null
             }
+        }
 
         /**
          * B-72 — one number inside a [transcriptionKey] result: digits, and at most one decimal tail (the

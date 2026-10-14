@@ -62,27 +62,35 @@ import org.junit.Test
  *     [ReceiptVisionScanner.transcriptionKey] - [theSameAmountWrittenInPersianDigitsWithAGroupingMarkIsAccepted]
  *     reddens on the U+066C spelling and [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] on the
  *     comma-grouped one, because the raw text still carries the mark and cuts a genuine figure in three.
- * B-75 adds four cases, and the two directions of each break tell the rules apart:
+ * B-75 adds four cases and B-80 a fifth. Every break 8 to 12 below has been TAKEN on the tree that
+ * ships, and the red counts are recorded from those runs, not predicted:
  *  8. answer the tenth arm wherever it matches, i.e. drop the unit question
- *     [ReceiptVisionScanner.amountHasTranscriptionWitness] asks of it -
- *     [aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes] reddens on its
- *     refusal while [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] stays green. Refuse the tenth
- *     arm outright instead, and [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] reddens together
- *     with the Toman fixtures of [aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes]
- *     and [aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo], which is what says the break is in
- *     the unit question and not in the fixtures.
- *  9. let a run that is another reported field's value stand as a witness -
- *     [aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes] reddens on
- *     its refusal. Make the opposite break, dropping such a run with no exception, and the same case
- *     reddens on its accepted half: a slip whose amount happens to equal its tracking code keeps a
- *     witness only because the same digits also stand where the paper names a unit.
- * 10. refuse a figure grouped with spaces, i.e. drop the weld -
- *     [aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo] reddens on every space-grouped
- *     spelling while all four comma/Persian/Latin spellings of the older case stay green. Loosen the
- *     weld to "drop every space" instead and
- *     [groupingSpacesWeldNoTwoNumbersIntoOneWitness] reddens on its "1500 000" assertion, because two
- *     numbers printed side by side fuse into the amount - the one way this item could hand back the
+ *     [ReceiptVisionScanner.amountHasTranscriptionWitness] asks of it - measured: FIVE cases reddened
+ *     (12 completed, 5 failed), because every case in this group deliberately carries a tenth figure on
+ *     a Rial or unit-less line. So this break proves the unit question is load-bearing but attributes
+ *     it to no single case - which is exactly why breaks 11 and 12 exist.
+ *  8b. refuse the tenth arm outright instead - measured: FOUR cases reddened, among them
+ *     [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount], which is what says the break is in the
+ *     tenth arm and not in the fixtures.
+ *  9. let a run that is another reported field's value stand as a witness - measured: ONE case reddened,
+ *     [aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes], on its refusal.
+ *  9b. the opposite break, dropping such a run with no exception - measured: the SAME case reddened, on
+ *     its accepted half: a slip whose amount happens to equal its tracking code keeps a witness only
+ *     because the same digits also stand where the paper names a unit.
+ * 10. refuse a figure grouped with spaces, i.e. drop the weld - measured: TWO cases reddened,
+ *     [aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo] on its space spellings and
+ *     [groupingSpacesWeldNoTwoNumbersIntoOneWitness], which is honest: the containment case asserts the
+ *     welded shape of a neighbour figure too, so it depends on the weld being present and correct.
+ * 10b. loosen the weld to "drop every space" instead - measured: ONE case reddened,
+ *     [groupingSpacesWeldNoTwoNumbersIntoOneWitness] on its "1500 000" assertion, because two numbers
+ *     printed side by side fuse into the amount - the one way this item could hand back the
  *     containment hole B-72 closed.
+ * 11. (B-80) remove the both-words presence rule from [ReceiptVisionScanner.unitBesideRun] and let the
+ *     helper answer the nearer token again - measured: ONE case reddened,
+ *     [aTenthRunIsRefusedWhenItsLineNamesNoUnitOrNamesBothWordsAndAcceptedWhenItNamesOnlyToman], and only
+ *     through its PLAIN (ungrouped) fixture: on a comma-grouped line the helper cannot place the run at
+ *     all, so those refusals come from the missing index and would survive this break. That asymmetry is
+ *     the substance of row B-80, not a detail of this list.
  *
  * Every Persian string this file compares against is written as codepoint escapes so the file stays
  * pure ASCII, as the contract requires. The escapes were sliced from the strings already on disk -
@@ -588,7 +596,10 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
     fun aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo() {
         val amount = 1_500_000L
         val spaced = probeLine("1 500 000", rialFa)
-        assertTrue("the fixture no longer groups its figure with spaces", spaced.contains("1 500 000"))
+        assertTrue(
+            "the space-grouped fixture no longer yields the amount as one whole run, so the weld is not exercised",
+            ReceiptVisionScanner.transcriptionDigitRuns(spaced).contains("1500000"),
+        )
 
         val reading = recognised(
             ReceiptVisionScanner.parseModelJson(answer(spaced, amount)),
@@ -671,5 +682,77 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
             amount,
             "a card number written in groups vouched for the amount through the weld",
         )
+    }
+
+    // -- (l) the unit word's own states, which row B-75 named as untested --------------------------------
+
+    /**
+     * Row B-75's tail named two states of the beside-figure unit word with no fixture of their own: a
+     * line that names NO unit, and a line that names BOTH. Both are here. The second is decided by
+     * presence (B-80) rather than by which word sits closer, and that is a measurement, not a taste:
+     * before the presence rule existed this exact fixture - the figure, then the Toman word, then a
+     * Rial word in brackets - was ACCEPTED, because the helper answers the nearer token, so a line the
+     * paper prices twice vouched for a claim ten times the figure printed on it.
+     *
+     * The last assertion keeps the rule from collapsing into "never trust a tenth of the amount": the
+     * same digits on a line that prices them in Toman and says nothing about Rial still support the
+     * matching Rial amount, which is the honest reading of a Toman slip.
+     *
+     * Deliberate break that reddens ONLY this case: drop the two presence tests in
+     * [ReceiptVisionScanner.unitBesideRun] and let the helper answer the nearer word again. No other
+     * fixture in this class puts both unit words on one line, so every other refusal stays green and
+     * the red is attributable to this rule alone.
+     */
+    @Test
+    fun aTenthRunIsRefusedWhenItsLineNamesNoUnitOrNamesBothWordsAndAcceptedWhenItNamesOnlyToman() {
+        val amount = 1_500_000L
+        val tenth = ReceiptVisionScanner.amountSupportFigures(amount)[1]
+
+        val unitless = "SuperMarket\\namount payable: 150,000"
+        assertTrue(
+            "the fixture no longer prints one tenth of the amount as a whole run, so the state is not exercised",
+            ReceiptVisionScanner.transcriptionDigitRuns(unitless).contains(tenth),
+        )
+        assertUnsupportedAmountIsRefused(
+            answer(unitless, amount),
+            amount,
+            "a one-tenth run on a line that names no unit vouched for the ten-times figure",
+        )
+
+        val tomanThenRial = probeLine("150,000", "$tomanFa ($rialFa for the tax)")
+        assertUnsupportedAmountIsRefused(
+            answer(tomanThenRial, amount),
+            amount,
+            "a line printing both unit words was read as the nearer one and vouched for the ten-times figure",
+        )
+
+        // The same ambiguity with the figure printed PLAIN, no grouping mark: this is the shape
+        // the presence rule alone decides, because on a grouped line the helper cannot place the
+        // run at all and refuses for a different reason - see the class comment on B-80.
+        val ungroupedBothWords = probeLine("150000", "$tomanFa ($rialFa for the tax)")
+        assertTrue(
+            "the plain fixture no longer holds the tenth arm as a whole run, so the presence rule is not exercised",
+            ReceiptVisionScanner.transcriptionDigitRuns(ungroupedBothWords)
+                .contains(ReceiptVisionScanner.amountSupportFigures(amount)[1]),
+        )
+
+        assertUnsupportedAmountIsRefused(
+            answer(ungroupedBothWords, amount),
+            amount,
+            "a plain figure on a line printing both unit words was vouched for by the nearer one",
+        )
+
+        val rialThenToman = probeLine("150,000", "$rialFa ($tomanFa further along)")
+        assertUnsupportedAmountIsRefused(
+            answer(rialThenToman, amount),
+            amount,
+            "a line printing both unit words was read as the nearer one from the other side too",
+        )
+
+        val tomanOnly = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(probeLine("150,000", tomanFa), amount)),
+            "a slip priced in Toman alone stopped supporting the Rial amount it is",
+        )
+        assertEquals(amount, tomanOnly.amountRial)
     }
 }
