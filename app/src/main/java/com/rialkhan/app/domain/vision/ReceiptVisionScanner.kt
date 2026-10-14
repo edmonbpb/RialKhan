@@ -569,8 +569,14 @@ class ReceiptVisionScanner(
             }.toSet()
 
             for (line in rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+                // B-81 - one mechanism for every spelling. The run below is cut from the normalised
+                // line, so the unit word is looked for in that same form: handed the raw line, a
+                // grouped figure ('150,000') holds no copy of the run ('150000'), the helper cannot
+                // place the figure, and the line is refused for a reason that has nothing to do with
+                // the rule above it - measured as the difference between two runs of the same break.
+                val witnessLine = weldGroupedFigures(transcriptionKey(line))
                 for (run in transcriptionDigitRuns(line)) {
-                    val unit = unitBesideRun(run, line)
+                    val unit = unitBesideRun(run, witnessLine)
                     if (run == amountFigure) {
                         if (run in otherFields && unit == null) continue
                         return true

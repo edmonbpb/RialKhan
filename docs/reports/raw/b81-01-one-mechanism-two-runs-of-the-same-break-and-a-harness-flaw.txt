@@ -1,0 +1,80 @@
+b81-01 - one mechanism for every spelling: the two runs of the same break that prove it
+Controller, on the desk. Gradle run by the controller. Source of the item: row B-81, filed from the two
+probes recorded in docs/reports/raw/b80-01-both-words-line-two-mechanisms-and-the-break-that-isolates-one-case.txt.
+
+BANNER: this directory is skipped by the citation gate, so every figure below was read off disk by hand at
+the moment of writing. Line numbers are words, never pins.
+
+==========================================================================================
+WHAT WAS WRONG, IN ONE SENTENCE
+
+The guard cut its digit runs out of a NORMALISED line and then asked where the unit word sat on the RAW
+line. For a figure the paper groups ("150,000") the run ("150000") does not exist in the raw line, so the
+helper cannot place the figure, both unit words score the same, and null comes back. The verdict looked
+right - the tenth arm was refused - and the reason was an index mismatch, not the rule the comment claimed.
+
+==========================================================================================
+THE CHANGE
+
+One line, plus its comment: the witness loop now hands unitBesideRun the same normalised, space-welded
+form the runs are cut from, so presence of both vocabularies decides every spelling the same way.
+
+==========================================================================================
+THE PROOF: THE SAME BREAK, RUN TWICE
+
+Break P removes the both-words presence test from unitBesideRun and lets the helper answer the nearer word
+again. The case that pins the rule has two both-words fixtures - one grouped, one plain - and each run of
+this break names the one it caught. Verbatim from the result XML of each run:
+
+  BEFORE the change (file 1,063 lines, break applied):
+    "a plain figure on a line printing both unit words was vouched for by the nearer one -
+     the parser said: Recognised(... rawText=SuperMarket\namount payable: 150000 تومان (ریال for the tax)
+     ... amountRial=1500000 ...)"
+    12 tests completed, 1 failed.
+    The GROUPED fixture stayed green - it was still being refused by the index mismatch, so it never
+    noticed the rule was gone. That is the two-mechanism split, measured.
+
+  AFTER the change (file 1,069 lines, same break applied):
+    "a line printing both unit words was read as the nearer one and vouched for the ten-times figure -
+     the parser said: Recognised(... rawText=SuperMarket\namount payable: 150,000 تومان (ریال for the tax)
+     ... amountRial=1500000 ...)"
+    12 tests completed, 1 failed.
+    Now the GROUPED fixture is the one that goes red, because the only thing refusing it is the rule.
+    One failure either way - the change does not loosen anything, it moves both spellings onto the same
+    decision.
+
+Both runs reverted; the full JVM suite on the final tree: 821 tests / 0 failures, 66 result files, fresh,
+the test task executed with no FROM-CACHE or UP-TO-DATE on its line (BUILD SUCCESSFUL in 10s).
+
+==========================================================================================
+A HARNESS FLAW THIS EXPOSED, OWNED RATHER THAN BURIED
+
+The break harness restores the file from the backup it took at setup. My unification edit was made AFTER
+that backup, so the first `restore` silently overwrote it and the run I then did - full suite, 821/0 - was
+measuring the un-patched tree. It surfaced as an empty `git diff` on a file I believed I had just changed.
+
+  * No result above is contaminated: the "AFTER" break run happened while the patch was on disk, and the
+    821/0 quoted above was re-taken after re-applying the patch (the second full run, also 821/0).
+  * The rule this teaches is the one already written in this project's notes - a break script's restore
+    path is a rollback of the whole file, not of the break. Re-take the backup after any edit that is
+    meant to survive the breaks, or re-apply the edit and re-measure. I did the latter.
+
+==========================================================================================
+SECOND CORRECTION MADE ON THE WAY, FROM THE SAME SHIFT
+
+The unification added six lines to ReceiptVisionScanner.kt, so every document pointer past that point
+moved by six; eight were re-pinned by reading the symbol's current line (the gate then passed 491 with 103
+adjudicated and 0 unadjudicated). Re-checking them also caught a mistake I had made myself about two hours
+earlier, when the register was re-pinned after the B-75 delivery: row B-72's second pointer, for
+`digitsOnly`, had been moved to the same number as its neighbour `AMOUNT_DIGIT_RUN` because the drift
+table matched on a weak shared word. `digitsOnly` is in fact at line 808 today and `AMOUNT_DIGIT_RUN` at
+812 (both written as words here, since these are pins the gate does hold elsewhere in the row). The row now
+names each symbol at its own line.
+
+==========================================================================================
+STILL OWED
+
+  * The device half of this rule: none of these fixtures was ever read off a handset, and the three owner
+    receipts have not been re-read on one. Blocked on the owner starting an AVD or naming the handset.
+  * Rows B-82 and B-83 (the gate's silently-vanishing guards, and the on-device probe's remaining
+    vacuous greens) are open, unfixed, and were not touched by this change.
