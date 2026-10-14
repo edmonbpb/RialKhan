@@ -197,10 +197,36 @@ count is always the header's; the header names every column, so a reader that
 splits on the wrong character gets a field count that disagrees with the header
 instead of a silently merged row.
 
+Code comments -- the --comments mode (ledger step 75, register row B-87)
+-----------------------------------------------------------------------
+Until step 75 this gate read markdown only, and the register's own scope paragraph
+said so: seven line numbers written inside code comments had rotted, four source
+files were involved, and no check could see one of them. With ``--comments`` the
+identical rules are applied to the comment lines of ``app/src/**/*.kt`` and of
+``app/build.gradle.kts`` -- resolve the named file, judge the numbered line, fail on
+a pointer that names nothing -- where the citing document is the source file itself
+and the citing row is the whole comment line. The default walk is byte-for-byte
+unchanged: the register's standing green claim is a claim about ``docs/``, and the
+mode is off unless a caller asks for it. The run prints ``comments: N source file(s),
+M citation(s)`` -- N is the number of files the comment walk actually opened, not the
+number handed to it, and a corpus member that is missing from disk is named on the
+same line and costs the run its green.
+
+A code-comment citation cannot be adjudicated by ``--known``, and that is a measured
+outcome, not a preference. Two independent rules refuse it: the adjudication loader
+rejects a key whose first field is not a ``.md`` document path (FIX 3, "a key that
+matches every document is a standing waiver for documents nobody adjudicated"), and a
+comment line has no id cell, so its row id is ``-`` and the loader rejects that too
+(FIX 4, "a row with no id cell excuses nothing"). A malformed key aimed at a ``.kt``
+file is printed as not applied and costs the run its green. So this mode is a witness,
+not a waiver ledger: what it reports is re-pinned in the source comment -- the way row
+B-87 itself closed its seven rows, by writing symbols instead of numbers.
+
 Usage
 -----
   python tools/doc_citation_audit.py [--root PATH] [--report OUT.txt]
                                      [--known KNOWN.txt] [--quiet] [--selftest] [--root-docs]
+                                     [--comments]
 
 Exit codes: 0 every non-OK citation and every table row is adjudicated and no
 adjudication entry is idle, 1 at least one is not or a --known line excuses nothing
@@ -565,6 +591,87 @@ def find_root_doc_files(root):
         else:
             missing.append(name)
     return found, missing
+
+
+# --------------------------------------------------------- code-comment corpus --
+#
+# Ledger step 75, filed from register row B-87: no gate read the line numbers written
+# inside code comments, so seven of them had rotted and the register's own scope
+# paragraph was the only place that said so. The corpus below is exactly what B-87
+# measured -- every .kt under app/src plus the module build script -- and a comment
+# line is a line whose OWN text opens with //, * or /*, the three shapes a Kotlin
+# comment takes. No count is pinned in this section on purpose: a number written in a
+# comment is checked by nothing, which is how row B-82's F-17 happened, so the mode
+# prints what it opened and the selftest builds its own corpus to judge it.
+
+COMMENT_DIR = "app/src"
+COMMENT_EXTRA = ("app/build.gradle.kts",)
+COMMENT_PREFIXES = ("//", "*", "/*")
+
+
+def is_comment_line(text):
+    """True when the line's own stripped text opens with a comment marker."""
+    stripped = text.strip()
+    for prefix in COMMENT_PREFIXES:
+        if stripped.startswith(prefix):
+            return True
+    return False
+
+
+def find_comment_files(root):
+    # The --comments corpus, in the same shape as find_root_doc_files: a member the
+    # walk could not open comes back NAMED. A scan that quietly lost app/src/ or the
+    # build script would print a clean count over a corpus it never opened, and that
+    # is the measured failure step 74's part 2 closed for the promise documents.
+    found = []
+    missing = []
+    src = os.path.join(root, *COMMENT_DIR.split("/"))
+    if os.path.isdir(src):
+        for dirpath, dirnames, filenames in os.walk(src):
+            dirnames[:] = sorted(d for d in dirnames if d not in PRUNE_DIRS)
+            for name in sorted(filenames):
+                if name.endswith(".kt"):
+                    found.append(os.path.join(dirpath, name))
+    else:
+        missing.append(COMMENT_DIR + "/")
+    for rel in COMMENT_EXTRA:
+        path = os.path.join(root, *rel.split("/"))
+        if os.path.isfile(path):
+            found.append(path)
+        else:
+            missing.append(rel)
+    return sorted(found, key=lambda p: rel_posix(root, p)), missing
+
+
+def audit_comments(repo, source_files):
+    """Every citation written inside a comment line of every source file.
+
+    The same resolution and judging machinery a document row goes through: the citing
+    document is the source file itself and the citing row is the whole comment line, so
+    the +/-200-character claim window, the identifier boundary test, the span-as-window
+    rule and every pointer flag mean here exactly what they mean in the register. Table
+    shape is NOT judged -- a source file holds no markdown table, and a row finding with
+    no document to attach it to would inflate the mis-shaped count.
+
+    Returns (findings, opened) where ``opened`` is the repo-relative path of every file
+    this function read: the count printed to the caller is the number of files actually
+    opened here, never the size of the list handed in. Raises IOError on bad input.
+    """
+    findings = []
+    opened = []
+    for path in source_files:
+        rel = rel_posix(repo.root, path)
+        lines, err = read_lines(path)
+        if err:
+            raise IOError("%s (%s)" % (err, rel))
+        opened.append(rel)
+        for row_no, row_text in enumerate(lines, 1):
+            if not is_comment_line(row_text):
+                continue            # a citation inside code is not a claim in a comment
+            for match in CITATION_RE.finditer(row_text):
+                findings.append(
+                    make_finding(rel, row_no, row_text, match, repo))
+    return findings, opened
 
 
 def cell_of(row_text, pos):
@@ -1961,6 +2068,62 @@ PINNED_CRLF_TEXT = "    GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle"
 PINNED_EOF_DISTANCE = ("failed", F_LOGIN, 1)   # key, file, lines from anchor to EOF
 
 
+# STEP 75, item 2: the corpus the --comments guards build themselves. Two reasons this
+# is written into a temp root and never read from today's tree, both already measured in
+# this file: the controller edits source while this gate runs, and a guard judged against
+# whatever app/src happens to hold today measures the shape of the tree, not the rule.
+CM_DOC = ("# Probe document\n"
+          "This document cites no line number at all.\n")
+
+# (repo-relative path, lines). Every citation here sits in a comment line except the one
+# written inside a val, which is the probe that the walk reads comments only. Gamma.kt
+# carries no comment citation at all on purpose: it is opened, so it belongs in the
+# printed corpus count, and it must not be mistaken for a file that produced a finding.
+CM_CORPUS = (
+    ("app/src/main/Alpha.kt",
+     ["package com.rialkhan.cmprobe",
+      "// the marker betaMarkerNamed is defined at Gamma.kt:4",
+      "val alphaUnused = 0",
+      "val alphaCodeNotComment = \"Gamma.kt:6\""]),
+    ("app/src/main/Beta.kt",
+     ["package com.rialkhan.cmprobe",
+      "// the blank-line claim points at Gamma.kt:6",
+      "// the gone-file claim points at NowhereAtAll.kt:3",
+      "// the claim torchOnSwitch lives at Gamma.kt:5",
+      "val betaNamed = 0"]),
+    ("app/src/androidTest/Gamma.kt",
+     ["package com.rialkhan.cmprobe",
+      "// a comment that cites nothing at all",
+      "",
+      "val betaMarkerNamed = 42",
+      "val gammaSecond = 7",
+      "",
+      "val gammaThird = 8"]),
+    ("app/build.gradle.kts",
+     ["// the gradle-side claim names betaMarkerNamed at Gamma.kt:4",
+      "plugins { }"]),
+)
+
+# Deliberately OUTSIDE the corpus: a .kt outside app/src and a .java inside it, each
+# carrying a comment citation. A walk that reaches past its own scope shows up in the
+# printed numbers instead of quietly judging more than the flag says it judges.
+CM_OUTSIDE = (
+    ("other/Delta.kt", ["// the outside-tree claim points at NowhereAtAll.kt:9"]),
+    ("app/src/main/Epsilon.java", ["// the java claim points at NowhereAtAll.kt:11"]),
+)
+
+# Expectations are LITERALS, never derived from the tuples above -- RD_GUARDS[5] had to be
+# retired for grading its own homework. Four files opened, five comment citations: one OK
+# from Alpha.kt, one OK from the build script, and Beta.kt's three rotten pins.
+CM_EXPECT_FILES = 4
+CM_EXPECT_CITATIONS = 5
+
+# The clean partial corpus: the same tree with Beta.kt's three bad pins and the build
+# script both taken away, so the only thing that can make that run red is the corpus
+# member that is missing from disk.
+CM_CLEAN_SKIP = ("app/src/main/Beta.kt", "app/build.gradle.kts")
+
+
 def run_selftest(root):
     """Assertion loop over the contract's measured cases. Returns exit code.
 
@@ -2756,6 +2919,182 @@ def run_selftest(root):
                 emit(sys.stderr, "selftest: could not clean the verdict directory: %s"
                      % exc)
 
+    # STEP 75, item 2: the --comments flag, judged against a corpus this harness writes
+    # itself and never against today's tree. Three claims the flag has to survive being
+    # tested on, kept apart so a break names the claim it broke: the flag changes WHAT IS
+    # JUDGED and not only what is printed about it; the corpus count the print reports is
+    # the corpus the walk actually opened; and a pointer that names nothing becomes a
+    # finding instead of being skipped. The last two guards cover the corpus itself: a
+    # member that is not on disk has to be named, and it has to cost the green even when
+    # every citation the walk did open reads OK -- the two halves step 74's reviewer
+    # demanded of the promise documents, where a printed complaint nobody read left 107
+    # checks green over a corpus that had quietly lost a document.
+    import io as _io                    # the module needs no stream outside this guard
+    CM_GUARDS = (
+        "comments: off by default and on with the flag, both states judged",
+        "comments: the printed corpus count is the corpus actually opened",
+        "comments: a pointer that names nothing lands as a finding, not a skip",
+        "comments: a corpus member missing from disk is named, not skipped",
+        "comments: a corpus member missing from disk costs the green verdict",
+        "comments: the verdict says a comment finding cannot be waived",
+    )
+    cm_reached = set()
+
+    def cm_append(guard, ok, detail):
+        cm_reached.add(guard)
+        results.append((guard, ok, detail))
+
+    def cm_write_tree(base, skip):
+        """Build the comment corpus under BASE, leaving out every path named in SKIP."""
+        docs = os.path.join(base, "docs")
+        os.mkdir(docs)
+        with open(os.path.join(docs, "row.md"), "w", encoding="ascii") as out:
+            out.write(CM_DOC)
+        for rel, lines in list(CM_CORPUS) + list(CM_OUTSIDE):
+            if rel in skip:
+                continue
+            target = os.path.join(base, *rel.split("/"))
+            parent = os.path.dirname(target)
+            if not os.path.isdir(parent):
+                os.makedirs(parent)
+            with open(target, "w", encoding="ascii") as out:
+                out.write("\n".join(lines) + "\n")
+
+    def cm_rm(where):
+        # Three directories deep under app/src, so a single listdir loop would leave the
+        # tree behind and the next run would judge somebody else's stale file.
+        for leaf in os.listdir(where):
+            path = os.path.join(where, leaf)
+            if os.path.isdir(path):
+                cm_rm(path)
+            else:
+                os.remove(path)
+        os.rmdir(where)
+
+    def cm_run(base, extra):
+        # main() writes its whole report through sys.stdout, so the two states of the
+        # flag are compared on the printed text -- the only thing a caller can see.
+        buf = _io.StringIO()
+        old = sys.stdout
+        try:
+            sys.stdout = buf
+            rc = main(["--root", base] + extra)
+        finally:
+            sys.stdout = old
+        return rc, buf.getvalue()
+
+    def cm_corpus_line(text):
+        """The printed corpus claim, read as a LINE with its two numbers parsed.
+
+        A substring search for the digit 4 would be satisfied by any sentence that
+        happens to carry it, so the line is found by its own prefix and the counts are
+        taken out of it. A line that lost either number comes back as None and every
+        guard built on it goes red rather than borrowing a number from elsewhere.
+        """
+        for row in text.split("\n"):
+            if row.startswith("comments: "):
+                hit = re.match(r"^comments: ([0-9]+) source file\(s\), ([0-9]+)"
+                               r" citation\(s\)", row)
+                if not hit:
+                    return None, None, row
+                return int(hit.group(1)), int(hit.group(2)), row
+        return None, None, ""
+
+    def counts_row_of(text):
+        return next((row for row in text.split("\n") if row.startswith("counts: ")), "")
+
+    cm_dirs = []
+    try:
+        cm_dir = tempfile.mkdtemp(prefix="dca-comments-")
+        cm_dirs.append(cm_dir)
+        cm_write_tree(cm_dir, ())
+        rc_plain, plain = cm_run(cm_dir, [])
+        rc_flag, flagged = cm_run(cm_dir, ["--comments"])
+        want_files = CM_EXPECT_FILES + 1          # the probe document joins the corpus
+        cm_append(CM_GUARDS[0],
+                  "comments:" not in plain and "comments:" in flagged
+                  and "doc_files=1" in plain and ("doc_files=%d" % want_files) in flagged
+                  and "no findings" in plain and "app/src/main/Beta.kt:4" in flagged
+                  and rc_plain == 0 and rc_flag == 1,
+                  "plain doc_files=1=%s comments=%s exit=%d 'no findings'=%s | flag "
+                  "comments=%s doc_files=%d=%s exit=%d comment finding printed=%s"
+                  % ("doc_files=1" in plain, "comments:" in plain, rc_plain,
+                     "no findings" in plain, "comments:" in flagged, want_files,
+                     ("doc_files=%d" % want_files) in flagged, rc_flag,
+                     "app/src/main/Beta.kt:4" in flagged))
+        files_n, cites_m, cm_line = cm_corpus_line(flagged)
+        cm_append(CM_GUARDS[1],
+                  files_n == CM_EXPECT_FILES and cites_m == CM_EXPECT_CITATIONS,
+                  "printed=(%s, %s) wanted=(%d, %d) line='%s'"
+                  % (files_n, cites_m, CM_EXPECT_FILES, CM_EXPECT_CITATIONS,
+                     cm_line[:80]))
+        want_bad = [("app/src/main/Beta.kt:2", "EMPTY_LINE"),
+                    ("app/src/main/Beta.kt:3", "MISSING_FILE"),
+                    ("app/src/main/Beta.kt:4", "NO_COMMON_IDENTIFIER")]
+        misses = []
+        for where, cls in want_bad:
+            if not any(row.startswith("  " + where + " ") and (" " + cls + " ") in row
+                       for row in flagged.split("\n")):
+                misses.append("%s as %s" % (where, cls))
+        cm_append(CM_GUARDS[2],
+                  not misses and "OK=2" in counts_row_of(flagged)
+                  and "FAIL 3 unadjudicated citation(s)" in flagged
+                  and rc_flag == 1,
+                  "missing=%s counts='%s' verdict='%s'"
+                  % (";".join(misses) or "-", counts_row_of(flagged)[:110],
+                     next((row for row in flagged.split("\n")
+                           if row.startswith("FAIL")), "-")[:60]))
+        part_dir = tempfile.mkdtemp(prefix="dca-comments2-")
+        cm_dirs.append(part_dir)
+        cm_write_tree(part_dir, ("app/build.gradle.kts",))
+        rc_abs, text_abs = cm_run(part_dir, ["--comments", "--quiet"])
+        abs_line = cm_corpus_line(text_abs)[2]
+        cm_append(CM_GUARDS[3],
+                  "missing: app/build.gradle.kts" in abs_line and rc_abs == 1
+                  and "promised --comments corpus" in text_abs,
+                  "exit=%d named=%s promised=%s line='%s'"
+                  % (rc_abs, "missing: app/build.gradle.kts" in abs_line,
+                     "promised --comments corpus" in text_abs, abs_line[:80]))
+        clean_dir = tempfile.mkdtemp(prefix="dca-comments3-")
+        cm_dirs.append(clean_dir)
+        cm_write_tree(clean_dir, CM_CLEAN_SKIP)
+        rc_cost, text_cost = cm_run(clean_dir, ["--comments", "--quiet"])
+        cost_files, cost_cites, cost_line = cm_corpus_line(text_cost)
+        # Two files opened, one citation, every one of them OK: nothing about the
+        # citations can make this run red, so the only thing that does is the corpus
+        # member that is not on disk.
+        cm_append(CM_GUARDS[4],
+                  rc_cost == 1 and not any(row.startswith("PASS ")
+                                           for row in text_cost.split("\n"))
+                  and cost_files == 2 and cost_cites == 1
+                  and "promised --comments corpus" in text_cost,
+                  "exit=%d PASS=%s printed=(%s, %s) line='%s'"
+                  % (rc_cost, any(row.startswith("PASS ") for row in
+                                  text_cost.split("\n")), cost_files, cost_cites,
+                     cost_line[:80]))
+        cm_append(CM_GUARDS[5],
+                  any(row.startswith("verdict:") and "code comment" in row
+                      and "no --known entry" in row
+                      for row in flagged.split("\n")),
+                  "comment-route verdict printed=%s verdicts=%s"
+                  % (any(row.startswith("verdict:") and "code comment" in row
+                         for row in flagged.split("\n")),
+                     " | ".join(row for row in flagged.split("\n")
+                                if row.startswith("verdict:"))[:150]))
+    except (IOError, OSError, ValueError, KeyError) as exc:
+        cm_append("comments harness", False, "error: %s" % exc)
+    finally:
+        for guard in CM_GUARDS:
+            if guard not in cm_reached:
+                results.append((guard, False,
+                                "the comments harness did not reach this guard"))
+        for base in cm_dirs:
+            try:
+                cm_rm(base)
+            except OSError as exc:
+                emit(sys.stderr, "selftest: could not clean the comments directory: %s"
+                     % exc)
+
     failed = 0
     for name, ok, detail in results:
         if not ok:
@@ -2785,6 +3124,19 @@ def build_parser():
                         help="assert the contract's ground-truth cases and exit")
     parser.add_argument("--root-docs", action="store_true",
                         help="also judge the eight top-level promise documents; off by default")
+    parser.add_argument("--comments", action="store_true",
+                        help="also judge the line numbers written inside code comments: "
+                             "every //, * or /* line of app/src/**/*.kt and of "
+                             "app/build.gradle.kts. Off by default, so the standing docs/ "
+                             "verdict is untouched. NOT adjudicable by --known, measured "
+                             "rather than assumed: the adjudication loader refuses a key "
+                             "whose first field is not a .md document path, and a comment "
+                             "line has no id cell, so its row id is '-' and apply_known "
+                             "refuses to match a finding with no identity. Run this mode "
+                             "WITHOUT --known and re-pin what it reports in the source -- "
+                             "a rotted comment pin is repaired in the comment, never "
+                             "waived, because a waiver here would silence the only gate "
+                             "that reads code comments at all.")
     return parser
 
 
@@ -2798,6 +3150,13 @@ def main(argv=None):
         # would change nothing here -- and a caller who passed both would believe the
         # probe had been widened. Refused loudly instead of honoured silently.
         emit(sys.stderr, "error: --root-docs has no effect with --selftest; the guards "
+                         "already judge the flag against a corpus they build themselves")
+        return 2
+    if args.selftest and args.comments:
+        # The same refusal for the same reason: the comments guards write their own
+        # corpus, so passing both would leave the caller believing the scan had been
+        # widened over the tree when it had not been widened at all.
+        emit(sys.stderr, "error: --comments has no effect with --selftest; the guards "
                          "already judge the flag against a corpus they build themselves")
         return 2
     if args.selftest:
@@ -2823,7 +3182,13 @@ def main(argv=None):
     if not doc_files:
         emit(sys.stderr, "error: no docs/*.md under %s" % root)
         return 2
-
+    comment_files, comment_missing = [], []
+    if args.comments:
+        try:
+            comment_files, comment_missing = find_comment_files(root)
+        except OSError as exc:
+            emit(sys.stderr, "error: cannot list %s/: %s" % (COMMENT_DIR, exc))
+            return 2
 
     known_entries, unusable_known, known_err = load_known(args.known)
     if known_err:
@@ -2834,6 +3199,30 @@ def main(argv=None):
     except (IOError, OSError) as exc:
         emit(sys.stderr, "error: unreadable input: %s" % exc)
         return 2
+    corpus_files = doc_files
+    comment_findings, comment_opened, comment_judged = [], [], 0
+    if args.comments:
+        # Off by default, and the lines above run untouched when it is: the register's
+        # standing green claim is a claim about docs/, and a control session reads it.
+        try:
+            comment_findings, comment_opened = audit_comments(repo, comment_files)
+        except (IOError, OSError) as exc:
+            emit(sys.stderr, "error: unreadable input: %s" % exc)
+            return 2
+        before = len(findings)
+        findings.extend(comment_findings)
+        corpus_files = doc_files + comment_files
+        # Printed under --quiet as well, because the caller cannot read a count over a
+        # corpus it has not been told the size of. M is counted out of the JUDGED set,
+        # not out of what the audit returned: a count that promised citations the verdict
+        # never saw is the same false witness this gate exists to refuse, and the break
+        # that empties the extend is measured by the corpus guard because of it.
+        comment_judged = len(findings) - before
+        emit(sys.stdout, "comments: %d source file(s), %d citation(s) judged by the same "
+                         "rules as a document row -- the citing document is the source "
+                         "file, the citing row is the whole comment line%s"
+             % (len(comment_opened), comment_judged,
+                (", missing: " + ", ".join(comment_missing)) if comment_missing else ""))
 
     unused_known, silenced = apply_known(findings, known_entries)
 
@@ -2856,7 +3245,7 @@ def main(argv=None):
             emit(sys.stderr, "error: %s" % exc)
             return 2
     if not args.quiet:
-        print_console(findings, shapes, repo, doc_files, unused_known, silenced,
+        print_console(findings, shapes, repo, corpus_files, unused_known, silenced,
                       unusable_known, sys.stdout)
     if agreement is not None:
         emit(sys.stdout, "report agreement: indexed %d citation occurrence(s), "
@@ -2889,6 +3278,17 @@ def main(argv=None):
                            for fl in f["flags"])),
                 sum(1 for f in findings if "no-id-cell" in f["flags"]),
                 sum(1 for f in findings if "weak-camel" in f["flags"])))
+    # Step 75: a --comments corpus that lost a member is a NARROWER scan, not a clean
+    # one, and it costs the run its green even when every citation the walk did open
+    # reads OK -- the same rule step 74's reviewer enforced for the promise documents.
+    if comment_missing:
+        emit(sys.stdout, "FAIL %d promised --comments corpus member(s) are not on disk: "
+                         "%s" % (len(comment_missing), ", ".join(comment_missing)))
+        emit(sys.stdout, "verdict: the scan opened %d source file(s) and %d comment "
+                         "citation(s). Restore the missing member or drop the flag -- a "
+                         "count taken after a corpus shrank is evidence of nothing."
+             % (len(comment_opened), comment_judged))
+        return 1
     if unadjudicated or shape_open:
         emit(sys.stdout, "FAIL %d unadjudicated citation(s) + %d mis-shaped "
                          "table row(s) (MISSING_FILE=%d BAD_LINE=%d "
@@ -2900,6 +3300,18 @@ def main(argv=None):
         emit(sys.stdout, "verdict: adjudicate them in --known or re-pin the rows. "
                          "Lowering the rule is not a fix. A mis-shaped row is "
                          "repaired in the doc, never waived.")
+        # A comment finding has no waiver road at all, and a caller who is told
+        # otherwise spends an hour writing keys the loader throws away. Measured:
+        # --comments --known on the real tree leaves every comment citation red.
+        if args.comments:
+            in_comments = [f for f in comment_findings
+                           if f["class"] != "OK" and not f["known"]]
+            if in_comments:
+                emit(sys.stdout, "verdict: %d of those sit in a code comment, where no "
+                                 "--known entry can reach them: a comment row has no id "
+                                 "cell, and a key whose first field is a source file is "
+                                 "refused. Repair those in the comment itself -- name the "
+                                 "symbol, not the number." % len(in_comments))
         return 1
     # B-84: a waiver that excuses nothing is not a harmless line in a text file. It
     # is a live wildcard: the next finding written at that same address is silenced by

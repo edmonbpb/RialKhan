@@ -1,0 +1,53 @@
+STEP 75 PART 1 -- the --comments mode, measured on the tree that ships
+Date 2026-10-14. Tool sha256(16) before: 153288a34b1784b8 (master, no comment mode)
+Tool after adoption: 5a273b0fc75f904d (+392/-2 over 47feed8, one file)
+Tool after the controller's verdict fix: b0e715b13cbe33b5 (3353 lines, pure ASCII)
+
+BASELINE, unchanged by the flag
+  python tools/doc_citation_audit.py --selftest                     SELFTEST 0 failed / 113 passed (before)
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --quiet
+                                                                     PASS 496 citations, 103 adjudicated as KNOWN
+  exit with no flag                                                  0
+
+WITH THE FLAG (off by default; every docs line above is byte-for-byte the same)
+  python tools/doc_citation_audit.py --comments --known tools/doc_citation_known.txt --quiet
+    comments: 135 source file(s), 155 citation(s) judged by the same rules as a document row
+    FAIL 113 unadjudicated citation(s) (MISSING_FILE=0 BAD_LINE=0 OUT_OF_RANGE=0
+         EMPTY_LINE=0 NO_COMMON_IDENTIFIER=113 TABLE_SHAPE=0)  exit=1
+    verdict: 113 of those sit in a code comment, where no --known entry can reach them:
+             a comment row has no id cell, and a key whose first field is a source file
+             is refused. Repair those in the comment itself -- name the symbol, not the number.
+  Report (155 rows, doc column filtered to app/src): 113 NO_COMMON_IDENTIFIER + 42 OK,
+    27 of the 42 OK carry weak-camel, 17 files hold the citations, 15 of them hold a finding,
+    6 truncated pointers (comma-space lists the parser stops after the first number).
+  Selftest after the controller's change: SELFTEST 0 failed / 119 passed (six comment guards).
+
+DELIBERATE BREAKS, each reverted byte-identically (sha b0e715b13cbe33b5 restored after every one)
+  1 make is_comment_line never match      -> SELFTEST 5 failed / 114 passed;
+                                              printed corpus becomes 135 files, 0 citations
+  2 drop the module build script from the corpus
+                                          -> SELFTEST 5 failed / 114 passed;
+                                              printed corpus becomes 134 files
+  3 take the printed file count from the handed-in list instead of the opened list
+                                          -> SELFTEST 2 failed / 117 passed;
+                                              printed corpus becomes 0 files, 155 citations
+  4 suppress the new comment-route verdict line
+                                          -> SELFTEST 1 failed / 118 passed (the guard added
+                                              with this change is the one that goes red)
+
+HOLES FOUND BY THE REVIEWER AND MEASURED HERE (they are why part 2 exists)
+  a recognise only "//" (the help advertises "//", "*" and "/*")
+      -> SELFTEST 0 failed / 119 passed  -- GREEN, while the corpus drops from 155 citations
+         to 49. Two of three comment shapes are unwatched and the walk loses 106 of 155.
+      -> and the printed line carries no denominator: over app/src/**/*.kt there are 181
+         citations in total, 26 of them on a NON-comment line (inside string literals, e.g.
+         DriveSendResultTest.kt:140 "SettingsScreen.kt:891.CloudPushed"), never judged.
+  b no guard exercises --known against a comment row; the refusal rests on three unrelated
+    rules (a non-.md first field, the '-' row id, apply_known skipping '-')
+  c doc_files= counts .kt files when the flag is on, so the label says "document" for a corpus
+    that is mostly comments (guard 0 pins that literal)
+  d when a corpus member is missing the tool returns 1 before printing the other complaints
+    (the stale-waiver report and the missing-promise-document report never appear)
+
+NOT DONE IN THIS DELIVERY: no document, no source file, no adjudication key was repaired; the
+113 comment findings are the work of part 3, after (a) and (b) are closed.
