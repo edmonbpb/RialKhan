@@ -35,8 +35,8 @@ import org.junit.runner.RunWith
 /**
  * B-9 / PRD.md §4.5 — the lock and the two doors, witnessed on a device instead of by hand over adb.
  *
- * Every label below is copied verbatim from the production source; the `file:line` sits on each
- * constant so the next reader fixes one place when a string moves.
+ * Every label below is copied verbatim from the production source, and each constant carries
+ * either its `file:line` or the symbol it came from, so one place fixes a moved string.
  *
  * Why the state is cleared *before* the launch: the gate lives in `SharedPreferences`, and
  * `ContextImpl` caches one `SharedPreferencesImpl` per file for the life of the process. Instrumented
@@ -54,46 +54,46 @@ class AccessGateTest {
 
     // ---- selectors, copied from the app -----------------------------------------------------
     private companion object {
-        /** LoginScreen.kt:203 — the Google door. */
+        /** LoginScreen.kt's requestIdentity branch — the Google door. */
         const val GOOGLE_DOOR = "ورود با حساب گوگل"
 
-        /** LoginScreen.kt:247 — the guest door. */
+        /** LoginScreen.kt's onGuestContinued card — the guest door. */
         const val GUEST_DOOR = "ورود به عنوان مهمان"
 
-        /** LoginScreen.kt:253 — the one-tap promise printed on the guest door itself. */
+        /** LoginScreen.kt's guest-door Text — the one-tap promise printed on the guest door itself. */
         const val GUEST_PROMISE = "یک لمس کافی است: اسکن، تبدیل، تاریخچه و دستیار باز می‌شوند."
 
-        /** LoginScreen.kt:151 — the header that says there are exactly two doors. */
+        /** LoginScreen.kt's SectionCard title — the header that says there are exactly two doors. */
         const val GATE_HEADER = "برای ادامه یکی از دو در را انتخاب کنید"
 
-        /** AppScreen.kt:23 — bottom-bar tab, only reachable once the gate is open. */
+        /** AppScreen.kt:23 — the SCAN bottom-bar tab, only reachable once the gate is open. */
         const val TAB_SCAN = "اسکن فیش"
 
-        /** AppScreen.kt:24 */
+        /** AppScreen.kt:24 (the MANUAL tab) */
         const val TAB_MANUAL = "تبدیل دستی"
 
-        /** AppScreen.kt:25 */
+        /** AppScreen.kt:25 (the ASSISTANT tab) */
         const val TAB_ASSISTANT = "دستیار هوشمند"
 
-        /** AppScreen.kt:26 */
+        /** AppScreen.kt:26 (the HISTORY tab) */
         const val TAB_HISTORY = "تاریخچه"
 
-        /** AppScreen.kt:28 */
+        /** AppScreen.kt:28 (the SETTINGS tab) */
         const val TAB_SETTINGS = "تنظیمات"
 
-        /** MainActivity.kt:283 — the top bar only exists in the unlocked Scaffold. */
+        /** MainActivity.kt:132 — the top bar only exists in the unlocked Scaffold. */
         const val LOGOUT_ACTION = "خروج از حساب"
 
         /** AccessStateManager.kt:160 — the prefs file the gate owns. */
         const val AUTH_PREFS = "rialkhan_auth_prefs"
 
-        /** AccessStateManager.kt:46 */
+        /** AccessStateManager.kt:46 (the KEY_IS_LOGGED_IN flag) */
         const val KEY_IS_LOGGED_IN = "is_logged_in"
 
-        /** AccessStateManager.kt:47 */
+        /** AccessStateManager.kt:47 (the KEY_IS_GUEST_MODE flag) */
         const val KEY_IS_GUEST_MODE = "is_guest_mode"
 
-        /** AccessStateManager.kt:48 — display data, but it must stay blank for a guest. */
+        /** AccessStateManager.kt:48 — the KEY_ACCOUNT_EMAIL key: display data, but it must stay blank for a guest. */
         const val KEY_ACCOUNT_EMAIL = "account_email"
 
         /** Bounded, because a gate that never settles must fail the test rather than hang the suite. */
@@ -149,7 +149,7 @@ class AccessGateTest {
         // semantics node, so "the card is on screen" is the same fact as "the promise is on screen".
         rule.onNodeWithText(GUEST_PROMISE).assertIsDisplayed()
 
-        // MainActivity.kt:104 renders LoginScreen and returns: no Scaffold, no bars, so there is no
+        // MainActivity.kt:120 renders LoginScreen and returns: no Scaffold, no bars, so there is no
         // destination to route around the gate. While locked, no tab label may exist at all.
         rule.onNodeWithText(TAB_SCAN).assertDoesNotExist()
         rule.onNodeWithText(TAB_MANUAL).assertDoesNotExist()
@@ -173,7 +173,7 @@ class AccessGateTest {
         rule.onNodeWithText(GUEST_DOOR).performClick()
 
         // `hasClickAction()` is not decoration here: the manual screen prints its own «تبدیل دستی»
-        // header (ManualInputScreen.kt:224) and the history screen its own «تاریخچه», so without it a
+        // header (ManualInputScreen's own Text) and the history screen its own «تاریخچه», so without it a
         // tab label matches two nodes and the finder refuses to pick one.
         rule.waitUntilExactlyOneExists(tab(TAB_ASSISTANT), TIMEOUT_MS)
         listOf(TAB_SCAN, TAB_MANUAL, TAB_HISTORY, TAB_SETTINGS).forEach { label ->

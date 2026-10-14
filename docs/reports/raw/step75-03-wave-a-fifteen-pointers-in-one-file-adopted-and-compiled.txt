@@ -1,0 +1,36 @@
+STEP 75 PART 3, WAVE A -- AccessGateTest.kt's fifteen comment pointers, adopted and compiled
+Date 2026-10-14. Base commit 691ec5c. One agent, one file, no Gradle in its hands.
+
+MEASURED BEFORE THE AGENT STARTED
+  the sweep judged 155 comment citations and reported 113 findings; 15 of them sat in
+  app/src/androidTest/java/com/rialkhan/app/AccessGateTest.kt.
+
+WHAT THE AGENT DID (verified on disk, not from its report)
+  15 comment lines in, 15 out; 0 code lines touched; the file stays 261 lines; the non-ASCII
+  byte count is unchanged at 435, so no Persian was added or lost.
+  Four door/header labels were symbol-ised (requestIdentity, onGuestContinued, the guest-door
+  Text, the SectionCard title), eight kept their numbers and gained the symbol word beside
+  them, and the two wrong ones moved onto the line that really holds the claim (the Scaffold
+  of the logout case, the LoginScreen( call of the render case). No NEEDS-A-DECISION items.
+
+MEASURED AFTER
+  python tools/doc_citation_audit.py --comments --known tools/doc_citation_known.txt --quiet
+    comments: 135 source file(s), 150 citation(s) judged ... 26 ... not judged
+    FAIL 98 unadjudicated citation(s)      (was 113; the file's own count is now 0)
+  python tools/rtl_integrity.py            --- 0 finding(s)
+  ./gradlew :app:compileDebugAndroidTestKotlin --offline            BUILD SUCCESSFUL in 4m 2s
+        31 actionable tasks: 31 executed  (the long way, on the agent's state)
+  ./gradlew :app:compileDebugAndroidTestKotlin --offline            BUILD SUCCESSFUL in 42s
+        31 actionable tasks: 2 executed, 29 up-to-date  (after the controller's own edit)
+
+THE COST OF A LINE COUNT, LEARNED THE HARD WAY AGAIN
+  While softening one class comment in this file -- it claimed every constant carries a
+  `file:line`, which stopped being true once four were symbol-ised -- the controller's first
+  attempt wrote four lines where two had been. The sweep then reported TWO more findings, not
+  fewer: a pin in LocalOcrAgainstTheOwnerReceipts.kt points at line 111 of this very file,
+  and shifting the file by two lines rotted that incoming pointer. The edit was redone inside
+  the same two lines; the file is back to 261 lines and the count returned to 98. This is
+  the repository's own oldest rule, caught by the tool rather than by memory.
+
+STILL OPEN IN PART 3: 98 findings in the other fourteen files; six agents are on them now,
+each inside its own file. The sweep flag stays off by default until that work is done.
