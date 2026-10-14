@@ -1,0 +1,53 @@
+STEP 76 (register row B-90 part 2) -- the sign-in sentences rewritten to what the code does
+Date 2026-10-14. Base commit a7dfc8c. Four lines changed, no line inserted or deleted.
+
+WHY: the reviewer of step 74 found that the same class of defect row B-88 closed -- a
+document naming a symbol the code does not have -- survived one door away, in the sign-in
+paragraphs. Measured before writing: `googleSignInIntent`, `finishGoogleSignIn`,
+`GoogleIdTokenVerifier`, `BeginSignInRequest` -- zero occurrences anywhere under app/src.
+`googleSignInIntent` appears nowhere at all; the only trace is a rotted comment inside
+AccessGateTest.kt that refers to `MainViewModel.googleSignInIntent()`.
+
+WHAT THE CODE ACTUALLY DOES (read from disk, line by line)
+  MainViewModel.kt:112   val googleIdentityLauncher: GoogleSignInLauncher = GoogleSignInLauncher(application)
+  LoginScreen.kt:155     val settled = viewModel.googleIdentityLauncher.requestIdentity(host)
+  LoginScreen.kt:158     if (settled is GoogleIdentityOutcome.SignedIn) onSignedIn(settled.email)
+  GoogleSignInLauncher.kt:115-120  requestIdentity -> CredentialManager.create(activity).getCredential(activity, pickerRequest(clientId))
+  GoogleSignInLauncher.kt:150-153  pickerRequest -> GetCredentialRequest with ONE GetSignInWithGoogleOption
+  GoogleSignInLauncher.kt:161-163  idTokenOf -> GoogleIdTokenCredential.createFrom(...).idToken
+  GoogleSignInLauncher.kt:136-139  CredentialPayload.Exchangeable -> withFirebaseSession(...)
+  => no local token verification exists. That is the open half row B-33 still owes.
+
+THE FOUR REWRITES
+  SPEC.md:119  the two-step clause now names googleIdentityLauncher + requestIdentity and
+               says the two names it used to print are in no file.
+  SPEC.md:122  the chain now reads CredentialManager -> GetCredentialRequest(only
+               GetSignInWithGoogleOption) -> GoogleIdTokenCredential.createFrom -> Firebase,
+               and states in bold that nothing verifies the token locally.
+  TASKS.md:56  the same two dead names replaced by what the screen calls.
+  TEST_PLAN.md:66  THIS ONE WAS MY OWN ERROR, WRITTEN YESTERDAY: the sentence denied that
+               the five out-of-code jobs are listed in any of SPEC / TASKS / PRD, and
+               justified itself by grepping the word "five", which finds "five destinations",
+               "five palettes" and "five rials". They ARE listed: SPEC.md numbers all five
+               just under the same section and TASKS.md numbers two of them under open work.
+               The sentence also claimed "بند ۶.۱" does not exist in TASKS.md -- the work is
+               there under the label "وظیفه ۶.۱". And the pin it kept pointing at
+               GoogleIdentityLauncher.kt:72-76 is not the interface body at all, it is the
+               NOT_CONFIGURED_FA string -- the message the user reads. All three corrected in
+               the line itself, so the false claim is visible as a corrected claim, not deleted.
+
+VERIFICATION
+  python tools/doc_citation_audit.py --root-docs --known tools/doc_citation_known.txt --quiet
+      PASS 837 citations, 103 adjudicated as KNOWN  (was 836: the NOT_CONFIGURED_FA pin stays,
+      one new pin added; the citation the sentence used to fake is gone)
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --quiet
+      PASS 496 citations, 103 adjudicated as KNOWN
+  python tools/rtl_integrity.py                      --- 0 finding(s) in 708 file(s)
+  every changed line re-read from disk after writing (the checker cannot see a wrong word
+  from the same family, and one construct was fixed only after reading it back)
+
+STILL OPEN IN ROW B-90 (two items, not four)
+  7 root-document pins sit on a span that is entirely blank, brace or comment.
+  No commit-time check exists at all: .git/hooks holds only .sample files, so --root-docs
+  and --comments run only when a session remembers to run them. Adding a hook changes what
+  every other session's commit does -- the owner's call, not mine.
