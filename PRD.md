@@ -88,10 +88,10 @@
 
 ## ۵. الزامات غیرکارکردی (Non-Functional Requirements)
 - **پاسخ‌دهی و انطباق نمایش (Responsive):** بدنهٔ محتوا با `widthIn(max = ContentMaxWidth)` که `760.dp` است و تراز `TopCenter` محدود و وسط‌چین می‌شود؛ نوار ناوبری پایین سقف مستقل `640.dp` دارد و در جعبهٔ تمام‌عرض وسط می‌نشیند (`MainActivity.kt:155-163, 199-202, 367-368`). گوشی ۴۱۲dp زیر هر دو سقف است، پس چیدمان گوشی عوض نمی‌شود.
-- **دسترس‌پذیری (Accessibility):** توکن `MinTouchTarget = 48.dp` در `Dimens.kt:25` تعریف شده و در ۶۳ نقطه به کار رفته است؛ از جمله دکمهٔ خروج با `sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)` و دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`MainActivity.kt:285-288, 338, 351`).
+- **دسترس‌پذیری (Accessibility):** توکن `MinTouchTarget = 48.dp` در `Dimens.kt:25` تعریف شده و در ۶۴ نقطه به کار رفته است؛ از جمله دکمهٔ خروج با `sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)` و دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`MainActivity.kt:285-288, 338, 351`).
 - **حفظ حریم خصوصی:** هیچ داده مالی یا تصویری به سرور **شخص ثالث** ارسال نمی‌شود. تصویر رسید تنها آنگاه که کاربر خودش مسیر هوش مصنوعی/بینایی ماشین را صدا می‌زند، به نشانی گوگل می‌رود: `https://generativelanguage.googleapis.com/v1beta/models` برای پروب و `…:generateContent` برای خوانش (`AppNetworkManager.kt:18`؛ `GeminiClient.kt:275`). کلید API در سرآمد `x-goog-api-key` می‌رود نه در آدرس، تا در لاگ پروکسی کپی نشود (`AppNetworkManager.kt:20-24`). حالت مهمان هیچ درخواستی به گوگل نمی‌فرستد (`MainViewModel.kt:407-414` `continueAsGuest`).
 - **پایداری تسک:** `launchMode="singleTask"` و `taskAffinity=""` و دوربین به‌عنوان سخت‌افزار غیرضروری اعلان شده‌اند (`AndroidManifest.xml:44-45, 5-7`).
-- **ذخیره‌سازی محلی:** Room نسخهٔ ۱ با `fallbackToDestructiveMigration()`؛ یعنی تغییر اسکیمای آینده دادهٔ موجود را **پاک می‌کند** و این ریسک ثبت‌شده است (`AppDatabase.kt:20, 44`).
+- **ذخیره‌سازی محلی:** Room با `version = 2` و مهاجرتِ دست‌نویسِ `MIGRATION_1_2`؛ `fallbackToDestructiveMigration()` عمداً فراخوانی نشده، پس تغییر اسکیمایِ آینده دادهٔ موجود را پاک نمی‌کند (`AppDatabase.kt:25, 49, 85`). این جای یک ادعایِ کهنه نوشته شد: تا امروز همین سند نسخهٔ ۱ و پاک‌شدنِ داده را وعده می‌داد و سطرهایِ B-88ِ دفترِ نقص دلیلش را با دیسک ثبت کرده‌اند.
 
 ---
 

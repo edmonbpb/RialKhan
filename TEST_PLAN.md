@@ -93,7 +93,7 @@
 - داشبورد مقادیر سریع با `BoxWithConstraints` بازپخش می‌شود: دو ستون، سه ستون از `480.dp`، چهار ستون از `720.dp` (`BentoGridDashboard.kt:60-61, 97-102`, `BentoMediumWidth`, `BentoExpandedWidth`).
 
 ### سناریو ۴.۲: استاندارد ابعاد لمسی (Touch Target 48dp)
-- توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و **۶۳ بار** به کار رفته؛ از نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)` (`MainActivity.kt:285-288`)، دو دکمهٔ دیالوگ خروج (`:338, 351`)، دو درِ صفحهٔ ورود (`LoginScreen.kt:162-164, 212-214`)، چیپ‌های کاندیدا (`ScanScreen.kt:968-970`, `CandidateChips`)، چیپ انتخاب (`UiKit.kt:144-152`, `SelectChip`) و ردیف مبالغ میانبر (`FloatingFinancialIsland.kt:318-327`, `QuickAmountRow`).
+- توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و **۶۴ بار** به کار رفته؛ از نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)` (`MainActivity.kt:285-288`)، دو دکمهٔ دیالوگ خروج (`:338, 351`)، دو درِ صفحهٔ ورود (`LoginScreen.kt:162-164, 212-214`)، چیپ‌های کاندیدا (`ScanScreen.kt:968-970`, `CandidateChips`)، چیپ انتخاب (`UiKit.kt:144-152`, `SelectChip`) و ردیف مبالغ میانبر (`FloatingFinancialIsland.kt:318-327`, `QuickAmountRow`).
 - ارتفاع‌ها `min`‌اند نه ثابت، و `lineHeight` هم‌راه متن تنظیم شده تا در ۱۳۰٪ قلم هیچ متنی بریده نشود (`ScanScreen.kt:484-491`; `AppTypographyConfig.kt:168-174`).
 
 ---

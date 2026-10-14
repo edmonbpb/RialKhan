@@ -1,0 +1,72 @@
+# step 74 part 2, tranche 3 -- the last 13 findings, the six promises the code does not keep, and a green root corpus
+
+Date: 2026-10-14. Row: B-88. After this the widened walk is green, so the flag joined the
+register's pre-commit set (step 74's last row).
+
+## The 13
+
+Nine were moved pointers (verified by reading the line each one now names), four were sentences
+that are not true of the code and were therefore rewritten as sentences, not as pointers. The
+engineer's own report was the source of neither decision: each of the six claims below was
+re-measured here before it was written into a document.
+
+## Six document claims, each with the measurement that replaced it
+
+1. **Database version and destructive wiping** (PRD line 94, TASKS line 14). Both said
+   `version = 1` with `fallbackToDestructiveMigration()` active, so a future schema change wipes
+   the user's history. `AppDatabase.kt` holds `version = 2` at :25, `MIGRATION_1_2` at :49 wired
+   with `addMigrations(...)` at :89 and :105, and a comment at :85-88 saying the destructive
+   fallback is absent **on purpose**.
+2. **Firebase absent, the sign-in libraries undeclared** (SPEC line 68). The build applies the
+   `google-services` plugin (:9), declares `implementation(platform(libs.firebase.bom))` at :205
+   with `firebase-auth` at :206, and declares `libs.androidx.credentials` (:220),
+   `...credentials.play.services` (:221) and `libs.googleid` (:222). Every half of that sentence
+   was false. This one is the reason the tranche had to be measured by the controller: the
+   engineer had already made the pointer on that line correct, so the gate went quiet about a
+   sentence that was still lying.
+3. **`requestIdentity` deleted** (SPEC line 117). It is the interface method
+   (`GoogleIdentityLauncher.kt:69`), implemented with `override` at `GoogleSignInLauncher.kt:115`,
+   and `LoginScreen.kt:155` still calls it with the hosting activity and waits for the answer.
+4. **The amount card on two screens** (DESIGN_SYSTEM line 141). `PersianAmountCard` is declared at
+   `GlassComponents.kt:241` and used in exactly one place, `ScanScreen.kt:667`; it left
+   `ManualInputScreen` with the pre-fact card when the owner chose deletion in row B-50. The old
+   pointer landed on gallery-picker button text.
+5. **Three test-corpus counts** (TEST_PLAN lines 110, 112 and 96). Measured: 66 classes / 821
+   tests from the Gradle XMLs on disk, 9 instrumented files with 16 `@Test` annotations outside
+   comments, 29 files naming Robolectric with none of them using it outside a comment. Corrected
+   with the instrument named in the sentence, and the instrumented row says it is a source count,
+   because no device is available to run it.
+6. **The touch-target count** (`۶۳`) in five documents. No counting rule was written anywhere, and
+   three different rules produced three numbers (the documents: 63, the engineer: 59, this
+   measurement: 64). The rule is now stated in row B-88 -- every non-comment line in
+   `app/src/main/**/*.kt` naming `MinTouchTarget`, the declaration itself excluded -- and all five
+   documents carry 64.
+
+## Two agent numbers refused, and the one my own splice broke
+
+The engineer reported 17 instrumented test methods; the 17th is the phrase "`@Test`" inside a KDoc
+sentence in the offline probe, and excluding comment lines gives 16 -- per file and in total. It
+reported 26 files naming Robolectric; reading every `.kt` under `app/src` gives 29.
+
+And one of my own: my first splice for these sentences carried a wrong dictionary key, so it
+stopped before writing anything (the asserts ran first, which is the only reason the documents were
+not left half-edited). A second attempt died the same way on an anchor I invented instead of
+reading -- `isTransportPageAnswer` sits inside backticks, so searching for it without them matches
+nothing. Both are the same lesson the register already carries: assert against bytes on disk, not
+against what you believe the line says.
+
+## Where the walk stands
+
+```
+python tools/doc_citation_audit.py --root-docs --known tools/doc_citation_known.txt --quiet
+  PASS 834 citations, 103 adjudicated as KNOWN
+python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --quiet
+  PASS 496 citations, 103 adjudicated as KNOWN
+python tools/rtl_integrity.py
+  --- 0 finding(s) in 705 file(s)
+```
+
+834 - 496 = 338 occurrences come from the promise documents; 331 were counted at the first
+measurement this morning, and the difference is the pointers this tranche split, moved or rewrote.
+Two of the eight documents still hold no code pointer at all (`PROJECT.md`, `TEST_INFRA.md`), so
+their share of the green proves nothing about them and says so in the gate bullet.
