@@ -1,0 +1,74 @@
+# B-86 -- the flag's own guards were grading their own homework
+
+Date: 2026-10-14. Tool: `tools/doc_citation_audit.py`. Register row: B-86.
+Source: the read-only reviewer dispatched against commit `11ac3f0`, which had already
+shipped. Two of its findings were majors and both attacked the evidence I was about to
+build a six-engineer tranche on, so the tranche's first commit went in and this fix went
+in after it -- in that order, because the documents did not depend on the guards, but the
+claim "the flag is proven" did.
+
+## The two holes, as the reviewer measured them
+
+1. **A guard that could not see the report.** `root-docs: a promise document missing from
+   disk is named, not skipped` asserted on the return value of `find_root_doc_files()`. The
+   reviewer deleted only the *printing* of the missing names and every check stayed green --
+   so the guard was measuring the internal list, while the commit's claim was about what a
+   caller is told.
+2. **A list auditing itself.** `the flag judges every promise document exactly once` built
+   its expectation with `set(ROOT_DOCS)`. Delete one name from `ROOT_DOCS` and the walk
+   opens seven documents while the guard expects seven and passes. My own break B (skip one
+   document inside the *walker*, keep the list) reddened three guards, which is why I did not
+   see this: the hole was in the list, and the list was the yardstick.
+
+Both were real. Neither was reachable by the breaks I had taken, which is the point the
+reviewer was making about a green suite.
+
+## What changed (one file)
+
+1. Two new guards read the **printed report**, under `--quiet` on purpose: one asserts that
+   the six absent documents are named in the output, the other that their absence costs the
+   run its green (`exit 1`, no `PASS` line).
+2. One new guard pins `ROOT_DOCS` to a **literal list of the eight names**, written out in
+   the guard rather than derived from the constant -- the only way a list can be audited by
+   something other than itself.
+3. A promised document that is gone now **fails the verdict** instead of printing a note,
+   and the count line prints even when `--quiet` was asked for. A corpus narrower than its
+   own promise list is not decoration.
+4. `--selftest --root-docs` is **refused with exit 2**. The selftest's guards build their
+   own corpus, so accepting the combination would let a caller believe the probe had been
+   widened when nothing changed. Measured: `real exit=2` with the message naming the reason,
+   run without a pipe so the exit code is the tool's and not `head`'s.
+5. With the flag on, the promise documents are appended **before** the "no docs/*.md under
+   root" bail-out, so a tree without a `docs/` directory is still judged over the corpus the
+   flag asked for. Previously that combination exited 2 before reaching the flag at all.
+
+`SELFTEST 0 failed / 113 passed` (110 before, 107 before that, 104 at gate-15's second half).
+
+## Breaks, one per guard, each reverted byte-exactly (sha `153288a34b1784b8`)
+
+| break | what it fakes | red guards | result |
+|---|---|---|---|
+| G remove the printed `missing:` complaint, keep the rule | the complaint exists but nobody can see it | printed-report guard ONLY | 1 failed / 112 passed |
+| H `if absent_docs:` -> `if False:` | a document can vanish without cost | verdict guard ONLY -- and the tool then printed `PASS 0 citations, 0 adjudicated as KNOWN` with exit 0 on a root holding two of eight documents | 1 failed / 112 passed |
+| I drop `"SPEC.md"` from `ROOT_DOCS` | the promise list shrinks | literal-list guard ONLY | 1 failed / 112 passed |
+
+I is the one that answers the reviewer's second major: before this change, dropping a name
+reddened nothing except by luck of the counts; now exactly one guard reddens, and it
+reddens because it holds the eight names written out as text instead of asking the constant
+what it contains.
+
+## What is still not covered, said plainly
+
+* The `--selftest --root-docs` refusal and the reordering of the empty-corpus bail-out are
+  measured by hand (exit 2 and the widened run above) but have no selftest guard of their
+  own -- a future edit can silently restore the old behaviour, and only a human running the
+  combination would notice. Left as a known gap rather than padded into a green count.
+* `--root-docs` is still not in the register's pre-commit recipe, because the promise
+  documents still fail it (41 findings at the time of writing, all `NO_COMMON_IDENTIFIER`).
+* The reviewer's minor about a ninth top-level markdown file (`PROJECT_PROMPT.md`) is
+  deliberately not folded into the promise list: it is the instruction that generated the
+  app, not a promise about it, and it holds no `File.kt:NNN` pointer today. It is excluded
+  by decision, not by oversight -- which is why `ROOT_DOCS` is now pinned to a literal list
+  a reader can compare against the directory.
+* The reviewer also noted that the loose-pointer sweep's ten findings sit on lines no commit
+  of mine touched. Unchanged here, and still listed in that sweep's own output.

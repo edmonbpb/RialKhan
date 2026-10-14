@@ -2521,6 +2521,9 @@ def run_selftest(root):
         "root-docs: off by default and on with the flag, both states printed",
         "root-docs: the flag judges every promise document exactly once",
         "root-docs: a promise document missing from disk is named, not skipped",
+        "root-docs: a missing promise document is named in the printed report",
+        "root-docs: a missing promise document costs the verdict its green",
+        "root-docs: the promise list itself is pinned to a literal, not to itself",
     )
     rd_reached = set()
 
@@ -2585,6 +2588,49 @@ def run_selftest(root):
                   "found=%s absent=%s full-corpus-absent=%s"
                   % (",".join(os.path.basename(p) for p in found) or "-",
                      ",".join(absent) or "-", ",".join(full_absent) or "-"))
+        # Reviewer of part 1, finding 1 (major): this guard used to read the return
+        # value of find_root_doc_files, so deleting only the PRINTED complaint left all
+        # 107 checks green. These two run the printed report instead, under --quiet on
+        # purpose, because a complaint the caller cannot see is not a complaint.
+        bare = os.path.join(rd_dir, "bare")
+        os.mkdir(bare)
+        for _name in ROOT_DOCS[:2]:
+            with open(os.path.join(bare, _name), "w", encoding="ascii") as out:
+                out.write("A document with no pointer at all.\n")
+
+        def rd_run_root(which, extra):
+            buf = _io.StringIO()
+            old = sys.stdout
+            try:
+                sys.stdout = buf
+                rc = main(["--root", which] + extra)
+            finally:
+                sys.stdout = old
+            return rc, buf.getvalue()
+
+        rc_bare, text_bare = rd_run_root(bare, ["--root-docs", "--quiet"])
+        named = [nm for nm in list(ROOT_DOCS)[2:] if nm in text_bare]
+        rd_append(RD_GUARDS[3],
+                  named == list(ROOT_DOCS)[2:] and "missing:" in text_bare,
+                  "named %d of %d missing in the printed report; line='%s'"
+                  % (len(named), len(ROOT_DOCS) - 2,
+                     (text_bare.split("\n")[0] if text_bare.strip() else "-")[:70]))
+        rd_append(RD_GUARDS[4],
+                  rc_bare == 1 and "promised document" in text_bare
+                  and not any(l.startswith("PASS ") for l in text_bare.split("\n")),
+                  "exit=%d refuses=%s last='%s'"
+                  % (rc_bare, "promised document" in text_bare,
+                     text_bare.strip().split("\n")[-1][:70]))
+        # Reviewer of part 1, finding 2 (major): the corpus guard built its expectation
+        # from ROOT_DOCS itself, so removing a name from the list graded its own
+        # homework -- seven documents opened and everything stayed green. Pinned to a
+        # literal list, which is the only way a list can be audited by anything else.
+        rd_append(RD_GUARDS[5],
+                  list(ROOT_DOCS) == ["PRD.md", "SPEC.md", "TASKS.md", "TEST_PLAN.md",
+                                      "README.md", "PROJECT.md", "DESIGN_SYSTEM.md",
+                                      "TEST_INFRA.md"],
+                  "ROOT_DOCS=%s" % ",".join(ROOT_DOCS))
+
     except (IOError, OSError) as exc:
         rd_append("root-docs harness", False, "error: %s" % exc)
     finally:
@@ -2747,6 +2793,13 @@ def main(argv=None):
     args = parser.parse_args(argv)      # argparse exits 2 on bad arguments
 
     root = os.path.abspath(args.root)
+    if args.selftest and args.root_docs:
+        # The selftest's root-docs guards build a corpus of their own, so the flag
+        # would change nothing here -- and a caller who passed both would believe the
+        # probe had been widened. Refused loudly instead of honoured silently.
+        emit(sys.stderr, "error: --root-docs has no effect with --selftest; the guards "
+                         "already judge the flag against a corpus they build themselves")
+        return 2
     if args.selftest:
         return run_selftest(root)
 
@@ -2759,15 +2812,18 @@ def main(argv=None):
     except OSError as exc:
         emit(sys.stderr, "error: cannot list docs/: %s" % exc)
         return 2
+    absent_docs = []
+    if args.root_docs:
+        extra, absent_docs = find_root_doc_files(root)
+        doc_files = doc_files + extra
+        # Printed under --quiet too: a corpus narrower than its own promise list is not
+        # decoration to be silenced, it is the reason the count is lower.
+        emit(sys.stdout, "root-docs: %d promise document(s) added%s" % (
+            len(extra), (", missing: " + ", ".join(absent_docs)) if absent_docs else ""))
     if not doc_files:
         emit(sys.stderr, "error: no docs/*.md under %s" % root)
         return 2
-    if args.root_docs:
-        extra, absent = find_root_doc_files(root)
-        doc_files = doc_files + extra
-        if not args.quiet:
-            emit(sys.stdout, "root-docs: %d promise document(s) added%s" % (
-                len(extra), (", missing: " + ", ".join(absent)) if absent else ""))
+
 
     known_entries, unusable_known, known_err = load_known(args.known)
     if known_err:
@@ -2852,6 +2908,17 @@ def main(argv=None):
     # PASS 491, and the entry had gone inert because the citation it waived started
     # passing on its own. A green gate cannot carry a note that means "this line does
     # not do what it looks like it does".
+    # Step 74, part 2: with the flag on, a promise document that is simply gone has to
+    # cost the run its green. Measured by the reviewer of part 1: deleting a name from
+    # ROOT_DOCS, or a document from disk, left every guard green and the walk opened
+    # fewer documents than the tool claims to judge.
+    if absent_docs:
+        emit(sys.stdout, "FAIL %d promised document(s) named by ROOT_DOCS are not on "
+                         "disk: %s -- the walk judged %d document(s) while calling itself "
+                         "a judge over %d"
+             % (len(absent_docs), ", ".join(absent_docs), len(doc_files),
+                len(doc_files) + len(absent_docs)))
+        return 1
     stale = ["%s %s %s" % k for k in unused_known]
     stale += ["%s (%s)" % (row[:70], why) for row, why in unusable_known]
     if stale:
