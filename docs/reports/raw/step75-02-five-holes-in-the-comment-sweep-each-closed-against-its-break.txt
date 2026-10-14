@@ -1,0 +1,67 @@
+STEP 75 PART 2 -- the five holes in the comment sweep, each closed against its own break
+Date 2026-10-14. Base commit dd8b70d (the sweep itself, part 1). Final tool sha e7e39c947eefda48,
+pure ASCII, 3436 lines. No app/, docs/ or known-file change is part of this delivery except the
+register row B-89.
+
+WHY THIS WAS NOT AGENT WORK: two dispatches for this file died -- one at a daily usage cap after
+2 tool calls, one earlier with a model-service refusal. Both left zero files. The five items are
+in one file, so they were finished in the controller's lane and each was measured here, not
+accepted from a report.
+
+ITEM 1  two of the three comment shapes had no guard
+  before: COMMENT_PREFIXES = ("//",) kept SELFTEST green at 119 while the real corpus fell
+          from 155 citations to 49 (the KDoc ` * ` lines carry 68 and the `/*` blocks 38).
+  fix:    two fixture members added to the harness corpus, one per shape, each with a bad pin:
+          Zeta.kt ` * ` line -> NowhereAtAll.kt:5 (MISSING_FILE), Eta.kt /* line -> Gamma.kt:3
+          (EMPTY_LINE). Literals lifted: 6 files, 7 citations, FAIL 5 unadjudicated.
+  breaks: ("//",)      -> SELFTEST 2 failed, names the missing MISSING_FILE row
+          ("//","*")   -> SELFTEST 2 failed, names the missing EMPTY_LINE row
+          CM_CLEAN_SKIP extended so that run's only red cause stays the missing member.
+
+ITEM 2  the printed corpus line had no denominator
+  measured: 181 citations exist over the walked .kt files; 155 are on comment lines, 26 are
+            inside string literals in code (e.g. "SettingsScreen.kt:891.CloudPushed").
+  fix:      audit_comments returns (findings, opened, not_judged) and the line prints
+            "26 citation(s) on a non-comment line of these files are counted but NOT judged".
+  break:    is_comment_line always true -> judged 181, not-judged 0, SELFTEST 4 failed and the
+            new guard says "not-judged=0 wanted=1".
+
+ITEM 3  nothing proved a waiver cannot reach a comment
+  fix:      a harness run with three probe keys: a .kt first field, a document key aimed at a
+            comment pin, and a key whose row id is '-'; asserts all three refusals are printed,
+            the finding survives, exit 1, no PASS line.
+  breaks:   removing the .md first-field refusal  -> this guard red (kt_field_refused=False)
+            removing the '-' row-id refusal       -> this guard red (dash_refused=False)
+            removing apply_known's '-' skip       -> stays green: the loader refuses such keys
+              first, so that layer is redundant defence and no longer reachable. Said out loud
+              in row B-89 instead of pretending the guard covers it.
+
+ITEM 4  doc_files= counted the comment corpus
+  before:   with the flag on the header read doc_files=142 for 7 documents + 135 sources.
+  fix:      print_console takes comment_files as its own argument; header now
+            "doc_files=7  comment_files=135  citations=651"; guard 0 pins doc_files=1 in both
+            flag states and comment_files=6 with the flag on; the merged local is deleted.
+  break:    re-merging the label inside print_console -> guard 0 red, 1 failed / 120 passed.
+
+ITEM 5  the first blocking complaint hid the others
+  before:   with --comments and a missing corpus member main returned 1 there, so the
+            missing-promise-document FAIL and the stale-waiver report never printed.
+  fix:      each branch adds to a counter, every complaint prints, then one verdict line says
+            "N blocking complaint(s) above, and this run found every one of them in the same
+            pass", then a single return. New guard builds a tree missing BOTH a promise document
+            and app/build.gradle.kts and requires all three FAIL lines.
+  breaks:   restoring the early return at fold points 1, 2 and 3 each reddens that guard; the
+            fourth (the stale-waiver branch) is the last complaint in the list, so returning
+            there hides nothing -- its break stays green and that is recorded, not smoothed over.
+
+GATES AFTER ALL FIVE
+  python tools/doc_citation_audit.py --selftest                      SELFTEST 0 failed / 122 passed
+  python tools/doc_citation_audit.py --known ... --quiet              PASS 496 citations, 103 KNOWN
+  python tools/doc_citation_audit.py --root-docs --known ... --quiet  PASS 837 citations, 103 KNOWN
+  python tools/doc_citation_audit.py --comments --known ... --quiet   135 files / 155 citations /
+                                                                      113 findings / 26 not judged, exit 1
+  python tools/rtl_integrity.py                                       --- 0 finding(s) in 709 file(s)
+
+WHAT PART 2 DOES NOT DO: it repairs nothing in app/src. The 113 comment citations are step 75
+part 3, and the flag stays off by default until that sweep is done, so today's green claim is
+still a claim about documents only.

@@ -2966,6 +2966,7 @@ def run_selftest(root):
         "comments: the verdict says a comment finding cannot be waived",
         "comments: the skipped-citation count comes from the corpus it walked",
         "comments: no --known key can reach a comment citation, in three ways",
+        "comments: one run prints every blocking complaint instead of the first one",
     )
     cm_reached = set()
 
@@ -3083,6 +3084,24 @@ def run_selftest(root):
                   % (rc_kw, "must be the doc path" in kw_text,
                      "excuses nothing" in kw_text, "matched nothing" in kw_text,
                      "app/src/main/Beta.kt:4" in kw_text, kw_pass))
+        both_dir = tempfile.mkdtemp(prefix="dca-commentsboth-")
+        cm_dirs.append(both_dir)
+        cm_write_tree(both_dir, ("app/build.gradle.kts",))
+        rc_both, both_text = cm_run(both_dir, ["--comments", "--root-docs"])
+        both_fails = [row for row in both_text.split("\n") if row.startswith("FAIL ")]
+        cm_append(CM_GUARDS[8],
+                  rc_both == 1 and len(both_fails) >= 3
+                  and any("promised --comments corpus member" in row for row in both_fails)
+                  and any("named by ROOT_DOCS are not on disk" in row
+                          for row in both_fails)
+                  and "list is complete" in both_text,
+                  "exit=%d fails=%d comment_named=%s docs_named=%s completeness=%s"
+                  % (rc_both, len(both_fails),
+                     any("promised --comments corpus member" in row
+                         for row in both_fails),
+                     any("named by ROOT_DOCS are not on disk" in row
+                         for row in both_fails),
+                     "list is complete" in both_text))
         want_bad = [("app/src/main/Beta.kt:2", "EMPTY_LINE"),
                     ("app/src/main/Beta.kt:3", "MISSING_FILE"),
                     ("app/src/main/Beta.kt:4", "NO_COMMON_IDENTIFIER"),
@@ -3337,6 +3356,10 @@ def main(argv=None):
     # Step 75: a --comments corpus that lost a member is a NARROWER scan, not a clean
     # one, and it costs the run its green even when every citation the walk did open
     # reads OK -- the same rule step 74's reviewer enforced for the promise documents.
+    # Every complaint below blocks the run, but none of them may hide the others:
+    # a caller who fixes the first thing printed would still be standing on a stale
+    # waiver or a promise document that left disk. Collect, print all, then decide once.
+    blocking = 0
     if comment_missing:
         emit(sys.stdout, "FAIL %d promised --comments corpus member(s) are not on disk: "
                          "%s" % (len(comment_missing), ", ".join(comment_missing)))
@@ -3344,7 +3367,7 @@ def main(argv=None):
                          "citation(s). Restore the missing member or drop the flag -- a "
                          "count taken after a corpus shrank is evidence of nothing."
              % (len(comment_opened), comment_judged))
-        return 1
+        blocking += 1
     if unadjudicated or shape_open:
         emit(sys.stdout, "FAIL %d unadjudicated citation(s) + %d mis-shaped "
                          "table row(s) (MISSING_FILE=%d BAD_LINE=%d "
@@ -3368,7 +3391,7 @@ def main(argv=None):
                                  "cell, and a key whose first field is a source file is "
                                  "refused. Repair those in the comment itself -- name the "
                                  "symbol, not the number." % len(in_comments))
-        return 1
+        blocking += 1
     # B-84: a waiver that excuses nothing is not a harmless line in a text file. It
     # is a live wildcard: the next finding written at that same address is silenced by
     # an entry nobody wrote for it. Measured the day it fired -- the default walk
@@ -3386,7 +3409,7 @@ def main(argv=None):
                          "a judge over %d"
              % (len(absent_docs), ", ".join(absent_docs), len(doc_files),
                 len(doc_files) + len(absent_docs)))
-        return 1
+        blocking += 1
     stale = ["%s %s %s" % k for k in unused_known]
     stale += ["%s (%s)" % (row[:70], why) for row, why in unusable_known]
     if stale:
@@ -3398,6 +3421,12 @@ def main(argv=None):
                          "line saying why), or a malformed one by fixing its form. A "
                          "PASS that carries a stale waiver is not a green gate: tomorrow's "
                          "finding at that address would be excused by a line no one owns.")
+        blocking += 1
+    if blocking:
+        emit(sys.stdout, "verdict: %d blocking complaint(s) above, and this run found every "
+                         "one of them in the same pass -- the list is complete, nothing "
+                         "behind it was skipped."
+             % blocking)
         return 1
     emit(sys.stdout, "PASS %d citations, %d adjudicated as KNOWN"
          % (len(findings), counts["KNOWN"]))
