@@ -1,0 +1,54 @@
+STEP 74 REVIEW TRIAGE + PART 4 TRANCHE A -- measured, not accepted on a report
+Date 2026-10-14. Base commit dd8b70d. Documents changed: README.md, TASKS.md, PRD.md,
+TEST_PLAN.md, SPEC.md (11 lines, all rewritten in place; no line inserted or deleted).
+
+WHAT THE REVIEWER SAID, AND WHAT THE DISK SAID
+claim                                                         verdict   measured
+JVM row still says 44 classes / 560 in README, TASKS          CONFIRMED  XML files=66, sum(tests)=821 (app/build/test-results/**)
+JVM row says 47 / 603 in TASKS item 4                         CONFIRMED  same 66 / 821
+Device row says 8 files / 11 methods in PRD, TASKS, TEST_PLAN CONFIRMED  androidTest .kt=9, files holding @Test=7, @Test annotation lines=16, @Test occurrences=17 (one is inside a KDoc line in LocalOcrAgainstTheOwnerReceipts.kt)
+Three documents pin the model at GeminiClient.kt:181          CONFIRMED  :181 is `data class GeminiPromptFeedback(`; DEFAULT_MODEL is at :455
+listAvailableModels / listModelsForGeneration pinned as       CONFIRMED  :483 and :488; :196-199 is UsageMetadata and :202-204 is GeminiApiError
+  :196-199 / :202-204
+SPEC says the request sends maxOutputTokens = 2048            CONFIRMED  builder sends temperature = 0.3 (:567) and maxOutputTokens = 8192 for a receipt photo / 1024 for text (:570-573, constants at :458 and :463); GenerationConfig's default 2048 is at :72 and BOTH GenerationConfig( call sites pass an explicit value, so the default is never used
+SPEC points the generateContent URL at GeminiClient.kt:167    CONFIRMED  :167 is the comment `// Response Models`; geminiGenerateContentUrl is at :275
+Robolectric count is stale (29)                               REFUSED    29 files under app/src name Robolectric and 0 occurrences sit outside a comment, which is exactly what TEST_PLAN.md:112 already says
+TEST_PLAN.md:110 and README.md:52 carry stale counts          REFUSED    both already read 66/821 and 9 files/16 methods
+"the fix moved one document and left the others"              CONFIRMED  six stale lines in five documents, not four
+No git hook runs --root-docs                                  CONFIRMED  .git/hooks holds only .sample files -- nothing executes at commit time
+
+WHAT WAS CHANGED (line counts unchanged in every file)
+  README.md:53   44/560 -> 66/821, run date -> 2026-10-14
+  README.md:66   "the same 560 tests" -> 821; expected device line OK (9 tests) -> OK (16 tests)
+  TASKS.md:70    44/560 -> 66/821, run date -> 2026-10-14
+  TASKS.md:78    model pin :181 -> :455; listAvailableModels :196-199 -> :483; listModelsForGeneration :202-204 -> :488
+  TASKS.md:80    47/603 -> 66/821 (count date 1405-07-22); device row rewritten to 9 files with 16 @Test markers, and the 2026-10-07 run is now named as 10 green out of that day's 11 methods, not of this suite
+  PRD.md:103     model pin :181, 196-204 -> :455, 483-488
+  PRD.md:107     today's device count added beside the historical one, so the row no longer reads as a present-tense claim about 8 files
+  TEST_PLAN.md:118  11 methods in 8 files -> 16 in 9
+  TEST_PLAN.md:119  model pins -> :455 and :483-488
+  SPEC.md:80     maxOutputTokens sentence rewritten (0.3 temperature, 8192/1024 per job, 2048 named as the unused default), pin :238-256 -> :567-573 with :458 and :463 added
+  SPEC.md:81     generateContent URL pin :167 -> :275
+
+GATES AFTER THE CHANGE
+  python tools/doc_citation_audit.py --root-docs --known tools/doc_citation_known.txt --quiet
+      PASS 836 citations, 103 adjudicated as KNOWN   (was 834: two pins removed, four added)
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --quiet
+      PASS 496 citations, 103 adjudicated as KNOWN   (docs/ corpus untouched by this change)
+  python tools/rtl_integrity.py                      --- 0 finding(s) in 707 file(s)
+
+STILL OPEN (tranche B, filed as register row B-90)
+  SPEC.md:119 and TASKS.md:56 name `googleSignInIntent` -> `finishGoogleSignIn`: 0 occurrences
+    of either anywhere under app/src. What the code does: MainViewModel.kt:112 holds
+    googleIdentityLauncher, LoginScreen.kt:155 calls requestIdentity(host), the launcher
+    builds one GetCredentialRequest with a single GetSignInWithGoogleOption (:150-153),
+    reads the id token with GoogleIdTokenCredential.createFrom (:161-163) and hands it to
+    Firebase via withFirebaseSession (:136-139).
+  SPEC.md:122 claims the token is verified with `GoogleIdTokenVerifier` through
+    `BeginSignInRequest.GoogleIdTokenRequest`: neither symbol exists; nothing verifies the
+    token locally -- which is the open half of row B-33.
+  TEST_PLAN.md:66 says the Google door "has no path that produces a session" -- that was
+    the state before the Credential Manager work and needs the same rewrite.
+  7 root-document pins land on a span that is entirely blank, brace or comment (317 pins
+    resolved): PRD:67 x2, SPEC:81, SPEC:108, TASKS:68, TASKS:77, DESIGN_SYSTEM:45.
+  No hook runs any of these checks; --root-docs is only a recipe in docs/STEPS.md.
