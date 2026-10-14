@@ -32,6 +32,6 @@ kept unedited because they are the reviewer's own words about the code it saw; c
 date the draft to today and make it look like a read of the current guard.
 
 Why a banner was necessary rather than optional: tools/doc_citation_audit.py walks docs/**/*.md and
-SKIPS docs/reports/raw/** by design (its own line 476: "evidence dumps, not claims"). A stale
+SKIPS docs/reports/raw/** by design (its `find_doc_files` skips the directory at `tools/doc_citation_audit.py:481`, and the contract comment `RAW_EVIDENCE_DIR = "docs/reports/raw"  # evidence dumps, not claims` sits at :318). A stale
 `file:line` inside this directory is therefore invisible to every gate in the repository, and the only
 thing standing between a reader and a wrong pointer is a sentence like this one.
