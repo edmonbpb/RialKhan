@@ -1,0 +1,209 @@
+vision-lane-01 - reviewer read of the support guard, the DNS marker and the unread probe
+Reviewer, read-only. No build, no Gradle, no test execution, no device, no adb. Everything below was
+measured by reading files on disk at HEAD (435a38b) and re-checking each cited line in the same file.
+
+DRAFT v3 (refined in place). Findings first, cleared items at the end.
+
+==========================================================================================
+Q1 - THE SUPPORT GUARD  (app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt)
+Witness read in full: app/src/test/java/com/rialkhan/app/domain/vision/
+  VisionAnswerSupportedByItsOwnTranscriptionTest.kt (7 cases, 436 lines)
+
+F-01 major. A Rial-labelled figure on the paper still vouches for an amount ten times larger.
+  Claim tested (docs/ISSUES.md row B-72): run equality closed the ten-times unit error, described
+  there as the oldest wrong-figure class in this app.
+  Code: amountSupportFigures at :475-477 offers BOTH amount and amount/10 whenever amount % 10 == 0,
+  which is nearly every real Rial figure. The guard at :401-402 matches either arm by run equality
+  and never asks which unit word sits beside the run it matched.
+  Input, reasoned from the code: raw_text = [store line] + "amount payable: 150,000 Rial", with
+  amount_rial = 1500000. transcriptionKey drops the comma, so the key carries the single run
+  "150000"; the tenth arm equals that run; parseModelJson returns Recognised. decideAmountUnit
+  (:582, unitFromReceiptText :621-660) then searches for a line whose digit run is "1500000", finds
+  none, so the whole text becomes the window, the only unit word in it is Rial, and the reading
+  leaves as 1,500,000 Rial against a slip printing 150,000 Rial.
+  Witness gap: all seven cases exercise the tenth arm only with the Toman word beside it
+  (VisionAnswerSupportedByItsOwnTranscriptionTest.kt:264-284). No case pairs a one-tenth witness
+  with a Rial line, so nothing in this lane reddens if the arm is applied to Rial figures.
+  Smallest repair: when the run that matched is the amount/10 arm, require the unit word beside that
+  run to be Toman - ReceiptOcrProcessor.nearestUnitIn is already imported and used in this file. If
+  the line says Rial, or nothing, refuse with the sentence at :451.
+
+F-02 major. A whole digit run belonging to another field is still a witness; only the containment
+  form of that hole was closed.
+  Claim tested (KDoc at :482-485, repeated in row B-72): digit runs of an unrelated field "stop being
+  witnesses".
+  Code: transcriptionDigitRuns at :493-494 cuts runs out of the WHOLE normalised transcription and
+  keeps no idea of which line a run came from. The case that closes this hole
+  (VisionAnswerSupportedByItsOwnTranscriptionTest.kt:416-435) uses a 16-digit card number in which
+  the figure sits INSIDE a longer run. A reference or tracking number printed as its own 7-digit run
+  still vouches: a transcription carrying a date line, a bare "1500000" tracking line and a money
+  line of 150,000 Rial is accepted for amount_rial = 1500000. This file already holds the reported
+  tracking value (payload.trackingCode, read at :429 and again at :512-523) and does not use it here.
+  Smallest repair: subtract from witnessRuns every run that also sits inside the reported
+  tracking_code or date_time value, or require the matching run to lie on a line carrying a unit word
+  or the reported amount label.
+
+F-03 minor, false refusal. A figure grouped with spaces is refused although the same file parses
+  that spelling as the number.
+  Code: transcriptionKey at :462-466 filters comma, U+066C, U+060C and ZWNJ and maps U+066B to a
+  dot, keeping spaces on purpose; KEY_DIGIT_RUN at :504 then cuts a space-grouped figure into three
+  runs. PersianNumberUtil.parseAmount (domain/engine/PersianNumberUtil.kt:397-412) strips spaces
+  outright, so the amount field accepts the spelling while the witness check refuses it, and the user
+  is told the figure appears nowhere in raw_text when it is plainly on the line.
+  Contradicts the KDoc at :483-485, which promises a witness for a figure printed whole on the slip
+  "with or without grouping marks". A space is a grouping mark on Iranian receipts.
+  Smallest repair: also compare against runs joined across single spaces, or narrow that KDoc claim
+  to comma-type marks and log the space spelling as a known refusal in the register.
+
+F-04 checked, no finding. The guard is a self-consistency check: a model that writes its own
+  invention into raw_text passes it. That is measured, and rows B-68 (device re-read) and B-71 own
+  it openly. The register does not claim paper-level ground truth for this guard, so nothing to fix.
+
+==========================================================================================
+Q2 - THE DNS MARKER  (ReceiptVisionScanner.kt:319-323 and :720-745, with data/network/
+AntiSanctionDns.kt:152-200 and AppNetworkManager.kt:225-357)
+
+B-73 itself holds. Traced end to end rather than accepted from the row: the only production call of
+classifyVisionFailure is ReceiptVisionScanner.kt:116, fed by GeminiClient.interpret (:659-665), which
+prefixes probeFailureLabelFa(classifyProbeFailure(transport)) onto transport.localizedMessage.
+AntiSanctionDns.kt:83 throws a plain IOException whose message IS dnsFailureMessage(dnsIps), and
+classifyProbeFailure (AppNetworkManager.kt:330-339) maps neither a plain IOException nor a Persian
+message to DnsResolutionFailed, so the wrapper carries the TransportError label - "network transport
+error", the label row B-73 names - and the resolver headline inside it now matches
+DNS_BLOCKED_MARKERS at :735, ahead of the connectivity scan at :739. Two further checks in the same
+direction came back clean: the needles are whole sentences, not the word for DNS, so the probe
+sentence that says the opposite (AppNetworkManager.kt:271, the 404 case that reads "the route and the
+name service are open") cannot be swept into the resolver bucket; and the two new cases
+(ReceiptVisionScannerTest.kt:556-579, :586-640) feed composers from production rather than typed
+copies, each with a control assertion, so they are gates.
+
+F-05 minor, but it is the same shape B-73 was filed over. The app's own connectivity sentence is not a
+  connectivity needle, and the closed row accepts the wrong bucket for it.
+  Claim tested (row B-73 acceptance, third half): the offline message keeps the connectivity bucket.
+  Code: UNAVAILABLE_MESSAGES_FA maps NoConnectivity to text that begins with exactly
+  AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA (:178; the banner is ReceiptVisionScanner.kt:255-256), yet
+  that sentence appears in neither CONNECTIVITY_MARKERS (:281-297, four Persian probe labels plus
+  English transport phrases) nor the DNS list. dnsFailureMessage has a second branch (:194-195) that
+  composes a message from INTERNET_OUTAGE_CLAIM_FA plus PORT_53_SILENT_DETAIL_FA and NO headline.
+  Reasoned from the code, such a message matches no needle in either list, so classifyVisionFailure
+  returns RequestRejected and the user reads "Google refused the vision request" (:259-260) about a
+  failure that never sent a request - a third accusation, this time of Google, for a port-53 fact.
+  Witness: ReceiptVisionScannerTest.kt:635-639 asserts only assertNotEquals(DnsBlocked, ...) for that
+  message, so the case passes on the refusal bucket. A gate satisfied by the wrong verdict.
+  Reachability, said plainly: that branch is NOT reachable from app/src/main today. The single
+  production call (AntiSanctionDns.kt:83) leaves port443Reachable at its default null, so the headline
+  branch is the only one production composes, and the whole 443 parameter - with the B-45 reasoning
+  written next to it - is exercised by tests only. Latent asymmetry plus a weak assertion, not a
+  shipped wrong message.
+  Smallest repair: change that assertNotEquals to assertEquals(NoConnectivity, ...) and add
+  INTERNET_OUTAGE_CLAIM_FA to CONNECTIVITY_MARKERS by reference, the same import-not-copy rule B-73
+  used for the headline. If the resolver detail must stay out of that verdict, write that into the
+  marker-list comment, so the next reader does not add PORT_53_SILENT_DETAIL_FA and quietly move the
+  measured-closed case back into the resolver bucket.
+
+F-06 minor. The two classifiers that see the same exception were not both fixed, so the health card
+  and the receipt card give different verdicts for one resolver silence.
+  Code: B-73 widened the vision needle list; classifyProbeFailure still recognises resolution failure
+  only through UnknownHostException or the English phrase at AppNetworkManager.kt:337, so the
+  AntiSanctionDns IOException stays bucketed TransportError there, while the vision lane now calls the
+  same exception DnsBlocked. I measured why the impact is limited rather than guessing: the probe card
+  (classifyGeminiProbeFailure :350-357) appends transport.localizedMessage, which carries the resolver
+  headline first, so no false claim reaches the user - but the machine-readable verdict, and the
+  route-change action this app owns (ROUTE_CHANGE_ACTION_FA, AntiSanctionDns.kt:171), are selected by
+  the generic label.
+  Smallest repair: one message needle in classifyProbeFailure sourced from the same
+  DNS_FAILURE_HEADLINE_FA constant, plus a case that asserts both classifiers give one exception the
+  same bucket.
+
+==========================================================================================
+Q3 - THE UNREAD DEVICE PROBE  (app/src/androidTest/java/com/rialkhan/app/
+LocalOcrAgainstTheOwnerReceipts.kt, 577 lines, committed as written-not-run, never executed)
+
+F-07 major. The one test that would prove the probe ran goes green when no pixels were ever read,
+  which contradicts what both ledger entries promise about it.
+  Claims tested: row B-71 - the probe "refuses to report a verdict when the floor it expects is not
+  present"; STEPS row 61 - the same promise in other words.
+  Code: the three per-image tests do skip honestly. probeAndHoldToTheFloor uses assumeTrue on
+  pixelsReadable (:363-368) and on engineAnswered (:369-373), so a phone that cannot open the files
+  marks those tests skipped rather than passed - the convention the file cites from
+  DriveSendResultTest.kt:318, used as designed. What is wrong is the fourth test.
+  everyImageProducedAReportAndNoReportLeakedALongDigitRun (:181-201) has no assumeTrue at all, and
+  the no-pixels branch of runProbe (:239-264) emits every one of the 13 entries in REQUIRED_LABELS
+  (:121-125) plus a groundTruthFigure line per figure (:250-253). So assertStructuralFloor
+  (:389-402) is satisfied by an artifact that reads engineError=no-pixels-to-read,
+  numericCandidateCount=0, numericCandidates=none, localReading=not-attempted; the size check at
+  :183-187 also holds, because probe() memoises per path whether or not it read anything; and the
+  300-char bound (:403-407) and the mask recount (:409-413) are trivially true for an empty report.
+  Consequence when the handset returns: a run can print 4 tests, 0 failed, and contain no
+  measurement at all, and the row can then be read as measured. Route 1 of readPixels (:438-449) is
+  expected to fail on this manifest, so this is the likely first outcome, not an exotic one.
+  Smallest repair: in the floor test, fail (or assumeTrue) unless at least one outcome has both
+  pixelsReadable and engineAnswered, and require at least one non-empty candidateAmounts, so an
+  all-absent artifact cannot be green.
+
+F-08 major. The probe measures one engine; no cross-engine row can be computed from its output.
+  Claims tested: row B-71 says the probe "prints each engine's figure masked", and the dispatch that
+  sent me to this file described it as comparing the on-device OCR against the cloud model.
+  Code: the cloud path is not touched at all. No GeminiClient import, no scanEncoded, no vision
+  figure anywhere in the file. The only scanner use is localReadingFrom (:309-310, worded at
+  :527-542), and the figures recorded are the local candidate amounts (:298-301) and the per-figure
+  yes/no lines against the local transcription (:318-327). Agreement or disagreement between the two
+  engines therefore cannot be derived from this artifact; at best it supplies the local half, which
+  is exactly what the plan column of STEPS row 61 asks for ("count what it can read at all").
+  Smallest repair: correct row B-71 to one engine measured, cross-engine comparison still owed - or
+  write the stored vision figure for each photo into the same report line so both numbers land in one
+  artifact. The code is fine; the claim is not.
+
+F-09 minor. The leak mask is a contiguous-run mask, so a spaced card number can pass whole.
+  Code: LONG_DIGIT_RUN (:107) needs 9 or more digit characters in a row, so digits split by spaces
+  or hyphens form short runs and are left unmasked, while describeOne (:521-525) prints
+  candidate.formattedText verbatim into a logged line, and the transcription of these very slips
+  carries card numbers (row B-68 masks them on purpose for that reason). The re-check at :409-413
+  uses the same regex, so the mask and its witness agree with each other instead of with
+  requirement 6. Smallest repair: mask a separator-stripped copy of each line as well, or mask any
+  token whose digit count ignoring separators reaches 9.
+
+F-10 minor. Two source pointers in the probe KDoc are wrong, and one rests on a false premise about
+  production - which matters because that premise is the stated reason for a design choice.
+  - :110-118 says FIGURE_TOKEN mirrors AMOUNT_DIGIT_RUN "with one deliberate difference", namely that
+    production admits whitespace inside a token. AMOUNT_DIGIT_RUN (ReceiptVisionScanner.kt:667) is a
+    digit, then a class of digits plus dot, ASCII comma, U+060C, U+066B and U+066C, then digits. No
+    whitespace. The two classes are the same set, so the deliberate difference described there does
+    not exist. The real difference is stated correctly elsewhere in the same file
+    (ReceiptVisionScanner.kt:497-503): the guard KEY_DIGIT_RUN (:504) admits at most one decimal
+    tail, so a dot-grouped figure such as 1.500.000 is ONE token for the probe and THREE runs for the
+    shipped guard. The probe thus answers exactTokenFound to a looser question than the guard asks;
+    one line in the report format would stop that number from being read as a guard verdict.
+  - :111 cites ReceiptVisionScanner.kt:626 for AMOUNT_DIGIT_RUN; the symbol sits at :667.
+  - :54 cites ReceiptVisionScanner.kt:632 for localReadingFrom; the function sits at :673.
+  Smallest repair: re-point both citations and restate the difference as the decimal-tail rule.
+
+==========================================================================================
+Q4 - THE REGISTER AGAINST THE CODE
+
+F-11 major. Row B-72 claims more than the shipped rule does.
+  Claim read: docs/ISSUES.md:154, fix column - comparing whole digit runs closes all three holes at
+  once, with the ten-times error named as one of the three.
+  Measured: F-01 above (the mirrored ten-times direction, a Rial line at one tenth of the claim, is
+  still accepted) and F-02 above (a digit run owned by another field is still a witness whenever that
+  run is a whole number, which is the case the row names as closed). The containment form of both
+  holes is genuinely closed - I read the three cases at
+  VisionAnswerSupportedByItsOwnTranscriptionTest.kt:346, :376, :416 and each pins its own fixture with
+  a containment assertTrue before asserting the refusal, so those gates are real.
+  Smallest repair: restate that row as containment closed, and carry the unit direction and the field
+  ownership halves as their own open items. Row B-71 is the natural home for the second.
+
+F-12 major. Row B-71 and STEPS row 61 describe the probe in terms the file does not support.
+  Claims read: docs/ISSUES.md:153 says the probe prints the figure of each engine masked and refuses
+  to report a verdict when the floor it expects is not present; docs/STEPS.md:78 repeats the second
+  half. Measured: F-07 (the floor test accepts an artifact built from no pixels at all) and F-08 (one
+  engine only, so no cross-engine figure exists in the output). Both halves are the justification the
+  register gives for committing this instrument, so the row overstates what a green run would buy.
+  Smallest repair: rewrite those two clauses. The code does not need to change for F-08; the claim does.
+
+F-13 minor. A closed row half-claims a bucket it never asserts.
+  Claim read: docs/ISSUES.md:155 (row B-73, marked closed), acceptance third half - the offline
+  message stays on the connectivity bucket.
+  Measured: F-05. The case at ReceiptVisionScannerTest.kt:635-639 asserts only that the verdict is not
+  DnsBlocked; reasoned from the marker lists, the verdict is RequestRejected. That half is closed on a
+  claim the witness does not check.

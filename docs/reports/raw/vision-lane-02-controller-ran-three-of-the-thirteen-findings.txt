@@ -1,0 +1,70 @@
+Controller's verification of the vision-lane review -- what I measured myself, not what I was told.
+Run 2026-10-14 against HEAD 369fa94. Every quote below is copied out of the test XML of a real build.
+
+== 0. where the review came from ==
+The reviewer agent (dispatched read-only, forbidding Gradle) reached its own 30-turn ceiling after 43
+tool calls and 5.7M subagent tokens. Its report is on disk at
+  docs/reports/raw/vision-lane-01-reviewer-read-of-the-support-guard-dns-marker-and-probe.txt
+and it stops mid-sentence at F-13 with no "cleared items" section (its own plan promised one at the end).
+So the report is a draft with 13 numbered findings, not a finished review, and I did not accept any of
+them on its word. F-11 and F-12 are claims about my own register rows, so they needed a re-read of what
+I wrote yesterday rather than an experiment. F-01, F-02 and F-03 are claims about shipped behaviour, and
+those I ran.
+
+== 1. the probe I ran, and deleted ==
+File: app/src/test/java/com/rialkhan/app/domain/vision/ScratchGuardHoleProbe.kt (created, run, deleted).
+It was never committed -- `git status` is clean apart from the reviewer's report -- because a red test
+left in the tree would be mistaken for the lane's state. Three cases, each asserting what the register
+CLAIMS, so a failure is the measurement that the claim is false:
+  f01_rialLineAtOneTenthOfTheClaim    body = "SuperMarket\namount payable: 150,000 <rial>"  amount_rial = 1500000
+  f02_wholeRunBelongingToAnotherField body = "tracking: 1500000\namount payable: 150,000 <rial>"  amount_rial = 1500000
+  f03_spaceGroupedFigure              body = "SuperMarket\namount payable: 1 500 000 <rial>"  amount_rial = 1500000
+JSON built with the same shape as the shipped witness's own `answer()` helper, so the probe cannot be
+blamed for a fixture the production parser would never see.
+
+  ./gradlew.bat :app:testDebugUnitTest --rerun --tests "...ScratchGuardHoleProbe"
+    3 tests completed, 3 failed -- BUILD FAILED in 50s
+
+The three failure messages, verbatim from the XML (Persian escaped so this file stays ASCII):
+  f01: RECOGNISED amountRial=1500000 unit=Rial raw=SuperMarket | amount payable: 150,000 \u0631\u06cc\u0627\u0644
+  f02: RECOGNISED amountRial=1500000 unit=Rial raw=tracking: 1500000 | amount payable: 150,000 \u0631\u06cc\u0627\u0644
+  f03: REFUSED: \u0645\u062f\u0644 \u0645\u0628\u0644\u063a \u06f1\u066c\u06f5\u06f0\u06f0\u066c\u06f0\u06f0\u06f0
+        <...> -- the refusal sentence naming the figure as found nowhere in raw_text
+
+All three of the reviewer's claims are therefore CONFIRMED, and confirmed as SHIPPED behaviour, not as
+reasoning about code:
+
+  F-01 -- a slip that prints 150,000 and labels it Rial vouched for 1,500,000 Rial, and the reading came
+    back with unit=Rial. This is the ten-times unit error, the class row B-72 says it closed. The guard
+    offers amount/10 as an alternative witness (`amountSupportFigures`) and never asks what unit word
+    sits beside the run it matched, so the mirrored direction -- a smaller figure on the paper -- is
+    still accepted.
+  F-02 -- a whole digit run belonging to `tracking_code` vouched for the amount. B-72 closed the form
+    where the figure sat INSIDE a longer run; a run that stands alone in another field's line is still
+    a witness, because `transcriptionDigitRuns` cuts runs out of the whole normalised text and keeps no
+    idea which line a run came from.
+  F-03 -- the same figure written with spaces as its thousands separator (1 500 000) is refused, while
+    the amount field itself parses that spelling (`PersianNumberUtil.parseAmount` strips spaces). The
+    guard's own KDoc promises a witness for a figure printed whole "with or without grouping marks",
+    and a space is a grouping mark on Iranian slips.
+
+== 2. what this says about the rows I wrote yesterday ==
+  - Row B-72's fix column claims that comparing whole digit runs closes the holes "at once", and names
+    the ten-times error among them. Measured above: it closes containment only. The row overstates.
+  - Row B-71 and STEPS row 61 both describe the new probe as printing "each engine's figure" and as
+    refusing to report when its floor is absent. The reviewer read the file: it never touches the cloud
+    path (no GeminiClient import), and its fourth test has no assumeTrue, so an artifact built from zero
+    readable pixels satisfies the structural floor and the run would print 4 tests, 0 failed with no
+    measurement in it. I have NOT re-run those two claims the way I re-ran F-01/02/03 -- there is no
+    device to run them on -- so they are recorded as read-from-source and stay with the probe's owner.
+  - F-05 and F-06 are about the DNS lane I closed an hour ago: the app's own connectivity sentence is
+    not a connectivity needle (so such a message lands in the refusal bucket, accusing Google), and the
+    probe classifier was not widened the way the vision one was, so the two classifiers give one
+    exception different buckets. Both reasoned from code and line numbers, and both are stated by the
+    reviewer as latent rather than shipped, which is the honest way to write them.
+
+== 3. the count I will not fudge ==
+Three of the thirteen findings are now measured on the JVM. The other ten are line-level readings by a
+reviewer that ran out of turns before finishing, and I have checked none of them by execution. They are
+filed, not accepted: rows B-75 and B-76 carry the two confirmed guard holes and the probe's two claims,
+and the minors (F-03 refusal wording, F-05, F-06, F-09 mask, F-10 citations) wait behind them.
