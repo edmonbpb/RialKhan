@@ -51,7 +51,7 @@ import org.junit.runner.RunWith
  *  - `ReceiptOcrProcessor.processBitmap(bitmap, rotationDegrees)` (`ReceiptOcrProcessor.kt:218`), the call
  *    the camera frame makes at `ScanScreen.kt:206` and the call the vision fallback makes inside
  *    `fallbackToLocal` at `ReceiptVisionScanner.kt:129`;
- *  - `ReceiptVisionScanner.localReadingFrom(ocrResult)` (`ReceiptVisionScanner.kt:632`), the labelling step
+ *  - `ReceiptVisionScanner.localReadingFrom(ocrResult)` (`ReceiptVisionScanner.kt:673`), the labelling step
  *    that stamps `ReadingEngine.LocalMlKit` on the result the UI shows.
  * The bitmap goes in at its decoded, native size, because that is what production hands over: only the
  * Gemini half of the pipeline downscales to 1200 px, while `fallbackToLocal` (`ReceiptVisionScanner.kt:127`)
@@ -107,13 +107,19 @@ class LocalOcrAgainstTheOwnerReceipts {
         val LONG_DIGIT_RUN = Regex("[0-9\\u0660-\\u0669\\u06F0-\\u06F9]{${MASK_MIN_DIGITS},}")
 
         /**
-         * Digit tokens, with the grouping marks that sit *inside* one token. This mirrors production's
-         * `AMOUNT_DIGIT_RUN` (`ReceiptVisionScanner.kt:626`) with one deliberate difference: that class
-         * admits whitespace inside a token, which on a two-column invoice would weld the payable figure
-         * onto the balance figure and manufacture a witness -- the exact hazard B-68 wrote its folding
-         * rule for (`docs/ISSUES.md` B-68 keeps spaces and hyphens on purpose). So the separators here are
-         * punctuation only: ASCII comma and full stop, U+060C, U+066B and U+066C. Two numbers either side
-         * of a space stay two witnesses.
+         * Digit tokens, with the grouping marks that sit *inside* one token.
+         *
+         * Re-read 2026-10-14. The difference first claimed for this class -- that production's
+         * `AMOUNT_DIGIT_RUN` (`ReceiptVisionScanner.kt:667`) admits whitespace inside a token -- is
+         * false, and was checked against that line: its separator set is `.`, `,`, U+060C, U+066B,
+         * U+066C. No space, no hyphen. The two classes hold the SAME separators, so keeping spaces
+         * apart here is not a deviation from production; it is the same rule.
+         *
+         * What DOES differ is one line further down in production: the guard's `KEY_DIGIT_RUN`
+         * (`ReceiptVisionScanner.kt:504`) allows at most one decimal tail, so a dot-grouped figure
+         * like 1.500.000 is ONE token for this probe and THREE runs for the shipped guard. Read an
+         * `exactTokenFound=yes` line as the local engine's view of the figure, never as a verdict on
+         * the guard -- the two questions are not the same width.
          */
         val FIGURE_TOKEN = Regex("\\d[\\d.,\\u060C\\u066B\\u066C]*\\d+|\\d+")
 
@@ -198,6 +204,26 @@ class LocalOcrAgainstTheOwnerReceipts {
             "the probe must work on the files already on the device, not on packaged assets",
             IMAGES.all { it.path.startsWith("/sdcard/Download/") },
         )
+
+    // B-76: this is the floor for the whole run, and until today it asked nothing of the
+    // measurements themselves. The no-pixels branch of runProbe (lines 239-263) writes out
+    // every REQUIRED_LABELS line plus a groundTruthFigure line per figure, so
+    // assertStructuralFloor was satisfied by an artifact that read no pixels and answered no
+    // engine -- the run could print 4 tests / 0 failed with no measurement inside it. The
+    // three per-image cases above skip honestly in that situation; this one now fails.
+    val measured = outcomesByPath.values.filter { it.pixelsReadable && it.engineAnswered }
+    assertTrue(
+    "no image produced a real measurement: " + outcomesByPath.size + " report(s), "
+    + outcomesByPath.values.count { !it.pixelsReadable }
+    + " with no pixels. The floor test must fail rather than certify an empty run:"
+    + " fix the file paths or the storage permission on the device, then re-run.",
+    measured.isNotEmpty(),
+    )
+    assertTrue(
+    "every report that read pixels still produced no numeric candidate at all: the run "
+    + "measured nothing, so nothing may be closed on it",
+    measured.any { it.candidateAmounts.isNotEmpty() },
+    )
     }
 
     // ---- the probe -------------------------------------------------------------------------

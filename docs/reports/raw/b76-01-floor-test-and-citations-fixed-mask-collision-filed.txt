@@ -1,0 +1,60 @@
+B-76 evidence -- the probe's floor test, its two wrong citations, and the mask left unfixed on purpose.
+Run 2026-10-14 by the controller. ASCII only; the probe file itself is 0 non-ASCII bytes before and after.
+
+== 1. what the reviewer claimed and what I checked myself ==
+The reviewer's F-07, F-08 and F-10 were read from the file rather than run (no device exists), so each was
+re-checked line by line before being acted on:
+  F-08 -- confirmed. `grep` over the 577-line file: no `GeminiClient` import, no `scanEncoded`, no vision
+    figure of any kind. The only production call is `ReceiptOcrProcessor` plus `localReadingFrom`. So no
+    cross-engine number can be computed from its output, and rows B-71 and STEPS 61 were corrected in
+    commit d6ff861 on that basis.
+  F-07 -- confirmed by reading both halves. `runProbe` lines 239-263 (the `bitmap == null` branch) emit
+    `engineError=no-pixels-to-read`, `engineTextLineCount=0`, `engineJoinedText=`,
+    `numericCandidateCount=0`, `numericCandidates=none`, `engineChosenCandidate=none`,
+    `localReading=not-attempted`, `shieldedCardNumberCount=0`, one `groundTruthFigure=... exactTokenFound=false`
+    line per figure, and `digitRunsMasked=`. Those are exactly the 13 labels `REQUIRED_LABELS` demands and
+    exactly what `assertStructuralFloor` checks, while `everyImageProducedAReportAndNoReportLeakedALongDigitRun`
+    had no `assumeTrue` and no assertion about whether anything was actually measured. The three per-image
+    cases do skip honestly (`assumeTrue` on `pixelsReadable` and `engineAnswered`) -- the reviewer read
+    that right too. So the trap was specific to the fourth test, not the file.
+  F-10 -- confirmed. The KDoc justified a "deliberate difference" by saying production's
+    `AMOUNT_DIGIT_RUN` admits whitespace inside a token. That constant (now `ReceiptVisionScanner.kt:667`)
+    is a digit, then a class of digits plus full stop, ASCII comma, U+060C, U+066B and U+066C, then a digit. No
+    space, no hyphen. The premise was false, and the premise was the stated reason for the probe's own
+    class, so it mattered beyond a typo. Two citations were also off: `:626` and `:632` for symbols that
+    sit at `:667` and `:673`.
+
+== 2. what I changed ==
+  - The false premise replaced by the asymmetry that is real: production's GUARD uses `KEY_DIGIT_RUN`
+    (`ReceiptVisionScanner.kt:504`), which allows at most one decimal tail, so `1.500.000` is one token
+    for the probe and three runs for the guard. The comment now tells the reader that
+    `exactTokenFound=yes` is the local engine's view, not a verdict on the guard.
+  - `:626` -> `:667`, `:632` -> `:673`.
+  - The floor test now fails unless at least one outcome has BOTH `pixelsReadable` and `engineAnswered`,
+    and unless at least one of those produced a non-empty `candidateAmounts`. Its message says what to fix
+    first (file paths or storage permission) so a red run points at the device rather than at the engine.
+  - File went 577 -> 602 lines. Line endings preserved (LF, 0 lone-CR introduced), still 0 non-ASCII
+    bytes, so the byte census the file was committed under still holds.
+
+== 3. the verification that exists, and the one that does not ==
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --rerun
+    > Task :app:compileDebugAndroidTestKotlin      <- no suffix: executed, not cached
+    BUILD SUCCESSFUL in 24s
+  That proves the new assertions are valid Kotlin against the real types (`outcomesByPath`,
+  `ProbeOutcome.pixelsReadable/.engineAnswered/.candidateAmounts`). It does NOT prove the guard bites,
+  because the file cannot execute without a device, and no device is attached (`adb devices` lists only
+  the UFI modem). So the claim is exactly: compiles, never run -- and the new assertions will only be
+  proven when the first real run happens, which is why row B-76 stays open.
+
+== 4. F-09, left unfixed, with the reason ==
+The reviewer is right that `LONG_DIGIT_RUN` needs 9 or more CONSECUTIVE digit characters, so a card
+number printed as `6104 3375 1234 5678` forms four short runs and is not masked, while `describeOne`
+echoes `candidate.formattedText` verbatim. The obvious repair -- mask any token whose digit count
+reaches 9 once separators are ignored -- collides with the point of the file: an amount like
+`150,000,000` is nine digits ignoring separators and is exactly the figure the probe exists to report.
+Masking it would silently delete the measurement this instrument was written to take, and the recount
+that guards requirement 6 uses the same regex as the mask, so the mask and its own witness would agree
+with each other instead of with the requirement.
+Not done here, then, and not waived either: filed as row B-77 with the collision written down, because
+the choice (mask-and-lose-figures, mask-only-the-candidate-text, or keep-and-state-the-hole) is a
+product decision, not a typo fix.
