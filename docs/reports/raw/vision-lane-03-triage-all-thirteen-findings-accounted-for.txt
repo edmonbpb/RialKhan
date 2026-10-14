@@ -1,0 +1,92 @@
+Triage of the vision-lane review -- where each of the thirteen findings stands, and on what evidence.
+Controller's table, 2026-10-14. The review is `vision-lane-01-...txt` (a draft: it died at its own 30-turn
+ceiling with no cleared-items section), my own run of three of its cases is `vision-lane-02-...txt`.
+Nothing below is accepted on the reviewer's word: the column says what I actually did.
+
+  F-01 major  Rial line at one tenth of the claim still vouches            MEASURED by me (scratch JVM
+              (unit-blind tenth arm)                                        probe: RECOGNISED,
+                                                                            unit=Rial) -> row B-75, fix
+                                                                            in flight
+  F-02 major  A whole run owned by another field still vouches             MEASURED by me (same probe)
+                                                                            -> row B-75, fix in flight
+  F-03 minor  Space-grouped figure refused though the amount field         MEASURED by me (same probe,
+              parses it                                                     REFUSED + the exact
+                                                                            sentence) -> row B-75 item 3
+  F-04 none   The guard is self-consistency, not paper truth              AGREED, nothing to fix. This
+                                                                            is what rows B-68 and B-71
+                                                                            already say about themselves
+  F-05 minor  The app's own outage sentence is not a connectivity needle;  READ by me line by line
+              the test only asserts "not DnsBlocked"                        (INTERNET_OUTAGE_CLAIM_FA
+                                                                            appears 0 times in the
+                                                                            vision file; the marker list
+                                                                            is 4 probe labels + English
+                                                                            phrases) -> row B-78.
+                                                                            Latent: unreachable from
+                                                                            production today, and the
+                                                                            reviewer says so
+  F-06 minor  The two classifiers give one exception two verdicts          READ by me
+                                                                            (AppNetworkManager.kt:326-346
+                                                                            matches UnknownHostException
+                                                                            or two English phrases; the
+                                                                            throw at AntiSanctionDns.kt:83
+                                                                            is a plain IOException with a
+                                                                            Persian message -> falls to
+                                                                            TransportError) -> row B-78,
+                                                                            with a JVM probe already
+                                                                            written and deliberately not
+                                                                            run yet (another agent is
+                                                                            mid-write in that file)
+  F-07 major  The probe's floor test passes on zero pixels                 READ both halves: the
+                                                                            no-pixels branch emits all 13
+                                                                            labels + a groundTruth line per
+                                                                            figure, and the test had no
+                                                                            assumeTrue -> FIXED on disk
+                                                                            (now fails unless something was
+                                                                            actually measured), compiled
+                                                                            with no cache suffix, NEVER
+                                                                            RUN -- row B-76 stays open
+  F-08 major  The probe measures one engine; the register said two        CONFIRMED by grep: no
+                                                                            GeminiClient import, no
+                                                                            scanEncoded, no vision figure
+                                                                            anywhere in 577 lines -> rows
+                                                                            B-71 and STEPS 61 rewritten in
+                                                                            commit d6ff861
+  F-09 minor  The mask misses a card number printed in spaced groups      READ and agreed, NOT fixed: the
+                                                                            obvious repair also masks
+                                                                            150,000,000 -- the very kind of
+                                                                            figure the probe exists to
+                                                                            report. Filed as its own row
+                                                                            with the three options and a
+                                                                            recommendation
+  F-10 minor  Two probe citations wrong, and one rests on a false premise CONFIRMED from production's own
+                                                                            line: AMOUNT_DIGIT_RUN holds
+                                                                            no whitespace, so the claimed
+                                                                            "deliberate difference" did not
+                                                                            exist -> FIXED, replaced by the
+                                                                            asymmetry that is real
+                                                                            (KEY_DIGIT_RUN's single
+                                                                            decimal tail), both citations
+                                                                            re-pointed
+  F-11 major  Row B-72 claims more than the shipped rule does             MINE, and true: I wrote that
+                                                                            sentence. Corrected in place in
+                                                                            commit d6ff861 -- the row keeps
+                                                                            what it believed at the time,
+                                                                            with the measurement beside it
+  F-12 major  Rows B-71 and STEPS 61 overdescribe the probe               MINE, corrected in the same
+                                                                            commit (d6ff861), on F-08's
+                                                                            grep, not on the reviewer's
+                                                                            say-so
+  F-13 minor  A closed row half-claims a bucket it never asserts          READ: the case asserts only
+                                                                            assertNotEquals(DnsBlocked), so
+                                                                            its green comes from the wrong
+                                                                            verdict -> folded into row B-78
+                                                                            as the test that must be
+                                                                            tightened
+
+Counted: 13 of 13 accounted for. Three measured by execution, six read and confirmed line by line, two
+of the reviewer's findings were claims about MY OWN rows and both were true, one is agreed-with-nothing-to-
+fix, and one (the mask) is deliberately left open with the collision written down rather than fixed quietly.
+
+What this table is NOT: it is not a claim that any of this is done. The only shipped, verified change in
+this list is the KDoc/citation work plus the floor-test guard, and even that is compiled-not-run because
+no device is attached. The guard fix that matters most (F-01/F-02) is still in an agent's hands.
