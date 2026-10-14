@@ -1,0 +1,128 @@
+# step 74, part 1 -- the citation gate gets a flag that opens the eight promise documents
+
+Date: 2026-10-14. Tool file: `tools/doc_citation_audit.py`. Tree before: commit `a4ef900`,
+working tree clean. Everything below was run on this desk, in this repository, by the
+controller (no Gradle, no device).
+
+## What was owed
+
+The ledger bullet on the scope of the walk said, and still says: the walk covers `docs/` only,
+so the eight top-level promise documents (`PRD.md`, `SPEC.md`, `TASKS.md`, `TEST_PLAN.md`,
+`README.md`, `PROJECT.md`, `DESIGN_SYSTEM.md`, `TEST_INFRA.md`) are outside it entirely. It
+recorded that the corpus was probed ONCE by hand, by temporarily editing the file list, and
+that the resulting number -- `277 still unadjudicated` -- was reported together with a kind
+breakdown (`16 MISSING_FILE (5 after keys), 31 EMPTY_LINE, 241 NO_COMMON_IDENTIFIER,
+0 OUT_OF_RANGE`) whose parts sum to 288, not 277. That breakdown was never reconciled with
+its own total. Step 74 says: give the corpus a flag, measure it again, and only then adjudicate.
+
+## What was changed (one file, four pieces)
+
+1. `ROOT_DOCS` -- the eight names, as a tuple, in the order the ledger lists them.
+2. `find_root_doc_files(root) -> (found, missing)` -- a promise document that is not on disk
+   comes back in the SECOND list and the caller prints it. A silent skip is how a corpus
+   starts to look clean.
+3. `--root-docs` on `build_parser`, plus its line in the module's own Usage block.
+4. In `main`, after the `docs/` walk has succeeded: when the flag is set, the eight documents
+   are appended to the corpus and the count (with any missing names) is printed -- suppressed
+   under `--quiet`. Placed after the `try` around `find_doc_files` so an `OSError` there keeps
+   its own message, and before the adjudication file is read so the printed line comes first.
+
+Default behaviour is deliberately UNCHANGED. The register's standing green claim
+(`PASS 491 citations, 103 adjudicated as KNOWN`) is about the walk as it stands, and a second
+session writes in this tree; folding the new corpus into the default is step 74 part 2's job,
+after the 199 findings below are ruled on.
+
+`RD_DEAD = "GoneInSelftest.kt:7"` was added as a named constant because the guard harness
+writes that pointer into a temp corpus and then looks for it in the printed report; spelling
+it twice would let the corpus and the assertion disagree.
+
+## The corpus, re-measured today (this supersedes the 277 / 288 sentence)
+
+```
+python tools/doc_citation_audit.py --root-docs                          # no key file
+python tools/doc_citation_audit.py --root-docs --known tools/doc_citation_known.txt
+```
+
+* no key file: `indexed: 822 citation occurrence(s)`, `FAIL 302 unadjudicated`
+  (MISSING_FILE=12, OUT_OF_RANGE=9, EMPTY_LINE=9, NO_COMMON_IDENTIFIER=272), 82 truncated
+  pointer shapes, 340 no-id cells, 265 weak-camel OKs.
+* with the current key file: `PASS` -> `FAIL 199 unadjudicated citation(s)`
+  = 1 MISSING_FILE + 1 EMPTY_LINE + 197 NO_COMMON_IDENTIFIER. 0 OUT_OF_RANGE.
+* the arithmetic now closes: 822 = 520 OK + 103 KNOWN + 199 findings, and the 103 KNOWN are
+  exactly the 103 of the default run -- NOT ONE adjudication key written for a `docs/` row
+  reaches into a promise document (checked two ways: the KNOWN total did not move, and the
+  default run's own 0 findings did not move).
+* where the 199 live, with each document's own citation total (from `--report`, one row per
+  occurrence):
+
+  | document | cited | findings |
+  |---|---|---|
+  | DESIGN_SYSTEM.md | 93 | 54 |
+  | PRD.md | 76 | 56 |
+  | SPEC.md | 61 | 28 |
+  | TEST_PLAN.md | 50 | 36 |
+  | TASKS.md | 36 | 17 |
+  | README.md | 15 | 8 |
+  | PROJECT.md | 0 | 0 |
+  | TEST_INFRA.md | 0 | 0 |
+
+  PROJECT.md and TEST_INFRA.md are not clean -- they are EMPTY: the gate indexes no
+  `File.kt:NNN` pointer in either of them at all, so their 0 findings prove nothing about
+  them. Six documents carry all 331 occurrences.
+* 302 = 199 (promise documents) + 103 (`docs/` rows the key file normally waives), which is
+  the whole difference between the two runs above.
+
+The ledger's older pair for this corpus was `315 pointers / 277 findings`; today the same
+walk reports 331 occurrences and 199 findings. Both were measured honestly, on different
+trees: the register re-pinned rows and the gate grew its range and whitespace rules in
+between. The 277 was also reported with a kind breakdown summing to 288, so the number that
+goes forward is today's, whose parts close (1 + 1 + 197 = 199, and 520 + 103 + 199 = 822).
+
+## The selftest grows three guards, and each is broken on purpose
+
+`SELFTEST 0 failed / 107 passed` (was 104). The three guards build their own temp corpus --
+one `docs/row.md` plus the eight names, every document citing `RD_DEAD` -- and judge the
+PRINTED report of two real `main()` runs, so they measure what a caller can see rather than
+an internal list. B-82's shape is followed: `mkdtemp` inside the `try`, one `results.append`
+per guard, a `reached` set, and a `finally` that writes "the root-docs harness did not reach
+this guard" for any guard the harness never got to.
+
+Breaks (`$TEMP/rd_breaks.py`, each reverted byte-identically; sha of the widened tool the
+breaks were taken against, `d052006a8ccdff3e`, re-taken after the comment rewrite and all
+three breaks run again on that final state):
+
+| break | what it fakes | red guards | count |
+|---|---|---|---|
+| A `if args.root_docs:` -> `if False:` | the flag exists but opens nothing | guard 0 (`widened 'doc_files=9'=False`) + guard 1 (`judged=1 ... missing=` all eight) | 2 failed / 105 passed |
+| B walker skips `SPEC.md` quietly | one promised document is dropped in silence | guard 0 + guard 1 (`judged=8 missing=SPEC.md`) + guard 2 (`full-corpus-absent=SPEC.md`) | 3 failed / 104 passed |
+| C `return found, []` | a missing name stops being reported | guard 2 ALONE (`absent=-`) | 1 failed / 106 passed |
+
+C is the one that isolates a single claim: it reddens only the missing-name guard, which is
+what says that guard is measuring the complaint and not the walk. A and B overlap because B
+is a superset of A's damage -- the walker skipping a document also moves the `doc_files` count
+guard 0 reads. The details printed beside each red name which half of the conjunction moved,
+which is the point of guard 0's wording ("off by default AND on with the flag, both states
+printed") -- it was renamed from "off by default the promise documents are not judged" because
+that name described less than the assertion checks.
+
+## Two things this commit does NOT claim
+
+* It does not clear the 199 findings. The promise documents still FAIL the gate, and with the
+  flag off the tree still PASSES -- so today's pre-commit set is unchanged in behaviour and
+  the widening is opt-in until each of the 199 has a written reason or a re-pinned line.
+* The flag is not in the pre-commit recipe yet. Adding it there is the last row of step 74 and
+  it needs the corpus green first, otherwise the recipe ships red.
+
+## Not touched, and worth naming
+
+`import io` is absent from this module's header (it reads with `open` and writes through
+`emit`), so the guard section does `import io as _io` locally for its `StringIO`; that is the
+house style already used by the specimen and twin harnesses (`import tempfile` inside the
+function).
+
+The twin and report harnesses each still carry a second `except OSError` clause that can never
+run, because the `except (IOError, OSError)` above it already catches it (`IOError` IS
+`OSError` on python 3). The behaviour they promise -- a temp-directory failure becomes a red
+line, not a traceback -- is delivered by the FIRST handler; the dead clause only mislabels
+which message prints. Left alone in this commit and filed here instead of silently fixed, so
+the diff stays about the flag.

@@ -200,7 +200,7 @@ instead of a silently merged row.
 Usage
 -----
   python tools/doc_citation_audit.py [--root PATH] [--report OUT.txt]
-                                     [--known KNOWN.txt] [--quiet] [--selftest]
+                                     [--known KNOWN.txt] [--quiet] [--selftest] [--root-docs]
 
 Exit codes: 0 every non-OK citation and every table row is adjudicated, 1 at
 least one is not, 2 bad arguments or unreadable input.
@@ -525,6 +525,44 @@ def find_doc_files(root):
             if name.endswith(".md"):
                 found.append(os.path.join(dirpath, name))
     return sorted(found, key=lambda p: rel_posix(root, p))
+
+
+# The pointer the root-docs harness writes into its own temp corpus. It has to
+# stay unresolvable: the guard judges WHICH DOCUMENTS were opened, never what a
+# real line contains.
+RD_DEAD = "GoneInSelftest.kt:7"
+
+# The eight promise documents that live at the top of the repository. They describe the app in
+# present tense, they carry hundreds of `File.kt:NNN` pointers, and until step 74 the walk above
+# never opened one of them: the gate judged docs/ only. No count is pinned here on purpose -- a
+# number in a code comment is checked by nothing (that is how row B-82's F-17 happened), so the
+# live measurement is printed by `--root-docs` itself and recorded beside the step in
+# docs/STEPS.md and docs/reports/raw/step-74-01-*.txt.
+ROOT_DOCS = (
+    "PRD.md",
+    "SPEC.md",
+    "TASKS.md",
+    "TEST_PLAN.md",
+    "README.md",
+    "PROJECT.md",
+    "DESIGN_SYSTEM.md",
+    "TEST_INFRA.md",
+)
+
+
+def find_root_doc_files(root):
+    # The root promise documents that exist, in ROOT_DOCS order. A name that is gone
+    # from disk comes back in the second list and is printed by the caller: a silent skip
+    # is exactly how a corpus looks clean.
+    found = []
+    missing = []
+    for name in ROOT_DOCS:
+        path = os.path.join(root, name)
+        if os.path.isfile(path):
+            found.append(path)
+        else:
+            missing.append(name)
+    return found, missing
 
 
 def cell_of(row_text, pos):
@@ -2470,6 +2508,102 @@ def run_selftest(root):
         results.append(("adjudication harness", False, "harness error: %s" % exc))
     if known_err:
         results.append(("known file readable", False, known_err))
+    # STEP 74: the root-document flag has to change what is JUDGED, not only print a
+    # sentence about it. A temp root holding one docs/ row and the eight promise
+    # documents, every one of them citing a pointer that exists nowhere, shows both
+    # states. The expectations below were copied from a measured run of that corpus,
+    # so a red guard means the flag stopped doing what it was shown doing -- not that
+    # somebody reworded a summary line.
+    import io as _io                    # the module needs no stream outside this guard
+    RD_GUARDS = (
+        "root-docs: off by default and on with the flag, both states printed",
+        "root-docs: the flag judges every promise document exactly once",
+        "root-docs: a promise document missing from disk is named, not skipped",
+    )
+    rd_reached = set()
+
+    def rd_append(guard, ok, detail):
+        rd_reached.add(guard)
+        results.append((guard, ok, detail))
+
+    rd_dir = None
+    try:
+        rd_dir = tempfile.mkdtemp(prefix="dca-rootdocs-")
+        os.mkdir(os.path.join(rd_dir, "docs"))
+        rd_row = "See `" + RD_DEAD + "` for the rule.\n"
+        with open(os.path.join(rd_dir, "docs", "row.md"), "w", encoding="ascii") as out:
+            out.write(rd_row)
+        for name in ROOT_DOCS:
+            with open(os.path.join(rd_dir, name), "w", encoding="ascii") as out:
+                out.write(rd_row)
+
+        def rd_run(extra):
+            # main() writes its whole report through sys.stdout, so the two states are
+            # compared on the printed text -- the only thing a caller can see.
+            buf = _io.StringIO()
+            old = sys.stdout
+            try:
+                sys.stdout = buf
+                main(["--root", rd_dir] + extra)
+            finally:
+                sys.stdout = old
+            return buf.getvalue()
+
+        plain = rd_run([])
+        widened = rd_run(["--root-docs"])
+        want_files = "doc_files=%d" % (len(ROOT_DOCS) + 1)
+        rd_append(RD_GUARDS[0],
+                  "doc_files=1" in plain and want_files in widened
+                  and not any(nm + ":1" in plain for nm in ROOT_DOCS),
+                  "plain doc_files=1=%s, widened '%s'=%s, plain names a promise "
+                  "document=%s" % ("doc_files=1" in plain, want_files,
+                                   want_files in widened,
+                                   any(nm + ":1" in plain for nm in ROOT_DOCS)))
+        judged = set()
+        for row in widened.split("\n"):
+            if row.startswith("  ") and RD_DEAD in row:
+                judged.add(row.strip().split(":")[0])
+        wanted = set(ROOT_DOCS) | set(["docs/row.md"])
+        rd_append(RD_GUARDS[1], judged == wanted,
+                  "judged=%d wanted=%d missing=%s extra=%s"
+                  % (len(judged), len(wanted),
+                     ",".join(sorted(wanted - judged)) or "-",
+                     ",".join(sorted(judged - wanted)) or "-"))
+        # The missing-name direction, on a smaller corpus inside the same temp tree.
+        part = os.path.join(rd_dir, "partial")
+        os.mkdir(part)
+        for name in ROOT_DOCS[:2]:
+            with open(os.path.join(part, name), "w", encoding="ascii") as out:
+                out.write(rd_row)
+        found, absent = find_root_doc_files(part)
+        full_absent = find_root_doc_files(rd_dir)[1]
+        rd_append(RD_GUARDS[2],
+                  len(found) == 2 and sorted(absent) == sorted(list(ROOT_DOCS)[2:])
+                  and full_absent == [],
+                  "found=%s absent=%s full-corpus-absent=%s"
+                  % (",".join(os.path.basename(p) for p in found) or "-",
+                     ",".join(absent) or "-", ",".join(full_absent) or "-"))
+    except (IOError, OSError) as exc:
+        rd_append("root-docs harness", False, "error: %s" % exc)
+    finally:
+        for guard in RD_GUARDS:
+            if guard not in rd_reached:
+                results.append((guard, False,
+                                "the root-docs harness did not reach this guard"))
+        if rd_dir:
+            try:
+                for leaf in os.listdir(rd_dir):
+                    path = os.path.join(rd_dir, leaf)
+                    if os.path.isdir(path):
+                        for inner in os.listdir(path):
+                            os.remove(os.path.join(path, inner))
+                        os.rmdir(path)
+                    else:
+                        os.remove(path)
+                os.rmdir(rd_dir)
+            except OSError as exc:
+                emit(sys.stderr, "selftest: could not clean the root-docs directory: %s"
+                     % exc)
 
     failed = 0
     for name, ok, detail in results:
@@ -2498,6 +2632,8 @@ def build_parser():
                         help="summary counts and verdict only, no finding lines")
     parser.add_argument("--selftest", action="store_true",
                         help="assert the contract's ground-truth cases and exit")
+    parser.add_argument("--root-docs", action="store_true",
+                        help="also judge the eight top-level promise documents; off by default")
     return parser
 
 
@@ -2521,6 +2657,13 @@ def main(argv=None):
     if not doc_files:
         emit(sys.stderr, "error: no docs/*.md under %s" % root)
         return 2
+    if args.root_docs:
+        extra, absent = find_root_doc_files(root)
+        doc_files = doc_files + extra
+        if not args.quiet:
+            emit(sys.stdout, "root-docs: %d promise document(s) added%s" % (
+                len(extra), (", missing: " + ", ".join(absent)) if absent else ""))
+
     known_entries, unusable_known, known_err = load_known(args.known)
     if known_err:
         emit(sys.stderr, "error: %s" % known_err)
