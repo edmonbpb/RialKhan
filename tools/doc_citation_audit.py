@@ -2101,26 +2101,60 @@ def run_selftest(root):
     clno = numbers.get(PINNED_CRLF_KEY)
     # Exact stored text, indentation included.
     cexpected = PINNED_CRLF_TEXT
+    # B-82 - each guard in this section reports on its own line. Before, the CRLF-on-disk
+    # result was appended INSIDE the try that then indexed the stored line by the fixture
+    # number, so an unlocatable fixture raised first and that guard left the run with no
+    # line of its own. A vanished guard reads greener than a red one, which is the failure
+    # mode this harness exists to refuse; the witness is making the needle unlocatable and
+    # counting the results the selftest prints.
     try:
         with open(os.path.join(repo.root, *crel.split("/")), "rb") as handle:
             raw = handle.read()
-        stored = repo.lines(crel)[clno - 1]
-        results.append(("guard file is really CRLF on disk", b"\r\n" in raw,
-                        "found %d CRLF line(s)" % raw.count(b"\r\n")))
-        results.append(("trailing CR stripped before indexing",
-                        stored == cexpected,
-                        "stored=%r expected=%r" % (stored[:70], cexpected[:70])))
-    except (IOError, OSError, IndexError, TypeError) as exc:
+    except (IOError, OSError) as exc:
+        raw = None
+        emit(sys.stderr, 'selftest: guard file %s unreadable: %s' % (crel, exc))
+    results.append(("guard file is really CRLF on disk", bool(raw) and b"\r\n" in raw,
+                    "found %d CRLF line(s)" % (raw or b"").count(b"\r\n")))
+
+    if clno is None:
         results.append(("trailing CR stripped before indexing", False,
-                        "unreadable: %s" % exc))
+                        "fixture '%s' not located, so this guard cannot run"
+                        % PINNED_CRLF_KEY))
+    else:
+        try:
+            stored = repo.lines(crel)[clno - 1]
+            results.append(("trailing CR stripped before indexing",
+                            stored == cexpected,
+                            "stored=%r expected=%r" % (stored[:70], cexpected[:70])))
+        except (IOError, OSError, IndexError) as exc:
+            results.append(("trailing CR stripped before indexing", False,
+                            "unreadable: %s" % exc))
 
     # FIX 4: the same stored bytes indexed as LF, with a BOM, and with a lone CR.
     # The CRLF guard above only proves the real file has CRLF and that one line
     # lost its CR; it never compares against a twin, so a reader could not tell
     # whether line numbering is right or merely self-consistent.
     import tempfile
-    twin_dir = tempfile.mkdtemp(prefix="dca-twins-")
+    TWIN_GUARDS = (
+        "LF twin of the CRLF file gives the same line count",
+        "LF twin indexes the SAME line number for the same text",
+        "one lone-LF line does not shift the numbering",
+        "BOM is dropped, not glued onto line 1",
+        "lone-CR file cannot produce an OK (numbering is loud)",
+    )
+    reached = set()
+
+    def twin_append(triple):
+        # B-82: append one twin guard AND remember that it ran. The five guards below share a
+        # single try, so the first exception used to collapse them into one generic red and a
+        # run could lose four guards while still printing a tally that looks clean. Anything
+        # the run did not reach is reported as a failure of its own, just below.
+        reached.add(triple[0])
+        results.append(triple)
+
+    twin_dir = None
     try:
+        twin_dir = tempfile.mkdtemp(prefix="dca-twins-")
         try:
             with open(os.path.join(repo.root, *crel.split("/")), "rb") as handle:
                 crraw = handle.read()
@@ -2129,13 +2163,13 @@ def run_selftest(root):
                 out.write(crraw.replace(b"\r\n", b"\n"))
             lf_lines, lf_err = read_lines(lf_path)
             crlf_lines = repo.lines(crel)
-            results.append(("LF twin of the CRLF file gives the same line count",
+            twin_append(("LF twin of the CRLF file gives the same line count",
                             lf_err is None and len(lf_lines) == len(crlf_lines),
                             "lf=%d crlf=%d %s" % (len(lf_lines or []),
                                                   len(crlf_lines), lf_err or "")))
             same_text = (lf_err is None and clno <= len(lf_lines)
                          and lf_lines[clno - 1] == crlf_lines[clno - 1])
-            results.append(("LF twin indexes the SAME line number for the same text",
+            twin_append(("LF twin indexes the SAME line number for the same text",
                             same_text,
                             "line %d lf='%s'" % (clno, to_ascii(
                                 (lf_lines or [""])[clno - 1])[:50])))
@@ -2144,7 +2178,7 @@ def run_selftest(root):
             with open(mx_path, "wb") as out:
                 out.write(mixed)
             mx_lines, mx_err = read_lines(mx_path)
-            results.append(("one lone-LF line does not shift the numbering",
+            twin_append(("one lone-LF line does not shift the numbering",
                             mx_err is None and len(mx_lines) == len(crlf_lines)
                             and mx_lines[clno - 1] == crlf_lines[clno - 1],
                             "got %d lines want %d" % (len(mx_lines or []),
@@ -2153,7 +2187,7 @@ def run_selftest(root):
             with open(bom_path, "wb") as out:
                 out.write(b"\xef\xbb\xbf" + crraw.replace(b"\r\n", b"\n"))
             bom_lines, bom_err = read_lines(bom_path)
-            results.append(("BOM is dropped, not glued onto line 1",
+            twin_append(("BOM is dropped, not glued onto line 1",
                             bom_err is None and len(bom_lines) == len(crlf_lines)
                             and bom_lines[0] == crlf_lines[0]
                             and not bom_lines[0].startswith("\ufeff"),
@@ -2166,20 +2200,36 @@ def run_selftest(root):
             # citation into it is OUT_OF_RANGE - a loud finding, never a false OK.
             verdict = ("OUT_OF_RANGE" if cr_only and len(cr_only) == 1
                        else "split:%d" % len(cr_only or []))
-            results.append(("lone-CR file cannot produce an OK (numbering is loud)",
+            twin_append(("lone-CR file cannot produce an OK (numbering is loud)",
                             cr_err is None and len(cr_only or []) == 1,
                             "%s -> %s" % (len(cr_only or []), verdict)))
         except (IOError, OSError, IndexError, TypeError) as exc:
             results.append(("newline twin harness", False, "error: %s" % exc))
+    except OSError as exc:
+        # B-82: mkdtemp used to sit OUTSIDE this try, so a temp-directory failure
+        # ended the whole selftest with a traceback - the very death this file was
+        # repaired to finish.
+        results.append(("newline twin harness", False,
+                        "no temp directory: %s" % exc))
     finally:
-        for name in os.listdir(twin_dir):
-            os.remove(os.path.join(twin_dir, name))
-        os.rmdir(twin_dir)
+        if twin_dir:
+            try:
+                    for name in os.listdir(twin_dir):
+                        os.remove(os.path.join(twin_dir, name))
+                    os.rmdir(twin_dir)
+            except OSError as exc:
+                emit(sys.stderr, 'selftest: could not clean the twin directory: %s' % exc)
 
+
+    for gname in TWIN_GUARDS:
+        if gname not in reached:
+            results.append((gname, False,
+                            "the twin harness did not reach this guard"))
     # The two views of one measurement: --report holds exactly one line per
     # citation occurrence, and no field carries a raw double quote.
-    rep_dir = tempfile.mkdtemp(prefix="dca-report-")
+    rep_dir = None
     try:
+        rep_dir = tempfile.mkdtemp(prefix="dca-report-")
         rep_cases = ["login guest-fun line names the function that is really there",
                      "a path that exists nowhere",
                      "fix2 a list judges the past-the-end member",
@@ -2216,10 +2266,19 @@ def run_selftest(root):
                             "field counts=%s" % sorted(field_counts)))
     except (IOError, OSError) as exc:
         results.append(("report agreement harness", False, "error: %s" % exc))
+    except OSError as exc:
+        # B-82: same reason as the twin harness - a missing temp directory is a
+        # red line, never a traceback that ends the run before the counts print.
+        results.append(("report agreement harness", False,
+                        "no temp directory: %s" % exc))
     finally:
-        for name in os.listdir(rep_dir):
-            os.remove(os.path.join(rep_dir, name))
-        os.rmdir(rep_dir)
+        if rep_dir:
+            try:
+                    for name in os.listdir(rep_dir):
+                        os.remove(os.path.join(rep_dir, name))
+                    os.rmdir(rep_dir)
+            except OSError as exc:
+                emit(sys.stderr, 'selftest: could not clean the report directory: %s' % exc)
 
     # gate-15's other half: the end-of-file guard is a DISTANCE from a content
     # anchor, not a remembered line count, so adding a line above the anchor moves
@@ -2234,8 +2293,9 @@ def run_selftest(root):
         emit(sys.stderr, "selftest: %s unreadable: %s" % (drel, exc))
     results.append(("lines from fixture '%s' to EOF in %s" % (dkey, drel),
                     got == dwant,
-                    "got %d want %d (a distance, so a line added above the anchor "
-                    "keeps it green)" % (got, dwant)))
+                    "got %d want %d (this is a DISTANCE to end-of-file, so adding "
+                    "a line at the end of the pinned file is a real change that "
+                    "must update the number here; it is no claim about any doc" % (got, dwant)))
 
     # A blank line must classify EMPTY_LINE. Found dynamically so that the case
     # survives edits to the file.
@@ -2245,11 +2305,11 @@ def run_selftest(root):
     except (IOError, StopIteration, KeyError):
         blank = None
     if blank:
-        row = "B-909 | cites `%s:%d`" % ("LoginScreen.kt", blank)
+        row = "B-909 | cites `%s:%d`" % (os.path.basename(drel), blank)
         finding = make_finding("SELFTEST.md", 1, row, CITATION_RE.search(row), repo)
         results.append(("blank line is EMPTY_LINE",
                         finding["class"] == "EMPTY_LINE",
-                        "%s:%d -> %s" % ("LoginScreen.kt", blank,
+                        "%s:%d -> %s" % (os.path.basename(drel), blank,
                                          finding["class"])))
     else:
         results.append(("blank line is EMPTY_LINE", False, "no blank line found"))
@@ -2257,8 +2317,8 @@ def run_selftest(root):
     # A class (c) waiver asserts something about the citing cell, so the cell has to be able to
     # contradict it. Both cases cite the same blank line, which cannot pass on its own.
     if blank:
-        c_row = "B-909 | cites `%s:%d`" % ("LoginScreen.kt", blank)
-        labelled = "B-909 | " + CLASS_C_MARKERS[0] + " cites `%s:%d`" % ("LoginScreen.kt", blank)
+        c_row = "B-909 | cites `%s:%d`" % (os.path.basename(drel), blank)
+        labelled = "B-909 | " + CLASS_C_MARKERS[0] + " cites `%s:%d`" % (os.path.basename(drel), blank)
         entries_c, _, _ = load_known_text(
             "SELFTEST.md %s:%d B-909 class (c): the cell says so beside it\n"
             % ("LoginScreen.kt", blank))

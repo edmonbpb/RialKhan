@@ -1,0 +1,75 @@
+b82-01 - the gate's own probe stops losing guards: the same broken needle, run on both versions
+Controller, on the desk. One file: tools/doc_citation_audit.py. No Gradle (this tool is plain Python).
+
+BANNER: this directory is skipped by the citation gate, so the numbers below were read off disk by hand
+at the moment of writing. Line numbers are words, not pins.
+
+==========================================================================================
+WHAT WAS CLAIMED, AND BY WHOM
+
+docs/reports/raw/vision-lane-04-reviewer-read-of-the-three-commits.txt, findings F-11, F-12 and F-13
+(minor each) and F-16 (the same file's complaint that row B-79 was closed wider than its evidence). The
+reviewer READ the control flow and named the one experiment that would settle it (S-05): "make the cancel
+fixture needle unlocatable and diff the SELFTEST totals line against 0 failed / 104 passed." That
+experiment is what this file records; the reading is no longer the evidence.
+
+==========================================================================================
+THE THREE HOLES
+
+  (1) F-11  the "guard file is really CRLF on disk" result was appended INSIDE the same try that then
+      indexed the stored line by the fixture number. An unlocatable fixture raised before that append, so
+      the guard left the run without a line of its own.
+  (2) F-12  the newline-twin section appends five separate results inside one try, and its first
+      exception collapsed all five into a single generic red; two of its expressions also indexed by the
+      same possibly-missing number. Both temp directories (twins, report) were created OUTSIDE their
+      try, so a temp-directory failure ended the whole selftest with a traceback - the same death row
+      B-79 was written to finish.
+  (3) F-13  the end-of-file guard's message said only "got 2 want 1" about a DISTANCE to end of file, so
+      adding a line at the end of LoginScreen.kt reddens a documentation gate with a message that points
+      at no document; and the blank-line fixtures took their line number from a constant but typed the
+      file name by hand, so the two halves of the citation were only coincidentally the same file.
+
+==========================================================================================
+THE FIX
+
+  * The CRLF section reads the file in its own try (raw is None on failure, and the guard reports
+    "found -1 CRLF line(s)" rather than crashing), then decides the indexing guard separately: with no
+    fixture number it prints "fixture 'cancel' not located, so this guard cannot run".
+  * Every twin guard is appended through one helper that records that it ran, and after the section five
+    checks ask whether each named guard was reached; any that was not is printed as a failure of its own
+    ("the twin harness did not reach this guard"). mkdtemp moved inside its try, each section gained an
+    `except OSError` that prints a red ("no temp directory: ..."), and the cleanup is guarded and itself
+    reported instead of raising.
+  * The end-of-file message now says it is a distance to end of file that adding a line must update, and
+    the four blank-line citations build their file name from the same constant as their number.
+
+==========================================================================================
+THE SAME BREAK, RUN ON BOTH VERSIONS
+
+Break, identical in both: FIXTURE_SPECS["cancel"] pointed at a line that does not exist
+(`NoticeTone.ZZZ` instead of `NoticeTone.Idle`). Tool restored from a sidecar afterwards; the pristine
+sha256(16) 1381c2c7804d32fd came back MATCH.
+
+  BEFORE (HEAD's tool):  SELFTEST 11 failed / 90 passed   -> 101 results printed
+      one line of the whole run says why a guard stopped (the pinned-text "cannot run"); the other lost
+      guards are simply absent. Its clean baseline is 104 results, so THREE guards vanished.
+  AFTER (this file):     SELFTEST 15 failed / 91 passed   -> 106 results printed
+      4 lines read "the twin harness did not reach this guard" and 2 read "... cannot run", so every lost
+      guard is named. Nothing disappeared: 106 >= the 104 baseline, and 15 reds against 11, i.e. the four
+      newly-named failures plus the ones both versions report.
+
+And with nothing broken, the repaired tool still reports the same clean result as before the change:
+SELFTEST 0 failed / 104 passed, exit 0 - the extra lines appear only when a guard really cannot run.
+The document audit and the pointer sweep were re-run against the repaired tool: PASS 491 citations with
+103 adjudicated and 0 unadjudicated.
+
+==========================================================================================
+WHAT REMAINS
+
+  * The twin section still shares one try across five guards; the fix makes the loss loud rather than
+    silent, which is what B-82 asked for, but giving each twin its own try would be tidier. Not done.
+  * The end-of-file distance is still a number that a real edit must maintain; it now says so in its own
+    message. Turning it into a pure content assertion would need a second anchor near EOF, and none
+    exists in that file.
+  * F-14 (run the pointer sweep at least once after a gate refactor) is closed: the sweep runs and
+    reports, and it is the tool that had been left calling a renamed method.
