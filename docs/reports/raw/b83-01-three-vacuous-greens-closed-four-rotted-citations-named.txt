@@ -1,0 +1,72 @@
+b83-01 - the on-device probe's desk half: three vacuous greens closed, four rotted citations named
+Controller, on the desk. Gradle run by the controller. One file changed:
+app/src/androidTest/java/com/rialkhan/app/LocalOcrAgainstTheOwnerReceipts.kt (the instrument B-71 needed
+and B-76 corrected once already). No device exists, so nothing in this file is a RUN result; the only
+verification available is compilation, and that is what is claimed.
+
+BANNER: this directory is skipped by the citation gate, so the numbers were read off disk by hand.
+
+==========================================================================================
+WHAT THE REVIEWER FOUND AND WHAT WAS DONE (vision-lane-04, F-05 to F-10)
+
+  F-05 major  the three per-image cases demanded only "pixels readable" and "engine answered". Their one
+              substantive assertion compares the amounts recorded for the image against the amounts
+              ReceiptOcrProcessor extracts from the same engine text - and two empty sets are equal. A
+              device that decoded a photo and got a blank transcription back passed all three and logged
+              a checked structural floor.
+              DONE: one premise assert before the comparison - the transcription must be non-blank, with
+              a message that says what the comparison would otherwise prove.
+
+  F-08 minor  the floor test asserted "the probe must work on the files already on the device, not on
+              packaged assets" by testing a path prefix against the constant declared sixty lines above
+              it in the same file - a statement about this file that can only fail together with the edit
+              that would falsify it.
+              DONE: that assert is kept but its message now says plainly it inspects THIS test file, and
+              per image the test reads the route line out of the artifact itself (`pixelsRoute=`), so the
+              device-side fact is asserted against the measurement rather than against a constant.
+
+  F-09 minor  the floor counts a half-size decode (the inSampleSize=2 retry) as a real measurement, while
+              this file's own comment calls that "a weaker read, not the same read".
+              DONE in the cheap way: no new field was invented - the report already carries
+              `decodedBounds=... downsampled=true`, and ProbeOutcome can read any line back out of it - so
+              the floor message now prints how many of its measurements came from a downsampled bitmap.
+              It is NOT a hard requirement: a run whose only readable photo had to be halved still
+              certifies the floor, and says so. Making it a requirement is a device-time judgement this
+              desk cannot make honestly.
+
+  F-06 major  three citations inside this file's own comment had rotted by 92 to 116 lines when the
+              scanner grew, and the sentence that exists to stop rot was itself rotted: no tool reads a
+              line number written in a code comment, only docs.
+              DONE: all three became symbol names (`localReadingFrom`, `AMOUNT_DIGIT_RUN`,
+              `KEY_DIGIT_RUN`), with a line saying no tool watches a number in a comment. Four other
+              numbers were left in this file's comments; all four were re-read against the tree today and
+              all four are correct at the moment of writing (`processBitmap`'s camera call,
+              `fallbackToLocal` and its inner call, the limitations list) - which is the same coincidence
+              that made the rotted three look fine for a day, so they are written as "line N" prose and
+              not as guarded pins.
+
+  F-07 minor  the same comment said a dot-grouped figure is cut into THREE runs by the guard. The pattern
+              allows one decimal tail, so it is TWO. DONE.
+
+  F-10 nit    the two assertions added by B-76 sat at companion-object depth inside a method body, which
+              reads like a declared floor rather than an asserted one. DONE: reindented, nothing else.
+
+==========================================================================================
+WHAT WAS RUN
+
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --rerun        -> BUILD SUCCESSFUL in 57s (exit 0)
+  first attempt FAILED with three Kotlin syntax errors from a string continuation the patch script wrote
+  without its plus-operators; that is what forced the re-run, and the log of the failed attempt is kept
+  at $TEMP/b83_compile.txt alongside b83_compile2.txt.
+
+  Byte shape re-checked after the edits: 0 non-ASCII bytes, no lone CR, no BOM, 629 lines.
+
+==========================================================================================
+WHAT IS STILL NOT PROVEN
+
+  * The three new assertions are behaviour. Behaviour on this instrument needs a handset or an emulator;
+    neither exists (the emulator transport is dead and starting an AVD is the owner's call). Until then
+    row B-83 stays open and no number from this file may be quoted as a measurement.
+  * The mask hole the reviewer re-raised (B-77, a card number printed with spaces still escaping the
+    9-digit mask) is untouched here on purpose: the mask and the re-check agree with each other, and
+    widening it would eat the nine-digit figures this probe exists to report.

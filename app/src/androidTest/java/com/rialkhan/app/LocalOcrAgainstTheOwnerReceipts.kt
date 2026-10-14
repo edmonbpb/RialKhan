@@ -51,7 +51,7 @@ import org.junit.runner.RunWith
  *  - `ReceiptOcrProcessor.processBitmap(bitmap, rotationDegrees)` (`ReceiptOcrProcessor.kt:218`), the call
  *    the camera frame makes at `ScanScreen.kt:206` and the call the vision fallback makes inside
  *    `fallbackToLocal` at `ReceiptVisionScanner.kt:129`;
- *  - `ReceiptVisionScanner.localReadingFrom(ocrResult)` (`ReceiptVisionScanner.kt:673`), the labelling step
+ *  - `ReceiptVisionScanner.localReadingFrom(ocrResult)`, the labelling step
  *    that stamps `ReadingEngine.LocalMlKit` on the result the UI shows.
  * The bitmap goes in at its decoded, native size, because that is what production hands over: only the
  * Gemini half of the pipeline downscales to 1200 px, while `fallbackToLocal` (`ReceiptVisionScanner.kt:127`)
@@ -110,14 +110,16 @@ class LocalOcrAgainstTheOwnerReceipts {
          * Digit tokens, with the grouping marks that sit *inside* one token.
          *
          * Re-read 2026-10-14. The difference first claimed for this class -- that production's
-         * `AMOUNT_DIGIT_RUN` (`ReceiptVisionScanner.kt:667`) admits whitespace inside a token -- is
+         * `ReceiptOcrProcessor.AMOUNT_DIGIT_RUN` admits whitespace inside a token -- it does not,
+         * its separator class is dots and commas -- and no tool reads a line number written
+         * inside a code comment, so this step names symbols and carries no number.
          * false, and was checked against that line: its separator set is `.`, `,`, U+060C, U+066B,
          * U+066C. No space, no hyphen. The two classes hold the SAME separators, so keeping spaces
          * apart here is not a deviation from production; it is the same rule.
          *
          * What DOES differ is one line further down in production: the guard's `KEY_DIGIT_RUN`
-         * (`ReceiptVisionScanner.kt:504`) allows at most one decimal tail, so a dot-grouped figure
-         * like 1.500.000 is ONE token for this probe and THREE runs for the shipped guard. Read an
+         * (`ReceiptVisionScanner.KEY_DIGIT_RUN`) allows at most one decimal tail, so a dot-grouped figure
+         * like 1.500.000 is ONE token for this probe and TWO runs for the shipped guard. Read an
          * `exactTokenFound=yes` line as the local engine's view of the figure, never as a verdict on
          * the guard -- the two questions are not the same width.
          */
@@ -201,29 +203,45 @@ class LocalOcrAgainstTheOwnerReceipts {
             assertStructuralFloor(spec, outcomesByPath.getValue(spec.path))
         }
         assertTrue(
-            "the probe must work on the files already on the device, not on packaged assets",
+            "the probe must work on the files already on the device, not on packaged assets - a "
+                + "claim about THIS test file, which can only fail together with the edit that would "
+                + "make it false; the fact about the handset is asserted per image just below, read "
+                + "back out of the route line the probe itself wrote",
             IMAGES.all { it.path.startsWith("/sdcard/Download/") },
         )
+        IMAGES.forEach { spec ->
+            val route = outcomesByPath.getValue(spec.path).field("pixelsRoute")
+            // B-83: which route produced the pixels is recorded per image, so the premise is tested
+            // against the artifact rather than against a constant in the same file.
+            assertTrue(
+                "the report for ${spec.path} does not say which route produced its pixels: route='"
+                    + route + "'",
+                route != "absent" && route.isNotBlank(),
+            )
+        }
 
-    // B-76: this is the floor for the whole run, and until today it asked nothing of the
-    // measurements themselves. The no-pixels branch of runProbe (lines 239-263) writes out
-    // every REQUIRED_LABELS line plus a groundTruthFigure line per figure, so
-    // assertStructuralFloor was satisfied by an artifact that read no pixels and answered no
-    // engine -- the run could print 4 tests / 0 failed with no measurement inside it. The
-    // three per-image cases above skip honestly in that situation; this one now fails.
-    val measured = outcomesByPath.values.filter { it.pixelsReadable && it.engineAnswered }
-    assertTrue(
-    "no image produced a real measurement: " + outcomesByPath.size + " report(s), "
-    + outcomesByPath.values.count { !it.pixelsReadable }
-    + " with no pixels. The floor test must fail rather than certify an empty run:"
-    + " fix the file paths or the storage permission on the device, then re-run.",
-    measured.isNotEmpty(),
-    )
-    assertTrue(
-    "every report that read pixels still produced no numeric candidate at all: the run "
-    + "measured nothing, so nothing may be closed on it",
-    measured.any { it.candidateAmounts.isNotEmpty() },
-    )
+        // B-76: this is the floor for the whole run, and until today it asked nothing of the
+        // measurements themselves. The no-pixels branch of runProbe (lines 239-263) writes out
+        // every REQUIRED_LABELS line plus a groundTruthFigure line per figure, so
+        // assertStructuralFloor was satisfied by an artifact that read no pixels and answered no
+        // engine -- the run could print 4 tests / 0 failed with no measurement inside it. The
+        // three per-image cases above skip honestly in that situation; this one now fails.
+        val measured = outcomesByPath.values.filter { it.pixelsReadable && it.engineAnswered }
+        assertTrue(
+                "no image produced a real measurement: " + outcomesByPath.size + " report(s), "
+                + outcomesByPath.values.count { !it.pixelsReadable } + " with no pixels, and "
+                + outcomesByPath.values.count { it.pixelsReadable && it.engineAnswered
+                    && it.field("decodedBounds").contains("downsampled=true") }
+                + " of them read from a HALF-SIZE decode - a weaker read, not the same read."
+                + " The floor test must fail rather than certify an empty run: fix the file paths or"
+                + " the storage permission on the device, then re-run.",
+        measured.isNotEmpty(),
+        )
+        assertTrue(
+        "every report that read pixels still produced no numeric candidate at all: the run "
+        + "measured nothing, so nothing may be closed on it",
+        measured.any { it.candidateAmounts.isNotEmpty() },
+        )
     }
 
     // ---- the probe -------------------------------------------------------------------------
@@ -403,6 +421,14 @@ class LocalOcrAgainstTheOwnerReceipts {
         // A probe that fed a side door, or reported figures it had made up, breaks here. Confidence and
         // bounding-box scoring legitimately differ between the two paths -- the image path has real boxes
         // and the text path has none -- so only the amounts are compared.
+        // B-83: what follows compares two sets, and two empty sets are equal. An engine that answered
+        // with no text at all used to pass this case while the floor line logged a checked structure,
+        // so the one thing this case is for needs a non-blank transcription to mean anything.
+        assertTrue(
+            "the engine answered ${spec.label} with no text at all, so the amount comparison below "
+                + "would hold two empty sets and prove nothing",
+            outcome.engineText.isNotBlank(),
+        )
         val reread = ReceiptOcrProcessor.extractCandidatesFromText(outcome.engineText)
         assertEquals(
             "the amounts recorded for ${spec.label} are not the amounts ReceiptOcrProcessor extracts from " +
