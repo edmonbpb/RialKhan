@@ -221,7 +221,7 @@ class LocalOcrAgainstTheOwnerReceipts {
         }
 
         // B-76: this is the floor for the whole run, and until today it asked nothing of the
-        // measurements themselves. The no-pixels branch of runProbe (lines 239-263) writes out
+        // measurements themselves. The no-pixels branch of `runProbe` writes out
         // every REQUIRED_LABELS line plus a groundTruthFigure line per figure, so
         // assertStructuralFloor was satisfied by an artifact that read no pixels and answered no
         // engine -- the run could print 4 tests / 0 failed with no measurement inside it. The
@@ -349,7 +349,7 @@ class LocalOcrAgainstTheOwnerReceipts {
         emit("shieldedIbanCount=${result?.filteredIbans?.size ?: 0}")
         emit("shieldedTrackingCodeCount=${result?.filteredTrackingCodes?.size ?: 0}")
 
-        // The labelling step the UI actually shows, called on the same OcrResult as line 129 does.
+        // The labelling step the UI actually shows, called on the same OcrResult that the `localReading=` line below reports.
         val reading = result?.let { runCatching { ReceiptVisionScanner.localReadingFrom(it) } }
         emit("localReading=${describeReading(reading?.getOrNull(), reading?.exceptionOrNull())}")
 

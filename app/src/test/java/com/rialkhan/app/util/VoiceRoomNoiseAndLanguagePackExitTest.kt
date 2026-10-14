@@ -14,7 +14,7 @@ import org.junit.Test
  * B-40 was measured with the voice sheet open: the conversation count went 1 -> 2 -> 3 while nobody
  * spoke, on two strings the recogniser built out of room murmur, each later labelled as a question the
  * user had asked (`docs/reports/raw/step29-18-voice-open.xml`, `step29-21-voice-closed.xml`). The
- * survey citation `SpeechHelper.kt:204-210` read `firstOrNull()` and sent it, with no test on the
+ * survey citation was `SpeechHelper.kt`'s `transcriptFlow`, which read `firstOrNull()` and sent it, with no test on the
  * words and no look at what the engine had already reported.
  *
  * **No confidence threshold is asserted here and none is set in production.** The only confidence

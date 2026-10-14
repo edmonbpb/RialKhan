@@ -1,0 +1,65 @@
+# B-87 -- no gate reads the line numbers written inside code comments, so seven of them had rotted
+
+Date: 2026-10-14. Register row: B-87. Ledger step 75 is filed from it.
+
+## Why this was invisible until today
+
+`tools/doc_citation_audit.py` judges `File.kt:NNN` pointers written in markdown. It walks
+`docs/`, and since commit `11ac3f0` it can also walk the eight promise documents under
+`--root-docs`. It does not read a single line of source code. That limit is written in the
+register's own scope paragraph, and the register even names the consequence -- the reviewer
+of step 74's part 1 (finding F-06) said a code comment rotted precisely because no gate
+walks code comments. Nobody had counted how many.
+
+So I counted. The probe: scan every `.kt` under `app/src`, take only the lines that are
+comments (`//`, `*`, `/*`), pull every `SomeFile.kt:NNN` out of them, resolve the named
+file, and ask whether the line it numbers exists and holds something.
+
+## Measured, before the fix
+
+Seven rotted references in comments, in four files, of two kinds:
+
+| where | as written | what the numbered line actually was |
+|---|---|---|
+| `LocalOcrAgainstTheOwnerReceipts.kt` comment | "the no-pixels branch of runProbe (lines 239-263)" | the branch had moved; the range named nothing it described |
+| `LocalOcrAgainstTheOwnerReceipts.kt` comment | "called on the same OcrResult as line 129 does" | line 129 is a label in `REQUIRED_LABELS`, which does not call anything |
+| `DriveSendResultTest.kt` | `SettingsScreen.kt:85` for the fourth settings tab | blank line (the list is at 86) |
+| `DriveSendResultTest.kt` | `MainViewModel.kt:1270` for the consent-retry Skipped branch | blank line |
+| `DriveSendResultTest.kt` | `CloudBackupEngine.kt:65` for the seal failure | blank line |
+| `DriveSendResultTest.kt` | `GoogleDriveSyncManager.kt:317` for the refused listing | blank line, inside `uploadPlan`, which is not a listing at all |
+| `VoiceRoomNoiseAndLanguagePackExitTest.kt` | `SpeechHelper.kt:204-210` for the survey that sent `firstOrNull()` | blank line |
+
+Zero named a file that is gone; zero pointed past the end of a file. Every failure was the
+quiet kind -- the number still lands *inside* a real file, on a blank line or on a
+neighbouring declaration, which is exactly what a reader follows and finds nothing in.
+
+## What was done
+
+All seven were rewritten as symbols, the way the register already treats unguardable prose
+numbers: `SettingsTabs`, the twice-then-stop consent branch, `BackupEnvelopeCodec.seal`
+call site, `listRefusedFa`, `transcriptFlow`, the `localReading=` report line, and
+`runProbe`'s no-pixels branch. The replacement text is ASCII in every case; the numbers were
+removed rather than corrected, because a corrected number rots again the next time a line
+is inserted and nothing checks it, whereas a symbol is found by grep by anyone.
+
+Re-measured after: **0 comment citations landing on a blank line, a missing file or
+past-the-end**, over the same scan of `app/src/**/*.kt`. Both test lanes were recompiled
+after the edits (`:app:compileDebugUnitTestKotlin` and `:app:compileDebugAndroidTestKotlin`,
+`--rerun`), because two of the seven files are instrumented tests.
+
+One thing the scan cannot see, stated so it is not mistaken for coverage: it checks whether
+the numbered line *exists and is not blank*, not whether it carries what the sentence
+claims. Six other comment pins point at real, non-blank lines that may or may not be the
+right ones -- `SettingsScreen.kt:885`, `MainViewModel.kt:1275`, `CloudDataKey.kt:120`,
+`CloudBackupEngine.kt:259`, `ReceiptVisionScanner.kt:127` and `:129`, `AccessGateTest.kt:111`,
+`DriveSendResultTest.kt:318`, `ChimeTrackInitProbeTest.kt:24` and `:28`,
+`ReceiptOcrProcessor.kt:218`, `ScanScreen.kt:206`. Judging those needs the identifier
+comparison the document gate already does, which is what ledger step 75 asks for.
+
+## What the register gains from this
+
+Step 75 files the missing capability: a mode for the citation gate that walks `.kt` and
+`.kts` comments with the same rules it applies to markdown -- resolve, judge the line, fail
+on a pointer that names nothing. Until it exists, every code comment in this repository is
+outside the evidence system, and this row is the measurement that says so rather than an
+opinion.

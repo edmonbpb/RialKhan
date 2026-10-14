@@ -104,7 +104,7 @@ class DriveSendResultTest {
         const val TAB_SETTINGS = "تنظیمات"
 
         /**
-         * SettingsScreen.kt:85 — the fourth settings tab, `SettingsTabs[3]`. The only `testTag` in the app
+         * SettingsScreen.kt's SettingsTabs — the fourth settings tab, `SettingsTabs[3]`. The only `testTag` in the app
          * is a keypad key (ManualInputScreen.kt:807), so every selector this class has is a label.
          */
         const val TAB_BACKUP = "پشتیبان‌گیری"
@@ -142,7 +142,7 @@ class DriveSendResultTest {
             "SettingsScreen.kt:893.CloudPushed.partial" to "این ارسال کامل نبود",
             // SettingsScreen.kt:885 — the older Uploaded line, kept in case the push routes through it.
             "SettingsScreen.kt:885.Uploaded" to "در Drive بارگذاری شد",
-            // MainViewModel.kt:1270 — Skipped, Google asked for the folder consent again.
+            // MainViewModel.kt's twice-then-stop consent branch — Skipped, Google asked for the folder consent again.
             "MainViewModel.kt:1270.consent.asked" to "یک بارِ دیگر اجازه می‌خواهد",
             // MainViewModel.kt:1275 — Skipped, the consent page was closed twice.
             "MainViewModel.kt:1275.consent.declined" to "پنجرهٔ اجازهٔ گوگل بسته شد",
@@ -164,9 +164,9 @@ class DriveSendResultTest {
             "CloudBackupEngine.kt:442.no.key.yet" to "هنوز کلیدِ پشتیبان ندارد",
             // CloudDataKey.kt:120 — Failed, a key document that does not parse; nothing is re-minted.
             "CloudDataKey.kt:120.corrupt.key" to "فایل کلید این حساب در گوگل درایو خوانده نشد",
-            // CloudBackupEngine.kt:65 — Failed, the envelope could not be sealed.
+            // CloudBackupEngine.kt's BackupEnvelopeCodec.seal call site — Failed, the envelope could not be sealed.
             "CloudBackupEngine.kt:65.seal.failed" to "پوششِ پشتیبان بسته نشد",
-            // GoogleDriveSyncManager.kt:317 — Failed, Drive refused the listing.
+            // GoogleDriveSyncManager.kt's listRefusedFa — Failed, Drive refused the listing.
             "GoogleDriveSyncManager.kt:317.list.refused" to "دریافت فهرست فایل‌ها با کد",
             // CloudBackupEngine.kt:259 — Failed, the listing never reached Drive at all.
             "CloudBackupEngine.kt:259.list.io" to "ارتباط با Drive برقرار نشد",
