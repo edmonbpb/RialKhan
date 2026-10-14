@@ -2102,6 +2102,16 @@ CM_CORPUS = (
     ("app/build.gradle.kts",
      ["// the gradle-side claim names betaMarkerNamed at Gamma.kt:4",
       "plugins { }"]),
+    ("app/src/main/Zeta.kt",
+     ["package com.rialkhan.cmprobe",
+      "/**",
+      " * the KDoc-continuation claim points at NowhereAtAll.kt:5",
+      " */",
+      "val zetaNamed = 1"]),
+    ("app/src/main/Eta.kt",
+     ["package com.rialkhan.cmprobe",
+      "/* the block-comment claim points at Gamma.kt:3 */",
+      "val etaNamed = 2"]),
 )
 
 # Deliberately OUTSIDE the corpus: a .kt outside app/src and a .java inside it, each
@@ -2113,15 +2123,17 @@ CM_OUTSIDE = (
 )
 
 # Expectations are LITERALS, never derived from the tuples above -- RD_GUARDS[5] had to be
-# retired for grading its own homework. Four files opened, five comment citations: one OK
-# from Alpha.kt, one OK from the build script, and Beta.kt's three rotten pins.
-CM_EXPECT_FILES = 4
-CM_EXPECT_CITATIONS = 5
+# retired for grading its own homework. Six files opened, seven comment citations: one OK
+# from Alpha.kt, one OK from the build script, Beta.kt's three rotten pins, one MISSING_FILE
+# on the KDoc-continuation shape and one EMPTY_LINE on the block-comment shape. Those last
+# two are the guard: a walker that only knows `//` loses them and the counts go red.
+CM_EXPECT_FILES = 6
+CM_EXPECT_CITATIONS = 7
 
 # The clean partial corpus: the same tree with Beta.kt's three bad pins and the build
 # script both taken away, so the only thing that can make that run red is the corpus
 # member that is missing from disk.
-CM_CLEAN_SKIP = ("app/src/main/Beta.kt", "app/build.gradle.kts")
+CM_CLEAN_SKIP = ("app/src/main/Beta.kt", "app/build.gradle.kts", "app/src/main/Zeta.kt", "app/src/main/Eta.kt")
 
 
 def run_selftest(root):
@@ -3030,7 +3042,9 @@ def run_selftest(root):
                      cm_line[:80]))
         want_bad = [("app/src/main/Beta.kt:2", "EMPTY_LINE"),
                     ("app/src/main/Beta.kt:3", "MISSING_FILE"),
-                    ("app/src/main/Beta.kt:4", "NO_COMMON_IDENTIFIER")]
+                    ("app/src/main/Beta.kt:4", "NO_COMMON_IDENTIFIER"),
+                    ("app/src/main/Zeta.kt:3", "MISSING_FILE"),
+                    ("app/src/main/Eta.kt:2", "EMPTY_LINE")]
         misses = []
         for where, cls in want_bad:
             if not any(row.startswith("  " + where + " ") and (" " + cls + " ") in row
@@ -3038,7 +3052,7 @@ def run_selftest(root):
                 misses.append("%s as %s" % (where, cls))
         cm_append(CM_GUARDS[2],
                   not misses and "OK=2" in counts_row_of(flagged)
-                  and "FAIL 3 unadjudicated citation(s)" in flagged
+                  and "FAIL 5 unadjudicated citation(s)" in flagged
                   and rc_flag == 1,
                   "missing=%s counts='%s' verdict='%s'"
                   % (";".join(misses) or "-", counts_row_of(flagged)[:110],
