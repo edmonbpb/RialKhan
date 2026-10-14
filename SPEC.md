@@ -33,14 +33,12 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 │   └── repository/{ChatRepository,HistoryRepository}.kt
 ├── domain/
 │   ├── engine/PersianNumberUtil.kt      # هستهٔ ریاضی و نگارش حروفی فارسی
-│   ├── money/InvoiceMath.kt             # حساب صحیح پیش‌فاکتور (تخفیف، ارزش افزوده)
 │   ├── ocr/ReceiptOcrProcessor.kt       # موتور آفلاین ML Kit + خط‌لولهٔ فیلتر و امتیازدهی
 │   └── vision/ReceiptVisionScanner.kt   # خط لولهٔ بینایی ماشین و فال‌بک محلی
 ├── ui/
 │   ├── navigation/AppScreen.kt          # هفت مقصد؛ LOGIN و NETWORK در نوار پایین نیستند
 │   ├── camera/ReceiptCameraPreview.kt   # پیش‌نمای زندهٔ CameraX و چرخش فریم به وضعیت درست
 │   ├── components/
-│   │   ├── AdvancedInvoiceCard.kt       # کارت پیش‌فاکتور
 │   │   ├── BentoGridDashboard.kt        # داشبورد مقادیر سریع
 │   │   ├── FloatingFinancialIsland.kt   # جزیرهٔ مالی شناور + ردیف مبالغ میانبر
 │   │   ├── GlassComponents.kt           # GlassSurface، GlassCard، PersianAmountCard، StatusBadge

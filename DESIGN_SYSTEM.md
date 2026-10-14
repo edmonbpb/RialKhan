@@ -175,18 +175,9 @@
 ```
 `BentoQuickAmounts` چهار مقدار است: ۵۰ هزار، ۱۰۰ هزار، ۱ میلیون، ۱۰ میلیون **تومان** که به‌صورت **ریال** به فراخوان برمی‌گردند، و همین قرارداد روی کارت نوشته شده است (`:53-58, 92-96`).
 
-### ۵.۷. `AdvancedInvoiceCard` — کارت پیش‌فاکتور
-```kotlin
-// ui/components/AdvancedInvoiceCard.kt:89-94
-@Composable fun AdvancedInvoiceCard(
-    baseRial: Long,
-    modifier: Modifier = Modifier,
-    expenseCategories: List<String> = InvoiceExpenseCategories,
-    onShare: ((String) -> Unit)? = null,
-)
-```
-شش دستهٔ هزینهٔ پیش‌فرض دارد: سوپرمارکت، رستوران و کافه، پوشاک، پزشکی و دارو، قبض و خدمات، سایر (`:68-75`). وضعیت داخلی (درصد تخفیف، کلید ارزش افزوده) در خودِ کارت نگه داشته می‌شود (`:99-103`) و حساب، بیرون از UI و به‌صورت عدد صحیح در `InvoiceMath` انجام می‌شود.
+### ۵.۷. `AdvancedInvoiceCard` -- این کارت حذف شده است
 
+کارت پیش‌فاکتور در سطر B-50 از دفتر نقص حذف شد (2026-10-10): `AdvancedInvoiceCard.kt` و `InvoiceMath.kt` دیگر در `app/src` نیستند و هیچ بخشی از محاسبهٔ تخفیف و ارزش افزوده در برنامه ساخته نمی‌شود. این تیتر جایی برای خودِ کارت نیست و فقط نگه داشته شده تا شمارهٔ بخش‌های بعد از آن جابه‌جا نشود؛ شاهدِ حذف: `docs/reports/raw/b50-01-invoice-card-removed.txt`.
 ### ۵.۸. `VoiceCustomizationSheet` — جایگزین `VoiceCustomizationBottomSheet`
 ```kotlin
 // ui/components/VoiceCustomizationSheet.kt:60-70
