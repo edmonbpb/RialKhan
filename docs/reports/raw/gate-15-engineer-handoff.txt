@@ -1,0 +1,99 @@
+GATE-15 ENGINEER HANDOFF  (tools/doc_citation_audit.py only)
+Started 2026-10-14. Appending as I go; this file is the recovery point.
+
+SCOPE OWNED
+  tools/doc_citation_audit.py  (one file, nothing else)
+  NOT touched: docs/** (except this raw report), any Kotlin, tools/doc_citation_known.txt
+  (read-only for me, as instructed).
+
+BASELINE MEASURED BY ME (not retyped from the brief)
+  md5 tools/doc_citation_audit.py at HEAD = fb347cbd820e9464bab024a9ec4f61d3 (matches brief).
+  selftest at baseline:  "SELFTEST 1 failed / 94 passed", the one failure being
+    FAIL fix1 remember is not satisfied by the word remembers
+      (OK ids=intValue=camel(value) snippet='LaunchedEffect(clusterShift.intValue) {')
+  ordinary run at baseline (python "$TEMP/dca-head.py" --root . , the HEAD copy):
+    counts: MISSING_FILE=11 BAD_LINE=0 OUT_OF_RANGE=9 EMPTY_LINE=27 NO_COMMON_IDENTIFIER=72
+            TABLE_SHAPE=0 KNOWN=0 OK=373   citations=492  doc_files=7
+  ordinary run at baseline WITH the ledger:
+    counts: ... EMPTY_LINE=0 NO_COMMON_IDENTIFIER=7 KNOWN=118 OK=367 -> exit 1
+    "FAIL 7 unadjudicated citation(s)"
+  DIVERGENCE FROM THE BRIEF, reported honestly: the brief states the baseline as
+  "PASS 491 citations, 118 adjudicated as KNOWN". I measure 492 citations and exit 1 with
+  7 unadjudicated NO_COMMON_IDENTIFIER findings. The tree moved between the brief and me:
+  another agent is editing ReceiptVisionScanner.kt in the vision lane right now, and
+  docs/ISSUES.md is modified as well (git status shows both). 6 findings sat differently in
+  my second measurement than in my first, same tool copy, minutes apart. No further claim
+  below is stated without a run I did.
+
+JOB 1 - the gate must read a RANGE as a RANGE   [DONE, measured]
+  What changed in tools/doc_citation_audit.py:
+    * header docstring: EMPTY_LINE / OUT_OF_RANGE / NO_COMMON_IDENTIFIER rule lines
+      (were lines 16-27), new section "Ranges and pins (gate-15)" (now ~78-105), and a note
+      in "The --report file" that endpoint_verdicts prints a window as start-end:CLASS.
+    * endpoints_of docstring corrected (it used to claim the interior of a span is never
+      judged; that is what gate-15 reverses) and units_of() added next to it
+      (now ~719-741): a comma list -> one unit per number, a dash span -> ONE unit
+      (min..max), a chunk that is not exactly two dash parts -> one pin per number, so
+      nothing is invented between numbers the row did not bracket.
+    * classify_endpoint() replaced by classify_unit() (now ~801-848). Pin path (start==end)
+      is byte-for-byte the old behaviour. Window path: EMPTY_LINE only when EVERY line in
+      start..end is blank; identifier test reads every line in the window; the line reported
+      (finding["line"], the printed snippet) is the line that carried the evidence, else the
+      first non-blank line; OUT_OF_RANGE reports the END line, which is the one that must
+      exist.
+    * make_finding(): judges units_of() instead of endpoints_of(), ids come from the whole
+      window (so cited_line_ids and the wide-row diagnostic stay honest about what was read).
+    * endpoint_verdicts_text(): prints "N:CLASS" for a pin and "N-M:CLASS" for a window.
+    * print_console(): new "ranges:" summary line, because a rule whose effect is not counted
+      cannot be re-measured.
+  Effect on the corpus, both runs taken back to back on the same tree state:
+    before: EMPTY_LINE=27 NO_COMMON_IDENTIFIER=72 OK=373   (492 citations)
+    after:  EMPTY_LINE=8  NO_COMMON_IDENTIFIER=77 OK=387   (492 citations)
+    deltas: -19 / +5 / +14  -> sums to zero, no citation lost.
+  Per-occurrence diff of the two --report files (24 flips, 0 keys gained or lost):
+    EMPTY_LINE -> OK                     9   (AppDatabase-style: the named code is inside)
+    EMPTY_LINE -> NO_COMMON_IDENTIFIER  10   (window read, nothing in it named -> still red)
+    NO_COMMON_IDENTIFIER -> OK           5   (evidence sat between the two endpoints)
+  The 8 EMPTY_LINE findings left are all single-number pins (SpeechHelper.kt:204,
+  ScanScreen.kt:1113, AssistantScreen.kt:331, AssistantScreen.kt:248, and one member of
+  HistoryScreen.kt:447,504) - constraint 2 holds: a pin onto a blank line is still red.
+  Ledger effect, NOT edited by me (tools/doc_citation_known.txt, 194 lines, read only):
+    with the ledger: before KNOWN=118, after KNOWN=104 -> 11 keys went stale, silencing
+    14 occurrences fewer. Every stale key is a RANGE citation, which is the confirmation
+    the brief asked for:
+      docs/issues.md assistantscreen.kt:239-248 t-20        docs/issues.md mainviewmodel.kt:317-318 b-53
+      docs/issues.md floatingfinancialisland.kt:113-121 t-25 docs/issues.md mainviewmodel.kt:627-629 t-23
+      docs/issues.md geminiclient.kt:356-375 b-54           docs/issues.md manualinputscreen.kt:168-181 t-26
+      docs/issues.md historyscreen.kt:436-451 t-16          docs/issues.md manualinputscreen.kt:476-499 t-16
+      docs/issues.md receiptvisionscanner.kt:311-319 t-2    docs/issues.md themepreferencesmanager.kt:119-135 b-53
+      docs/issues.md receiptvisionscannertest.kt:133-138 b-25
+    SEPARATELY, and the controller needs this one: 10 occurrences went from EMPTY_LINE to
+    NO_COMMON_IDENTIFIER. Their --known key still applies (the key has no class in it), so
+    they stay silent while their WRITTEN REASON now describes a different finding. Rows:
+      docs/ISSUES.md:113 B-35 MainViewModel.kt:1215-1216 and :1244-1245 (x2)
+      docs/ISSUES.md:128 B-50 MainViewModel.kt:550-556 (x2)
+      docs/ISSUES.md:275 T-16 MainViewModel.kt:1050-1057 (x2)
+      docs/ISSUES.md:285 T-22 SpeechHelper.kt:40-41,57,107 (x2)
+      docs/ISSUES.md:86  B-5  MainViewModel.kt:691-706
+    Whether each of those is a real defect or a window that does hold the claim is a ruling
+    for the controller, not for me: the tool is now able to tell them apart, which it could
+    not before.
+  Exit code with the ledger unchanged: 1 ("FAIL 7 unadjudicated citation(s)"), the same 7
+  NO_COMMON_IDENTIFIER findings as before my change.
+
+JOB 2 - selftest fixtures must resolve BY CONTENT   [IN PROGRESS]
+  Confirmed on disk: ManualInputScreen.kt line 167 is
+    val clusterShift = remember { mutableIntStateOf(0) }
+  and line 168 is now
+    LaunchedEffect(clusterShift.intValue) {
+  so the two cases that cite ":168" by number are measuring whatever 168 has become; the
+  camel rule finds intValue in it because the deleted KDoc line shifted everything up.
+  Verified unique anchors for the fixtures I need (occurrence counts on the current tree):
+    LoginScreen.kt  "internal fun guestScopeNoteFa" 1 hit, "GoogleIdentityOutcome.Cancelled ->" 1,
+                    "private const val GUEST_SCOPE_LEAD_FA" 1, "is GoogleIdentityOutcome.Failed ->" 1,
+                    "package com.rialkhan.app" 1 (line 1)
+    ScanScreen.kt   "fontSize = fs(22)," 1 hit  ("fontWeight = FontWeight.Bold," 5 hits - NOT usable alone)
+    ReceiptCameraPreview.kt  "* receipt lying on its side." 1, "* The camera is bound only while" 1,
+                             "granted: Boolean," 1
+    ManualInputScreen.kt     "val clusterShift = remember" 1
+    MainViewModel.kt         "* printed an amount the user reads in Latin digits" 1

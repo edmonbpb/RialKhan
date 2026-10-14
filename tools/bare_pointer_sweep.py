@@ -111,7 +111,8 @@ def sweep():
                         s, e = m.span()
                         w = A.PATH_TOKEN_RE.sub(lambda z: " " * len(z.group(0)), row)
                         w = w[max(0, s - A.WINDOW_CHARS):e + A.WINDOW_CHARS]
-                        cls, _, line = A.classify_endpoint(repo, rel2, lineno, w)
+                        unit = A.classify_unit(repo, rel2, lineno, lineno, w)
+                        cls, line = unit["class"], unit["text"]
                         if cls != "OK":
                             rows_out[rel].append((rn, cls, base, lineno, (line or "").strip()[:44]))
     return total, per_doc, rows_out

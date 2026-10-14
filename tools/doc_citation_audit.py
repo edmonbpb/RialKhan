@@ -17,12 +17,21 @@ Rules (the contract, implemented literally)
   BAD_LINE              a cited line number below 1 (``File.kt:0``). Rejected
                         before indexing: ``lines[0 - 1]`` is the LAST line, so
                         without this rule a zero silently judges the wrong line
-  OUT_OF_RANGE          file found, line number beyond its last line
-  EMPTY_LINE            the cited line is blank
-  NO_COMMON_IDENTIFIER  the cited line holds identifier-looking tokens
+  OUT_OF_RANGE          file found, line number beyond its last line. For a
+                        span the END of the window is the number that has to
+                        exist; the interior is never invented
+  EMPTY_LINE            a single-number pin onto a blank line, or a span whose
+                        EVERY line inside the window is blank. Since gate-15 a
+                        span is judged as the window it names, so a range that
+                        opens on the blank line after a closing brace and holds
+                        the named code two lines down is no longer reported as
+                        "the cited line is blank". A pin onto a blank line is
+                        still broken and still red -- see "Ranges and pins"
+  NO_COMMON_IDENTIFIER  the cited line (pin) or the whole cited window (span)
+                        holds identifier-looking tokens
                         ([A-Za-z_][A-Za-z0-9_]{3,}) and none of them appears in
                         the +/-200 character window of the citing row around
-                        the citation - the line exists but does not hold what
+                        the citation - the code exists but does not hold what
                         the row claims
   OK                    at least one shared token
 
@@ -59,11 +68,36 @@ a gate that omits a claim silently is worse than one that mis-flags it:
                         with no number after it). The parse stopped mid-pointer;
                         whatever was written past it is not judged.
 
-Every number written in the citation is judged, not just the first: a span
-``File.kt:113-121`` or a list ``File.kt:367,378`` is split into endpoints, each
-endpoint is classified on its own, and the finding carries the WORST verdict
-plus the per-endpoint list (see ``endpoints`` / ``endpoint_verdicts`` columns).
-A single-number citation behaves exactly as it always did: one endpoint.
+Every number written in the citation is judged, not just the first: a list
+``File.kt:367,378`` is split into members, each member is classified on its own,
+and the finding carries the WORST verdict plus the per-unit list (see
+``endpoints`` / ``endpoint_verdicts`` columns). A single-number citation behaves
+exactly as it always did: one unit, one line.
+
+Ranges and pins (gate-15)
+-------------------------
+A dash span is not two claims, it is one claim about a stretch of code, so
+``File.kt:15-30`` is judged as the WINDOW of lines 15..30 rather than as two
+independent lines:
+
+  * ``EMPTY_LINE`` fires only when EVERY line in the window is blank;
+  * the identifier test reads every line in the window, so the evidence may sit
+    on any line inside it (the snippet printed is the line that carried it);
+  * a span with no evidence anywhere in it is still ``NO_COMMON_IDENTIFIER`` --
+    widening the window does not widen what counts as proof;
+  * ``OUT_OF_RANGE`` still means the window does not exist: the END line must be
+    there.
+
+Measured reason, 2026-10-14: pointed at the eight top-level documents the gate
+raised 31 findings as ``EMPTY_LINE``, and every one was a range opening on the
+blank line after a closing brace while the code its sentence named sat inside the
+window (``AppDatabase.kt:15-30`` entities at :20, ``MainViewModel.kt:512-519``
+the six-server probe list). Adjudicating those would have written 31 permanent
+"the code does not say this" rulings about code that says it two lines down.
+
+A single-number pin keeps the old rule untouched: ``File.kt:15`` naming a blank
+line is a broken pointer, and gate-15 deliberately did not soften that. Reversed
+spans (``File.kt:30-15``) are read as the same window as ``15-30``.
 
 Anything non-OK written into the --known adjudication file still prints, tagged
 KNOWN, and only stops the red. Silence has to be earned by a written
@@ -139,7 +173,12 @@ The --report file
 TAB-separated, and the delimiter is stated inside the file itself: the header's
 first field is the comment ``#DELIMITER=TAB#class``, so a reader that never saw
 this docstring still finds the delimiter in line 1. Data rows carry the class in
-that field. One header line, then exactly one line per citation OCCURRENCE
+that field. The ``endpoint_verdicts`` column prints one token per judged UNIT:
+``367:OK,378:EMPTY_LINE`` for a list (a unit per number, as ever) and
+``15-30:NO_COMMON_IDENTIFIER`` for a span judged as a window -- the dash inside
+the token is what tells a reader that the verdict covers the lines between the
+two numbers and not only the two of them. Field count, delimiter and quoting
+rules are unchanged. One header line, then exactly one line per citation OCCURRENCE
 (every class, including OK), so ``wc -l`` of the report minus its header equals
 the ``indexed`` total the console prints. There is no de-duplication, no merging
 of repeated citations, and no per-row collapsing: a citation written twice in
@@ -665,11 +704,12 @@ def trailing_truncation(row_text, end):
 def endpoints_of(line_field):
     """``113-121`` / ``367,378`` / ``991`` -> the ordered list of numbers written.
 
-    A "-" span contributes both of its ends, a "," list contributes every
-    member; the interior of a span is not invented here because the contract
-    says the endpoints are what the row asserts. FIX 1: the non-ASCII dash
-    characters are folded onto "-" first, so a range written with an en dash
-    judges both of its ends instead of quietly losing the second one.
+    Every number the row writes, in the order written: a "-" span contributes
+    both of its ends, a "," list contributes every member. FIX 1: the non-ASCII
+    dash characters are folded onto "-" first, so a range written with an en dash
+    judges both of its ends instead of quietly losing the second one. This is the
+    LISTING column (``endpoints``); it is not the unit the verdict is taken on --
+    see ``units_of``, which is what the classifier actually reads.
     """
     flat = line_field
     for char in RANGE_DASHES:
@@ -680,6 +720,32 @@ def endpoints_of(line_field):
             if part:
                 numbers.append(int(part))
     return numbers
+
+
+def units_of(line_field):
+    """``113-121`` / ``367,378`` / ``991`` -> [(start, end), ...] windows to judge.
+
+    A comma list is split and every member is a unit of its own; a dash span is
+    ONE unit spanning its two ends, because the row makes one claim about a
+    stretch of code and gate-15 measured 31 findings raised as "the cited line is
+    blank" on ranges whose first line was the blank after a closing brace. A unit
+    with start == end is a pin and is judged exactly as a line has always been
+    judged. A chunk that is not exactly two dash parts (a bare number, or the
+    malformed ``100-105-110``) falls back to one pin per number, so nothing is
+    invented between numbers the row did not bracket. Ends are ordered, so a
+    reversed span judges the same window as the forward one.
+    """
+    flat = line_field
+    for char in RANGE_DASHES:
+        flat = flat.replace(char, "-")
+    units = []
+    for chunk in flat.split(","):
+        parts = [int(part) for part in chunk.split("-") if part]
+        if len(parts) == 2:
+            units.append((min(parts), max(parts)))
+        else:
+            units.extend((number, number) for number in parts)
+    return units
 
 
 def humps_of(name):
@@ -732,31 +798,67 @@ def format_shared(matches):
             for ident, kind, word in matches]
 
 
-def classify_endpoint(repo, rel, lineno, window):
-    """One number in one citation -> (class, shared_matches, cited_line_text)."""
+def classify_unit(repo, rel, start, end, window):
+    """One judged unit of one citation -> a dict.
+
+    A PIN (``start == end``) is measured on its own line and behaves exactly as
+    every revision of this gate before gate-15 measured it: a blank line is
+    EMPTY_LINE, a line holding nothing the row names is NO_COMMON_IDENTIFIER.
+
+    A SPAN is measured as the window the row names, lines ``start..end``:
+    EMPTY_LINE only when EVERY line inside it is blank, and the identifier test
+    reads every line inside it, reporting the line that carried the evidence.
+    Widening the window never widens the evidence rule -- a span holding nothing
+    the row names is still NO_COMMON_IDENTIFIER, and a past-the-end span is still
+    OUT_OF_RANGE on its END line, because the interior is never invented.
+    """
+    unit = {"start": start, "end": end, "line": start, "class": "", "shared": [],
+            "text": "", "ids": set()}
     if rel is None:
-        return "MISSING_FILE", [], ""
-    if lineno < 1:
+        unit["class"] = "MISSING_FILE"
+        return unit
+    if start < 1:
         # Checked before indexing: lines[0 - 1] is the LAST line of the file, so
         # without this a ":0" could read OK against a line nobody cited.
-        return "BAD_LINE", [], ""
+        unit["class"] = "BAD_LINE"
+        return unit
     lines = repo.lines(rel)
-    if lineno > len(lines):
-        return "OUT_OF_RANGE", [], ""
-    text = lines[lineno - 1]
-    if not text.strip():
-        return "EMPTY_LINE", [], text
-    matches = shared_identifiers(set(IDENT_RE.findall(text)), window)
+    if end > len(lines):
+        # OUT_OF_RANGE keeps its old meaning. For a span the number that has to
+        # exist is the END of the window, and that is the number reported.
+        unit["class"] = "OUT_OF_RANGE"
+        unit["line"] = end
+        return unit
+    texts = [(start + offset, text)
+             for offset, text in enumerate(lines[start - 1:end])]
+    ids = set()
+    for _, text in texts:
+        ids.update(IDENT_RE.findall(text))
+    if all(not text.strip() for _, text in texts):
+        # Every line in the window is blank. For a pin this is the old EMPTY_LINE
+        # rule with its meaning untouched.
+        return {"start": start, "end": end, "line": start, "class": "EMPTY_LINE",
+                "shared": [], "text": texts[0][1], "ids": ids}
+    matches = shared_identifiers(ids, window)
+    line_no, text = next((no, ln) for no, ln in texts if ln.strip())
     if matches:
-        return "OK", matches, text
-    return "NO_COMMON_IDENTIFIER", [], text
+        matched = {ident for ident, _, _ in matches}
+        for no, ln in texts:
+            if matched & set(IDENT_RE.findall(ln)):
+                line_no, text = no, ln
+                break
+    return {"start": start, "end": end, "line": line_no,
+            "class": "OK" if matches else "NO_COMMON_IDENTIFIER",
+            "shared": matches, "text": text, "ids": ids}
 
 
 def make_finding(doc_rel, row_no, row_text, match, repo):
     """One citation in one row -> one finding dict.
 
-    Every number the citation writes is classified; the finding carries the
-    worst verdict and the verdict of each endpoint judged. ``flags`` records the
+    Every unit the citation writes is classified -- one per number in a comma
+    list, one per span for a range, which is judged as its whole window (see
+    "Ranges and pins"); the finding carries the worst verdict and the verdict of
+    each unit judged. ``flags`` records the
     ways the POINTER itself was written badly (F1 truncation, F2 whitespace
     after the colon) and the ways the PASS is weak (F5 weak-camel, F4 no id
     cell), so an adjudicator sees them on the row instead of in an aggregate.
@@ -765,6 +867,7 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
     path_part = match.group("path")
     line_part = match.group("lines")
     endpoints = endpoints_of(line_part)
+    units = units_of(line_part)
     rel, note = repo.resolve_noted(path_part)
     start, end = match.span()
     claim_text = row_text
@@ -782,15 +885,13 @@ def make_finding(doc_rel, row_no, row_text, match, repo):
         flags.append("truncated-pointer-u%04x" % ord(residual))
 
     judged = []
-    for lineno in endpoints:
-        cls, matches, text = classify_endpoint(repo, rel, lineno, window)
-        judged.append({"line": lineno, "class": cls, "shared": matches,
-                       "text": text})
+    for u_start, u_end in units:
+        judged.append(classify_unit(repo, rel, u_start, u_end, window))
     worst = min(judged, key=lambda j: CLASS_ORDER.index(j["class"]))
     cls = worst["class"]
     shared = worst["shared"]
     text = worst["text"]
-    ids = set(IDENT_RE.findall(text)) if text else set()
+    ids = worst["ids"]
     shared_kinds = sorted({kind for (_, kind, _) in shared}) or ["-"]
     if cls == "OK" and shared_kinds != ["exact"]:
         # FIX 5: an OK with no whole-word evidence rests on a hump alone.
@@ -1013,8 +1114,16 @@ def display_snippet(finding):
 
 
 def endpoint_verdicts_text(judged):
-    """``113:NO_COMMON_IDENTIFIER,121:EMPTY_LINE`` - every endpoint judged."""
-    return ",".join("%d:%s" % (j["line"], j["class"]) for j in judged)
+    """One token per judged UNIT: ``367:OK,378:EMPTY_LINE`` / ``15-30:OK``.
+
+    A span judged as a window prints its whole span, not two line verdicts, so a
+    reader of the report can see that the verdict covered the lines between the
+    numbers. Pins print as the single number they are, exactly as before gate-15.
+    """
+    return ",".join(
+        "%d:%s" % (j["start"], j["class"]) if j["start"] == j["end"]
+        else "%d-%d:%s" % (j["start"], j["end"], j["class"])
+        for j in judged)
 
 
 def finding_fields(finding):
@@ -1108,9 +1217,18 @@ def print_console(findings, shapes, repo, doc_files, unused_known, silenced,
     emit(stream, "indexed: %d citation occurrence(s), one report line each -- "
                  "there is no de-duplication behind these counts"
          % len(findings))
+    window_units = [j for f in findings for j in f["judged"]
+                    if j["end"] > j["start"]]
     emit(stream, "endpoints: %d occurrence(s) name more than one line number; "
                  "total numbers judged = %d"
          % (multi, sum(len(f["endpoints"]) for f in findings)))
+    # gate-15: a range is judged as its window, so say how many were and how much
+    # code that read. A rule whose effect is not counted cannot be re-measured.
+    emit(stream, "ranges: %d window unit(s) judged on every line between their "
+                 "two numbers (gate-15), reading %d line(s) in total; pins are "
+                 "judged on one line as ever"
+         % (len(window_units), sum(j["end"] - j["start"] + 1
+                                   for j in window_units)))
     emit(stream, "overlap: %d OK verdict(s) rest on a camelCase component match, "
                  "not a whole-word one; all %d are labelled weak-camel on their own "
                  "line (see pointer_flags)"
@@ -1225,14 +1343,236 @@ def _selftest_repo(root):
     return repo
 
 
+class FixtureError(Exception):
+    """A selftest fixture could not be located. Never guessed around.
+
+    gate-15, item 5: the cases below used to write line NUMBERS into real source
+    files. That measures the tree's shape on the day you run it, not the rule. Two
+    cases named ``ManualInputScreen.kt:168``; one KDoc line above it was deleted,
+    168 became the statement underneath, the camel rule found ``intValue`` in that
+    statement, and the case built to prove "remember" is NOT satisfied by
+    "remembers" spent its time proving nothing -- while still printing a verdict
+    either way. A fixture that is missing, or that matches twice, stops the
+    selftest with its own name in the message.
+    """
+
+
+# A fixture line ending in "*" is matched as a PREFIX, which is how a line holding
+# a Persian literal is anchored without putting non-ASCII bytes in this file.
+PREFIX_MARK = "*"
+
+# The files the cases are about. Named once, so a rename in the tree makes every
+# fixture on it fail loudly instead of quietly judging another file.
+F_LOGIN = "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt"
+F_SCAN = "app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt"
+F_CAMERA = "app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt"
+F_MANUAL = "app/src/main/java/com/rialkhan/app/ui/screens/ManualInputScreen.kt"
+F_VIEWMODEL = "app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt"
+
+# The range specimens are BUILT here, not read out of the tree, for the reason this
+# file already gives for its table fixtures: the controller edits source while this
+# gate runs, and a fixture that leans on somebody else's blank lines goes red on
+# their commit and teaches the reader to distrust the rule. The numbers are still
+# found by the same content resolver, so the classifier under test reads real lines
+# from a real file on disk -- only the shape of that file is guaranteed.
+SPECIMEN_NAME = "RangeSpecimen.kt"
+SPECIMEN_LINES = [
+    "package com.rialkhan.gate15",
+    "// gate-15 range specimen, written by the selftest itself.",
+    "val rangeSpecimenNamed = mutableIntStateOf(0)",
+    "",
+    "",
+    "",
+    "val rangeSpecimenCode = guestScopeNoteFa",
+]
+
+# key -> (file, block of stripped line texts). The resolved line is the block's
+# FIRST line. A block has more than one line when one line alone would match twice:
+# an indentation twin elsewhere in the same file is exactly how an anchor with no
+# neighbour has been measured hitting the wrong line before. Every block here was
+# counted on the tree first, and every one of them hit once.
+FIXTURE_SPECS = {
+    "cancel": (F_LOGIN, ["GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle"]),
+    "failed": (F_LOGIN, ["is GoogleIdentityOutcome.Failed -> NoticeTone.Blocked"]),
+    "guest_def": (F_LOGIN, ["internal fun guestScopeNoteFa(route: RecogniserRoute): String ="]),
+    "guest_body": (F_LOGIN, ["GUEST_SCOPE_LEAD_FA + recogniserRouteFa(route) + GUEST_DRIVE_NEEDS_SESSION_FA"]),
+    "guest_lead": (F_LOGIN, ["private const val GUEST_SCOPE_LEAD_FA =%s" % PREFIX_MARK]),
+    "pkg": (F_LOGIN, ["package com.rialkhan.app%s" % PREFIX_MARK]),
+    "font22": (F_SCAN, ["fontSize = fs(22),"]),
+    "cam_rot": (F_CAMERA, ["* receipt lying on its side.%s" % PREFIX_MARK]),
+    "cam_bind": (F_CAMERA, ["* The camera is bound only while%s" % PREFIX_MARK]),
+    "granted_param": (F_CAMERA, ["granted: Boolean,"]),
+    "cluster_remember": (F_MANUAL, ["val clusterShift = remember%s" % PREFIX_MARK]),
+    "vm_money": (F_VIEWMODEL, ["* printed an amount the user reads in Latin digits%s" % PREFIX_MARK]),
+    "spec_named": (SPECIMEN_NAME, ["val rangeSpecimenNamed =%s" % PREFIX_MARK]),
+    "spec_code": (SPECIMEN_NAME, ["val rangeSpecimenCode =%s" % PREFIX_MARK]),
+}
+
+MAIN_FIXTURE_KEYS = ("cancel", "failed", "guest_def", "guest_body", "guest_lead",
+                     "pkg", "font22", "cam_rot", "cam_bind", "granted_param",
+                     "cluster_remember", "vm_money")
+SPECIMEN_FIXTURE_KEYS = ("spec_named", "spec_code")
+
+
+def _line_matches(text, needle):
+    if needle.endswith(PREFIX_MARK):
+        return text.startswith(needle[:-1])
+    return text == needle
+
+
+def find_block(lines, block):
+    """1-based numbers where BLOCK begins, matched on stripped line text."""
+    stripped = [line.strip() for line in lines]
+    span = len(block)
+    return [index + 1 for index in range(len(stripped) - span + 1)
+            if all(_line_matches(stripped[index + j], block[j])
+                   for j in range(span))]
+
+
+def fixture_number(repo, key):
+    """Fixture KEY -> 1-based line number, located by content and asserted unique."""
+    rel, block = FIXTURE_SPECS[key]
+    lines = repo.lines(rel)
+    hits = find_block(lines, block)
+    if not hits:
+        raise FixtureError("fixture '%s' not found in %s: no line is %r. Cases built on "
+                           "it would judge whichever line the file happens to hold, "
+                           "which is the failure this harness exists to stop."
+                           % (key, rel, block[0]))
+    if len(hits) > 1:
+        raise FixtureError("fixture '%s' is ambiguous in %s: %d lines match %r (at %s). "
+                           "Add a neighbour line to the block; do not pick one."
+                           % (key, rel, len(hits), block[0],
+                              ",".join(str(h) for h in hits[:6])))
+    return hits[0]
+
+
+def blank_run_above(repo, rel, anchor):
+    """(first, last) of the blank lines immediately above line ``anchor``.
+
+    A run of blanks has no content to search for, so it is anchored on the line
+    beneath it -- the same neighbour trick the blocks use -- and the property it
+    leans on is asserted: a run that turned out not to be blank raises, because a
+    "blank window" fixture that quietly stopped being blank tests nothing at all.
+    """
+    lines = repo.lines(rel)
+    last = anchor - 1
+    if last < 1 or lines[last - 1].strip():
+        raise FixtureError("the line above %s:%d is not blank, so there is no blank "
+                           "window to cite there" % (rel, anchor))
+    first = last
+    while first - 1 >= 1 and not lines[first - 2].strip():
+        first -= 1
+    return first, last
+
+
+def build_specimen_repo():
+    """A temp dir holding one generated Kotlin file. -> (Repo, dir) or (None, None)."""
+    import tempfile
+    try:
+        directory = tempfile.mkdtemp(prefix="dca-specimen-")
+        with open(os.path.join(directory, SPECIMEN_NAME), "wb") as out:
+            out.write(("\n".join(SPECIMEN_LINES) + "\n").encode("ascii"))
+        return Repo(directory), directory
+    except (IOError, OSError):
+        return None, None
+
+
+def build_fixtures(repo, specimen_repo):
+    """Every number a selftest case cites, found by content. -> (numbers, errors).
+
+    ``errors`` is a list of (key, message) for fixtures that could not be located:
+    each one is printed as its own failed result and the cases that need it fail
+    with it. A missing fixture that reported nothing would be the same trap.
+    """
+    numbers = {
+        "login": F_LOGIN, "loginb": F_LOGIN.rsplit("/", 1)[-1],
+        "scan": F_SCAN, "scanb": F_SCAN.rsplit("/", 1)[-1],
+        "camera": F_CAMERA, "camerab": F_CAMERA.rsplit("/", 1)[-1],
+        "manual": F_MANUAL, "manualb": F_MANUAL.rsplit("/", 1)[-1],
+        "viewmodel": F_VIEWMODEL, "specimen": SPECIMEN_NAME,
+    }
+    errors = []
+
+    def resolve(which, source):
+        for key in which:
+            try:
+                numbers[key] = fixture_number(source, key)
+            except (FixtureError, KeyError) as exc:
+                errors.append((key, str(exc)))
+
+    resolve(MAIN_FIXTURE_KEYS, repo)
+    if specimen_repo is not None:
+        resolve(SPECIMEN_FIXTURE_KEYS, specimen_repo)
+
+    # Derived numbers. Each still asserts the property it leans on.
+    try:
+        numbers["past_end"] = len(repo.lines(F_LOGIN)) + 1
+    except (IOError, OSError) as exc:
+        errors.append(("past_end", "cannot count the lines of %s: %s" % (F_LOGIN, exc)))
+    try:
+        numbers["blank"] = next(no for no, text in enumerate(repo.lines(F_LOGIN), 1)
+                                if not text.strip())
+    except (IOError, OSError, StopIteration):
+        errors.append(("blank", "no blank line at all in %s, so no pin can be "
+                                "pointed at one" % F_LOGIN))
+    try:
+        numbers["guest_blank"] = blank_run_above(repo, F_LOGIN,
+                                                 numbers["guest_lead"])[0]
+    except (KeyError, FixtureError) as exc:
+        errors.append(("guest_blank", "derived fixture: %s" % exc))
+    try:
+        first, last = blank_run_above(specimen_repo, SPECIMEN_NAME,
+                                      numbers["spec_code"])
+        if last - first + 1 < 2:
+            raise FixtureError("the specimen's blank window is one line wide, so a "
+                               "range inside it cannot be cited")
+        numbers["spec_blank_first"], numbers["spec_blank_last"] = first, last
+    except (KeyError, TypeError, FixtureError) as exc:
+        errors.append(("spec_blank_window", "derived fixture: %s" % exc))
+    return numbers, errors
+
+
 class Case(object):
-    def __init__(self, name, citation, row_text, expect):
+    """One selftest case. Its citation carries FIXTURE KEYS where the numbers go.
+
+    ``{cancel}`` in a citation template is filled with the line that
+    ``FIXTURE_SPECS`` resolves for "cancel" when the selftest runs, so no case can
+    name a line that has moved out from under it.
+    """
+
+    def __init__(self, name, citation_tmpl, row_text, expect, specimen=False):
         self.name = name
-        self.citation = citation
+        self.citation_tmpl = citation_tmpl
         # The synthetic citing row: the citation embedded in ASCII prose that
         # makes the claim named by the contract.
-        self.row = row_text.replace("@@", citation)
+        self.row_text = row_text
         self.expect = expect      # class name, or "!EMPTY_LINE" for "not X"
+        # True for the cases about the generated specimen file, which is a repo of
+        # its own: it is not under the tree the gate audits, and a case that fell
+        # back to the real repo would read MISSING_FILE and look like a rule failure.
+        self.specimen = specimen
+
+    def materialize(self, numbers):
+        """-> ResolvedCase, or raise FixtureError naming the fixture that is gone."""
+        try:
+            citation = self.citation_tmpl.format(**numbers)
+        except KeyError as exc:
+            raise FixtureError("cites fixture %s, which was not located"
+                               % exc.args[0])
+        return ResolvedCase(self.name, self.expect, citation,
+                            self.row_text.replace("@@", citation), self.specimen)
+
+
+class ResolvedCase(object):
+    """A case whose fixture numbers have been located on disk."""
+
+    def __init__(self, name, expect, citation, row, specimen=False):
+        self.name = name
+        self.citation = citation
+        self.row = row
+        self.expect = expect
+        self.specimen = specimen
 
     def match_in_row(self):
         """The match for THIS citation, not the first path token in the row.
@@ -1247,46 +1587,53 @@ class Case(object):
 
 
 SELFTEST_CASES = [
-    Case("login 383 long path = deleted function claim",
-         "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt:383",
+    # Every number in every citation below is a FIXTURE KEY resolved by content when
+    # the selftest runs (see FIXTURE_SPECS). A case that wrote the number itself is a
+    # case that judges whatever line the file holds at that address today, and gate-15
+    # measured two of those quietly judging a different statement after one comment
+    # line was deleted above them.
+    Case("login branch-line long path = deleted function claim",
+         "{login}:{cancel}",
          "B-900 | the row claims `guestScopeNoteFa(Boolean)` sits at `@@` |",
          "NO_COMMON_IDENTIFIER"),
-    Case("login 383 short path = same verdict via basename",
-         "LoginScreen.kt:383",
+    Case("login branch-line short path = same verdict via basename",
+         "{loginb}:{cancel}",
          "B-900 | the row claims `guestScopeNoteFa(Boolean)` sits at `@@` |",
          "NO_COMMON_IDENTIFIER"),
-    Case("login 373 names the function that is really there",
-         "LoginScreen.kt:373",
+    Case("login guest-fun line names the function that is really there",
+         "{loginb}:{guest_def}",
          "B-901 | `guestScopeNoteFa` is defined at `@@` |",
          "OK"),
-    Case("scan 307 font size is not active = true",
-         "app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt:307",
+    Case("scan fontSize line is not active = true",
+         "{scan}:{font22}",
          "B-902 | the row claims `active = true` is set at `@@` |",
          "NO_COMMON_IDENTIFIER"),
-    Case("camera 101 KDoc prose is not the bind trigger",
-         "app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt:101",
+    Case("camera rotation-KDoc line is not the bind trigger",
+         "{camera}:{cam_rot}",
          "B-903 | the `bind` trigger gated on `active` and `granted` lives at `@@` |",
          "NO_COMMON_IDENTIFIER"),
-    Case("camera 107 prose about active and granted is the real spot",
-         "app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt:107",
+    Case("camera bind-KDoc line on active and granted is the real spot",
+         "{camera}:{cam_bind}",
          "B-903 | the `bind` trigger gated on `active` and `granted` lives at `@@` |",
          "OK"),
-    Case("camera 130 granted parameter is not enableTorch",
-         "ReceiptCameraPreview.kt:130",
+    Case("camera granted-param line is not enableTorch",
+         "{camerab}:{granted_param}",
          "B-904 | the row claims `enableTorch` is a parameter at `@@` |",
          "NO_COMMON_IDENTIFIER"),
-    Case("NEGATIVE camera 130 naming granted is not flagged",
-         "ReceiptCameraPreview.kt:130",
+    Case("NEGATIVE camera granted-param naming granted is not flagged",
+         "{camerab}:{granted_param}",
          "B-905 | camera binds only while `granted` holds, see `@@` |",
          "OK"),
-    Case("login 9999 past the last line",
-         "LoginScreen.kt:9999",
+    Case("login past-the-last-line is out of range",
+         "{loginb}:{past_end}",
          "B-906 | anything at `@@` |",
          "OUT_OF_RANGE"),
-    Case("login 1 is real text, not blank",
-         "LoginScreen.kt:1",
+    Case("login package line is real text, not blank",
+         "{loginb}:{pkg}",
          "B-908 | the `package` line at `@@` |",
          "!EMPTY_LINE"),
+    # Number-pinned on purpose, and it cannot be otherwise: there is no file here to
+    # search, so "a path that exists nowhere" is only ever its own spelling.
     Case("a path that exists nowhere",
          "NoSuchFile.kt:12",
          "B-907 | cites `@@` |",
@@ -1294,126 +1641,157 @@ SELFTEST_CASES = [
     # Pins the +/-200 window: the same citation with the same name written
     # further away must flip to NO_COMMON_IDENTIFIER, and nearer must stay OK.
     Case("a name written past 200 chars from the pointer does not count",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "B-910 | " + "x" * 400 + " guestScopeNoteFa " + "y" * 300
          + " cites `@@` |",
          "NO_COMMON_IDENTIFIER"),
     Case("the same name written inside 200 chars does count",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "B-911 | " + "x" * 400 + " guestScopeNoteFa " + "y" * 50
          + " cites `@@` |",
          "OK"),
     # FIX 1 -- identifier boundaries, and every path in the row masked.
     # Each of these three was measured reading OK in revision 1.
     Case("fix1 remember is not satisfied by the word remembers",
-         "app/src/main/java/com/rialkhan/app/ui/screens/ManualInputScreen.kt:168",
+         "{manual}:{cluster_remember}",
          "B-920 | the screen remembers the value, see `@@` |",
          "NO_COMMON_IDENTIFIER"),
     Case("fix1 a sibling path no longer lends its own file name",
-         "app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt:645",
+         "{viewmodel}:{vm_money}",
          "B-921 | the money sweep lists `PersianNumberUtil.kt:367,378` and then "
          "points at `@@` |",
          "NO_COMMON_IDENTIFIER"),
     Case("fix1 NEGATIVE a whole-word name in prose still counts",
-         "app/src/main/java/com/rialkhan/app/ui/screens/ManualInputScreen.kt:168",
+         "{manual}:{cluster_remember}",
          "B-922 | the row names `clusterShift` itself, see `@@` |",
          "OK"),
     Case("fix1 a camelCase component counts, so rotation is found by "
          "rotationDegrees",
-         "app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt:101",
+         "{camera}:{cam_rot}",
          "B-923 | the row claims the `rotationDegrees` value is taken at `@@` |",
          "OK"),
-    # FIX 2 -- every endpoint judged, worst verdict wins.
-    Case("fix2 a span judges its far end too",
-         "LoginScreen.kt:373-383",
-         "B-924 | `guestScopeNoteFa` is defined at `@@` |",
-         "NO_COMMON_IDENTIFIER"),
+    # FIX 2 judged every number the row wrote; gate-15 added the part it missed: a
+    # dash span is one claim about a STRETCH of code, so it is judged as its window.
+    # Worst verdict still wins across the units of a mixed citation.
     Case("fix2 a list judges the past-the-end member",
-         "LoginScreen.kt:373,9999",
+         "{loginb}:{guest_def},{past_end}",
          "B-925 | `guestScopeNoteFa` is defined at `@@` |",
          "OUT_OF_RANGE"),
-    Case("fix2 a span whose far end is blank is EMPTY_LINE",
-         "LoginScreen.kt:373-375",
+    Case("gate15 a span ending on a blank line with code inside reads OK",
+         "{loginb}:{guest_def}-{guest_blank}",
          "B-926 | `guestScopeNoteFa` is defined at `@@` |",
-         "EMPTY_LINE"),
-    Case("fix2 a span with both ends named is OK",
-         "LoginScreen.kt:373-374",
+         "OK"),
+    Case("gate15 a span whose ends are both named is OK",
+         "{loginb}:{guest_def}-{guest_body}",
          "B-927 | `guestScopeNoteFa` returns `GUEST_SCOPE_LEAD_FA` at `@@` |",
          "OK"),
+    Case("gate15 a span holding nothing the row names is still reported",
+         "{loginb}:{guest_def}-{guest_lead}",
+         "B-924 | the row claims `NoticeTone` is returned at `@@` |",
+         "NO_COMMON_IDENTIFIER"),
     # FIX 3 -- line numbers below 1, and a visible basename rebind.
     Case("fix3 line zero is a finding, not the last line of the file",
-         "LoginScreen.kt:0",
+         "{loginb}:0",
          "B-928 | anything at `@@` |",
          "BAD_LINE"),
     Case("fix3 a span starting at zero is a finding",
-         "LoginScreen.kt:0-373",
+         "{loginb}:0-{guest_def}",
          "B-929 | `guestScopeNoteFa` at `@@` |",
          "BAD_LINE"),
     Case("fix3 a directory that is wrong is resolved AND reported",
-         "app/src/main/java/com/wrong/dir/LoginScreen.kt:373",
+         "app/src/main/java/com/wrong/dir/LoginScreen.kt:{guest_def}",
          "B-930 | `guestScopeNoteFa` is defined at `@@` |",
          "OK"),
     # A real quoted string on a real line: its snippet carries double quotes and
     # non-ASCII, which is exactly what the report must not export raw.
     Case("a quoted Persian string still prints as a safe snippet",
-         "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt:376",
+         "{login}:{guest_lead}",
          "B-931 | the row cites `@@` only |",
          "NO_COMMON_IDENTIFIER"),
     # FIX 1: a range joined by a non-ASCII dash. Before the fix the pointer was
     # indexed as its FIRST number, so this case did not even exist for the
     # harness -- CITATION_RE could not recover the citation from its own row.
-    Case("fix1 an en dash range judges both endpoints",
-         "LoginScreen.kt:373" + chr(0x2013) + "383",
+    Case("fix1 an en dash range is judged as a window",
+         "{loginb}:{guest_def}" + chr(0x2013) + "{cancel}",
          "B-940 | `guestScopeNoteFa` is defined across `@@` |",
-         "NO_COMMON_IDENTIFIER"),
+         "OK"),
     Case("fix1 a dash outside the separator class truncates loudly",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "B-941 | `guestScopeNoteFa` is defined at @@" + chr(0x2015)
          + "374 and further |",
          "OK"),
     Case("fix1 a dangling separator with no number after it is flagged",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "B-942 | `guestScopeNoteFa` is defined at @@- and onward |",
          "OK"),
     Case("fix1 a comma-space list is flagged as truncated",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "B-943 | `guestScopeNoteFa` is defined at @@, 374 |",
          "OK"),
     # FIX 2: a pointer with whitespace after the colon used to be invisible.
     Case("fix2 a space pin past the last line is indexed",
-         "LoginScreen.kt: 9999",
+         "{loginb}: {past_end}",
          "B-944 | anything at `@@` |",
          "OUT_OF_RANGE"),
     Case("fix2 a space pin still needs the same evidence to pass",
-         "LoginScreen.kt: 373",
+         "{loginb}: {guest_def}",
          "B-945 | `guestScopeNoteFa` is defined at `@@` |",
          "OK"),
     # FIX 5: an OK that rests on a hump alone must say so on its own row.
     Case("fix5 a hump-only OK is labelled weak-camel",
-         "ReceiptCameraPreview.kt:130",
+         "{camerab}:{granted_param}",
          "B-946 | the row names `BooleanState` at `@@` |",
          "OK"),
     Case("fix5 NEGATIVE a whole-word OK is not weak-camel",
-         "ReceiptCameraPreview.kt:130",
+         "{camerab}:{granted_param}",
          "B-947 | the row names `granted` at `@@` |",
          "OK"),
     # FIX 4: an id found in prose is not the row's id.
     Case("fix4 an id written in prose does not become the row id",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "- [ ] the recipe says w6-07 supersedes B-50, see `@@` for "
          "`guestScopeNoteFa`",
          "OK"),
     Case("fix4 a table row without an id cell reports no id",
-         "LoginScreen.kt:373",
+         "{loginb}:{guest_def}",
          "| cites the file as `@@` | prose naming B-16 in a later cell |",
          "NO_COMMON_IDENTIFIER"),
+    # gate-15, item 3: BOTH directions of the range rule, so neither half can rot
+    # quietly. The dirty direction is the one that must survive the widening: a
+    # window with no code in it at all is still a broken pointer. These four run
+    # against RangeSpecimen.kt, a file the selftest writes itself (see SPECIMEN_LINES)
+    # because a blank run borrowed from production code goes red on whoever edits it
+    # next, and a fixture that has to be excused is a fixture that stopped testing.
+    Case("gate15 a window of nothing but blank lines is still EMPTY_LINE",
+         "{specimen}:{spec_blank_first}-{spec_blank_last}",
+         "B-950 | the row names `rangeSpecimenCode` at `@@` |",
+         "EMPTY_LINE", specimen=True),
+    Case("gate15 a pin onto a blank line inside that window is EMPTY_LINE",
+         "{specimen}:{spec_blank_first}",
+         "B-951 | the row names `rangeSpecimenCode` at `@@` |",
+         "EMPTY_LINE", specimen=True),
+    Case("gate15 a window opening on a blank line with code inside is OK",
+         "{specimen}:{spec_blank_first}-{spec_code}",
+         "B-952 | the row names `rangeSpecimenCode` at `@@` |",
+         "OK", specimen=True),
+    Case("gate15 a window holding nothing the row names is still reported",
+         "{specimen}:{spec_blank_first}-{spec_code}",
+         "B-953 | the row claims `torchOn` is set at `@@` |",
+         "NO_COMMON_IDENTIFIER", specimen=True),
+    # The same two directions on production code, so the rule is not measured only
+    # against a file this harness wrote: LoginScreen.kt's blank line above the
+    # GUEST_SCOPE_LEAD_FA constant, located by the constant's own text.
+    Case("gate15 a real range opening on a blank line reads OK",
+         "{loginb}:{guest_blank}-{guest_lead}",
+         "B-954 | the row names `GUEST_SCOPE_LEAD_FA` at `@@` |",
+         "OK"),
 ]
 
 # FIX 1/2/4/5: the ways a POINTER or a PASS are weak have to be readable on the
 # finding row, so they are asserted as flags, not as classes. Each pair is
 # (case name, flag or flag prefix); every one of these was absent in revision 2.
 PINNED_POINTER_FLAGS = [
-    ("fix1 an en dash range judges both endpoints", "no-truncation"),
+    ("fix1 an en dash range is judged as a window", "no-truncation"),
     ("fix1 a dash outside the separator class truncates loudly",
      "truncated-pointer"),
     ("fix1 a dangling separator with no number after it is flagged",
@@ -1429,7 +1807,9 @@ PINNED_POINTER_FLAGS = [
 ]
 
 # FIX 4: the row id comes from the first cell, always. These are pinned straight
-# against row_id_of so a regression names the row shape that broke.
+# against row_id_of so a regression names the row shape that broke. They are NOT
+# tree fixtures: the line numbers inside them are prose in a row that is never
+# judged against a file, which is why they stay written out.
 PINNED_ROW_IDS = [
     ("| B-16 ? | cites AdvancedInvoiceCard.kt:541 for the display rule |",
      "B-16"),
@@ -1496,7 +1876,7 @@ TABLE_FIXTURES = [
 # Extra assertions the class-name check alone cannot make, each keyed to the
 # SELFTEST_CASES entry above by name: (kind, argument).
 PINNED_FLAGS = [
-    ("login 373 names the function that is really there",
+    ("login guest-fun line names the function that is really there",
      "guestScopeNoteFa=exact"),
     ("fix1 NEGATIVE a whole-word name in prose still counts",
      "clusterShift=exact"),
@@ -1506,36 +1886,80 @@ PINNED_FLAGS = [
 
 # The rebind case must carry the resolved target and say which fallback moved it.
 PINNED_RESOLVE = ("fix3 a directory that is wrong is resolved AND reported",
-                  "app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt",
+                  F_LOGIN,
                   "rebind")
 
 # Zero must never print the last line of the file as its snippet.
 PINNED_ZERO = "fix3 line zero is a finding, not the last line of the file"
 
+# (fixture key, expected stripped text of that line). The fixture's own block already
+# had to match exactly once for the number to exist at all, so what this adds is the
+# measurement the resolver cannot make on its own: the line INDEX is right. A CR left
+# on the end, or a split that ate a line, still goes red here -- and unlike the table
+# this replaced, it can no longer go red because somebody edited above the anchor.
 PINNED_SNIPPETS = [
-    ("app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt", 383,
-     "GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle"),
-    ("app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt", 373,
-     "internal fun guestScopeNoteFa(route: RecogniserRoute): String ="),
-    ("app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt", 307,
-     "fontSize = fs(22),"),
-    ("app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt", 130,
-     "granted: Boolean,"),
+    ("cancel", "GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle"),
+    ("guest_def", "internal fun guestScopeNoteFa(route: RecogniserRoute): String ="),
+    ("guest_body", "GUEST_SCOPE_LEAD_FA + recogniserRouteFa(route) + "
+                   "GUEST_DRIVE_NEEDS_SESSION_FA"),
+    ("font22", "fontSize = fs(22),"),
+    ("granted_param", "granted: Boolean,"),
+    ("cluster_remember", "val clusterShift = remember { mutableIntStateOf(0) }"),
+    ("failed", "is GoogleIdentityOutcome.Failed -> NoticeTone.Blocked"),
 ]
 
-PINNED_LINE_COUNT = ("app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt",
-                     386)   # measured on disk 2026-10-11
+# The line the CRLF guard reads, written out with its indentation because the guard is
+# about the stored bytes and not a stripped view of them.
+PINNED_CRLF_KEY = "cancel"
+PINNED_CRLF_FILE = F_LOGIN
+PINNED_CRLF_TEXT = "    GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle"
+
+# gate-15: this used to pin LoginScreen.kt's line COUNT at 386, which is a fact about
+# the tree on the day it was measured -- exactly the trap. Pinned instead as the
+# distance from a content anchor to the end of the file: still what a bad read_lines()
+# split would break, and it does not move when a line is added or removed above it.
+PINNED_EOF_DISTANCE = ("failed", F_LOGIN, 1)   # key, file, lines from anchor to EOF
 
 
 def run_selftest(root):
-    """Assertion loop over the contract's measured cases. Returns exit code."""
+    """Assertion loop over the contract's measured cases. Returns exit code.
+
+    Every case now runs against lines FOUND BY CONTENT (see FIXTURE_SPECS), never
+    against a number somebody remembered. A fixture that cannot be located, or that
+    matches twice, is printed as a failure of its own and every case built on it
+    fails with it. That is gate-15's second half, and the half that keeps this
+    harness from drifting into measuring the tree instead of measuring the rule.
+    """
     repo = _selftest_repo(root)
     if repo is None:
         emit(sys.stderr, "selftest: no docs/ under root %s" % root)
         return 2
     results = []
     by_name = {}
+    specimen_repo, specimen_dir = build_specimen_repo()
+    if specimen_repo is None:
+        results.append(("generated range specimen file", False,
+                        "could not write %s, so the cases that need it cannot run "
+                        "and no range direction is being measured" % SPECIMEN_NAME))
+    numbers, fixture_errors = build_fixtures(repo, specimen_repo)
+    for key, message in fixture_errors:
+        results.append(("fixture %s" % key, False, message))
+    cases = []
+    cases_by_name = {}
     for case in SELFTEST_CASES:
+        try:
+            resolved = case.materialize(numbers)
+        except FixtureError as exc:
+            results.append((case.name, False, "FIXTURE MISSING: %s" % exc))
+            by_name[case.name] = None
+            continue
+        cases.append(resolved)
+        cases_by_name[resolved.name] = resolved
+    for case in cases:
+        if case.specimen and specimen_repo is None:
+            results.append((case.name, False, "no specimen repo to cite"))
+            by_name[case.name] = None
+            continue
         # The citation under test is picked by its own text, not by "first match
         # in the row": the masking cases deliberately write a SECOND path in the
         # row, and searching would audit that one instead.
@@ -1547,7 +1971,8 @@ def run_selftest(root):
             by_name[case.name] = None
             continue
         try:
-            finding = make_finding("SELFTEST.md", 1, case.row, match, repo)
+            finding = make_finding("SELFTEST.md", 1, case.row, match,
+                                   specimen_repo if case.specimen else repo)
         except (IOError, OSError) as exc:
             results.append((case.name, False, "unreadable: %s" % exc))
             by_name[case.name] = None
@@ -1583,6 +2008,23 @@ def run_selftest(root):
                     parsed == [[991], [113, 121], [367, 378], [100, 105, 140],
                                [373, 383], [100, 105, 110]],
                     "%s" % parsed))
+
+    # gate-15: the UNIT split, pinned straight, because it decides what "the cited
+    # window" means and no class check below can notice it being wrong. A comma list
+    # stays one unit per number, a dash span becomes ONE window unit, a chunk that is
+    # not a clean two-number span falls back to pins rather than inventing a window,
+    # and a reversed span reads as the same window as the forward one.
+    units = [units_of("991"), units_of("113-121"), units_of("367,378"),
+             units_of("100-105,140"), units_of("373" + chr(0x2013) + "383"),
+             units_of("100" + chr(0x2212) + "105" + chr(0x2014) + "110"),
+             units_of("383-373")]
+    results.append(("window units split from span, list, mixed and reversed",
+                    units == [[(991, 991)], [(113, 121)],
+                              [(367, 367), (378, 378)],
+                              [(100, 105), (140, 140)], [(373, 383)],
+                              [(100, 100), (105, 105), (110, 110)],
+                              [(373, 383)]],
+                    "%s" % units))
 
     # FIX 1/2/4/5: pointer and pass weaknesses asserted on the finding itself.
     for name, want_flag in PINNED_POINTER_FLAGS:
@@ -1631,24 +2073,34 @@ def run_selftest(root):
                        finding and finding["snippet"])))
 
     # Line-indexing guards: a CRLF or off-by-one bug shows up here first,
-    # because the snippet text at the pinned line must match what the contract
-    # measured on disk.
-    for rel, lineno, expected in PINNED_SNIPPETS:
+    # because the snippet text at the fixture's line must match what the contract
+    # measured on disk. The number comes from build_fixtures, so a comment added
+    # above an anchor moves its guard with it instead of breaking it - and a
+    # fixture that was not located is reported as a failed guard, never skipped.
+    for key, expected in PINNED_SNIPPETS:
+        rel = FIXTURE_SPECS[key][0]
+        lineno = numbers.get(key)
+        if lineno is None:
+            results.append(("pinned text '%s' (%s)" % (key, rel), False,
+                            "fixture not located, so this guard cannot run"))
+            continue
         try:
             actual = repo.lines(rel)[lineno - 1].strip()
         except (IOError, IndexError, KeyError) as exc:
-            results.append(("pinned text %s:%d" % (rel, lineno), False,
+            results.append(("pinned text '%s' (%s:%d)" % (key, rel, lineno), False,
                             "unreadable: %s" % exc))
             continue
-        results.append(("pinned text %s:%d" % (rel, lineno), actual == expected,
+        results.append(("pinned text '%s' (%s:%d)" % (key, rel, lineno),
+                        actual == expected,
                         "got '%s' want '%s'" % (actual[:70], expected[:70])))
 
     # CRLF guard, asserted on the stored line and not on a stripped view of it:
     # if the trailing carriage return were left in, this goes red. It also
     # checks the file really is CRLF on disk, otherwise the guard proves nothing.
-    crel, clno, _ = PINNED_SNIPPETS[0]
+    crel = PINNED_CRLF_FILE
+    clno = numbers.get(PINNED_CRLF_KEY)
     # Exact stored text, indentation included.
-    cexpected = "    GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle"
+    cexpected = PINNED_CRLF_TEXT
     try:
         with open(os.path.join(repo.root, *crel.split("/")), "rb") as handle:
             raw = handle.read()
@@ -1658,7 +2110,7 @@ def run_selftest(root):
         results.append(("trailing CR stripped before indexing",
                         stored == cexpected,
                         "stored=%r expected=%r" % (stored[:70], cexpected[:70])))
-    except (IOError, OSError, IndexError) as exc:
+    except (IOError, OSError, IndexError, TypeError) as exc:
         results.append(("trailing CR stripped before indexing", False,
                         "unreadable: %s" % exc))
 
@@ -1717,7 +2169,7 @@ def run_selftest(root):
             results.append(("lone-CR file cannot produce an OK (numbering is loud)",
                             cr_err is None and len(cr_only or []) == 1,
                             "%s -> %s" % (len(cr_only or []), verdict)))
-        except (IOError, OSError, IndexError) as exc:
+        except (IOError, OSError, IndexError, TypeError) as exc:
             results.append(("newline twin harness", False, "error: %s" % exc))
     finally:
         for name in os.listdir(twin_dir):
@@ -1728,32 +2180,40 @@ def run_selftest(root):
     # citation occurrence, and no field carries a raw double quote.
     rep_dir = tempfile.mkdtemp(prefix="dca-report-")
     try:
-        rep_findings = [by_name["login 373 names the function that is really there"],
-                        by_name["a path that exists nowhere"],
-                        by_name["fix2 a span judges its far end too"],
-                        by_name["a quoted Persian string still prints as a safe snippet"]]
-        quoted = by_name["a quoted Persian string still prints as a safe snippet"]
-        results.append(("a quoted line really does put a double quote in the raw snippet",
-                        '"' in repo.lines(quoted["target"])[quoted["line"] - 1],
-                        "raw=%r" % repo.lines(quoted["target"])[
-                            quoted["line"] - 1].strip()[:60]))
-        rep_path = os.path.join(rep_dir, "report.txt")
-        write_report(rep_path, rep_findings)
-        with open(rep_path, "rb") as handle:
-            blob = handle.read()
-        data_lines = len(blob.decode("ascii", "replace").rstrip("\n").split("\n")) - 1
-        field_counts = set(len(row.split("\t")) for row in
-                           blob.decode("ascii", "replace").rstrip("\n").split("\n"))
-        results.append(("report has one line per citation occurrence",
-                        data_lines == len(rep_findings),
-                        "report=%d indexed=%d" % (data_lines, len(rep_findings))))
-        results.append(("report carries no raw double quote",
-                        b'"' not in blob,
-                        "%d quote(s)" % blob.count(b'"')))
-        results.append(("every report line splits into the header's fields",
-                        len(field_counts) == 1 and field_counts.pop()
-                        == len(FINDING_HEADER.split("\t")),
-                        "field counts=%s" % sorted(field_counts)))
+        rep_cases = ["login guest-fun line names the function that is really there",
+                     "a path that exists nowhere",
+                     "fix2 a list judges the past-the-end member",
+                     "a quoted Persian string still prints as a safe snippet"]
+        missing = [nm for nm in rep_cases if by_name.get(nm) is None]
+        if missing:
+            results.append(("report agreement harness", False,
+                            "no finding to write for: %s -- a renamed or failing case "
+                            "would otherwise shrink this harness in silence"
+                            % ", ".join(missing)))
+        else:
+            rep_findings = [by_name[nm] for nm in rep_cases]
+            quoted = by_name[rep_cases[-1]]
+            results.append(("a quoted line really does put a double quote in the raw snippet",
+                            '"' in repo.lines(quoted["target"])[quoted["line"] - 1],
+                            "raw=%r" % repo.lines(quoted["target"])[
+                                quoted["line"] - 1].strip()[:60]))
+            rep_path = os.path.join(rep_dir, "report.txt")
+            write_report(rep_path, rep_findings)
+            with open(rep_path, "rb") as handle:
+                blob = handle.read()
+            data_lines = len(blob.decode("ascii", "replace").rstrip("\n").split("\n")) - 1
+            field_counts = set(len(row.split("\t")) for row in
+                               blob.decode("ascii", "replace").rstrip("\n").split("\n"))
+            results.append(("report has one line per citation occurrence",
+                            data_lines == len(rep_findings),
+                            "report=%d indexed=%d" % (data_lines, len(rep_findings))))
+            results.append(("report carries no raw double quote",
+                            b'"' not in blob,
+                            "%d quote(s)" % blob.count(b'"')))
+            results.append(("every report line splits into the header's fields",
+                            len(field_counts) == 1 and field_counts.pop()
+                            == len(FINDING_HEADER.split("\t")),
+                            "field counts=%s" % sorted(field_counts)))
     except (IOError, OSError) as exc:
         results.append(("report agreement harness", False, "error: %s" % exc))
     finally:
@@ -1761,20 +2221,26 @@ def run_selftest(root):
             os.remove(os.path.join(rep_dir, name))
         os.rmdir(rep_dir)
 
-    rel, want = PINNED_LINE_COUNT
+    # gate-15's other half: the end-of-file guard is a DISTANCE from a content
+    # anchor, not a remembered line count, so adding a line above the anchor moves
+    # the guard with it. It still goes red on a bad read_lines() split, which is
+    # the only thing the old pinned count ever proved.
+    dkey, drel, dwant = PINNED_EOF_DISTANCE
+    dno = numbers.get(dkey)
     try:
-        got = len(repo.lines(rel))
+        got = (len(repo.lines(drel)) - dno) if dno is not None else -1
     except (IOError, KeyError) as exc:
         got = -1
-        emit(sys.stderr, "selftest: %s unreadable: %s" % (rel, exc))
-    results.append(("pinned line count %s" % rel, got == want,
-                    "got %d want %d (contract fact measured 2026-10-11)"
-                    % (got, want)))
+        emit(sys.stderr, "selftest: %s unreadable: %s" % (drel, exc))
+    results.append(("lines from fixture '%s' to EOF in %s" % (dkey, drel),
+                    got == dwant,
+                    "got %d want %d (a distance, so a line added above the anchor "
+                    "keeps it green)" % (got, dwant)))
 
     # A blank line must classify EMPTY_LINE. Found dynamically so that the case
     # survives edits to the file.
     try:
-        lines = repo.lines(PINNED_LINE_COUNT[0])
+        lines = repo.lines(drel)
         blank = next(n for n, text in enumerate(lines, 1) if not text.strip())
     except (IOError, StopIteration, KeyError):
         blank = None
@@ -1816,22 +2282,24 @@ def run_selftest(root):
     known_path = None
     try:
         import tempfile
+        # These two rows must keep being THE two: picked by name out of the
+        # resolved cases, so a reordering of the list or a renamed case fails
+        # loudly instead of adjudicating some other citation.
+        wanted_two = ("login branch-line short path = same verdict via basename",
+                      "scan fontSize line is not active = true")
+        picked_two = [cases_by_name[nm] for nm in wanted_two if nm in cases_by_name]
+        results.append(("known case rows are still the pinned two",
+                        len(picked_two) == 2,
+                        "got %s" % ", ".join(repr(c.name) for c in picked_two)))
+        rows = [(c.row, c.match_in_row()) for c in picked_two]
         handle, known_path = tempfile.mkstemp(suffix=".txt", prefix="known-")
         with os.fdopen(handle, "wb") as out:
             out.write(b"# comment line is ignored\n")
-            out.write(b"SELFTEST.md LoginScreen.kt:383 B-900 re-pinned by controller\n")
+            # The adjudication names the citation the picked row actually holds,
+            # which since gate-15 is a content-resolved number, not a remembered 383.
+            out.write(("SELFTEST.md %s B-900 re-pinned by controller\n"
+                       % rows[0][1].group(0)).encode("utf-8"))
         entries, known_unusable, known_err = load_known(known_path)
-        # These two rows must keep their place in the list: pin by name first, so
-        # a reordering fails loudly instead of adjudicating the wrong citation.
-        pinned_two = ("login 383 short path = same verdict via basename",
-                      "scan 307 font size is not active = true")
-        rows = [(case.row, case.match_in_row())
-                for case in (SELFTEST_CASES[1], SELFTEST_CASES[3])]
-        results.append(("known case rows are still the pinned two",
-                        tuple(case.name for case in
-                              (SELFTEST_CASES[1], SELFTEST_CASES[3])) == pinned_two,
-                        "got %s" % ", ".join(repr(c.name) for c in
-                                             (SELFTEST_CASES[1], SELFTEST_CASES[3]))))
         findings = [make_finding("SELFTEST.md", 1, row, match, repo)
                     for row, match in rows]
         unused, silenced = apply_known(findings, entries)

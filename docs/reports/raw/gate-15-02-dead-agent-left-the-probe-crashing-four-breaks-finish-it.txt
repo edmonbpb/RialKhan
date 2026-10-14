@@ -1,0 +1,125 @@
+gate-15-02 - the gate's own probe was left crashing by a dead agent, finished and broken four times
+Controller, on the desk. One file: tools/doc_citation_audit.py.
+
+BANNER: this directory is skipped by the citation gate, so every figure below was read off disk by hand
+at the moment of writing. Line numbers are written as words, never as live pins.
+
+==========================================================================================
+1. HOW IT WAS FOUND
+
+The pre-commit habit added after yesterday's miss is to run each gate's own probe before committing
+anything. Running it caught a file that does not run at all:
+
+  round 1 (11:56)   SELFTEST 4 failed / 91 passed        -- the file on disk at that instant
+  round 2 (11:58)   AttributeError: 'Case' object has no attribute 'match_in_row'
+  round 3 (12:00)   ValueError: not enough values to unpack (expected 3, got 2)
+  round 4 (12:03)   KeyError: 'login 373 names the function that is really there'
+
+Between those rounds the file grew on disk three times (119,075 bytes at 11:57:17, 121,490 at 12:00:03,
+125,060 at 12:02:11) and its git diff grew from +192 to +475 lines. The writer was the background agent
+this session dispatched for gate-15's second half; it died at its own turn ceiling with the message
+"Baseline captured. Now the rule change - docstring first, then the classifier." A copy of the file as
+it stood when the death notice arrived was kept in the scratch directory, and nothing was reverted.
+
+So the delivery was half-written: the new data structures existed, the loops that read them did not.
+
+==========================================================================================
+2. WHAT THE DEAD AGENT HAD ALREADY BUILT (kept, not rewritten)
+
+  * FIXTURE_SPECS - a table of (file, line text) pairs; fixture_number() locates each one by CONTENT and
+    asserts it is unique, so a selftest case cites a line found, never a line remembered.
+  * Case.materialize() -> ResolvedCase, and build_fixtures() returning (numbers, errors), where every
+    unlocatable fixture is reported as its own failed result instead of quietly dropping the cases on it.
+  * Every SELFTEST_CASES entry converted to a template like "{login}:{cancel}".
+  * PINNED_CRLF_KEY / PINNED_CRLF_FILE / PINNED_CRLF_TEXT, and PINNED_EOF_DISTANCE replacing the pinned
+    line count of LoginScreen.kt - a distance from a content anchor to the end of file, which survives a
+    line added above it and still breaks on a bad newline split.
+
+==========================================================================================
+3. THE FOUR STALE CONSUMERS THE CONTROLLER REWIRED
+
+  (i)  the pinned-snippet loop still unpacked (file, line, text) while the table now holds (key, text).
+       Rewritten to take the line from build_fixtures' numbers, and a key that was not located is
+       printed as a failed guard: "fixture not located, so this guard cannot run".
+  (ii) the CRLF guard unpacked PINNED_SNIPPETS[0] the same way. Rewritten onto PINNED_CRLF_FILE /
+       PINNED_CRLF_KEY / PINNED_CRLF_TEXT; TypeError added to its except clause so a missing fixture
+       reports a red result rather than killing the run.
+  (iii) the report harness looked cases up by names that contained hard-coded numbers ("login 373 ...")
+       and subscripted by_name directly, so one rename was a crash. Rewritten to pick the four cases by
+       their current names out of the RESOLVED cases, to write the adjudication temp file from the
+       citation the picked row actually holds, and to report "no finding to write for: <name>" instead
+       of silently shrinking the harness. The name-preservation check is now "did I get the two rows I
+       asked for", not "are slots 1 and 3 still those two".
+  (iv) the end-of-file guard still read PINNED_LINE_COUNT, a constant the agent had deleted - a
+       NameError waiting behind the two crashes in front of it. Rewritten onto PINNED_EOF_DISTANCE:
+       got = lines(file) - located anchor line, want = the pinned distance.
+
+One fixture needle was also wrong in the table itself: "pkg" looked for a line equal to
+"package com.rialkhan.app" while LoginScreen.kt's line 1 is "package com.rialkhan.app.ui.screens", so
+the spec now carries the prefix mark the other entries use. Measured, not inferred: the red printed the
+line it could not find.
+
+After the four rewirings: SELFTEST 0 failed / 104 passed, exit 0.
+
+==========================================================================================
+4. THE FOUR DELIBERATE BREAKS (each applied alone, each reverted byte-identically)
+
+Harness: $TEMP/gate15_breaks.py (backup / apply A|B|C|D / restore / verify), sidecar sha256(16).
+Pristine for this cycle: caf26c80cc5c6fa0. Every run: python tools/doc_citation_audit.py --selftest
+
+BREAK A - a fixture needle made unlocatable (the ScanScreen fontSize text) -> 5 failed / 100 passed
+  FAIL fixture font22  (fixture 'font22' not found in app/src/main/java/com/rialkhan/app/ui/screens/
+        ScanScreen.kt: no line is 'fontSize = fs(22Z),'. Cases built on it would judge whichever line the
+        file happens to hold, which is the failure this harness exists to stop.)
+  FAIL scan fontSize line is not active = true  (FIXTURE MISSING: cites fixture font22, which was not located)
+  FAIL pinned text 'font22' (app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt)
+        (fixture not located, so this guard cannot run)
+  FAIL known case rows are still the pinned two  (got 'login branch-line short path = same verdict via basename')
+  FAIL known silences exactly one citation  (classes=KNOWN)
+  A missing anchor is loud, and the guards that lean on it say which one they lost. Nothing went green
+  by default - that is the whole claim of this revision.
+
+BREAK B - one pinned snippet text falsified (22 written as 21 in the expectation only) -> 1 failed / 103 passed
+  FAIL pinned text 'font22' (app/src/main/java/com/rialkhan/app/ui/screens/ScanScreen.kt:307)
+        (got 'fontSize = fs(22),' want 'fontSize = fs(21),')
+  Exactly one red, and it names the located line. This is the proof that the guard compares the text at
+  the FOUND line, not at a remembered number: the line came from content resolution and the mismatch was
+  still caught.
+
+BREAK C - the end-of-file distance pinned wrong (1 written as 2) -> 1 failed / 103 passed
+  FAIL lines from fixture 'failed' to EOF in app/src/main/java/com/rialkhan/app/ui/screens/LoginScreen.kt
+        (got 1 want 2 (a distance, so a line added above the anchor keeps it green))
+  Exactly one red. The guard is real: it does move when the distance moves.
+
+BREAK D - one report-harness case renamed -> 1 failed / 100 passed
+  FAIL report agreement harness  (no finding to write for: a path that exists nowhere RENAMED -- a
+        renamed or failing case would otherwise shrink this harness in silence)
+  Exactly one red, and it names the case. Before the rewrite this same edit was a KeyError that ended the
+  run (section 1, round 4); the crash becoming a reported failure is the point of the change.
+
+Restored after each break: "restored: sha=caf26c80cc5c6fa0  pristine=caf26c80cc5c6fa0  MATCH", and the
+final verify prints all four anchors intact with the file at caf26c80cc5c6fa0.
+
+==========================================================================================
+5. WHAT ELSE THE BREAK MEASUREMENT SHOWS, UNPLEASANTLY
+
+Break A's cascade took down two guards that have nothing to do with the ScanScreen file ("the pinned two"
+and "known silences exactly one citation"). Read properly, that is not noise: those two guards were
+silently depending on a fixture being present, and one of them (classes=KNOWN, a single row where two
+were expected) is exactly the shape this harness is supposed to refuse. It is reported here as a
+limitation of the current revision rather than smoothed over: a fixture going missing in one file can
+turn a guard in another section into a partial run instead of a clean "cannot run". Fixing that means
+each harness section naming the fixtures it needs, which is gate-15's third tranche and is not done here.
+
+Also unmeasured by these four breaks: the range/window rule (gate-15's first half, committed yesterday
+as ee5a5d1) is judged by its own class cases, and no break in this file touched those.
+
+==========================================================================================
+6. THE OTHER GATES ON THE SAME TREE, RUN AFTER THE REWIRING
+
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt
+      -> PASS 491 citations, 104 adjudicated as KNOWN (exit 0)
+  python tools/witness_audit.py
+      -> open rows 24, references pointing at nothing 0, "every witness named by every closed row resolves"
+  python tools/rtl_integrity.py
+      -> 0 finding(s) in 692 file(s)
