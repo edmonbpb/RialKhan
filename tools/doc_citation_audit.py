@@ -2963,6 +2963,7 @@ def run_selftest(root):
         "comments: a corpus member missing from disk costs the green verdict",
         "comments: the verdict says a comment finding cannot be waived",
         "comments: the skipped-citation count comes from the corpus it walked",
+        "comments: no --known key can reach a comment citation, in three ways",
     )
     cm_reached = set()
 
@@ -3060,6 +3061,26 @@ def run_selftest(root):
                   "not-judged=%s wanted=%d line='%s'"
                   % (nj_hit.group(1) if nj_hit else "absent", CM_EXPECT_NOT_JUDGED,
                      cm_line[:80]))
+        kw_dir = tempfile.mkdtemp(prefix="dca-commentskw-")
+        cm_dirs.append(kw_dir)
+        cm_write_tree(kw_dir, ())
+        with open(os.path.join(kw_dir, "known.txt"), "w", encoding="ascii") as kw_out:
+            kw_out.write("app/src/main/Beta.kt Gamma.kt:6 B-900 a .kt first field\n"
+                         "docs/row.md Gamma.kt:6 B-901 aimed at a comment pin\n"
+                         "docs/row.md Gamma.kt:4 - a row with no id cell\n")
+        rc_kw, kw_text = cm_run(kw_dir, ["--comments", "--known",
+                                         os.path.join(kw_dir, "known.txt")])
+        kw_pass = any(row.startswith("PASS ") for row in kw_text.split("\n"))
+        cm_append(CM_GUARDS[7],
+                  rc_kw == 1 and "must be the doc path" in kw_text
+                  and "excuses nothing" in kw_text
+                  and "matched nothing" in kw_text
+                  and "app/src/main/Beta.kt:4" in kw_text and not kw_pass,
+                  "exit=%d kt_field_refused=%s dash_refused=%s stale_noted=%s "
+                  "finding_survives=%s PASS=%s"
+                  % (rc_kw, "must be the doc path" in kw_text,
+                     "excuses nothing" in kw_text, "matched nothing" in kw_text,
+                     "app/src/main/Beta.kt:4" in kw_text, kw_pass))
         want_bad = [("app/src/main/Beta.kt:2", "EMPTY_LINE"),
                     ("app/src/main/Beta.kt:3", "MISSING_FILE"),
                     ("app/src/main/Beta.kt:4", "NO_COMMON_IDENTIFIER"),
