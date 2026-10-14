@@ -1,9 +1,13 @@
 package com.rialkhan.app.data.network
 
+import com.rialkhan.app.domain.vision.ReceiptVisionScanner
+import com.rialkhan.app.domain.vision.VisionUnavailableReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -369,6 +373,58 @@ class GeminiProbeHonestyTest {
         val byMessage = RuntimeException("java.net.UnknownHostException: unable to resolve host")
         assertEquals(GeminiProbeVerdict.DnsResolutionFailed, classifyProbeFailure(byMessage))
         assertEquals(GeminiProbeVerdict.TransportError, classifyProbeFailure(IllegalStateException("?")))
+    }
+
+    /**
+     * B-78 — one exception, both classifiers, one verdict family. Production's resolver throws a plain
+     * IOException whose message is `AntiSanctionDns.dnsFailureMessage(...)` (the branch reached today,
+     * with `port443Reachable` left null), and that message carries only this app's own Persian headline
+     * plus a list of server IPs. The classifier above knew only the device's English phrases, so the
+     * health card filed that exception as a generic transport error while the vision path below already
+     * called the very same exception resolver silence — two verdicts for one exception, and the generic
+     * one is what chooses whether the card offers the "change your route" action. Nothing here types
+     * user-facing text: the message is composed by the production composer and the headline it is built
+     * from is referenced by constant, never copied.
+     */
+    @Test
+    fun oneResolverExceptionIsResolverSilenceForBothClassifiers() {
+        val resolverFailure = IOException(AntiSanctionDns.dnsFailureMessage(listOf("178.22.122.100")))
+        val message = resolverFailure.message!!
+
+        // The witness is really in the message, so the two verdicts below are not earned by some other
+        // half of the sentence.
+        assertTrue(
+            "the message production throws carries this app's own resolver headline",
+            message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
+        )
+
+        assertEquals(GeminiProbeVerdict.DnsResolutionFailed, classifyProbeFailure(resolverFailure))
+        assertEquals(VisionUnavailableReason.DnsBlocked, ReceiptVisionScanner.classifyVisionFailure(message, false))
+
+        val card = classifyGeminiProbeFailure(resolverFailure, 2500L) as GeminiHealthStatus.Error
+        assertEquals(
+            "the health card verdict is resolver silence, not the generic transport error",
+            GeminiProbeVerdict.DnsResolutionFailed,
+            card.verdict,
+        )
+        assertTrue(
+            "and the card text is labelled with that verdict's own official label",
+            card.message.startsWith(probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed)),
+        )
+
+        // Not decoration: strip the headline out of the very same message and neither classifier calls it
+        // resolver silence any more, so the agreement above cannot be reached without that needle.
+        val withoutHeadline = message.replace(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA, "")
+        assertNotEquals(
+            "the rest of the sentence alone is not resolver silence for the probe classifier",
+            GeminiProbeVerdict.DnsResolutionFailed,
+            classifyProbeFailure(IOException(withoutHeadline)),
+        )
+        assertNotEquals(
+            "and not resolver silence for the vision classifier either",
+            VisionUnavailableReason.DnsBlocked,
+            ReceiptVisionScanner.classifyVisionFailure(withoutHeadline, false),
+        )
     }
 
     @Test

@@ -1,0 +1,291 @@
+vision-lane-04 - reviewer read of the three commits 0672f37, 625a2a5, 0e13cc9
+Reviewer, read-only. No Gradle, no build, no test, no device, no adb.
+Method: committed content only (git show SHA), plus git status --porcelain, which showed the tree clean
+except an untracked b78-01-engineer-handoff.txt, so on-disk reads of the files below equal the committed
+bytes for every path cited here. Line numbers are marked as I read them; symbols are the pin.
+STATUS: first pass, written in chunks. Section 3 and the amendments are appended below.
+
+===================================================================================
+SECTION 1 - 0672f37 (the unit question, the other-field drop, the grouping weld)
+
+F-01 major. Contradicted claim, in the KDoc of ReceiptVisionScanner.amountHasTranscriptionWitness:
+"A line that says Rial, says no unit, or says both, refuses". The both-words branch is not what the
+shipped code does. unitBesideRun hands ReceiptOcrProcessor.nearestUnitIn a one-line window, so every unit
+token on that line gets lineDistance 0, and collectUnitHitsOf (ReceiptOcrProcessor.kt:143 as I read it)
+sets charDistance to the absolute distance from the figure, so the tie test at :110-113 fires only when
+the two unit tokens sit at the SAME character distance. Two unit words at different distances resolve to
+the nearer one and the line is read as naming that one unit. Repro: one line whose figure is the Toman arm
+of the claimed amount, with the Toman word closer than the Rial word, for example the amount label, then
+150,000, then the Toman word, then the Rial word -- unit resolves Toman, the tenth arm is vouched for, and
+a claim ten times larger than the figure that line also labels Rial is accepted. b75-03 concedes this
+state is not reached by any fixture ("the second is not reached anywhere"), so the sentence is asserted,
+not measured. Smallest repair: in unitBesideRun return null whenever the line carries a token of both
+vocabularies (a presence test over TOMAN_UNIT_TOKENS and RIAL_UNIT_TOKENS, before nearestUnitIn is
+consulted), and add the both-words fixture so the clause has a red to fall back on.
+
+F-02 minor. Contradicted claim, in the commit message: "four JVM cases carry the new rules", read against
+the break list the class KDoc of VisionAnswerSupportedByItsOwnTranscriptionTest commits to source. Three
+of the eight break outcomes it states were never taken: b75-03 ran A (= break 8a), B (= 9a), C (= 10b)
+only. The KDoc states 8b (refuse the tenth arm outright, so that aTomanOnlyTranscriptionSupportsTheMatching
+RialAmount reddens with the Toman fixtures of two other cases, "which is what says the break is in the unit
+question and not in the fixtures"), 9b and 10a in the same assertive voice, with nothing marking them as
+predictions. b75-02 section 5 does label that list "my prediction, not a result", but the prediction
+survives in the shipped comment as though it were history. Repro: read the KDoc break list against the
+three runs recorded in b75-03. Smallest repair: one KDoc line naming which breaks were actually taken, or
+take the three missing ones.
+
+F-03 minor. Test credibility, in aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo: its premise
+guard asserts on a literal the same statement assembled out of the probeLine template --
+assertTrue("the fixture no longer groups its figure with spaces", spaced.contains("1 500 000")). It cannot
+fail unless the fixture is edited, and any edit that would trip it also rewrites it. The two neighbouring
+new cases do this properly, calling transcriptionDigitRuns and amountSupportFigures, so the weld premise
+that item 3 rests on is the one premise never re-checked at run time. Smallest repair: the same shape as
+the other two, namely assert that ReceiptVisionScanner.transcriptionDigitRuns(spaced) contains 1500000.
+
+F-04 nit. Same case: the assertion reading.rawText.contains("1 500 000"), under the message "the
+transcription was not handed back with the reading", gates the verbatim echo in parseModelJson, not any
+B-75 rule. Harmless, but it inflates the apparent coverage of the new rule.
+
+Cleared in section 1, with the method, so a reader can tell this from not looked at: the refusal in
+aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes does come from the
+other-field drop and from nothing older. Walked by hand: on the tracking line the run equals the amount
+figure, unitBesideRun returns null because that line holds no unit token, so the continue fires, and the
+amount line contributes only the tenth arm on a Rial line; its accepted half passes only because the same
+digits also stand on the unit line, which is why break B reddened that case alone. The two card fixtures
+in the same case are pre-B-72 containment cases and the case comment says so ("they are here to be broken,
+not to be proven new") -- honest. Every refusal in groupingSpacesWeldNoTwoNumbersIntoOneWitness was
+re-derived against the anchors of GROUPED_FIGURE_WITH_SPACES: 1 150 000 welds to 1150000, which is neither
+arm; 1500 000 matches nothing and stays two runs, 1500 and 000; 15 000 000 welds to 15000000; the date
+line and the grouped card weld nothing. The case is not satisfied by refusing everything, because the
+accepted 15 000 000 fixture sits between two of the refusals. Why break A reddened four cases was
+reproduced the same way: each of the four carries a Rial line at one tenth, so with the unit question
+removed all four refusals come back accepted. The register wording in b75-03 is honest about that, and so
+is the paragraph of the commit message about it, and row B-75 as amended by 0e13cc9 repeats it accurately
+(measured: the unit clause is carried by four shared cases, not isolated in one).
+
+===================================================================================
+SECTION 2 - 625a2a5 (LocalOcrAgainstTheOwnerReceipts, written not run)
+
+F-05 major. The instrument can still print a green with no measurement behind it, in the one place the new
+floor does not reach: the substantive assertion of the three per-image cases, in probeAndHoldToTheFloor --
+the set equality between outcome.candidateAmounts and the amounts ReceiptOcrProcessor
+.extractCandidatesFromText pulls out of the same engine text. Both sides are empty whenever the engine
+answered with a blank transcription, and the two assumeTrue guards above it demand only pixelsReadable and
+engineAnswered, never one character of text. The class KDoc claims of this line: "A probe that fed a side
+door, or reported figures it had made up, breaks here." On an empty transcription it breaks for nothing:
+the case reports passed and assertStructuralFloor logs "structural floor checked". The new floor demands
+that ONE of the three images yield a candidate, so a run with one measured image and two vacuous greens is
+exactly what it permits. Repro: a device where two of the three paths decode and the engine returns no
+text for them. Smallest repair: after the two assumeTrue calls, assert one premise that
+outcome.engineText.isNotBlank(), so a green per-image case always means the extractor was compared against
+something.
+
+F-06 major. Contradicted claim, in the commit message: "Two wrong source pointers were re-pinned", and in
+the report the commit carries (b76-01 section 1: "That constant (now ReceiptVisionScanner.kt:667)"). They
+were re-pinned to the wrong lines. Measured against the committed blob of the scanner at 0e13cc9 (the same
+bytes 625a2a5 saw; git diff 0672f37 0e13cc9 for that file is empty):
+  AMOUNT_DIGIT_RUN   is at 783, cited as 667 -- line 667 holds an unrelated KDoc sentence about B-44;
+  localReadingFrom   is at 789, cited as 673 -- line 673 holds a KDoc fragment about the malformed branch;
+  KEY_DIGIT_RUN      is at 596, cited as 504 -- line 504 holds a KDoc bullet about a card number.
+All three off by 92 to 116 lines, and the new pins were introduced by this very commit. The substance of
+the correction is right -- the separator class at 783 is dot, comma, U+060C, U+066C, U+066B, with no space
+and no hyphen -- but the verification the comment describes ("was checked against that line") cannot have
+been done at the line it names, and the sentence that exists to stop rot is itself rotted. Note also that
+nothing guards this: tools/doc_citation_audit.py walks docs only, so a line pin inside a Kotlin comment is
+policed by no tool and was caught by a human twice in a row. Smallest repair: drop the three numbers and
+cite by symbol (the file already does that in the surrounding prose), or re-pin to 783/789/596 and record
+in row B-76 that these pins are unguarded.
+
+F-07 minor. Same comment block, same class of error: "the guard's KEY_DIGIT_RUN allows at most one decimal
+tail, so a dot-grouped figure like 1.500.000 is ONE token for this probe and THREE runs for the shipped
+guard". Two runs, not three: the pattern is one or more digits plus at most one dotted tail, so a
+findAll over 1.500.000 yields 1.500 and 000. The asymmetry the sentence is making is real (the probe keeps
+it as one token, the guard does not), only its count is wrong, and a reader who goes looking for a third
+run will conclude the rule differs from the source. Smallest repair: write two runs.
+
+F-08 minor. The floor test still asserts "the probe must work on the files already on the device, not on
+packaged assets" by testing a path prefix against IMAGES, the constant the same companion object declares
+about sixty lines above. It is a statement about this test file, not about the handset, and it can only
+fail together with the edit that would make it fail. The measurement it stands in for, that the bytes
+really came off the device, is already written down by pixelsRoute and fileSizeBytes, and nothing compares
+those against the declared paths, so an artifact read through the shell-copy twin in app storage satisfies
+the label. Smallest repair: assert per outcome that its pixelsRoute line is one of the two declared
+routes, and either drop the constants check or reword its message to say it inspects this file.
+
+F-09 minor. The new floor counts a half-size decode as a real measurement. readPixels falls back to
+inSampleSize 2 in decodeFrom and records that only inside the report text (decodedBounds with
+downsampled=true); ProbeOutcome carries no downsampled field, so the filter over pixelsReadable and
+engineAnswered cannot see it, while the class KDoc says of that retry that recognising a halved image is
+"a weaker read, not the same read". A run whose only measured image was halved certifies the floor at a
+size production never hands the engine, and the floor message will not say so. Smallest repair: carry
+downsampled on ProbeOutcome and require at least one measured outcome that was not downsampled, or name the
+downsampled count in the failure message.
+
+F-10 nit. The two new assertTrue blocks in everyImageProducedAReportAndNoReportLeakedALongDigitRun sit at
+companion-object depth (four spaces) inside a method whose statements sit at eight, comment block
+included. It compiles, the forced build proves that, but it reads like the floor is declared rather than
+asserted, which is the wrong affordance for the one guard that must not be vacuous. Smallest repair:
+reindent, nothing else.
+
+Cleared in section 2: the no-pixels branch of runProbe really does emit all thirteen REQUIRED_LABELS lines
+plus one groundTruthFigure line per figure, so the report account of why the old floor was satisfiable by an
+empty artifact is right (checked line by line against the null-bitmap branch of runProbe). Memoisation
+holds the four tests to one artifact: outcomesByPath lives in the companion object, the floor test itself
+calls probe for every spec, so it can never describe a different measurement from the image tests, and the
+size equality would fail if two specs ever shared a path. engineAnswered is result != null, so a thrown OCR
+call or a 90-second timeout makes the new floor red rather than green. The mask hole the commit says it
+left open on purpose (B-77) is a real hole and the collision argument in b76-01 section 4 holds: the nine
+digit total of the synthetic invoice is exactly what the probe is there to report, so a
+digits-ignoring-separators mask would eat the measurement.
+
+===================================================================================
+SECTION 3 - 0e13cc9 (the citation gate judging itself)
+
+F-11 minor. Contradicted claim, in the comment this commit ships at the line-indexing guards: "a fixture
+that was not located is reported as a failed guard, never skipped". In the CRLF guard that follows it
+(symbols: PINNED_CRLF_FILE, PINNED_CRLF_KEY, PINNED_CRLF_TEXT inside run_selftest), the result for "guard
+file is really CRLF on disk" is appended inside the same try that then indexes the stored line with the
+fixture number. When the cancel fixture is not located the number is None, the index raises TypeError, the
+except clause appends one red for "trailing CR stripped before indexing" -- and the CRLF-on-disk guard
+disappears from the run without a line of its own. Repro: make the cancel fixture unlocatable (break A did
+exactly this trick for a different fixture) and count the results: one guard vanishes, one red appears.
+Smallest repair: append the CRLF-on-disk result before the indexing line is computed, or give that guard
+its own try.
+
+F-12 minor. Same shape, larger: the newline-twin harness (twin-lf, twin-mixed, twin-bom, twin-cr inside
+run_selftest) appends five separate results inside one try and collapses all of them into the single
+generic red "newline twin harness" on the first exception -- and two of its expressions index by the same
+possibly-None fixture number, so an unlocatable cancel fixture removes four guards and names none of them.
+Worse for availability: twin_dir = tempfile.mkdtemp(...) and rep_dir = tempfile.mkdtemp(...) sit OUTSIDE
+their try blocks, so a temp-directory failure ends the whole selftest with a traceback instead of a red
+line -- the same death this commit was written to finish, in the harness it just repaired. build_specimen
+repo, by contrast, catches and reports, which is why the two specimen cases go red instead of dying.
+Smallest repair: move each mkdtemp inside its try, and append a placeholder red for every result the
+collapsing section did not reach.
+
+F-13 minor. Still trusting a number, two lines apart: PINNED_EOF_DISTANCE is the one number left in the
+end-of-file guard, and the guard is now green only while the failed fixture stays exactly one line above
+EOF in LoginScreen.kt. Anything appended at the end of that file -- the ordinary way to add a property or
+a preview -- reddens a documentation gate whose message says only "got 2 want 1", pointing at a docs rule
+that is not broken. The same block then takes the line number from that fixture but writes the file name
+into the synthetic row as a hard-coded string ("LoginScreen.kt"), so the two halves of the citation are
+only coincidentally the same file. Repro: add one line at the end of LoginScreen.kt and run the selftest.
+Smallest repair: state in the failure message that the pin is a distance to EOF that an appended line must
+update, and take the basename from drel instead of typing it.
+
+F-14 minor. The rewired consumer was never executed. bare_pointer_sweep now calls A.classify_unit and
+unpacks unit of class and text; I checked classify_unit exists with that signature and that its dict always
+carries both keys, and I checked no caller of the renamed classify_endpoint survives anywhere in tools. What
+I could not check is behaviour: gate-15-02 section 6 lists the three gates that were run afterwards
+(citation audit, witness audit, rtl_integrity) and bare_pointer_sweep is not among them, so the fifth
+consumer of this refactor is fixed by inspection only. Smallest repair: one run of the sweep on the desk
+before row B-79 is trusted, since the file it edits is the one that died on a stale method name.
+
+Cleared in section 3, with the method: I read the four consumers the commit says it rewired and looked for
+a remembered number in each. build_fixtures plus fixture_number locate every cited line by stripped
+content, and both failure directions are loud -- no match raises FixtureError, more than one match raises
+with the list of candidate lines, and run_selftest turns each error into a named failed result plus a
+FIXTURE MISSING red for every case built on it, so the 104 passed count cannot hide a vanished case. I
+checked that no SELFTEST_CASES citation writes a number any more (a grep for a three-digit line address
+inside the case templates returns nothing: every one is a brace key such as login and cancel), that the
+one needle fixed by this commit (pkg, matched by prefix so it now finds the ui.screens package line) is
+unique in its file, that the picked-two guard selects by case NAME out of the resolved cases rather than
+by slot, and that blank-line fixtures raise when the line they anchor on is not blank rather than
+quietly citing code. The report-harness missing-name path (no finding to write for) is genuinely loud and
+break D measured it. classify_endpoint has no surviving caller anywhere in tools.
+
+METHOD CORRECTION, stated because it bears on every number above: the working tree was clean when I
+started, and it is not now. ReceiptVisionScanner.kt, AppNetworkManager.kt, ReceiptVisionScannerTest.kt,
+VisionAnswerSupportedByItsOwnTranscriptionTest.kt, GeminiProbeHonestyTest.kt, docs/STEPS.md and
+tools/doc_citation_known.txt are modified by the lane working in parallel. My first reads of the two
+Kotlin files were disk reads, so every line number I give for ReceiptVisionScanner.kt in this report comes
+from git show 0e13cc9 for that file, not from the file on disk, and the disk copy now sits about twelve
+lines off. Two consequences the controller should know: the three pins in F-06 will rot again under the
+in-progress edit, and the same edit is moving the very lines the probe file cites, which is the argument
+for citing by symbol rather than by number.
+
+===================================================================================
+REGISTER AND COMMIT-MESSAGE VERDICT (what was over-stated, item by item)
+
+Row B-75 as amended by 0e13cc9 -- honest on the point the dispatch asked about. Read from docs/ISSUES.md
+line 157 (the row is one line; the cell quoted below is the status cell): it says the unit-clause break
+reddened four cases because all four deliberately carry a Rial line at one tenth, that all four fail on one
+shared line of the test class, that the red therefore proves the unit question is necessary but not which
+case measures it, and that the two other states of the beside-figure unit word -- a line with no unit word
+and a line with both -- have no case of their own, the first reached only indirectly by the date fixture.
+That matches b75-03 line for line. No finding against it.
+
+F-15 minor. The same cell goes one step too far on the other two clauses: "the other-field clause and the
+space-is-a-separator clause each reddened exactly that one test". For the other-field clause that is
+break B, correct. For the space clause the only break taken was C, and b75-03 defines C as "the bounded
+grouping weld made unbounded" -- the weld stays in the code, only its bound is removed, and the case that
+went red is groupingSpacesWeldNoTwoNumbersIntoOneWitness, the containment case. No run ever removed
+weldGroupedFigures (b75-02 section 5 lists it as break 10a, unrun), so the shipped behaviour that aFigure
+GroupedBySpacesSupportsTheAmountTheSameWayCommasDo exists to pin -- a space-grouped figure IS one figure --
+has never been broken. Repro: delete the weld call in transcriptionDigitRuns and run the class; the
+expected red is (j), which break C does not produce. Smallest repair: take break 10a, or reword the cell to
+say the space clause is measured by its bound only. The commit message of 0672f37 carries the same
+optimism in "All three are fixed in the scanner ... and four JVM cases carry the new rules".
+
+F-16 minor. Row B-79 is marked closed in the same commit that files it, while the row own remaining-work
+cell still names the defect as owed: "two known halves remain -- (1) each selftest section must ask for
+its own needle list, so a missing needle says 'this section does not run' instead of a half red in another
+section ... (2) ...". The commit message reads "row B-79 is filed and closed". That is not the same claim:
+the closure cell rests on 104 passed and four breaks, and (1) is the exact shape of the dependency break A
+exposed -- which is what F-11 and F-12 above show is still live in two more sections of the same function.
+Smallest repair: either move B-79 back to open with (1) as its remaining half, or split (1) into its own
+row (the row already calls it gate-15 third tranche), and keep the closure claim about the rewiring only.
+
+F-17 major. A consumer that still trusts a number, and this one is in the ledger rather than in code. The
+STEPS.md bullet rewritten by 0e13cc9 states of the gate scope: "the constant RAW_EVIDENCE_DIR on line 318
+of this tool's own file, skipped inside find_doc_files on line 481, both read off the file the same day".
+Measured against git show 0e13cc9:tools/doc_citation_audit.py, RAW_EVIDENCE_DIR is at 357 and find_doc_files
+at 514 (the skip inside it at 520); line 318 is a percent-formatting line in the digit table and line 481
+is a return inside the path resolver. Off by 39 and 33 lines, in the commit that grew that file by 794
+lines and updated the selftest count in the same bullet. The bullet own convention, written two sentences
+later, is why nothing caught it: these pins sit in a line with no row id, so no adjudication key can cover
+them and the gate cannot check them -- it polices docs rows, not prose numbers, and it does not walk code
+comments at all (which is also why F-06 could happen). Smallest repair: restate the two pins as symbols
+(RAW_EVIDENCE_DIR, find_doc_files), which is what the same paragraph already argues is the right form for
+unguardable prose.
+
+===================================================================================
+SUSPECTED, NOT MEASURED (each with the one thing that settles it)
+
+S-01 That all four break-A reds sit at the shared refusal helper is taken from b75-03 own sentence, not
+from the stack traces. Settle: the four result XMLs for the class saved at TEMP/b75_brk_A.txt.
+S-02 F-01 conclusion (a both-words line resolves to the nearer unit instead of refusing) is read off
+collectUnitHitsOf line 143 of the committed ReceiptOcrProcessor.kt, where charDistance is the absolute
+distance from the figure; no probe was run, because running is the controller job. Settle: one JVM probe
+feeding the amount label, then 150,000, then the Toman word, then the Rial word, for a claimed 1500000,
+and reading the parser verdict.
+S-03 Whether ReceiptOcrProcessor.allCandidates can carry the same amount twice for one transcription,
+which decides if the set equality in probeAndHoldToTheFloor loses information beyond the vacuous case.
+Settle: compare numericCandidateCount with the distinct amount count on the first real probe run.
+S-04 That break 10a (delete weldGroupedFigures) reddens (j) -- predicted from source, never taken.
+S-05 That the two collapses in F-11 and F-12 actually shorten the printed result list in a live run; I
+read control flow only. Settle: make the cancel fixture needle unlocatable and diff the SELFTEST totals
+line against 0 failed / 104 passed.
+
+===================================================================================
+DIFF ACTUALLY READ
+
+0672f37 full diff: ReceiptVisionScanner.kt (+130/-8 of the file, three hunks at parseModelJson,
+amountSupportFigures, transcriptionDigitRuns, the new witness helper and the two new regexes),
+VisionAnswerSupportedByItsOwnTranscriptionTest.kt (+241: class KDoc, probeLine, four cases),
+b75-02 (+181) and b75-03 (+122), both read in full.
+625a2a5 full diff: LocalOcrAgainstTheOwnerReceipts.kt (+42/-8) and b76-01 (+60); plus that file read in
+full as committed (602 lines).
+0e13cc9: the stat (6 files, +874/-176), the whole tools/bare_pointer_sweep.py hunk, the docs/ISSUES.md
+hunks (rows B-27, B-75 at line 157, B-79 at line 161 read from the committed file), the docs/STEPS.md
+hunks (steps 68, 69 and the tool bullet), gate-15-02 in full.
+Committed blobs read directly: tools/doc_citation_audit.py at 1394-1568, 1924-2003, 2070-2269, 2272-2316;
+ReceiptOcrProcessor.kt 60-166; ReceiptVisionScanner.kt by symbol lookup only.
+NOT read at all, so nothing here is a verdict on them: docs/reports/raw/gate-15-engineer-handoff.txt,
+ReceiptVisionScanner.decideAmountUnit body, parseModelJson checks other than the witness, and the whole
+test run of any file.
+
+TALLY: 17 findings -- 4 major (F-01, F-05, F-06, F-17), 11 minor, 2 nit.
+VERDICT: fix-first on the evidence wording (F-06, F-17, F-15, F-16, F-02), and F-01 needs a decision
+before row B-75 clause one can be called closed; nothing here says the shipped scanner rule is wrong for
+the three measured inputs.

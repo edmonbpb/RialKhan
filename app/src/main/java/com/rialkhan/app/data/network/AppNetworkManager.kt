@@ -334,7 +334,17 @@ fun classifyProbeFailure(error: Throwable): GeminiProbeVerdict {
         }
         val message = cursor.message?.lowercase()
         if (message != null) {
-            if (message.contains("unable to resolve host") || message.contains("failed to resolve")) {
+            // B-78 — the third witness is this app's own resolver headline, referenced as
+            // AntiSanctionDns.DNS_FAILURE_HEADLINE_FA and never copied: dnsFailureMessage() wraps it in a
+            // plain IOException that production throws, and the English device phrases alone did not see
+            // it. Left out, the health card called that exception a generic transport error while the
+            // vision path already called the very same exception resolver silence — two verdicts for one
+            // exception, and the generic one is what decides the "change your route" action. `.lowercase()`
+            // above is identity on Persian, so the needle still matches the lowered message.
+            if (message.contains("unable to resolve host") ||
+                message.contains("failed to resolve") ||
+                message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA)
+            ) {
                 return GeminiProbeVerdict.DnsResolutionFailed
             }
             if (message.contains("timed out") || message.contains("timeout")) {

@@ -294,6 +294,18 @@ class ReceiptVisionScanner(
             "socket",
             "ssl",
             "tls",
+            // B-78 — the outage sentence this app composes for itself when HTTPS 443 was measured closed
+            // (AntiSanctionDns.dnsFailureMessage with port443Reachable = false) is built from this constant
+            // and is referenced here by name, never copied. It was not a needle at all, so that headline-less
+            // message matched nothing and fell through to RequestRejected: the card blamed Google for
+            // refusing a vision request that was never sent.
+            // PORT_53_SILENT_DETAIL_FA is deliberately NOT added next to it. It states resolver silence,
+            // which is a different fact from a dead route, so as a connectivity needle it would accuse the
+            // internet of any message carrying only that detail — the very accusation B-45 and B-62 were
+            // filed to stop. DNS_BLOCKED_MARKERS is consulted before this list, so leaving it out cannot
+            // push a resolver message in here either. Do not add it "for symmetry": it would silently move
+            // the closed B-73 case into this bucket.
+            AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA,
         )
 
         /**

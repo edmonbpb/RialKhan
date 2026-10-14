@@ -1,0 +1,94 @@
+b78-02 - the two classifier fixes run, broken once each, and the sweep the refactor forgot
+Controller, on the desk. Gradle only, run by the controller. Raw lines verbatim from
+$TEMP/b78_brk1.txt, $TEMP/b78_brk2.txt, $TEMP/b78_full.txt.
+
+BANNER: this directory is skipped by the citation gate, so every number here was read off disk by hand at
+the moment of writing. Line numbers are words, not pins.
+
+==========================================================================================
+WHAT THE ENGINEER DELIVERED (and what it refused to claim)
+
+Handoff: docs/reports/raw/b78-01-engineer-handoff.txt. It stated plainly that it ran NO compile and NO
+test, that every behaviour sentence in it was its reading of production, and that the claim "the health
+card now offers the route-change action" was NOT verified - it grepped for any screen that switches its
+advice between TransportError and DnsResolutionFailed and found none, so the action wording travels
+inside the resolver message itself and no file outside its set needed editing. It also named the regression
+surface it could not test: GeminiProbeNoKeyGuardTest's transport-error case, AntiSanctionDnsTest's
+message-shape cases, and two ReceiptVisionScannerTest cases. All of those are in the run below and green.
+
+The two fixes, both by constant reference and neither by copied text:
+  * classifyProbeFailure (AppNetworkManager.kt, the resolver branch of the message scan) now recognises
+    AntiSanctionDns.DNS_FAILURE_HEADLINE_FA next to the two English device phrases, so the app's own
+    plain IOException from the anti-sanction resolver is bucketed DnsResolutionFailed - the same family
+    the vision path has called it since B-73 - instead of the generic TransportError.
+  * CONNECTIVITY_MARKERS (ReceiptVisionScanner.kt) now carries
+    AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA, and the case that B-73 closed on a bare
+    assertNotEquals(DnsBlocked, ...) now asserts assertEquals(VisionUnavailableReason.NoConnectivity, ...)
+    for the headline-less message the production composer builds when the 443 probe came back definite.
+    PORT_53_SILENT_DETAIL_FA was deliberately NOT added, and the reason is written beside the needle, so
+    a later reader cannot quietly move the closed B-73 case into the resolver bucket.
+
+==========================================================================================
+THE GREEN BASELINE, ON THIS TREE ONLY
+
+  ./gradlew.bat :app:testDebugUnitTest --rerun
+  > Task :app:testDebugUnitTest                (no FROM-CACHE, no UP-TO-DATE on this line)
+  BUILD SUCCESSFUL in 10s
+  result XMLs counted from disk: 66 classes, 820 tests, 0 failures, 0 errors
+  newest XML 13:10:24, the count taken at 13:10:26
+
+820 is 819 plus the one new agreement case. The earlier 821 figure in this session's notes belonged to a
+tree that also held a controller test case that was then set aside (see the last section), so it is not
+this delivery's number and is not quoted as one.
+
+==========================================================================================
+THE TWO DELIBERATE BREAKS
+
+Harness: $TEMP/b78_breaks.py (backup / apply 1|2 / restore / verify), one needle replaced by an
+un-matchable literal per break, two files, each restored from its own sidecar hash.
+
+BREAK 1 - the resolver headline removed from classifyProbeFailure
+  GeminiProbeHonestyTest > oneResolverExceptionIsResolverSilenceForBothClassifiers FAILED
+  91 tests completed, 1 failed                                     BUILD FAILED in 2m 30s
+  restored AppNetworkManager.kt: sha=895e1c37c866fe67 pristine=895e1c37c866fe67 MATCH
+  restored ReceiptVisionScanner.kt: sha=08543bc41a748b9d pristine=08543bc41a748b9d MATCH
+
+BREAK 2 - the outage sentence removed from CONNECTIVITY_MARKERS
+  ReceiptVisionScannerTest > theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked FAILED
+  91 tests completed, 1 failed                                     BUILD FAILED in 1m 29s
+  restored: both files MATCH the same two pristine hashes
+
+Final verify on the tree as it stands: break 1 anchor intact, not applied; break 2 anchor intact, not
+applied; both shas equal to their sidecars.
+
+One red each, in exactly the case each fix was written for. The engineer's own note is worth keeping in
+view: the OLD assert form (assertNotEquals) would have stayed green under break 2, which is the weakness
+B-78 removed - the tightening is itself measured, because break 2 reddens the new assertion.
+
+==========================================================================================
+THE FIFTH CONSUMER OF THE GATE REFACTOR, RUN AT LAST
+
+The reviewer of the three commits (vision-lane-04, F-14) pointed out that tools/bare_pointer_sweep.py -
+the one other file that imports the citation gate as a module - was repaired by inspection and never
+executed: gate-15-02 section 6 lists the three gates run after the rewiring and the sweep is not among
+them. It has now been run on the desk:
+
+  python tools/bare_pointer_sweep.py     -> completes, prints its report, exit 0
+
+and it is the same call path that would have died on the renamed method (it now calls classify_unit and
+unpacks class and text from the dict). Its remaining output is the pre-existing UNBOUND pair on the
+waveform sentence in the ledger, which the ledger already explains as prose the gate cannot key.
+
+==========================================================================================
+WHAT IS STILL OWED ON THIS ROW
+
+  * UNAVAILABLE_MESSAGES_FA's NoConnectivity entry still carries a HAND-TYPED copy of the outage sentence
+    (one place in ReceiptVisionScanner.kt, not introduced by this delivery). The engineer found it, named
+    it, and left it because rewriting that map entry was outside its two items. Until it references the
+    constant, the two files can drift and the very message this fix routes the user to is not the message
+    the needle matches.
+  * The visible consequence the row was really about - the health card offering the route-change advice on
+    a resolver silence - has no witness, because no code path selects an action by that verdict. If that
+    is wrong and some screen does choose, it needs its own row.
+  * Nothing here was measured on a handset: the exception shape is production's composer fed to the two
+    classifiers in a JVM test, not a device that lost its resolver.

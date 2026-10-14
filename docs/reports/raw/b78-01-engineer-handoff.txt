@@ -1,0 +1,144 @@
+B-78 engineer handoff (raw, ASCII only) - DELIVERED, items 1, 2 and 3 done
+===========================================================================
+
+Scope obeyed: only the five files named in the contract brief were touched. No Gradle, no build,
+no test run, no device, no adb was executed by me. Read the brief and the four sources first.
+
+------------------------------------------------------------
+1. classifyProbeFailure now recognises this app's own resolver headline
+------------------------------------------------------------
+File: app/src/main/java/com/rialkhan/app/data/network/AppNetworkManager.kt
+Symbol: top-level fun classifyProbeFailure(error: Throwable): GeminiProbeVerdict
+Change: the resolver branch of the message scan grew a third needle in the same condition, so the
+bucket keeps one exit point: the existing two English device phrases plus
+  message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA)
+All three still return GeminiProbeVerdict.DnsResolutionFailed. The timeout needles stay after it,
+and the type checks in the `when` above are untouched, so UnknownHostException / SSLException /
+SocketTimeoutException / ConnectException precedence is unchanged. AntiSanctionDns needs no import
+here (same package com.rialkhan.app.data.network; this file already constructs AntiSanctionDns).
+A comment above the condition states why the needle is by-reference and why `.lowercase()` on the
+message is safe for a Persian needle (identity on Persian) - the brief forbids "fixing" that.
+
+Test added beside the existing direct classifyProbeFailure cases:
+File: app/src/test/java/com/rialkhan/app/data/network/GeminiProbeHonestyTest.kt
+Symbol: fun oneResolverExceptionIsResolverSilenceForBothClassifiers()
+It feeds ONE exception - java.io.IOException whose message is the production composer
+AntiSanctionDns.dnsFailureMessage(listOf("178.22.122.100")) (nothing typed by hand, no Persian
+literal in this file at all) - into BOTH classifiers and asserts the same verdict family:
+  classifyProbeFailure -> DnsResolutionFailed
+  ReceiptVisionScanner.classifyVisionFailure -> DnsBlocked
+plus classifyGeminiProbeFailure card verdict and that the card text starts with that verdict's own
+official label from probeFailureLabelFa. Controls: assertTrue that the composed message really
+carries the headline, and two assertNotEquals on the same message with the headline stripped out
+(then neither classifier calls it resolver silence, so the agreement cannot be earned by the rest
+of the sentence). New imports in that file: ReceiptVisionScanner, VisionUnavailableReason,
+org.junit.Assert.assertNotEquals, java.io.IOException; ordered to match the sibling test file's
+convention (app imports, then org.junit, then java/javax).
+
+------------------------------------------------------------
+2. The app's own outage sentence is a connectivity needle
+------------------------------------------------------------
+File: app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt
+Symbol: private val CONNECTIVITY_MARKERS (companion object)
+Change: AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA appended to the English-phrase part of the list,
+by reference. No import needed - this file already imports
+com.rialkhan.app.data.network.AntiSanctionDns (used by DNS_BLOCKED_MARKERS and
+UNAVAILABLE_MESSAGES_FA). Marker matching is unchanged: classifyVisionFailure lowercases both sides,
+and DNS_BLOCKED_MARKERS is still consulted before this list, so the resolver bucket keeps priority.
+The comment beside the new needle records the required warning: PORT_53_SILENT_DETAIL_FA is
+deliberately NOT added, because it states resolver silence and would accuse the internet of any
+message carrying only that detail; adding it later would silently move the closed B-73 case into
+the connectivity bucket.
+
+File: app/src/test/java/com/rialkhan/app/domain/vision/ReceiptVisionScannerTest.kt
+Symbol: fun theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked (tail of the case, the
+weak assertion the brief pointed at)
+Change: the headline-less branch built by the production composer with port443Reachable = false is
+now pinned by name - assertEquals(VisionUnavailableReason.NoConnectivity, ...) - and the sentence
+the user would read for that reason is asserted to contain AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA
+by reference. The control assertion that the resolver headline is NOT inside that message was kept
+as it was. The old assertNotEquals(DnsBlocked, ...) is gone; assertNotEquals is still used elsewhere
+in that file, so no import went stale.
+
+------------------------------------------------------------
+Persian re-read from disk after the edits (hex-encoded, this file stays ASCII)
+------------------------------------------------------------
+No Persian literal was authored, copied or retyped by me anywhere in this delivery; every needle is
+a constant reference. To make "the reference resolves to the right text" checkable without shipping
+Persian here, both constants were re-read from AntiSanctionDns.kt after the edits and fingerprinted:
+  DNS_FAILURE_HEADLINE_FA  chars=78  utf8=146
+    hex=d8b3d8b1d988d8b1d987d8a7db8c20d8afdb8ce2808cd8a7d986e2808cd8a7d8b3d99020d8b6d8afd8aad8add8b1db8cd98520d9bed8a7d8b3d8ae20d986d8afd8a7d8afd986d8afd89b20d8a7db8cd986d8aad8b1d986d8aa20d98820d8aed988d8afd99020daafd988daafd98420d985d985daa9d98620d8a7d8b3d8aa20d8b3d8a7d984d98520d8a8d8a7d8b4d986d8af
+  INTERNET_OUTAGE_CLAIM_FA chars=43  utf8=78
+    hex=d8a7db8cd986d8aad8b1d986d8aa20db8cd8a720d985d8b3db8cd8b120d8a7d8aad8b5d8a7d98420d8a8d98720daafd988daafd98420d8afd8b120d8afd8b3d8aad8b1d8b320d986db8cd8b3d8aa
+Substring test after the edits: neither literal appears inside AppNetworkManager.kt,
+GeminiProbeHonestyTest.kt or ReceiptVisionScannerTest.kt (so no copied needle there).
+INTERNET_OUTAGE_CLAIM_FA does appear as a literal inside ReceiptVisionScanner.kt - one place, and
+NOT mine: the pre-existing NoConnectivity entry of UNAVAILABLE_MESSAGES_FA is hand-typed with this
+same sentence as its prefix. Left as is, because rewriting that map entry is outside items 1 and 2.
+Line endings / BOM, measured byte-wise after every edit (my first count was wrong, this is the real
+one): this working copy is mixed at HEAD level - core.autocrlf=true with the blobs stored as LF, and
+some files checked out CRLF while others stayed LF. Measured now:
+  AppNetworkManager.kt        504 lines, 504 CRLF   (was CRLF before me, still CRLF)
+  ReceiptVisionScanner.kt    1052 lines, 1052 CRLF  (was CRLF before me, still CRLF)
+  ReceiptVisionScannerTest.kt 943 lines,  943 CRLF  (was CRLF before me, still CRLF)
+  GeminiProbeHonestyTest.kt   500 lines,    0 CRLF  (LF already at HEAD and in the working tree
+      before I touched it - its untouched sibling AntiSanctionDnsTest.kt is LF too - and I left it
+      LF, so nothing was converted either way; git prints its usual "LF will be replaced by CRLF"
+      autocrlf notice for it)
+No BOM in any of the four (first bytes 70 61 63). Brace and parenthesis balance per file is identical
+to HEAD, and no line I added exceeds 120 characters (the files already carry longer ones).
+git status showed only these four files modified plus the new handoff; docs/STEPS.md and
+tools/doc_citation_known.txt were already dirty in the working tree before I started (they carry the
+B-78 register row) and I did not touch them.
+
+------------------------------------------------------------
+What I did NOT verify (I ran nothing, by instruction)
+------------------------------------------------------------
+- No compile. Kotlin syntax and import resolution are reasoned, not proven: specifically that
+  GeminiProbeHonestyTest can see ReceiptVisionScanner / VisionUnavailableReason from the app module
+  test source set, and that java.io.IOException(String) resolves as intended.
+- No test executed. Every assertion above is my reading of production behaviour (marker lists,
+  ordering, lowercase identity), not an observed result.
+- The claim "the health card now offers the route-change action" is NOT verified: ROUTE_CHANGE_ACTION_FA
+  travels inside dnsFailureMessage itself, and grepping the app sources found no UI code that
+  switches between TransportError and DnsResolutionFailed to choose an action, so no file outside my
+  set needed editing. If the controller finds such a switch in a screen or view model, the visible
+  consequence would need a change there, which is not mine to make.
+- Regression surface I could not test: verdicts of the health card / assistant for any message that
+  already carried this headline are now DnsResolutionFailed instead of TransportError, and the
+  NoConnectivity banner text now matches a message it previously sent to RequestRejected. Tests that
+  could hold an old expectation, found by grep and not run: GeminiProbeNoKeyGuardTest
+  (aRealKeysHonestTransportErrorIsNotSwallowedByTheGuard), AntiSanctionDnsTest message-shape cases,
+  ReceiptVisionScannerTest aTrueConnectivityVerdictStillMapsToNoConnectivity and
+  aRefusalOrASilentModelIsRequestRejectedAndNeverAnAmount.
+- tools/doc_citation_known.txt may need a new citation entry for the B-78 comments; that file is not
+  in my set, so I did not look further than its dirty status.
+
+------------------------------------------------------------
+Two deliberate breaks the controller must turn RED (exactly these two test names)
+------------------------------------------------------------
+1. Remove only the line `message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA)` from
+   classifyProbeFailure (keep the two English phrases).
+   Expected red: oneResolverExceptionIsResolverSilenceForBothClassifiers
+   (GeminiProbeHonestyTest) - the probe side reverts to TransportError, so the card assertions and
+   the both-classifiers agreement fail while the two controls keep the case honest.
+2. Remove only `AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA` from CONNECTIVITY_MARKERS.
+   Expected red: theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked
+   (ReceiptVisionScannerTest) - the headline-less measured-closed-443 message falls back to
+   RequestRejected, so the new assertEquals(NoConnectivity, ...) and the by-reference sentence
+   assertion fail. Note the old assert form would have stayed green here; that is the weakness B-78
+   removed.
+Both breaks must be reverted and the same two cases must go green again before the row is closed.
+
+------------------------------------------------------------
+Working-tree notice for the controller (NOT my edit)
+------------------------------------------------------------
+My first `git status` of this session listed exactly my four files plus the already-dirty docs/STEPS.md
+and tools/doc_citation_known.txt. A later `git diff -- app/src` also showed
+app/src/test/java/com/rialkhan/app/domain/vision/VisionAnswerSupportedByItsOwnTranscriptionTest.kt
+modified, with a B-75 fixture added to it. I never opened or edited that file - it landed in this
+shared working tree while I was working, so when you split commits, keep it out of the two B-78
+commits. Re-checked after that: my four files' hunks are only mine.
+Nothing else was run: this delivery has NO test result, NO compile and NO device evidence from me.
+The two red-by-break checks named above are the evidence that has to come from the controller.
+

@@ -622,8 +622,9 @@ class ReceiptVisionScannerTest {
         )
 
         // And the fix is not a blanket silence: when HTTPS 443 was measured closed, the same
-        // composer writes the outage sentence and no headline at all, and that stays out of the
-        // resolver bucket.
+        // composer writes the outage sentence and no headline at all. That belongs on the route
+        // bucket, and B-78 put the outage sentence itself into the connectivity markers, so it is
+        // asserted by name here instead of only by staying out of the resolver bucket.
         val outageMessage = AntiSanctionDns.dnsFailureMessage(
             listOf(unansweredServerIp),
             port443Reachable = false,
@@ -632,10 +633,17 @@ class ReceiptVisionScannerTest {
             "a measured-closed 443 carries no resolver headline to match on",
             outageMessage.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
         )
-        assertNotEquals(
-            "a measured-closed 443 may not be relabelled as resolver silence",
-            VisionUnavailableReason.DnsBlocked,
-            ReceiptVisionScanner.classifyVisionFailure(outageMessage, false),
+        val outageReason = ReceiptVisionScanner.classifyVisionFailure(outageMessage, false)
+        assertEquals(
+            "a measured-closed 443 is a route failure, not a Google refusal of a request never sent",
+            VisionUnavailableReason.NoConnectivity,
+            outageReason,
+        )
+        assertTrue(
+            "and the sentence the user reads for it is this app's own outage sentence, by reference",
+            ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
+                .getValue(outageReason)
+                .contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
         )
     }
 
