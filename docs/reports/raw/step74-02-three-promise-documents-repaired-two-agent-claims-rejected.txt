@@ -1,0 +1,67 @@
+# step 74 part 2, tranche 1 -- six engineers over the promise documents, 199 findings down to 41
+
+Date: 2026-10-14. Contract: `step74-contract.md` (written to the OS temp dir, read by every
+dispatch). Controller: this session. No Gradle and no device work was delegated; none was run.
+
+## How the work was divided
+
+One engineer per document, each in its own worktree off commit `11ac3f0`, so no two of them
+could touch the same file and none of them could write into the main checkout, where a second
+session works at the same time. Six dispatches:
+
+| document | findings handed over | decisions recorded | edits landed | remaining after adoption |
+|---|---|---|---|---|
+| PRD.md | 56 | 56 | 41 lines | 1 |
+| DESIGN_SYSTEM.md | 54 | 34 | 42 lines | 1 |
+| TEST_PLAN.md | 36 | 36 | 7 lines | 28 |
+| SPEC.md | 28 | 8 | 14 lines | 10 |
+| TASKS.md | 17 | 17 | 11 lines | 1 |
+| README.md | 8 | 8 | 6 lines (+ my own 2 repairs) | 0 |
+| PROJECT.md, TEST_INFRA.md | 0 pointers at all | -- | -- | 0 |
+
+`--root-docs` over the tree now prints **41 unadjudicated** (all `NO_COMMON_IDENTIFIER`, 0
+`MISSING_FILE`, 0 `OUT_OF_RANGE`, 0 `EMPTY_LINE`) where the same walk printed 199 this
+morning. The `docs/` half did not move: `PASS 491 citations, 103 adjudicated as KNOWN`, and
+the integrity gate says `0 finding(s)` over 701 files.
+
+## What the controller did not take on trust
+
+Three separate places where an agent's own numbers were wrong or unverifiable, each settled
+against disk instead of accepted:
+
+1. **TEST_PLAN.md said "all 36 decisions recorded; edits-applied 0 of 35".** Its worktree
+   carried a 7-line diff. Adopted what is on disk, and the remaining 28 findings are what the
+   next dispatch works from -- not the agent's self-report.
+2. **README.md: an agent claimed the "Drive backup will not open on a second phone" gap was
+   stale** because `CloudDataKey.kt:14-17` says a second phone needs no password. Read the
+   comment: it separates the non-exportable Keystore key (which *deliberately* refuses on
+   another device) from the account-scoped appDataFolder key. Ledger step 19 -- restoring a
+   backup on a second real phone -- is still unmeasured, so the document's sentence is true
+   as written and was left alone. Filed in row B-85 instead.
+3. **README.md: an agent reported the instrumented corpus as "26 files".** Counting
+   `app/src/androidTest/java/**/*.kt` gives 9 files and 16 `@Test` methods. The document's
+   own claim (6 files, 9 methods) is stale in the other direction, and the measured numbers
+   went into the file.
+
+And one of my own, which is the reason this tranche needed a second attempt: my splice for
+the count sentence sliced the opening `**` markers one character short and landed
+`*9 *شش و 16 نه**` in the document. Caught by reading the line back from disk, not by the
+gate -- the integrity gate reports foreign script, not garbled word order. Restored from the
+adopted copy and redone with the Persian words sliced out of the same line and only the two
+numerals replaced. Recorded because it is the failure mode this repository already documents:
+a tool call that returns success while the bytes are wrong.
+
+## What "resolved" means here, and what it does not
+
+The contract allowed three outcomes and forbade a fourth. Of the findings closed, every one
+is either a pointer moved onto a line that really carries the thing the sentence claims, or a
+sentence that now names a real symbol. Nothing was deleted to make a number go down, and no
+adjudication key was written for a promise document -- the gate refuses those keys for these
+files, and the rule that enforces it is row B-84's own change.
+
+The 41 that remain are findings, not failures: they are pointers whose citing line still
+names nothing the target line holds. Some of them will end as register rows saying a promise
+document describes behaviour the app does not have -- that is the honest outcome the contract
+asked for, and the FALSE-CLAIM entries already filed by the engineers -- 18 of them across
+the six decisions files (PRD 3, DESIGN_SYSTEM 3, TEST_PLAN 4, SPEC 3, TASKS 2, README 3) --
+are the first of those.

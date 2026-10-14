@@ -10,10 +10,10 @@
 
 ## ۱. ساختار ماژول‌ها و پکیج‌های سورس‌کد
 
-بستهٔ برنامه `com.rialkhan.app` است؛ `applicationId` و `namespace` هر دو همان‌اند (`app/build.gradle.kts:9` و `:13`). شاخهٔ قدیمی `com.example` دیگر در مخزن وجود ندارد.
+بستهٔ برنامه `com.rialkhan.app` است؛ `applicationId` و `namespace` هر دو همان‌اند (`app/build.gradle.kts:31` و `:27`). شاخهٔ قدیمی `com.example` دیگر در مخزن وجود ندارد.
 
 ```
-com.rialkhan.app/                        # app/build.gradle.kts:9,13
+com.rialkhan.app/                        # app/build.gradle.kts:27,31
 ├── RialKhanApp.kt                       # Application؛ ساخت دیتابیس تکین
 ├── MainActivity.kt                      # launchMode="singleTask" (Manifest:27)، دروازهٔ دسترسی، بدنهٔ ۷۶۰dp
 ├── auth/
@@ -76,20 +76,20 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 دو موتور داریم، دو هویت، و هیچ‌کدام جای دیگری را جا نمی‌زند: `domain/vision/ReceiptVisionScanner.kt` برای مسیر گوگل و `domain/ocr/ReceiptOcrProcessor.kt` برای مسیر آفلاین دستگاه.
 
 ### ۲.۱. خط لولهٔ چندرسانه‌ای (Gemini Vision)
-1. **آماده‌سازی تصویر:** بلندترین ضلع حداکثر `1200px`، کیفیت JPEG ۸۵٪ و Base64 با `NO_WRAP` (`util/ImageEncoder.kt:21,22,38-52`). اگر رمزگذاری نشود، نتیجه `ImageUnavailable` است نه یک خوانش خالی (`ReceiptVisionScanner.kt:50-57`).
-2. **بدنهٔ درخواست:** `contents` با `parts` (تصویر `inline_data` و سپس متن پرامپت)، `system_instruction` به‌شکل مستقل و `generationConfig` فقط با `temperature = 0.3` و `maxOutputTokens = 2048` (`data/network/GeminiClient.kt:238-256`). **هیچ `responseMimeType` باز نمی‌شود** — این ساختار در `GeminiClient.kt:57-60` وجود ندارد — و `system_instruction` هم یک `Content` نیست، چون API نقش `system` را نمی‌پذیرد (`GeminiClient.kt:34-40`). به همین دلیل قید «فقط JSON، بدون قفس کد» در خودِ پرامپت نوشته شده و سپس در پارس هر قفسی را می‌زاید (`ReceiptVisionScanner.kt:172-199, 253-267`).
+1. **آماده‌سازی تصویر:** بلندترین ضلع حداکثر `1200px`، کیفیت JPEG ۸۵٪ و Base64 با `NO_WRAP` (`util/ImageEncoder.kt:21,25,64`, `VISION_MAX_EDGE`, `JPEG_QUALITY`). اگر رمزگذاری نشود، نتیجه `ImageUnavailable` است نه یک خوانش خالی (`ReceiptVisionScanner.kt:50-57`).
+2. **بدنهٔ درخواست:** `contents` با `parts` (تصویر `inline_data` و سپس متن پرامپت)، `system_instruction` به‌شکل مستقل و `generationConfig` فقط با `temperature = 0.3` و `maxOutputTokens = 2048` (`data/network/GeminiClient.kt:238-256`). **هیچ `responseMimeType` باز نمی‌شود** — این ساختار در `GeminiClient.kt:70-73` وجود ندارد — و `system_instruction` هم یک `Content` نیست، چون API نقش `system` را نمی‌پذیرد (`GeminiClient.kt:34-40`). به همین دلیل قید «فقط JSON، بدون قفس کد» در خودِ پرامپت نوشته شده و سپس در پارس هر قفسی را می‌زاید (`ReceiptVisionScanner.kt:172-199, 253-267`).
 3. **آدرس و کلید:** پروب و فهرست مدل‌ها به `https://generativelanguage.googleapis.com/v1beta/models` و فراخوان اصلی به `…/{model}:generateContent` (`data/network/AppNetworkManager.kt:18`، `GeminiClient.kt:167`). کلید در سرآمد `x-goog-api-key` می‌رود، هرگز در رشتهٔ پرس‌وجوی `?key=`، تا در لاگ پروکسی و تاریخچه کپی نشود (`AppNetworkManager.kt:20-24`). **اندازۀ زنده (۱۴۰۵/۰۷/۱۵، بی‌کلید):** دو پرسشِ بی‌کلید از همین میزبان به همان دو نشانی پاسخِ خودِ دروازۀ گوگل را داد (`403` در هر دو، زیرِ یکِ ثانیه) و متنِ خطا «Method doesn't allow unregistered callers» بود؛ پس «این مدل از این ماشین قابلِ دسترسی نیست» درست نیست. آنچه این اندازه نمی‌گوید وجود/فعالِ مدل برای کلیدِ مورداست، چون آن با کلید سنجیده می‌شود (`docs/reports/raw/model-endpoint-reachability.txt`).
-4. **مدل:** `gemini-2.5-flash` به‌عنوان پیش‌فرض پین‌شده (`GeminiClient.kt:181`). عمداً هیچ شناسهٔ دومِ ساختگی وجود ندارد: اگر گوگل همین را برای این کلید نپذیرد، برنامه از خودِ کلید می‌پرسد چه مدل‌هایی دارد (`listAvailableModels` / `listModelsForGeneration` در `GeminiClient.kt:196-204`) و تنها مدلی را جایگزین می‌کند که `generateContent` را اعلام کرده باشد (`GeminiClient.kt:221-233` و پالایش `modelIds` در `:130-140`). هر مدلی که آزموده شود در پیام خطا نام برده می‌شود.
+4. **مدل:** `gemini-2.5-flash` به‌عنوان پیش‌فرض پین‌شده (`GeminiClient.kt:455`). عمداً هیچ شناسهٔ دومِ ساختگی وجود ندارد: اگر گوگل همین را برای این کلید نپذیرد، برنامه از خودِ کلید می‌پرسد چه مدل‌هایی دارد (`listAvailableModels` / `listModelsForGeneration` در `GeminiClient.kt:483-488`) و تنها مدلی را جایگزین می‌کند که `generateContent` را اعلام کرده باشد (`GeminiClient.kt:221-233` و پالایش `modelIds` در `:130-140`). هر مدلی که آزموده شود در پیام خطا نام برده می‌شود.
 5. **قرارداد خروجی مدل:** یک شیء JSON با `raw_text`، `amount_rial`، `store_name`، `tracking_code`، `date_time` و کلید اختیاری `amount_unit` (`ReceiptVisionScanner.kt:194-198`). فیلد مبلغ عمداً `JsonElement` است تا `1500000` و `"۱,۵۰۰,۰۰۰ ریال"` و `"1500000.0"` پیش از اعتبارسنجی به Double تبدیل نشوند (`:489-502`).
 6. **اعتبارسنجی، نه اعتماد:** مبلغ باید در بازهٔ `1` تا `10^15` ریال باشد؛ بالاتر از آن «شماره است نه مبلغ» و رد می‌شود (`:165-166, 295-302`). اگر `raw_text` خالی باشد، مبلغ تنها پذیرفته نمی‌شود (`:304-310`). نقض قالب به `MalformedModelOutput` می‌رود با متن خام مدل، و هیچ‌گاه به صفر یا مقدار ساختگی (`:274-295, 473-478`).
-7. **واحد:** تبدیل تومان/ریال در همین لایه انجام نمی‌شود؛ `reportedUnitFa` و `amountMayBeToman` بیرون داده می‌شوند و فراخوان یک‌جا و دیدنی ضرب می‌کند (`:312-338`, `ScanScreen.kt:799-805`, `MainViewModel.kt:671-679`).
+7. **واحد:** تبدیل تومان/ریال در همین لایه انجام نمی‌شود؛ `reportedUnitFa` و `amountMayBeToman` بیرون داده می‌شوند و فراخوان یک‌جا و دیدنی ضرب می‌کند (`:312-338`, `ScanScreen.kt:1068-1073`, `MainViewModel.kt:1203-1204`, `amountInRial`).
 8. **نتیجهٔ نهایی:** چهار شاخهٔ بسته — `Recognised`، `VisionUnavailable` (کلید نبود / شبکه نبود / تحریم / رد درخواست / تصویر نامعتبر)، `MalformedModelOutput`، `NoAmountFound` (`:458-486`). شکست هرگز به موفقِ خالی بدل نمی‌شود.
 
 ### ۲.۲. محدودیت ثبت‌شدهٔ موتور آفلاین (مهم‌ترین تصحیح این سند)
 `ReceiptOcrProcessor` کلاینت ML Kit را با `TextRecognizerOptions` برمی‌دارد که **خط لاتین** است (`domain/ocr/ReceiptOcrProcessor.kt:9` و `:28`). پس:
 - این موتور **متن فارسی و عربی رسید را نمی‌خواند** و نمی‌تواند «استخراج بی‌نقص متن خام فارسی» باشد؛ ادعای دقیق و کامل متنِ رسید فقط روی مسیر بینایی ماشین برقرار است.
-- حداکثر کاری که روی تصویر می‌کند برداشتن **گروه‌های رقم ASCII** است؛ یعنی مبلغی که می‌دهد ممکن است شمارهٔ پیگیری یا هر عدد دیگر باشد (`ReceiptVisionScanner.kt:202-206`).
-- خودِ کد همین را در داده می‌نویسد: `LOCAL_ENGINE_LIMITATIONS_FA` سه جملهٔ صریح است و `ReadingEngine.LocalMlKit` برچسب «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» را حمل می‌کند (`ReceiptVisionScanner.kt:202-206, 410-419`)؛ `ScanScreen` همان‌ها را در پنل «محدودیت‌های این خوانش» چاپ می‌کند و نه ادعای دقت (`ui/screens/ScanScreen.kt:498-500, 565-591, 946-948`).
+- حداکثر کاری که روی تصویر می‌کند برداشتن **گروه‌های رقم ASCII** است؛ یعنی مبلغی که می‌دهد ممکن است شمارهٔ پیگیری یا هر عدد دیگر باشد (`domain/ocr/ReceiptOcrProcessor.kt:46-47`, `RAW_AMOUNT_REGEX`).
+- خودِ کد همین را در داده می‌نویسد: `LOCAL_ENGINE_LIMITATIONS_FA` سه جملهٔ صریح است و `ReadingEngine.LocalMlKit` برچسب «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» را حمل می‌کند (`ReceiptVisionScanner.kt:229-234, 908-916`)؛ `ScanScreen` همان‌ها را در پنل «محدودیت‌های این خوانش» چاپ می‌کند و نه ادعای دقت (`ui/screens/ScanScreen.kt:693-694, 826-830`, `LimitationsPanel`).
 
 ### ۲.۳. خط‌لولهٔ محلی: فیلتر و امتیازدهی
 `processText` / `processVisionText` متن را خط‌به‌خط نرمال می‌کند (`ReceiptOcrProcessor.kt:136-170`) و سپس سه فاز اجرا می‌شود:
@@ -98,7 +98,7 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 3. **امتیازدهی:** مجاورت با کلیدواژهٔ مبلغ (تا +۵۵)، واحد پول (+۳۰)، بزرگی قلم نسبت به میانه (+۲۰)، فرمت سه‌رقمی (+۱۰)؛ سپس حذف تکراری و رتبه‌بندی (`:49-71, 326-404, 292-309`).
 
 ### ۲.۴. چه زمانی فهرست «چند عدد» دیده می‌شود
-بر خلاف نسخهٔ قدیمی، در خوانشِ قطعیِ بینایی ماشین هیچ کاندیدایی نمایش داده نمی‌شود. این فهرست فقط وقتی می‌آید که موتور محلی تصمیم را قطعی نکرده باشد: `showCandidates = reading.engine == LocalMlKit && candidates.size > 1` (`ScanScreen.kt:140-143`)، و همان‌جا هم متنش این است که «هیچ‌کدام قطعی نیست» (`:941-944`).
+بر خلاف نسخهٔ قدیمی، در خوانشِ قطعیِ بینایی ماشین هیچ کاندیدایی نمایش داده نمی‌شود. این فهرست فقط وقتی می‌آید که موتور محلی تصمیم را قطعی نکرده باشد: `showCandidates = reading.engine == LocalMlKit && candidates.size > 1` (`ScanScreen.kt:163-165`)، و همان‌جا هم متنش این است که «هیچ‌کدام قطعی نیست» (`:941-944`).
 
 ---
 
@@ -109,9 +109,9 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 
 ### ۳.۲. دروازه و چرخهٔ خروج
 1. تا `accessState.isLocked` برقرار است، کل ترکیبِ صفحه فقط `LoginScreen` است: بدون `Scaffold`، بدون نوارها و بدون مقصد ناوبری (`MainActivity.kt:101-121`).
-2. دکمهٔ خروج در نوار بالا با رنگ خطای تم و لااقل ۴۸dp است (`MainActivity.kt:252-264`) و یک لمس کافی نیست: دیالوگ تأیید می‌آید و متنش صریحاً می‌گوید تاریخچهٔ محلی دست‌نخورده می‌ماند (`MainActivity.kt:276-330`).
+2. دکمهٔ خروج در نوار بالا با رنگ خطای تم و لااقل ۴۸dp است (`MainActivity.kt:284-301`, `MinTouchTarget`, `errorColor`) و یک لمس کافی نیست: دیالوگ تأیید می‌آید و متنش صریحاً می‌گوید تاریخچهٔ محلی دست‌نخورده می‌ماند (`MainActivity.kt:308-334`, `RialKhanLogoutDialog`).
 3. `logoutUser()` اول هر سه کلید دروازه را در یک commit پایین می‌آورد (`lockOut()`) و بعد در یک کروتینِ کران‌دار نشستِ واقعی را تمام می‌کند — فایربیس و رکوردِ محلیِ حساب در پنجرهٔ انتخاب (`MainViewModel.kt`، `GoogleSignInLauncher.signOut()`؛ `AccessStateManager.kt`). نسخهٔ پیشین فقط پرچم را پایین می‌آورد و نشستی زنده روی دستگاه می‌گذاشت.
-4. حالت مهمان یک لمس است و هیچ بخشی را نمی‌بندد (`LoginScreen.kt:185-221`, `MainViewModel.kt:273-276`).
+4. حالت مهمان یک لمس است و هیچ بخشی را نمی‌بندد (`LoginScreen.kt:211-217`, `onGuestContinued`, `MainViewModel.kt:411-414`, `continueAsGuest`).
 
 ### ۳.۳. درِ گوگل: باز شده، و آنچه هنوز بیرون از کد مانده
 درِ هویت حالا پیاده‌سازیِ واقعی دارد: `auth/GoogleSignInLauncher.kt` پنجرهٔ حسابِ اندروید را باز می‌کند و `SignedIn` تنها وقتی برمی‌گردد که گوگل نشانی را پس داده **و** فایربیس با توکنِ شناسایی نشست ساخته باشد؛ نشانی خالی، نبودِ توکن شناسایی، ردِ فایربیس و نتیجه‌ای که هرگز نمی‌رسد همه `Failed` یا `Cancelled`اند (`auth/GoogleSignInLauncher.kt`). مسیرِ تک‌فراخوانیِ قدیمی (`requestIdentity`) حذف شد، چون میزبانِ Compose هیچ‌وقت نتیجه را به آن برنمی‌گرداند و از آن صفحه فقط اسپینری درمی‌آمد که به پیامِ شکست ختم می‌شد. **پیش‌شرطِ درِ گوگل**: بی‌تونلِ کاربر، گوگل به `verifyAssertion` پاسخِ ۴۰۳ می‌دهد؛ اگر پاسخ HTML باشد (`isTransportPageAnswer`) همان جمله ظاهر می‌شود: «تونل یا فیلترشکن خود را روشن کنید و دوباره تلاش کنید.» (`GoogleSignInLauncher.kt:534`).
@@ -121,14 +121,14 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 کارهای باقی‌مانده بیرون از کد است، نه داخل آن: (۱) SHA-1 گواهی debug روی اپِ `com.rialkhan.app.rkdev` در کنسول فایربیس — تا نباشد ورودِ واقعی روی گوشیِ آزمایشی کار نمی‌کند؛ (۲) روشن‌کردنِ Authentication → Sign-in method → **Google**؛ (۳) برای کاربرِ عمومی، تأییدِ صفحهٔ اجازهٔ OAuth چون `drive.appdata` در گوگل «حساس» است؛ (۴) SHA-1ِ بیلدِ release، که کلیدِ release هنوز ساخته نشده.
 5. پیادهٔ `requestIdentity` با `CredentialManager` → `BeginSignInRequest.GoogleIdTokenRequest` → خواندن `GoogleIdTokenCredential` → **اعتبارسنجی توکن با `GoogleIdTokenVerifier`** و فقط آنگاه `SignedIn`.
 
-`LoginScreen` هم این را به کاربر می‌گوید: پیش از اولین لمس، پیام `NotConfigured` را نمایش می‌دهد (`LoginScreen.kt:114-116, 171-181`) و هیچ فیلد ایمیلی در صفحه نیست (`:69-78`). نکتهٔ مهم: هویتِ تأییدشده یعنی ID token؛ با پشتیبان‌گیری Drive یکی نیست و هرگز نباید «درایو فعال» خوانده شود (`GoogleIdentityLauncher.kt:40-43`).
+`LoginScreen` هم این را به کاربر می‌گوید: پیش از اولین لمس، پیام `NotConfigured` را نمایش می‌دهد (`LoginScreen.kt:134, 197-198`, `NoticeBanner`) و هیچ فیلد ایمیلی در صفحه نیست (`:69-78`). نکتهٔ مهم: هویتِ تأییدشده یعنی ID token؛ با پشتیبان‌گیری Drive یکی نیست و هرگز نباید «درایو فعال» خوانده شود (`GoogleIdentityLauncher.kt:40-43`).
 
 ### ۳.۴. حالت مهمان در برابر گوگل
 هویت و اجازه دو پرسشِ جدااند. `auth/GoogleSignInLauncher.kt` پنجرهٔ حسابِ خودِ اندروید را باز می‌کند و تنها وقتی نشستی می‌سازد که گوگل نشانی را پس بدهد **و** فایربیس آن را پذیرفته باشد؛ نشانی خالی، بی‌توکنِ شناسایی، یا نتیجه‌ای که هرگز برنگشت هیچ‌کدام `SignedIn` نمی‌شوند. `auth/GoogleDriveTokenSource.kt` توکن `drive.appdata` را در همان لحظه‌ای که همگام‌سازی خرجش می‌کند می‌خواهد و هیچ‌گاه نگهش نمی‌دارد، و هر دامنه‌ای جز پوشهٔ پنهانِ اپ را پیش از ساختنِ درخواست رد می‌کند. نبودِ توکن، نبودِ نشست، یا نبودِ اجازه همه به `SyncOutcome.Skipped` با دلیلِ فارسی می‌رسند — هرگز باکسِ سبز. خروج هم پرچم دروازه را پایین می‌آورد و هم نشستی که روی دستگاه مانده تمام می‌کند.
 
 ### ۳.۵. پشتیبان محلی و ابری (واقعیتِ سیم و مهر)
 - **بسته‌رمزنگاری:** `AES/GCM/NoPadding` با سرآغاز `RKB` نسخهٔ ۱، IV دوازده‌بایتی جلوی بدنه و `updateAAD(MAGIC)`؛ فایل پسوند `.rkb` دارد (`auth/GoogleDriveSyncManager.kt:222-253`). هیچ‌گاه JSON بی‌رمز روی دیسک نمی‌نشیند.
-- **کلیدِ فایلِ محلی دستگاه‌بند است:** کلید AES در `AndroidKeyStore` با نام `rialkhan_backup_key` ساخته می‌شود و غیرقابل‌استخراج است (`GoogleDriveSyncManager.kt:390-412`). **پیامدِ صریح، فقط برای فایلِ `.rkb` و کپیِ پیش از بازیابی:** آن دو روی گوشیِ دیگر باز نمی‌شوند. **نسخۀ ابر این محدودیت را ندارد:** کلیدِ داده‌اش تصادفی و متعلق به همان حساب است و در همان `appDataFolder` می‌ماند، پس برای باز کردنش روی گوشیِ دوم لازم نیست کلید با گوشیِ مقصد باز‌مهر شود؛ و اگر آن کلید با کلیدِ بسته نخورد، بازیابی همچنان صادقانه با `BackupSealMismatchException` رد می‌شود. اگر Keystore هیچ کلیدی ندهد، پشتیبانِ محلی ساخته نمی‌شود تا فایلِ بی‌رمز ساخته نشود.
+- **کلیدِ فایلِ محلی دستگاه‌بند است:** کلید AES در `AndroidKeyStore` با نام `rialkhan_backup_key` ساخته می‌شود و غیرقابل‌استخراج است (`GoogleDriveSyncManager.kt:563-584`, `BackupDeviceKey`). **پیامدِ صریح، فقط برای فایلِ `.rkb` و کپیِ پیش از بازیابی:** آن دو روی گوشیِ دیگر باز نمی‌شوند. **نسخۀ ابر این محدودیت را ندارد:** کلیدِ داده‌اش تصادفی و متعلق به همان حساب است و در همان `appDataFolder` می‌ماند، پس برای باز کردنش روی گوشیِ دوم لازم نیست کلید با گوشیِ مقصد باز‌مهر شود؛ و اگر آن کلید با کلیدِ بسته نخورد، بازیابی همچنان صادقانه با `BackupSealMismatchException` رد می‌شود. اگر Keystore هیچ کلیدی ندهد، پشتیبانِ محلی ساخته نمی‌شود تا فایلِ بی‌رمز ساخته نشود.
 - **سیم Drive:** آپلود `multipart/related` است که **قسمت نخستش JSON ابرداده** است و ابرداده `"parents": ["appDataFolder"]` را می‌برد؛ `multipart/form-data` رد می‌شود (`:70-74, 140-145, 95-101`). فهرست‌گیری باید `spaces=appDataFolder` را بفرستد، وگرنه پاسخ ریشهٔ عادی Drive است و «پشتیبان پیدا شد» دروغ می‌شود (`:107-117`). بارگذاری دوم `PATCH` روی شناسهٔ موجود است نه `POST` تازه (`:129-133`). پاسخ ۲xx که شناسهٔ فایل نداشته باشد هم شکست است (`:164-172`). نبود توکن `Skipped` است، نه موفق و نه خطا (`:174-178`).
 - **مسیر محلی:** همیشه کار می‌کند و نتیجه‌اش `LocalFileWritten` با مسیر است و هرگز واژهٔ ابری نمی‌گیرد (`:328-340`, `:57`). بازیابی در یک تراکنش Room جایگزین می‌کند تا تاریخچهٔ نیمه‌کاره نماند (`:517-534`).
 
@@ -137,7 +137,7 @@ com.rialkhan.app/                        # app/build.gradle.kts:9,13
 ## ۴. معماری واکنش‌گرا و سازگاری با تبلت و فولدبل
 
 ### ۴.۱. سقف‌های عرض و هدف لمسی (همگی در کد)
-- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:336` و `:148-154`, `:116`). دروازهٔ ورود هم همین سقف را دارد (`LoginScreen.kt:231`).
+- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:367` و `:155-162`, `:118`). دروازهٔ ورود هم همین سقف را دارد (`LoginScreen.kt:123, 257`).
 - **نوار ناوبری پایین:** `private val BottomBarMaxWidth = 640.dp` با `widthIn(max = …)` روی خود `NavigationBar` و وسط‌چین در جعبهٔ تمام‌عرض (`MainActivity.kt:337`, `:127-138`, `:190-195`).
 - **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و در ۶۳ نقطه به کار رفته؛ نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth/minHeight = MinTouchTarget)` (`MainActivity.kt:254-257`)، دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`:307, 320`)، چیپ‌های کاندیدا (`ScanScreen.kt:709`) و چیپ‌های انتخاب (`UiKit.kt:147`).
 

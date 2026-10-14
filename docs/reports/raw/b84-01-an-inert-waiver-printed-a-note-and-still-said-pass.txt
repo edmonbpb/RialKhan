@@ -1,0 +1,92 @@
+# B-84 -- an inert waiver printed a note and still called the tree green
+
+Date: 2026-10-14. Tool: `tools/doc_citation_audit.py`. Register row: B-84.
+Found while measuring a claim for step 74, not while running this gate for its own sake.
+
+## What was seen, in the order it was seen
+
+I was testing the claim I had handed six engineers as fact -- "a promise document can
+never be waived by an adjudication key". I appended a probe line to a copy of the key
+file aimed at `README.md:5` and ran the widened walk. Two notes came back, and only one
+of them was about my probe:
+
+```
+note: --known line not applied (first field must be the doc path (docs/ISSUES.md)): README.md:5 B-99 ...
+note: 1 --known entries matched nothing (stale adjudication): docs/issues.md domain/vision/receiptvisionscanner.kt:496 b-27
+```
+
+The second one was this tree, today: an adjudication entry that silences nothing, sitting
+in the register's key file, printed as a note on a run that then said
+`PASS 491 citations, 103 adjudicated as KNOWN` and exited 0.
+
+Why it had gone inert is written in the entry's own text: it waived row B-27's pointer to
+`ReceiptVisionScanner.kt:496`, and after the vision lane moved (B-78, B-80, B-81 all edited
+that file) the citation started resolving OK on a camelCase fragment. So there was no
+longer a finding for the waiver to silence. The entry's text also asserted what line 496
+reads, and that assertion rotted with the file -- an inert entry is also a stale sentence.
+
+The danger is not the dead line. It is that a dead waiver is a wildcard with no owner: if
+tomorrow any row writes that same address and gets it wrong, this entry excuses it, and
+the gate that exists to catch exactly that prints a note and exits zero.
+
+## What was changed (one file, three pieces)
+
+1. `main()` now refuses the green verdict when the adjudication file carries an entry that
+   silenced nothing (`unused_known`) or a line it refused to parse (`unusable_known`).
+   Both are counted before the `PASS` line, each named in the message, exit 1.
+2. The module's own exit-code contract says so -- a tool that documents a verdict it no
+   longer gives is the same class of rot this row is about.
+3. The inert entry was removed from `tools/doc_citation_known.txt` and the reason for its
+   removal was written into that file as a `# RETIRED` line, the way the eleven range-form
+   keys of gate-15 were retired. The count of adjudicated occurrences did not move (103
+   before, 103 after), which is the proof that it was silencing nothing.
+
+## The three guards, and what each break reddened
+
+`SELFTEST 0 failed / 110 passed` (was 107). The guards build their own temp corpus -- one
+citation that genuinely resolves OK, one finding that a live waiver silences, and then the
+entry that silences nothing -- and run the real verdict path, so they measure exit codes
+and the printed verdict line, not an internal list. The corpus is constructed inside the
+guard on purpose: a guard that read today's tree would go red for unrelated reasons and
+would be blamed on the rule.
+
+| break | what it fakes | red guards | result |
+|---|---|---|---|
+| D `if stale:` -> `if False:` | the rule is switched off | guards 2 and 3, and the tool then printed `PASS 2 citations, 1 adjudicated as KNOWN` with exit 0 -- the false green, reproduced | 2 failed / 108 passed |
+| E idle-entry half removed | an entry that waived nothing is excused | guard 2 ALONE | 1 failed / 109 passed |
+| F malformed-entry half removed | a line the loader refused is excused | guard 3 ALONE | 1 failed / 109 passed |
+
+E and F each redden exactly one guard, which is what says the two reds measure two
+different kinds of idle entry and not the same thing twice. Guard 1 ("a corpus with no
+stale waiver still reaches the green verdict") stayed green under all three breaks, so its
+green is not what the other two lean on -- it exists to stop those two from being satisfied
+by a tool that always fails.
+
+Pristine sha the breaks were taken against: `c9714f2fece84929` -- the sha of the file as
+git stores it. `sha256sum` on the checkout copy gives a different digest on this machine
+(`d26d0f9dda14c258`) because `core.autocrlf=true` makes the working copy carry CRLF. The
+break harness reads and writes the bytes it got, so its revert is byte-exact either way;
+this is stated because the same ambiguity cost the reviewer of step 74 part 1 a finding
+against a claim that turned out to be true.
+
+## One guard had to be rewritten because of my own message
+
+The first run of guard 2 went red while the rule was working. Its assertion was
+`"PASS" not in text` -- and the tool's new advice sentence about a stale waiver contains
+the word PASS inside it. A substring test on a report is not a verdict test; the guard now
+asks whether any LINE of the output starts with `PASS `. Recorded because it is the same
+mistake this register keeps catching from the other direction: reading a green out of text
+that merely contains the word green.
+
+## What this does NOT claim
+
+* It does not make a stale entry impossible -- it makes it expensive. The entry still has
+  to go stale first; what changed is that the next run says so with exit 1 instead of a note.
+* It does not fire when no key file is given (`--known` absent means there is nothing that
+  could be idle). That is the accepted limitation, and it is why the register's pre-commit
+  recipe passes the file explicitly.
+* It does not prove the 103 remaining entries are all still doing their job. It proves the
+  gate now reports any that are not, and today's run reports none.
+* The retirement of the B-27 entry does not re-verify row B-27's own claim. Its pointer now
+  resolves OK on a camelCase fragment -- labelled `weak-camel` on its own report row -- which
+  is the gate passing on a fragment, a weakness this row does not fix and does not claim to.

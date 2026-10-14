@@ -202,8 +202,10 @@ Usage
   python tools/doc_citation_audit.py [--root PATH] [--report OUT.txt]
                                      [--known KNOWN.txt] [--quiet] [--selftest] [--root-docs]
 
-Exit codes: 0 every non-OK citation and every table row is adjudicated, 1 at
-least one is not, 2 bad arguments or unreadable input.
+Exit codes: 0 every non-OK citation and every table row is adjudicated and no
+adjudication entry is idle, 1 at least one is not or a --known line excuses nothing
+(row B-84: an entry that matches no finding is a live wildcard), 2 bad arguments or
+unreadable input.
 
 The --known key is (doc path, citation exactly as the gate prints it, row id),
 so an adjudication has to be copied from the finding line and can only excuse a
@@ -2605,6 +2607,109 @@ def run_selftest(root):
                 emit(sys.stderr, "selftest: could not clean the root-docs directory: %s"
                      % exc)
 
+    # B-84: a waiver is a claim about a finding, so a waiver that matches no finding is
+    # a lie waiting for a victim. Measured the day it fired: the default walk printed
+    # "1 --known entries matched nothing (stale adjudication)" and still said PASS 491,
+    # because the entry had gone inert -- the citation it waived had started passing on
+    # its own after the vision lane moved. The corpus below is built whole in a temp
+    # root so the guards measure the RULE and not today's tree: one citation that is
+    # genuinely OK (the target file is written here and names the same identifier), one
+    # finding that a live waiver silences, and then the entry that silences nothing.
+    KV_GUARDS = (
+        "a corpus with no stale waiver still reaches the green verdict",
+        "a waiver that silences nothing costs the green verdict",
+        "a malformed adjudication line costs the green verdict",
+    )
+    kv_reached = set()
+
+    def kv_append(guard, ok, detail):
+        kv_reached.add(guard)
+        results.append((guard, ok, detail))
+
+    def kv_passed(text):
+        # A verdict is a LINE, not a substring: the tool's own advice sentence about a
+        # stale waiver contains the word PASS, so searching the text would read green
+        # out of a run that just said red.
+        return any(l.startswith("PASS ") for l in text.split("\n"))
+
+    kv_dir = None
+    try:
+        kv_dir = tempfile.mkdtemp(prefix="dca-knownverdict-")
+        os.mkdir(os.path.join(kv_dir, "docs"))
+        kv_rel = "app/src/KvProbe.kt"
+        os.makedirs(os.path.join(kv_dir, "app", "src"))
+        with open(os.path.join(kv_dir, kv_rel), "w", encoding="ascii") as out:
+            out.write("val kvProbeMarker = 7\n")
+        # Row one passes on its own; row two is a finding, waived by a live entry.
+        with open(os.path.join(kv_dir, "docs", "row.md"), "w",
+                  encoding="ascii") as out:
+            out.write("| B-900 | cites `%s:1` and kvProbeMarker | ok |\n" % kv_rel)
+            out.write("| B-901 | cites `" + RD_DEAD + "` for a rule that is not here"
+                      " | open |\n")
+        live = "docs/row.md " + RD_DEAD + " B-901 a waiver aimed at the finding\n"
+        inert = "docs/row.md " + RD_DEAD + " B-902 a waiver aimed at nothing\n"
+        malformed = RD_DEAD + " B-901 no document named\n"
+
+        def kv_run(key_text):
+            key_path = os.path.join(kv_dir, "keys.txt")
+            with open(key_path, "w", encoding="ascii") as out:
+                out.write(key_text)
+            buf = _io.StringIO()
+            old = sys.stdout
+            try:
+                sys.stdout = buf
+                rc = main(["--root", kv_dir, "--known", key_path, "--quiet"])
+            finally:
+                sys.stdout = old
+            return rc, buf.getvalue()
+
+        rc_ok, text_ok = kv_run(live)
+        kv_append(KV_GUARDS[0],
+                  rc_ok == 0 and kv_passed(text_ok) and "adjudication entr" not in text_ok,
+                  "exit=%d PASS=%s stale=%s" % (rc_ok, kv_passed(text_ok),
+                                                "adjudication entr" in text_ok))
+        # Same corpus, one extra entry that excuses nothing: the only thing that can
+        # make this red is the stale line itself, because every citation in the tree
+        # is still either OK or waived by the live entry above.
+        rc_inert, text_inert = kv_run(live + inert)
+        kv_append(KV_GUARDS[1],
+                  rc_inert == 1 and "adjudication entr" in text_inert
+                  and not kv_passed(text_inert),
+                  "exit=%d stale=%s PASS=%s last='%s'"
+                  % (rc_inert, "adjudication entr" in text_inert,
+                     kv_passed(text_inert),
+                     text_inert.strip().split("\n")[-1][:60]))
+        rc_bad, text_bad = kv_run(live + malformed)
+        kv_append(KV_GUARDS[2],
+                  rc_bad == 1 and "adjudication entr" in text_bad
+                  and not kv_passed(text_bad),
+                  "exit=%d stale=%s PASS=%s" % (rc_bad,
+                                                "adjudication entr" in text_bad,
+                                                kv_passed(text_bad)))
+    except (IOError, OSError) as exc:
+        kv_append("adjudication verdict harness", False, "error: %s" % exc)
+    finally:
+        for guard in KV_GUARDS:
+            if guard not in kv_reached:
+                results.append(
+                    (guard, False, "the adjudication verdict harness did not reach this guard"))
+        if kv_dir:
+            def kv_rm(where):
+                # Two levels deep here (app/src/, docs/), so a single listdir loop
+                # would leave the tree behind and the next run would see a stale file.
+                for leaf in os.listdir(where):
+                    path = os.path.join(where, leaf)
+                    if os.path.isdir(path):
+                        kv_rm(path)
+                    else:
+                        os.remove(path)
+                os.rmdir(where)
+            try:
+                kv_rm(kv_dir)
+            except OSError as exc:
+                emit(sys.stderr, "selftest: could not clean the verdict directory: %s"
+                     % exc)
+
     failed = 0
     for name, ok, detail in results:
         if not ok:
@@ -2739,6 +2844,25 @@ def main(argv=None):
         emit(sys.stdout, "verdict: adjudicate them in --known or re-pin the rows. "
                          "Lowering the rule is not a fix. A mis-shaped row is "
                          "repaired in the doc, never waived.")
+        return 1
+    # B-84: a waiver that excuses nothing is not a harmless line in a text file. It
+    # is a live wildcard: the next finding written at that same address is silenced by
+    # an entry nobody wrote for it. Measured the day it fired -- the default walk
+    # printed "1 --known entries matched nothing (stale adjudication)" and still said
+    # PASS 491, and the entry had gone inert because the citation it waived started
+    # passing on its own. A green gate cannot carry a note that means "this line does
+    # not do what it looks like it does".
+    stale = ["%s %s %s" % k for k in unused_known]
+    stale += ["%s (%s)" % (row[:70], why) for row, why in unusable_known]
+    if stale:
+        emit(sys.stdout, "FAIL %d adjudication entr%s that excuses nothing, with every "
+                         "citation otherwise in order: %s"
+             % (len(stale), "" if len(stale) == 1 else "y", "; ".join(
+                to_ascii(s) for s in sorted(stale))))
+        emit(sys.stdout, "verdict: an entry is retired by DELETING it (with a # RETIRED "
+                         "line saying why), or a malformed one by fixing its form. A "
+                         "PASS that carries a stale waiver is not a green gate: tomorrow's "
+                         "finding at that address would be excused by a line no one owns.")
         return 1
     emit(sys.stdout, "PASS %d citations, %d adjudicated as KNOWN"
          % (len(findings), counts["KNOWN"]))
