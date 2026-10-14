@@ -1,0 +1,40 @@
+STEP 77 -- the document pins that land on a comment-only span
+Date 2026-10-14. Base commit 996a1cd. Files: PRD.md, SPEC.md, TASKS.md, docs/ISSUES.md,
+docs/STEPS.md. Every edit is inside ASCII (a pointer or a backticked symbol); no Persian word
+was retyped, and no line was inserted or deleted.
+
+MEASURED BEFORE: 317 root-document pins resolve onto app/src; 6 of them landed on a span that
+is entirely blank, brace or comment. (The reviewer of step 74 said seven; one of its seven was
+the generateContent pointer in SPEC.md:81, which part 4 tranche A had already moved.)
+
+MOVED ONTO CODE (4)
+  PRD.md:67    LoginScreen.kt:68-80 -> :261  the `AppIdentityBlock` composable, which is where
+               the claim "there is no email field and no typed text becomes an address" lives
+  PRD.md:67    AccessStateManager.kt:76-79, 106-107 -> :107  `fun signInWith(...)`, the only
+               way an address enters
+  SPEC.md:108  AccessStateManager.kt:76-79 -> :19-25  the `data class AccessState` block with
+               its three fields and `isLocked`
+  TASKS.md:68  SpeechHelper.kt:26-29 -> :226  `PersianNumberUtil.toEnglishDigits(words)`, the
+               line that reads speech from words rather than digits
+
+LEFT POINTING AT A COMMENT, ON PURPOSE (2)
+  TASKS.md:77          -> GoogleIdentityLauncher.kt:51-55   the class comment states "One
+                        implementation exists ... the gate must behave honestly when that id is
+                        absent", and the sentence's claim IS that statement
+  DESIGN_SYSTEM.md:45  -> MainActivity.kt:203-211            "no height is pinned here on
+                        purpose" is written in the comment; a code line cannot evidence an
+                        absence that was chosen deliberately
+  This is the same ruling row B-78 established: a pointer may land on the comment when the
+  comment is the thing being claimed. It is recorded here so the two remaining pins read as a
+  decision, not as leftovers.
+
+GATES AFTER
+  python tools/doc_citation_audit.py --root-docs --known tools/doc_citation_known.txt --quiet
+      PASS 837 citations, 103 adjudicated as KNOWN   (truncated-pointer 74 -> 73: one comma
+      list that hid an unjudged second number went away with the rewrite)
+  python tools/rtl_integrity.py                      --- 0 finding(s) in 710 file(s)
+  python tools/witness_audit.py                      every witness named by every closed row
+  convergence loop: FIXED POINT after 1 round, problems=0
+
+WHAT IS LEFT OF STEP 77: nothing except the owner's decision on whether any of these checks
+should run at commit time. .git/hooks holds only .sample files today.

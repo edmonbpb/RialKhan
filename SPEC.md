@@ -105,7 +105,7 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 ## ۳. چرخهٔ امنیت، احراز هویت و پشتیبان
 
 ### ۳.۱. مدل وضعیت دسترسی
-`AccessState` دقیقاً سه فیلد دارد و یک شرط: `isLoggedIn`، `isGuestMode`، `accountEmail`، و `isLocked = !isLoggedIn && !isGuestMode` (`util/AccessStateManager.kt:19-25`). کلیدهای ماندگار `is_logged_in`، `is_guest_mode`، `account_email` در فایل `rialkhan_auth_prefs` هستند (`:46-48, 160`). `accountEmail` فقط دادهٔ نمایشی است و هرگز دسترسی نمی‌سازد (`:11-14`). تنها راه‌های ورود به این وضعیت `enterAsGuest()` و `signInWith()`‌اند و هیچ مسیری متن تایپ‌شدهٔ کاربر را به نشانی ایمیل تبدیل نمی‌کند (`:104-107`, و `AccessStateManager.kt:76-79`).
+`AccessState` دقیقاً سه فیلد دارد و یک شرط: `isLoggedIn`، `isGuestMode`، `accountEmail`، و `isLocked = !isLoggedIn && !isGuestMode` (`util/AccessStateManager.kt:19-25`). کلیدهای ماندگار `is_logged_in`، `is_guest_mode`، `account_email` در فایل `rialkhan_auth_prefs` هستند (`:46-48, 160`). `accountEmail` فقط دادهٔ نمایشی است و هرگز دسترسی نمی‌سازد (`:11-14`). تنها راه‌های ورود به این وضعیت `enterAsGuest()` و `signInWith()`‌اند و هیچ مسیری متن تایپ‌شدهٔ کاربر را به نشانی ایمیل تبدیل نمی‌کند (`:104-107`, و `AccessStateManager.kt:19-25`).
 
 ### ۳.۲. دروازه و چرخهٔ خروج
 1. تا `accessState.isLocked` برقرار است، کل ترکیبِ صفحه فقط `LoginScreen` است: بدون `Scaffold`، بدون نوارها و بدون مقصد ناوبری (`MainActivity.kt:101-121`).
