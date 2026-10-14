@@ -653,12 +653,16 @@ def audit_comments(repo, source_files):
     shape is NOT judged -- a source file holds no markdown table, and a row finding with
     no document to attach it to would inflate the mis-shaped count.
 
-    Returns (findings, opened) where ``opened`` is the repo-relative path of every file
-    this function read: the count printed to the caller is the number of files actually
-    opened here, never the size of the list handed in. Raises IOError on bad input.
+    Returns (findings, opened, not_judged). ``opened`` is the repo-relative path of
+    every file this function read: the count printed to the caller is the number of
+    files actually opened here, never the size of the list handed in. ``not_judged``
+    counts the citations that sit on a NON-comment line of the same files -- they are
+    reported so that the judged number is never mistaken for the whole population.
+    Raises IOError on bad input.
     """
     findings = []
     opened = []
+    not_judged = 0
     for path in source_files:
         rel = rel_posix(repo.root, path)
         lines, err = read_lines(path)
@@ -666,12 +670,17 @@ def audit_comments(repo, source_files):
             raise IOError("%s (%s)" % (err, rel))
         opened.append(rel)
         for row_no, row_text in enumerate(lines, 1):
+            hits = list(CITATION_RE.finditer(row_text))
+            if not hits:
+                continue
             if not is_comment_line(row_text):
-                continue            # a citation inside code is not a claim in a comment
-            for match in CITATION_RE.finditer(row_text):
+                # counted, not judged: code is not a claim written in a comment
+                not_judged += len(hits)
+                continue
+            for match in hits:
                 findings.append(
                     make_finding(rel, row_no, row_text, match, repo))
-    return findings, opened
+    return findings, opened, not_judged
 
 
 def cell_of(row_text, pos):
@@ -2130,6 +2139,10 @@ CM_OUTSIDE = (
 CM_EXPECT_FILES = 6
 CM_EXPECT_CITATIONS = 7
 
+# One citation in the corpus sits inside a val, outside every comment: Alpha.kt's line
+# "val alphaCodeNotComment = \"Gamma.kt:6\"". The guard below pins that the walker says 1.
+CM_EXPECT_NOT_JUDGED = 1
+
 # The clean partial corpus: the same tree with Beta.kt's three bad pins and the build
 # script both taken away, so the only thing that can make that run red is the corpus
 # member that is missing from disk.
@@ -2949,6 +2962,7 @@ def run_selftest(root):
         "comments: a corpus member missing from disk is named, not skipped",
         "comments: a corpus member missing from disk costs the green verdict",
         "comments: the verdict says a comment finding cannot be waived",
+        "comments: the skipped-citation count comes from the corpus it walked",
     )
     cm_reached = set()
 
@@ -3039,6 +3053,12 @@ def run_selftest(root):
                   files_n == CM_EXPECT_FILES and cites_m == CM_EXPECT_CITATIONS,
                   "printed=(%s, %s) wanted=(%d, %d) line='%s'"
                   % (files_n, cites_m, CM_EXPECT_FILES, CM_EXPECT_CITATIONS,
+                     cm_line[:80]))
+        nj_hit = re.search(r", ([0-9]+) citation\(s\) on a non-comment line", flagged)
+        cm_append(CM_GUARDS[6],
+                  nj_hit is not None and int(nj_hit.group(1)) == CM_EXPECT_NOT_JUDGED,
+                  "not-judged=%s wanted=%d line='%s'"
+                  % (nj_hit.group(1) if nj_hit else "absent", CM_EXPECT_NOT_JUDGED,
                      cm_line[:80]))
         want_bad = [("app/src/main/Beta.kt:2", "EMPTY_LINE"),
                     ("app/src/main/Beta.kt:3", "MISSING_FILE"),
@@ -3219,7 +3239,7 @@ def main(argv=None):
         # Off by default, and the lines above run untouched when it is: the register's
         # standing green claim is a claim about docs/, and a control session reads it.
         try:
-            comment_findings, comment_opened = audit_comments(repo, comment_files)
+            comment_findings, comment_opened, comment_not_judged = audit_comments(repo, comment_files)
         except (IOError, OSError) as exc:
             emit(sys.stderr, "error: unreadable input: %s" % exc)
             return 2
@@ -3234,8 +3254,9 @@ def main(argv=None):
         comment_judged = len(findings) - before
         emit(sys.stdout, "comments: %d source file(s), %d citation(s) judged by the same "
                          "rules as a document row -- the citing document is the source "
-                         "file, the citing row is the whole comment line%s"
-             % (len(comment_opened), comment_judged,
+                         "file, the citing row is the whole comment line, %d citation(s) "
+                         "on a non-comment line of these files are counted but NOT judged%s"
+             % (len(comment_opened), len(comment_findings), comment_not_judged,
                 (", missing: " + ", ".join(comment_missing)) if comment_missing else ""))
 
     unused_known, silenced = apply_known(findings, known_entries)
