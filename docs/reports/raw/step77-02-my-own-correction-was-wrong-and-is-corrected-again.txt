@@ -1,0 +1,32 @@
+SELF-CORRECTION, SAME DAY -- the sentence I used to fix my own false claim was itself wrong
+Date 2026-10-14. Base commit 4f47df0. One line changed: TEST_PLAN.md:66. No line added or removed.
+
+WHAT HAPPENED
+  Yesterday's row said the five out-of-code Google jobs appear in no document, and justified
+  that by grepping the word "five" -- which finds "five destinations", "five palettes" and
+  "five rials". Row B-90's part 2 replaced that with a correction sentence. The correction
+  overshot: it claimed `SPEC.md` numbers all five jobs and `TASKS.md` numbers two of them.
+
+MEASURED ON DISK BEFORE REWRITING AGAIN
+  SPEC.md:121 numbers FOUR: (1) SHA-1 of the debug certificate on `com.rialkhan.app.rkdev` in
+  the Firebase console, (2) enabling Authentication -> Sign-in method -> Google, (3) the OAuth
+  consent screen verification for public users because `drive.appdata` is "sensitive" to
+  Google, (4) the SHA-1 of the release build, whose keystore password is not in the build
+  environment.
+  TASKS.md:77 is item 1 of its open-work list and carries the fifth job -- the Android OAuth
+  client and `GOOGLE_ANDROID_CLIENT_ID` in `.env`. TASKS.md:56 (وظیفه ۶.۱) repeats three of
+  the console jobs in prose under "مانده (بیرون از کد)".
+  So: four in SPEC, the fifth first in TASKS' numbered list, three echoed in ۶.۱. The clause
+  now says exactly that, and drops the count claim entirely where it cannot be held.
+
+WHY THIS IS WORTH A FILE
+  The failure mode is the one this repository has been built to catch: a sentence verified by
+  searching for a word instead of reading the documents. I wrote that error into a correction
+  of the very same error, in the same session, and only caught it by measuring my own new
+  claim after the fact. The fix was made before anyone else could read it as settled.
+
+VERIFICATION
+  python tools/doc_citation_audit.py --root-docs --known tools/doc_citation_known.txt --quiet
+      PASS 837 citations, 103 adjudicated as KNOWN
+  python tools/rtl_integrity.py                       --- 0 finding(s) in 711 file(s)
+  TEST_PLAN.md:66 line length 1074 -> 1381 chars, one line, parenthetical balanced.
