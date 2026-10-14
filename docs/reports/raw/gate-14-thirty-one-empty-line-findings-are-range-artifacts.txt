@@ -1,0 +1,46 @@
+Before widening the citation gate to the eight top-level documents, one of its rules has to change.
+Measured 2026-10-14 by the controller. ASCII only, byte-counted: 0 non-ASCII.
+
+== what was being attempted ==
+Task 116 is "run the gate over PRD/SPEC/TASKS/TEST_PLAN/README/PROJECT/DESIGN_SYSTEM/TEST_INFRA". A
+trial run with the file list widened reported 395 unadjudicated citations with no key file and 277 with
+today's applied, of which 31 were EMPTY_LINE -- "the cited line is blank". Thirty-one rulings is a lot of
+work, so the first batch was opened by hand before automating anything.
+
+== what the first batch showed ==
+Seventeen root-document pointers were pulled up by a simple "is the cited line blank" test. Every one of
+them is a RANGE, not a pin:
+  `AppDatabase.kt:15-30`        entities sit at :20
+  `ScanScreen.kt:140-143`       the showCandidates rule lives inside the window
+  `MainViewModel.kt:512-519`    the six-item probe list is inside it
+  `MainViewModel.kt:448-462`    the history export block is inside it
+  `GeminiClient.kt:34-40`       the system-role discussion is inside it
+The first line of each range happens to be blank -- a closing brace's breathing room -- and the test
+asked only about that first line.
+
+== the range-aware re-measurement ==
+For every one of the 315 root-document pointers into app/src, take the WHOLE window (start..end, or the
+single line when there is no end) and ask whether the window contains any code at all:
+  checked: 315 pointers
+  windows containing no code at all: 0
+  single pins landing on a blank line: 0
+  ranges ending past the file: 0
+So the eight documents are clean on this axis today -- after the five repairs of commit 34bfcc7 -- and the
+31 EMPTY_LINE findings the tool would raise are not rot in the documents. They are the tool reading a
+range as if it were a pin.
+
+== what this means for task 116 ==
+Do not adjudicate those 31. Fix the rule first: for a range citation, EMPTY_LINE (and the identifier
+window) should be evaluated across start..end, and a finding raised only when the whole window is empty.
+Otherwise the corpus job spends roughly a tenth of its rulings on artefacts of the checker, and worse,
+each one would be written into the known-keys file as a "quotation with a written reason" -- a documented
+reason that the code does not say what it says, when in fact the code says it two lines down.
+The same argument is why the identifier rules will need the same range treatment: the reviewer's own note
+in the register says 2 of 18 NO_COMMON_IDENTIFIER findings "would read OK if the window were the whole
+row", and that hole was already closed once for the register's table rows (RULING 2 of w6-07) rather than
+widened silently.
+
+== what was NOT done ==
+No document was edited in this step, because there was nothing to repair. No change was made to
+tools/doc_citation_audit.py either: its selftest holds both directions for every rule it has, so a range
+rule needs its own dirty-and-clean specimens before it goes in, and that is the next item, not this one.
