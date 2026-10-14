@@ -1349,7 +1349,7 @@ def flags_text(finding):
 
 
 def print_console(findings, shapes, repo, doc_files, unused_known, silenced,
-                  unusable_known, stream):
+                  unusable_known, stream, comment_files=0):
     counts = dict((cls, 0) for cls in CLASS_ORDER)
     for finding in findings:
         counts[finding["class"]] += 1
@@ -1366,8 +1366,10 @@ def print_console(findings, shapes, repo, doc_files, unused_known, silenced,
                  if any(fl.startswith("truncated-pointer") for fl in f["flags"])]
     no_id = [f for f in findings if "no-id-cell" in f["flags"]]
     weak = [f for f in findings if "weak-camel" in f["flags"]]
-    emit(stream, "doc_citation_audit  root=%s  doc_files=%d  citations=%d"
-         % (rel_posix(repo.root, repo.root) or ".", len(doc_files), len(findings)))
+    emit(stream, "doc_citation_audit  root=%s  doc_files=%d%s  citations=%d"
+         % (rel_posix(repo.root, repo.root) or ".", len(doc_files),
+            ("" if not comment_files else "  comment_files=%d" % comment_files),
+            len(findings)))
     emit(stream, "counts: " + "  ".join("%s=%d" % (cls, counts[cls])
                                         for cls in CLASS_ORDER))
     emit(stream, "indexed: %d citation occurrence(s), one report line each -- "
@@ -3037,17 +3039,17 @@ def run_selftest(root):
         cm_write_tree(cm_dir, ())
         rc_plain, plain = cm_run(cm_dir, [])
         rc_flag, flagged = cm_run(cm_dir, ["--comments"])
-        want_files = CM_EXPECT_FILES + 1          # the probe document joins the corpus
         cm_append(CM_GUARDS[0],
                   "comments:" not in plain and "comments:" in flagged
-                  and "doc_files=1" in plain and ("doc_files=%d" % want_files) in flagged
+                  and "doc_files=1" in plain and "doc_files=1" in flagged
+                  and ("comment_files=%d" % CM_EXPECT_FILES) in flagged
                   and "no findings" in plain and "app/src/main/Beta.kt:4" in flagged
                   and rc_plain == 0 and rc_flag == 1,
                   "plain doc_files=1=%s comments=%s exit=%d 'no findings'=%s | flag "
-                  "comments=%s doc_files=%d=%s exit=%d comment finding printed=%s"
+                  "comments=%s comment_files=%d in flagged=%s exit=%d comment finding printed=%s"
                   % ("doc_files=1" in plain, "comments:" in plain, rc_plain,
-                     "no findings" in plain, "comments:" in flagged, want_files,
-                     ("doc_files=%d" % want_files) in flagged, rc_flag,
+                     "no findings" in plain, "comments:" in flagged, CM_EXPECT_FILES,
+                     ("comment_files=%d" % CM_EXPECT_FILES) in flagged, rc_flag,
                      "app/src/main/Beta.kt:4" in flagged))
         files_n, cites_m, cm_line = cm_corpus_line(flagged)
         cm_append(CM_GUARDS[1],
@@ -3254,7 +3256,6 @@ def main(argv=None):
     except (IOError, OSError) as exc:
         emit(sys.stderr, "error: unreadable input: %s" % exc)
         return 2
-    corpus_files = doc_files
     comment_findings, comment_opened, comment_judged = [], [], 0
     if args.comments:
         # Off by default, and the lines above run untouched when it is: the register's
@@ -3266,7 +3267,6 @@ def main(argv=None):
             return 2
         before = len(findings)
         findings.extend(comment_findings)
-        corpus_files = doc_files + comment_files
         # Printed under --quiet as well, because the caller cannot read a count over a
         # corpus it has not been told the size of. M is counted out of the JUDGED set,
         # not out of what the audit returned: a count that promised citations the verdict
@@ -3301,8 +3301,8 @@ def main(argv=None):
             emit(sys.stderr, "error: %s" % exc)
             return 2
     if not args.quiet:
-        print_console(findings, shapes, repo, corpus_files, unused_known, silenced,
-                      unusable_known, sys.stdout)
+        print_console(findings, shapes, repo, doc_files, unused_known, silenced,
+                      unusable_known, sys.stdout, comment_files=len(comment_opened))
     if agreement is not None:
         emit(sys.stdout, "report agreement: indexed %d citation occurrence(s), "
                         "%s has %d data line(s) -> %s"
