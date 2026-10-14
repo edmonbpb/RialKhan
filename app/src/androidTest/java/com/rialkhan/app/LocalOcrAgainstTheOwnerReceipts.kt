@@ -1,0 +1,576 @@
+package com.rialkhan.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.rialkhan.app.data.model.OcrCandidate
+import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
+import com.rialkhan.app.domain.vision.ReceiptVisionScanner
+import com.rialkhan.app.domain.vision.VisionScanResult
+import java.io.File
+import java.io.FileInputStream
+import java.util.Locale
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * B-71 -- what the on-device engine can actually read from the owner's own three receipts.
+ *
+ * Row B-71 exists because the vision guard's witness is the model's own answer: the paper slip printed at
+ * 5,000,000 Rial came back 8,247,048, and the same answer's own `raw_text` carried that same invented
+ * figure, so the guard accepted it
+ * (`docs/reports/raw/b68-05-device-rerun-the-transcription-carries-the-same-wrong-figure.txt`). One of
+ * the shapes on offer is to cross-check the vision answer against an INDEPENDENT read of the same pixels
+ * -- and this repo's own scanner says out loud that the local recogniser is a Latin-only engine that loses
+ * Persian text (`ReceiptVisionScanner.kt:230`, `LOCAL_ENGINE_LIMITATIONS_FA`). An agreement test built on
+ * an engine that reads nothing would refuse every legitimate receipt, so the cross-check cannot be chosen
+ * before one number exists: how much of these three slips does the local engine read at all?
+ *
+ * **This class measures. It does not pass or fail on quality.** No assertion here says the engine can read
+ * Persian, and none says it cannot: a check written to be green whatever the engine answers is worthless,
+ * and a check written to be red today would only tell the controller that the run happened. What it does
+ * assert is the structural floor (requirement 5) plus one wiring claim -- the candidate numbers recorded
+ * for an image are exactly the ones production's own extractor derives from the transcription the engine
+ * returned, so this probe really did drive the shipped pipeline.
+ *
+ * The pipeline is the one the app uses, not a side door:
+ *  - `ReceiptOcrProcessor.processBitmap(bitmap, rotationDegrees)` (`ReceiptOcrProcessor.kt:218`), the call
+ *    the camera frame makes at `ScanScreen.kt:206` and the call the vision fallback makes inside
+ *    `fallbackToLocal` at `ReceiptVisionScanner.kt:129`;
+ *  - `ReceiptVisionScanner.localReadingFrom(ocrResult)` (`ReceiptVisionScanner.kt:632`), the labelling step
+ *    that stamps `ReadingEngine.LocalMlKit` on the result the UI shows.
+ * The bitmap goes in at its decoded, native size, because that is what production hands over: only the
+ * Gemini half of the pipeline downscales to 1200 px, while `fallbackToLocal` (`ReceiptVisionScanner.kt:127`)
+ * passes the frame through untouched.
+ *
+ * Everything leaves through [Log] under [TAG], as `ChimeTrackInitProbeTest.kt:24` does, because
+ * instrumented-test stdout is absent from AGP's result XML and a number not sent to logcat is unrecoverable
+ * once the process exits. Capture with `adb logcat -c` before and `adb logcat -d -s LocalOcrProbe:V` after.
+ * The same text is also returned, as [ProbeOutcome.report], so a caller can keep it beside the run record.
+ *
+ * Harness conventions copied from this directory: `@RunWith(AndroidJUnit4::class)`, which every class
+ * here carries (`MoneyConversionTest.kt` and `AccessGateTest.kt` among them), the Context from
+ * `InstrumentationRegistry.getInstrumentation().targetContext` (`AccessGateTest.kt:111`), and a
+ * device-state premise handled by `assumeTrue` instead of a failure -- `DriveSendResultTest.kt:318` calls
+ * that "a fact about the handset, not about the product".
+ *
+ * **No test in this directory grants or skips a runtime permission, so there is nothing here to reuse on
+ * that point** (`MoneyConversionTest`, `HistoryPersistenceTest`, `AccessGateTest`, `AppStateReset` and
+ * `UiScroll` touch only app prefs, the database and the semantics tree), and no app state is needed: no
+ * activity launch and no `resetSignedInState()`, exactly like the app-state paragraph of
+ * `ChimeTrackInitProbeTest.kt:28`. What the missing storage permission costs the shared-storage read is
+ * measured and written down, not hidden -- see [readPixels].
+ */
+@RunWith(AndroidJUnit4::class)
+class LocalOcrAgainstTheOwnerReceipts {
+
+    private companion object {
+
+        const val TAG = "LocalOcrProbe"
+
+        /** Requirement: the joined transcription is reported, but never longer than this. */
+        const val JOINED_TEXT_MAX = 300
+
+        /** Requirement: a run of this many digits or more is masked before it reaches logcat. */
+        const val MASK_MIN_DIGITS = 9
+
+        /**
+         * The local recogniser finishes on a Task callback, and ML Kit delivers that callback on the app's
+         * main thread; the instrumentation runs the test body on its own "InstructionTestRunner" thread, so
+         * waiting here is legitimate -- but only while the main looper is pumping, and this class
+         * deliberately launches no activity to keep it pumping. A timeout therefore ends the wait with a
+         * written-down number instead of a hung run. Generous on purpose: a 12 MP decode plus a full-page
+         * recognition pass is slow on a phone, and `engineError=no-result-within-90000ms` is itself a
+         * finding worth having on the record.
+         */
+        const val OCR_TIMEOUT_MS = 90_000L
+
+        /**
+         * Digit runs of [MASK_MIN_DIGITS] or more, in ASCII, Arabic-Indic or Persian digits. Built from
+         * escapes and never from typed glyphs: a hand-typed Persian range has landed with codepoints
+         * missing before, and one dropped here would quietly un-mask a card number.
+         */
+        val LONG_DIGIT_RUN = Regex("[0-9\\u0660-\\u0669\\u06F0-\\u06F9]{${MASK_MIN_DIGITS},}")
+
+        /**
+         * Digit tokens, with the grouping marks that sit *inside* one token. This mirrors production's
+         * `AMOUNT_DIGIT_RUN` (`ReceiptVisionScanner.kt:626`) with one deliberate difference: that class
+         * admits whitespace inside a token, which on a two-column invoice would weld the payable figure
+         * onto the balance figure and manufacture a witness -- the exact hazard B-68 wrote its folding
+         * rule for (`docs/ISSUES.md` B-68 keeps spaces and hyphens on purpose). So the separators here are
+         * punctuation only: ASCII comma and full stop, U+060C, U+066B and U+066C. Two numbers either side
+         * of a space stay two witnesses.
+         */
+        val FIGURE_TOKEN = Regex("\\d[\\d.,\\u060C\\u066B\\u066C]*\\d+|\\d+")
+
+        /** Every measurement requirement 4 asks for, as the label each report line must carry. */
+        val REQUIRED_LABELS = listOf(
+            "path=", "pixelsReadable=", "pixelsRoute=", "fileSizeBytes=", "engineError=",
+            "engineTextLineCount=", "engineJoinedText=", "numericCandidateCount=", "numericCandidates=",
+            "engineChosenCandidate=", "localReading=", "shieldedCardNumberCount=", "digitRunsMasked=",
+        )
+
+        /**
+         * The three images as they already sit on the device, with the figures printed on each. Ground
+         * truth comes from `docs/reports/raw/ph-00-receipt-gallery-and-the-token-ceiling.txt`, the
+         * owner-visible read of the pulled files: 155738 is the card-reader slip at 1,000,000 Rial, 155716
+         * the paper slip at 5,000,000 Rial, and receipt-test.png the synthetic multi-number invoice (total
+         * 15,000,000, discount 1,500,000, payable 14,850,000, balance 987,654,321) whose right answer is
+         * the payable line, not the total. The balance is nine digits, so the leak mask can legitimately
+         * fire on that image; the two figures this row measures are eight digits and never masked.
+         */
+        val IMAGES = listOf(
+            ReceiptImage("paper-pos-slip", "/sdcard/Download/20261005_155716.jpg", listOf(5_000_000L)),
+            ReceiptImage("card-reader-slip", "/sdcard/Download/20261005_155738.jpg", listOf(1_000_000L)),
+            ReceiptImage(
+                "synthetic-invoice",
+                "/sdcard/Download/receipt-test.png",
+                listOf(15_000_000L, 14_850_000L),
+            ),
+        )
+
+        /**
+         * One probe per path per process. JUnit4 builds a fresh instance for every `@Test`, so a field
+         * would run the recogniser four times and let the floor test describe a different measurement from
+         * the image tests; this map makes "the probe ran" mean the same artifact in all four.
+         */
+        val outcomesByPath = LinkedHashMap<String, ProbeOutcome>()
+    }
+
+    // ---- the four tests --------------------------------------------------------------------
+
+    /** The paper POS slip printed at 5,000,000 Rial -- the photo B-71 was filed over. */
+    @Test
+    fun thePrintedPosSlipIsRunThroughTheLocalEngineAndMeasuredNotJudged() {
+        probeAndHoldToTheFloor(IMAGES[0])
+    }
+
+    /** The card-reader slip printed at 1,000,000 Rial. */
+    @Test
+    fun theCardReaderSlipIsRunThroughTheLocalEngineAndMeasuredNotJudged() {
+        probeAndHoldToTheFloor(IMAGES[1])
+    }
+
+    /** The synthetic invoice: total 15,000,000, payable 14,850,000. */
+    @Test
+    fun theSyntheticInvoiceIsRunThroughTheLocalEngineAndMeasuredNotJudged() {
+        probeAndHoldToTheFloor(IMAGES[2])
+    }
+
+    /**
+     * Requirement 5's honest structural floor and nothing above it: the probe ran, every image produced a
+     * non-null report, every report carries every measurement the row asked for and answers for every one
+     * of that image's own figures, no report leaks a digit run of nine or more, and the images probed are
+     * the owner's device paths rather than assets invented here.
+     */
+    @Test
+    fun everyImageProducedAReportAndNoReportLeakedALongDigitRun() {
+        val reports: List<String> = IMAGES.map { probe(it).report }
+        assertEquals(
+            "the probe must cover exactly the three owner receipts, each measured once",
+            IMAGES.size,
+            outcomesByPath.size,
+        )
+        IMAGES.forEachIndexed { index, spec ->
+            val report = reports[index]
+            assertTrue("the probe produced no report for ${spec.path}", report.isNotBlank())
+            assertTrue(
+                "the report does not name the image it measured: ${spec.path}",
+                report.contains("path=${spec.path}"),
+            )
+            assertStructuralFloor(spec, outcomesByPath.getValue(spec.path))
+        }
+        assertTrue(
+            "the probe must work on the files already on the device, not on packaged assets",
+            IMAGES.all { it.path.startsWith("/sdcard/Download/") },
+        )
+    }
+
+    // ---- the probe -------------------------------------------------------------------------
+
+    /** One measurement per image, memoised by path, logged line by line and returned as one string. */
+    private fun probe(spec: ReceiptImage): ProbeOutcome =
+        outcomesByPath.getOrPut(spec.path) { runProbe(spec) }
+
+    /**
+     * Runs one image through production's local pipeline and writes down what came back. Nothing here
+     * decides whether the reading was *right* -- only whether each printed figure exists in the engine's
+     * own text and in its own candidate list, which is the number B-71 needs before it can be chosen.
+     */
+    private fun runProbe(spec: ReceiptImage): ProbeOutcome {
+        val emitted = mutableListOf<String>()
+        var maskedRuns = 0
+
+        // Mask on the way out, so logcat and the returned string are one artifact and can never diverge.
+        fun emit(line: String) {
+            val (safe, runs) = maskLongDigitRuns(line)
+            maskedRuns += runs
+            emitted += safe
+            Log.i(TAG, safe)
+        }
+
+        emit("=== B-71 local-engine probe: ${spec.label}")
+        emit("path=${spec.path}")
+        spec.groundTruth.forEach { emit("declaredGroundTruth=$it printedForm=${groupedAscii(it)}") }
+
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val pixels = readPixels(spec.path, target)
+        emit("pixelsReadable=${pixels.bitmap != null}")
+        emit("pixelsRoute=${pixels.route}")
+        emit("fileSizeBytes=${pixels.sizeBytes}")
+        pixels.bitmap?.let { emit("decodedBounds=${it.width}x${it.height} downsampled=${pixels.downsampled}") }
+        emit("pixelsDetail=${pixels.detail}")
+
+        val bitmap = pixels.bitmap
+        if (bitmap == null) {
+            // No pixels is a fact about the handset and its storage rules, not about the engine. The
+            // fields are still written out, so the run reads as a voided measurement, not as a zero.
+            emit("engineError=no-pixels-to-read")
+            emit("engineTextLineCount=0")
+            emit("engineJoinedText=")
+            emit("numericCandidateCount=0")
+            emit("numericCandidates=none")
+            emit("engineChosenCandidate=none")
+            emit("localReading=not-attempted")
+            emit("shieldedCardNumberCount=0")
+            spec.groundTruth.forEach {
+                emit("groundTruthFigure=$it exactTokenFound=false insideAnyTokenFound=false " +
+                    "printedFormFound=false amongCandidates=false")
+            }
+            emit("digitRunsMasked=$maskedRuns")
+            return ProbeOutcome(
+                spec = spec,
+                pixelsReadable = false,
+                engineAnswered = false,
+                engineText = "",
+                candidateAmounts = emptyList(),
+                maskedRuns = maskedRuns,
+                report = emitted.joinToString("\n"),
+            )
+        }
+
+        // ---- production's own entry point, with the argument shape the camera frame uses --------
+        val processor = ReceiptOcrProcessor()
+        val startedAt = SystemClock.elapsedRealtime()
+        var result: OcrResult? = null
+        var error = "none"
+        try {
+            val answered: OcrResult? = runBlocking {
+                withTimeoutOrNull(OCR_TIMEOUT_MS) { processor.processBitmap(bitmap, 0) }
+            }
+            if (answered == null) error = "no-result-within-${OCR_TIMEOUT_MS}ms" else result = answered
+        } catch (throwable: Throwable) {
+            error = throwable.javaClass.simpleName
+        } finally {
+            runCatching { processor.close() }
+            runCatching { bitmap.recycle() }
+        }
+        emit("engineElapsedMs=${SystemClock.elapsedRealtime() - startedAt}")
+        emit("engineError=$error")
+
+        val engineText = result?.rawText.orEmpty()
+        val engineLines = if (engineText.isEmpty()) emptyList() else engineText.split('\n')
+        val joined = engineLines.joinToString(" | ")
+        emit("engineTextLineCount=${engineLines.size}")
+        emit("engineTextNonBlankLines=${engineLines.count { it.isNotBlank() }}")
+        // Mask before truncating, so the 300-char bound holds exactly and no run can be cut loose by the
+        // cut. The count is added here by hand because the line reaches [emit] already masked, so the
+        // mask pass inside emit finds nothing to count for it.
+        val (maskedJoined, joinedRuns) = maskLongDigitRuns(joined)
+        maskedRuns += joinedRuns
+        emit("engineJoinedText=${maskedJoined.take(JOINED_TEXT_MAX)}")
+        emit("engineJoinedTextTotalChars=${joined.length}")
+
+        val candidates = result?.allCandidates.orEmpty()
+        emit("numericCandidateCount=${candidates.size}")
+        emit("numericCandidates=${describeAll(candidates)}")
+        emit("engineChosenCandidate=${describeOne(result?.primaryCandidate)}")
+        // Counts of what the processor shielded, never the values: these slips carry card numbers.
+        emit("shieldedCardNumberCount=${result?.filteredCardNumbers?.size ?: 0}")
+        emit("shieldedDateCount=${result?.filteredDates?.size ?: 0}")
+        emit("shieldedIbanCount=${result?.filteredIbans?.size ?: 0}")
+        emit("shieldedTrackingCodeCount=${result?.filteredTrackingCodes?.size ?: 0}")
+
+        // The labelling step the UI actually shows, called on the same OcrResult as line 129 does.
+        val reading = result?.let { runCatching { ReceiptVisionScanner.localReadingFrom(it) } }
+        emit("localReading=${describeReading(reading?.getOrNull(), reading?.exceptionOrNull())}")
+
+        // ---- each printed figure, asked of the engine's own words -------------------------------
+        // Asked of the FULL transcription, not of the 300-char report line: a figure below the cut is
+        // still a figure the engine read, and the row needs the honest yes-or-no either way.
+        val candidateAmounts = candidates.map { it.amount }
+        val normalised = PersianNumberUtil.toEnglishDigits(engineText)
+        val tokenDigitRuns = FIGURE_TOKEN.findAll(normalised).map { it.value.filter(Char::isDigit) }.toList()
+        spec.groundTruth.forEach { figure ->
+            val digits = figure.toString()
+            emit(
+                "groundTruthFigure=$figure " +
+                    "exactTokenFound=${tokenDigitRuns.contains(digits)} " +
+                    "insideAnyTokenFound=${tokenDigitRuns.any { it != digits && it.contains(digits) }} " +
+                    "printedFormFound=${engineText.contains(groupedAscii(figure))} " +
+                    "amongCandidates=${candidateAmounts.contains(figure)}",
+            )
+        }
+
+        emit("digitRunsMasked=$maskedRuns")
+        return ProbeOutcome(
+            spec = spec,
+            pixelsReadable = true,
+            engineAnswered = result != null,
+            engineText = engineText,
+            candidateAmounts = candidateAmounts,
+            maskedRuns = maskedRuns,
+            report = emitted.joinToString("\n"),
+        )
+    }
+
+    /**
+     * The image tests stop at the floor, the premise and the wiring claim. No OCR-quality assertion
+     * appears in this method or anywhere else in the class -- that is the thing being measured.
+     */
+    private fun probeAndHoldToTheFloor(spec: ReceiptImage) {
+        val outcome = probe(spec)
+        assertStructuralFloor(spec, outcome)
+
+        // A figure this long would be masked out of its own measurement line, so the harness rather than
+        // the engine would be what failed. All three receipts sit under the limit; if a fourth image is
+        // added with a nine-digit total, measure it by candidate amount instead of by its digit string.
+        spec.groundTruth.forEach { figure ->
+            assertTrue(
+                "ground truth $figure is ${MASK_MIN_DIGITS}+ digits, so the leak mask would hide the very " +
+                    "figure this row measures: report it by amount, not by its digit string",
+                figure.toString().length < MASK_MIN_DIGITS,
+            )
+        }
+
+        // The pixels are the premise the handset decides. Without them there is no number to measure, so
+        // the run is reported skipped rather than green -- the convention DriveSendResultTest.kt:318 uses
+        // for a shut gate, and the reason this row is not closed by the probe on its own.
+        assumeTrue(
+            "no pixels could be read from ${spec.path} (route=${outcome.field("pixelsRoute")}, " +
+                "detail=${outcome.field("pixelsDetail")}); see the $TAG lines in logcat. This is a " +
+                "storage-rule fact about the device, not an answer about the engine",
+            outcome.pixelsReadable,
+        )
+        assumeTrue(
+            "the local engine returned no OcrResult (engineError=${outcome.field("engineError")}), so the " +
+                "reading has nothing to be compared with; see the $TAG lines in logcat",
+            outcome.engineAnswered,
+        )
+
+        // The wiring claim, and the only substantive one here: the amounts recorded for the image are
+        // exactly the amounts ReceiptOcrProcessor extracts from the transcription its own engine returned.
+        // A probe that fed a side door, or reported figures it had made up, breaks here. Confidence and
+        // bounding-box scoring legitimately differ between the two paths -- the image path has real boxes
+        // and the text path has none -- so only the amounts are compared.
+        val reread = ReceiptOcrProcessor.extractCandidatesFromText(outcome.engineText)
+        assertEquals(
+            "the amounts recorded for ${spec.label} are not the amounts ReceiptOcrProcessor extracts from " +
+                "the transcription that same engine returned",
+            outcome.candidateAmounts.toSet(),
+            reread.map { it.amount }.toSet(),
+        )
+    }
+
+    private fun assertStructuralFloor(spec: ReceiptImage, outcome: ProbeOutcome) {
+        val report = outcome.report
+        REQUIRED_LABELS.forEach { label ->
+            assertTrue(
+                "the report for ${spec.label} is missing the '$label' measurement:\n$report",
+                report.contains(label),
+            )
+        }
+        spec.groundTruth.forEach { figure ->
+            assertTrue(
+                "the report for ${spec.label} never answered for the printed figure $figure:\n$report",
+                report.contains("groundTruthFigure=$figure exactTokenFound="),
+            )
+        }
+        val joinedLine = report.lineSequence().firstOrNull { it.startsWith("engineJoinedText=") }
+        assertTrue(
+            "the joined transcription line is missing or longer than $JOINED_TEXT_MAX characters",
+            joinedLine != null && joinedLine.length <= "engineJoinedText=".length + JOINED_TEXT_MAX,
+        )
+        // Requirement 6, recounted on the finished artifact rather than trusted from the emit path.
+        assertFalse(
+            "a ${MASK_MIN_DIGITS}+ digit run survived into the report for ${spec.label}; this row must " +
+                "never print a whole card or account number:\n$report",
+            LONG_DIGIT_RUN.containsMatchIn(report),
+        )
+        Log.i(TAG, "structural floor checked for ${spec.label}; maskedRuns=${outcome.maskedRuns}")
+    }
+
+    // ---- getting the pixels to the engine ---------------------------------------------------
+
+    /**
+     * Two routes, both written down, neither invented:
+     *
+     *  1. read the file where it sits, which is what the app itself would have to do; and
+     *  2. ask the uid that started this instrumentation -- shell, which holds the shared-storage grants
+     *     this app does not -- to copy the file beside ours, into the app-specific external directory
+     *     `Context.getExternalFilesDir` returns, the one place an app gets in with no permission at all.
+     *     The copy is deleted as soon as it is decoded, so no receipt is left behind in app storage.
+     *
+     * Route 1 is expected to fail, and that failure is a measurement rather than a bug:
+     * `app/src/main/AndroidManifest.xml` declares no storage permission, so on this targetSdk the app
+     * process cannot open a media file it did not create. [Pixels.route] says which route delivered the
+     * bytes and [Pixels.detail] carries the reason, including a `SecurityException` from route 2 on a
+     * build that will not let a test ask shell for anything at all.
+     */
+    private fun readPixels(path: String, target: Context): Pixels {
+        val notes = mutableListOf<String>()
+        val source = File(path)
+
+        // ---- route 1: the file in place ------------------------------------------------------
+        val exists = source.isFile
+        val canRead = source.canRead()
+        notes += "direct:isFile=$exists canRead=$canRead size=${if (exists) source.length() else -1L}"
+        if (canRead) {
+            val decoded = decodeFrom(source)
+            if (decoded != null) {
+                return Pixels(decoded.first, "direct-file", source.length(), decoded.second,
+                    notes.joinToString("; "))
+            }
+            notes += "direct:decode-yielded-no-bitmap"
+        }
+
+        // ---- route 2: handed over by the uid that started the run ----------------------------
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            notes += "shell-copy:needs-API-26-this-device-is-${Build.VERSION.SDK_INT}"
+            return Pixels(
+                null, "unreadable", if (exists) source.length() else 0L, false, notes.joinToString("; "),
+            )
+        }
+        val copy = File(target.getExternalFilesDir(null) ?: target.filesDir, "b71probe_" + source.name)
+        runCatching { if (copy.exists()) copy.delete() }
+        val shellAttempt = runCatching {
+            val descriptor: ParcelFileDescriptor = InstrumentationRegistry.getInstrumentation()
+                .uiAutomation.executeShellCommand("cp \"$path\" \"${copy.absolutePath}\"")
+            val text = try {
+                FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
+            } finally {
+                runCatching { descriptor.close() }
+            }
+            text.trim()
+        }
+        if (shellAttempt.isFailure) {
+            notes += "shell-copy:unavailable(${shellAttempt.exceptionOrNull()?.javaClass?.simpleName})"
+        } else {
+            val said = shellAttempt.getOrDefault("").lines().filter { it.isNotBlank() }
+                .joinToString(" ").take(160)
+            notes += "shell-copy:said=${if (said.isEmpty()) "nothing" else said}"
+            if (copy.isFile && copy.length() > 0L) {
+                val decoded = decodeFrom(copy)
+                val size = copy.length()
+                if (decoded != null) {
+                    val gone = runCatching { copy.delete() }.getOrDefault(false)
+                    notes += "shell-copy:bytes=$size cleaned=$gone"
+                    return Pixels(decoded.first, "shell-copy", size, decoded.second, notes.joinToString("; "))
+                }
+                notes += "shell-copy:file-arrived-but-decode-failed"
+            } else {
+                notes += "shell-copy:no-file-at-destination"
+            }
+        }
+        runCatching { if (copy.exists()) copy.delete() }
+        return Pixels(null, "unreadable", if (exists) source.length() else 0L, false, notes.joinToString("; "))
+    }
+
+    /**
+     * Full-size decode first, because that is what production hands the engine
+     * (`ReceiptVisionScanner.kt:127` passes the frame through untouched). The half-size retry exists only
+     * so that a 12 MP photo the process cannot hold still gives a number instead of a null;
+     * [Pixels.downsampled] records that those were not the pixels the app would have used, which matters
+     * because recognising a halved image is a weaker read, not the same read.
+     */
+    private fun decodeFrom(file: File): Pair<Bitmap, Boolean>? {
+        val full = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        if (full != null) return full to false
+        val halved = BitmapFactory.Options().apply { inSampleSize = 2 }
+        val retry = runCatching { BitmapFactory.decodeFile(file.absolutePath, halved) }.getOrNull()
+        return retry?.let { it to true }
+    }
+
+    // ---- wording for the report -------------------------------------------------------------
+
+    /** Replace every long digit run, and say how many runs there were, so the count can be re-checked. */
+    private fun maskLongDigitRuns(line: String): Pair<String, Int> {
+        val runs = LONG_DIGIT_RUN.findAll(line).count()
+        if (runs == 0) return line to 0
+        return LONG_DIGIT_RUN.replace(line) { "[MASKED-${it.value.length}DIGITS]" } to runs
+    }
+
+    private fun describeAll(candidates: List<OcrCandidate>): String =
+        if (candidates.isEmpty()) "none" else candidates.joinToString("; ") { describeOne(it) }
+
+    /** The candidate as the engine itself chose it: amount, the text it came from, its own score and unit. */
+    private fun describeOne(candidate: OcrCandidate?): String {
+        if (candidate == null) return "none"
+        return "amount=${candidate.amount} from='${candidate.formattedText}' confidence=${candidate.confidence} " +
+            "unit=${candidate.currencyUnit ?: "<none>"} label=${candidate.label ?: "<none>"}"
+    }
+
+    private fun describeReading(reading: VisionScanResult?, failure: Throwable?): String = when {
+        failure != null -> "labelling-threw(${failure.javaClass.simpleName})"
+        reading is VisionScanResult.Recognised -> {
+            val r = reading.reading
+            "Recognised engine=${r.engine} amountRial=${r.amountRial} unit=${r.reportedUnit} " +
+                "unitIsUnknown=${r.unitIsUnknown} rivalNumbers=${r.alternativeNumberCount} " +
+                "limitationLines=${r.limitationsFa.size} unverifiedFields=${r.unverifiedFields.size} " +
+                // Lengths, never the values: a trace number on these slips runs to ten digits.
+                "trackingChars=${r.trackingCode?.length ?: 0} dateChars=${r.dateTime?.length ?: 0}"
+        }
+
+        reading is VisionScanResult.NoAmountFound ->
+            "NoAmountFound engine=${reading.engine} rawChars=${reading.rawText.length}"
+
+        else -> reading?.javaClass?.simpleName ?: "null"
+    }
+
+    /** The printed form of a figure: ASCII digits with the ASCII thousands comma, e.g. 15,000,000. */
+    private fun groupedAscii(value: Long): String = String.format(Locale.US, "%,d", value)
+
+    // ---- types ------------------------------------------------------------------------------
+
+    private data class ReceiptImage(val label: String, val path: String, val groundTruth: List<Long>)
+
+    private class Pixels(
+        val bitmap: Bitmap?,
+        val route: String,
+        val sizeBytes: Long,
+        val downsampled: Boolean,
+        val detail: String,
+    )
+
+    /**
+     * One image's whole measurement: the [report] string requirement 4 asks for, plus the two things the
+     * tests need in order to know whether they are holding a measurement or the absence of one.
+     */
+    private class ProbeOutcome(
+        val spec: ReceiptImage,
+        val pixelsReadable: Boolean,
+        val engineAnswered: Boolean,
+        val engineText: String,
+        val candidateAmounts: List<Long>,
+        val maskedRuns: Int,
+        val report: String,
+    ) {
+        /** Read one field back out of the report, so a failure message quotes the artifact, not a copy. */
+        fun field(label: String): String =
+            report.lineSequence().firstOrNull { it.startsWith("$label=") }?.substringAfter("=") ?: "absent"
+    }
+}
