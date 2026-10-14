@@ -540,6 +540,105 @@ class ReceiptVisionScannerTest {
         )
     }
 
+    // ---- B-73: the app's own resolver sentence stops accusing the internet ---------------------
+    //
+    // B-45 gave the resolver needles priority over the connectivity markers and B-62 added the
+    // device's own English phrase, but the sentence this app composes for a silent resolver
+    // (AntiSanctionDns.dnsFailureMessage, built on DNS_FAILURE_HEADLINE_FA) was never one of
+    // them. A message carrying nothing else fell through to the connectivity scan, or to the
+    // refusal bucket, and the card that then accused the internet contradicted the resolver fact
+    // printed above it. Reproduced on the desk 2026-10-13 by b73-01, with every string sliced out
+    // of the source. As in the two sections above, nothing here types user-facing text: the
+    // message under test is the one production composes and every expected sentence is read out
+    // of a production constant, so no remembered copy can satisfy the assertion.
+
+    /** The bare headline: the shape the app writes when only the resolvers stayed silent. */
+    @Test
+    fun theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation() {
+        val reason = ReceiptVisionScanner.classifyVisionFailure(
+            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
+            false,
+        )
+        assertEquals(
+            "a sentence the app wrote about its own resolvers is not a stranger to its classifier",
+            VisionUnavailableReason.DnsBlocked,
+            reason,
+        )
+        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
+
+        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
+        assertEquals(
+            "the user reads the resolver headline back, by reference to that same constant",
+            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
+            sentence,
+        )
+        assertFalse(
+            "and no internet accusation is hiding inside the sentence shown",
+            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
+        )
+    }
+
+    /**
+     * The shape the transport layer really hands over: the official transport label in front, this
+     * app's own resolver sentence inside it. The label is itself a connectivity marker, so the two
+     * witnesses race and the resolver one has to win by ordering, not by absence.
+     */
+    @Test
+    fun theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked() {
+        val transportLabel = probeFailureLabelFa(GeminiProbeVerdict.TransportError)
+        val unansweredServerIp = "178.22.122.100"
+
+        // Not decoration: take the app's own sentence away and this very text is a route failure, a
+        // verdict read out of production's marker list rather than a literal this file retypes.
+        assertEquals(
+            "the transport label alone stays a route failure, so this case cannot pass by accident",
+            VisionUnavailableReason.NoConnectivity,
+            ReceiptVisionScanner.classifyVisionFailure(transportLabel, false),
+        )
+
+        val dnsOnlyMessage = AntiSanctionDns.dnsFailureMessage(listOf(unansweredServerIp))
+        val message = "$transportLabel ($dnsOnlyMessage)"
+        assertTrue(
+            "the message production composes does carry the headline it is built from",
+            message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
+        )
+
+        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
+        assertEquals(
+            "the app's own resolver sentence outranks the transport label it travelled under",
+            VisionUnavailableReason.DnsBlocked,
+            reason,
+        )
+        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
+
+        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
+        assertTrue(
+            "the sentence for that reason is the resolver headline itself, by reference",
+            sentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
+        )
+        assertFalse(
+            "so one card cannot accuse the internet in the same breath as the resolvers",
+            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
+        )
+
+        // And the fix is not a blanket silence: when HTTPS 443 was measured closed, the same
+        // composer writes the outage sentence and no headline at all, and that stays out of the
+        // resolver bucket.
+        val outageMessage = AntiSanctionDns.dnsFailureMessage(
+            listOf(unansweredServerIp),
+            port443Reachable = false,
+        )
+        assertFalse(
+            "a measured-closed 443 carries no resolver headline to match on",
+            outageMessage.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
+        )
+        assertNotEquals(
+            "a measured-closed 443 may not be relabelled as resolver silence",
+            VisionUnavailableReason.DnsBlocked,
+            ReceiptVisionScanner.classifyVisionFailure(outageMessage, false),
+        )
+    }
+
     /** The fix must not turn into a blanket silence: a genuine route failure still says so. */
     @Test
     fun aTrueConnectivityVerdictStillMapsToNoConnectivity() {

@@ -1,0 +1,112 @@
+B-73 evidence -- the app's own resolver sentence became a marker, and the guard was shown to bite.
+Taken 2026-10-14 by the controller. Every figure here is printed by a command run in this repository.
+Pure ASCII by design: the Persian sentences this file discusses are named by the constant that owns them
+(`AntiSanctionDns.DNS_FAILURE_HEADLINE_FA`, `AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA`) and by line
+number, so no hand-retyped label can enter the record and no encoding can rot here.
+
+== 1. the delivery, and where it came from ==
+First dispatch (an engineer asked to work in its own worktree) died silently: ~80 minutes, no worktree
+created, no report, nothing written anywhere in the checkout, and both `TaskStop` calls answered
+"No task found". The second dispatch was told to write its handoff report before editing anything; it
+wrote that report on its 6th tool call and delivered into the main working tree instead of a branch.
+The two files it touched:
+  app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt   916 -> 924 lines
+  app/src/test/java/com/rialkhan/app/domain/vision/ReceiptVisionScannerTest.kt  836 -> 935 lines
+  docs/reports/raw/b73-02-engineer-handoff.txt                                new, 220 lines
+Verified against disk before anything was run -- the marker list reads:
+  :319  private val DNS_BLOCKED_MARKERS: List<String> = listOf(
+  :320      probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed),
+  :321      RESOLVER_SILENCE_MARKER_EN,
+  :322      AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
+  :323  ).map { it.lowercase() }
+The entry is a reference to the constant, not a copy of its Persian text, which is what the row asked
+for and what keeps the two files from drifting apart again. Byte census of both edited files: CRLF held
+(924/924 and 935/935 lone-LF = 0), U+200C count identical to HEAD in both (176 and 98), so the agent
+re-typed no Persian prose anywhere.
+
+== 2. green, with the entry present ==
+  ./gradlew.bat :app:testDebugUnitTest --rerun --tests "...ReceiptVisionScannerTest"
+    > Task :app:testDebugUnitTest        <- no suffix, executed
+    tests=59 failures=0 errors=0         <- 57 before the patch, +2
+  full lane after the break was reverted:
+    > Task :app:testDebugUnitTest        <- no suffix, executed
+    BUILD SUCCESSFUL, 66 result files, tests=815 failures=0 errors=0
+    (the same lane measured 813/0 earlier today, before this patch: 813 + 2 = 815)
+The two new cases, both present by name in the XML:
+  theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation
+  theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked
+
+== 3. red, without it (the break) ==
+Break: the entry at :322 lifted out of the list, nothing else touched.
+  59 tests completed, 2 failed -- and ONLY those two:
+    theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation
+      expected:<DnsBlocked> but was:<RequestRejected>
+    theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked
+      expected:<DnsBlocked> but was:<NoConnectivity>
+The two halves fail in two different wrong buckets, which is the measured shape of the defect rather
+than one assertion copied twice: the bare headline the app composes reaches neither marker list and
+lands in the refusal bucket, while the headline wrapped in the official transport label hits the
+connectivity markers and produces the internet accusation. The second case also asserts, before that,
+that the transport label ALONE stays a route failure -- so it cannot pass by accident.
+Revert: sha256 of the file after putting the entry back is 444b0fb00c74a6a6, the same value the break
+script printed when it took the file down. Byte-identical, not "looks the same".
+
+== 4. two harness faults this run caught, recorded so they are not repeated ==
+(a) The naive break anchor -- the entry line on its own -- matched TWICE, because line 252 (the
+    sentence for the DnsBlocked bucket) holds the identical text with four more leading spaces and a
+    substring count reads the shorter form inside it. The assert fired before any write, and the fix
+    was to anchor on the pair (the line above plus the entry). A break that silently deletes the wrong
+    occurrence would have "proven" nothing.
+(b) The break script's own restore path ran the same assert, so once the file was broken the script
+    refused to restore it. Meanwhile the previous (broken) XML result set was still on disk and a
+    summary read it as "RESTORED RUN: tests=59 failures=2" -- the broken run wearing a restored label.
+    Hence: results are deleted before each run, and a revert is verified by hash, and a restore needs
+    its own script that asserts the opposite counts.
+
+== 5. the register's third acceptance half, checked rather than assumed ==
+The row closes only if the B-61 line claims nothing about the fully-offline sentence. Read off disk:
+that row ends "...the offline sentence was never read and nothing about offline behaviour is claimed
+here", so the half holds. What the new JVM case does prove is narrower and stays that way: a message
+built with port 443 measured closed carries no resolver headline, so it does not enter the resolver
+bucket -- which is a statement about the composer's output, not about a phone with no network.
+
+== 6. side effect of the patch, repaired in the same commit ==
+The +11 lines in the scanner and +99 in its test drifted 12 `File.kt:NNN` pointers in six register
+rows (B-25, B-29, B-45, B-70, B-72, T-21), which the citation gate caught red. Each was re-pinned by
+taking the exact line out of `git show HEAD:<file>` and locating the same bytes in the working copy:
+  363->371  366->374  368->376  433->441  522->530  581->589  659->667  712->720  733->741  856->864
+  ReceiptVisionScannerTest.kt 833->932
+All eleven matched one place only, and each landed on the line whose symbol the register sentence
+names (`classifyVisionFailure(` for B-45, `unverifiedFields` for B-70, and so on) -- not a guess from
+the line count. After the re-pin: PASS 487 citations, 0 unadjudicated.
+
+== 7. not claimed ==
+No device was used and none is available: `adb devices` lists only the UFI modem. Nothing in this file
+says the phone shows the right card; it says the classifier sorts its own sentence into the resolver
+bucket, measured on the JVM with a break that turned the two cases red.
+
+== 8. break #2, added after the first write-up: the ordering claim, isolated ==
+Break #1 removed a list entry, so it hit every case that consults the list -- two reds, which is not the
+one-break-one-red shape the register's own rules ask for. The claim inside case B is separable and was
+unproven: its KDoc says the resolver sentence outranks the transport label "by ordering, not by absence".
+So break #2 touches no marker list at all. It moves the connectivity scan in front of the resolver scan
+inside `classifyVisionFailure` (the two blocks at lines 735-744, swapped), which is precisely the shape
+B-45 was written to prevent.
+  59 tests completed, 2 failed:
+    RED   theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked
+          "the app's own resolver sentence outranks the transport label it travelled under"
+    RED   aResolverPhraseWithNoPersianLabelIsDnsBlockedAndNotTheInternetAccusation
+          "the resolver witness outranks the connect-failure marker in the same message"   (B-62's case)
+    GREEN theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation
+So the membership case does not depend on ordering, and the two cases that DO claim ranking are exactly
+the two that redden -- including a pre-existing one, which is the useful direction: the ordering B-45
+created is still load-bearing for B-62, not decoration.
+Bytes: pre-break sha=444b0fb00c74a6a6, swapped sha=52e13c35ad9d70d0, restored sha=444b0fb00c74a6a6
+(CRLF held at 924 both sides). The swap changed the file's line count (924 -> 922) because the blank line
+between the two blocks does not survive a swap, which is why the same mistake as in break #1 recurred:
+the break script asserted the pre-break shape before its own restore branch, so `--restore` refused to
+run and the file stayed broken until a separate restore script put it back. Lesson recorded rather
+than repeated: a break script must read its own sidecar hash first and never assert the un-broken shape
+on the path that fixes it.
+Final state after both breaks: full lane `--rerun`, task executed with no cache suffix, 66 result files,
+815 tests, 0 failures (813 before the patch + the 2 new cases).

@@ -305,13 +305,21 @@ class ReceiptVisionScanner(
 
         /**
          * B-45 — the label GeminiClient prefixes onto a DNS-only transport failure, plus the English
-         * resolver phrase above: the two witnesses that name resolution failed. Built from the same
-         * official labeller the markers in the list above come from, so the classifier and the client
-         * cannot drift apart, and no user-facing text is authored here.
+         * resolver phrase above: two of the three witnesses that name resolution failed. Built from
+         * the same official labeller the markers in the list above come from, so the classifier and
+         * the client cannot drift apart, and no user-facing text is authored here.
+         * B-73 — the third witness is this app's own headline for a silent resolver, referenced as
+         * AntiSanctionDns.DNS_FAILURE_HEADLINE_FA and never copied. dnsFailureMessage() builds the
+         * transport failure out of that constant and UNAVAILABLE_MESSAGES_FA shows it for the very
+         * bucket this list decides, so a message carrying it is a message the app wrote itself: the
+         * classifier that sorts it may not treat its own wording as a stranger. Left out, that
+         * message fell through to the connectivity markers and the user was told the internet was
+         * down, which is the accusation B-45 and B-62 were filed to stop.
          */
         private val DNS_BLOCKED_MARKERS: List<String> = listOf(
             probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed),
             RESOLVER_SILENCE_MARKER_EN,
+            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
         ).map { it.lowercase() }
 
         // ---- توابع خالص: بدون تصویر، بدون شبکه، تست‌شدنی روی JVM خالی -------------------------

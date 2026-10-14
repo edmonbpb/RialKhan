@@ -1,0 +1,220 @@
+B-73 HANDOFF - ENGINEER 02 (intent + what is on disk; NOT evidence, NOT green)
+================================================================================
+
+Written in: C:/Users/edmon/Desktop/rial kahn repo-qoder (branch master, HEAD e04a68a).
+Two files changed, nothing else. `git diff` reproduces the whole change; the added lines are
+listed below. No commit, no branch, no worktree: the dispatch named the paths inside this
+checkout and the controller owns commits and devices. (The brief's line about working in a
+separate worktree is the only thing here I did NOT follow, and I am flagging it rather than
+silently branching: making a branch is the controller's call, and nothing I wrote depends on
+which copy it lands in.)
+
+ITEM 1 - DONE - app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt
+  Line 308 (KDoc, wording): "the two witnesses" -> "two of the three witnesses"; the rest of
+      that sentence was re-wrapped inside the same comment block so the line still fits the
+      file's ~100-column register. No code on that line.
+  Lines 311-317 (KDoc, new B-73 paragraph): names the third witness and says why the app's own
+      sentence belongs - dnsFailureMessage() builds the transport text out of it and
+      UNAVAILABLE_MESSAGES_FA shows it for this very bucket, so the message is one the app wrote
+      and the classifier that sorts it may not treat its own wording as a stranger; left out it
+      fell through to the connectivity markers and the user was told the internet was down.
+  Line 322 (the only behavioural change): one new entry in DNS_BLOCKED_MARKERS -
+      AntiSanctionDns.DNS_FAILURE_HEADLINE_FA, referenced exactly the way :252 already
+      references it, no Persian text copied. The .map { it.lowercase() } tail is untouched.
+  Lines 319-324 now read: the val at 319, the probe label at 320, RESOLVER_SILENCE_MARKER_EN at
+      321, the new constant at 322, "  ).map { it.lowercase() }" at 323. File grew 916 -> 924.
+  JUDGMENT CALL: the brief said the comment stays in Persian. The block at :306-311 is in
+      English and so is every B-45/B-62 needle comment in this file; writing new Persian prose
+      would also break the harder rule (never type a Persian sentence into a file). I extended
+      the block in the language the block is actually in. If the controller wants it Persian,
+      slice it from a file that already holds that prose - I am not the one to author it.
+
+ITEM 2 - DONE - app/src/test/java/com/rialkhan/app/domain/vision/ReceiptVisionScannerTest.kt
+  New section between the B-62 case and the "blanket silence" case: banner comment at 543-553,
+      then two @Test cases. File grew 836 -> 935. No imports added - AntiSanctionDns,
+      probeFailureLabelFa, GeminiProbeVerdict, assertNotEquals, assertFalse, assertTrue were
+      already imported by this file.
+  Case A, line 557: theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation
+      Feeds the bare AntiSanctionDns.DNS_FAILURE_HEADLINE_FA to classifyVisionFailure; asserts
+      DnsBlocked, asserts NOT NoConnectivity, then asserts the sentence UNAVAILABLE_MESSAGES_FA
+      gives for that bucket IS the headline (assertEquals against the constant) and does not
+      contain AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA.
+  Case B, line 587: theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked
+      Wraps the message production actually composes - probeFailureLabelFa(TransportError) in
+      front of AntiSanctionDns.dnsFailureMessage(listOf(server ip)) - asserts the transport
+      label ALONE still routes to NoConnectivity (so the case cannot pass by accident), the
+      wrapped message routes to DnsBlocked and not NoConnectivity, its sentence contains the
+      headline and not the outage claim, and the 443-measured-closed variant of the same
+      composer stays OUT of the resolver bucket.
+  Every string in both cases comes from a constant by name or from a production composer call.
+      The only literal typed is the resolver IP "178.22.122.100" (DnsConfig.kt:18 primaryIp,
+      same value the neighbouring AntiSanctionDnsTest.kt:245 already types). No Persian was
+      typed into this file: verified, see checks below.
+
+ITEM 3 - DONE - this report, written on tool call 6, before any edit.
+
+CHECKS I ACTUALLY RAN (none of them a build):
+  1. Byte integrity, both files, worktree vs HEAD blob:
+       ReceiptVisionScanner.kt        CR=924 LF=924 lone-LF=0  U+200C 176 -> 176
+       ReceiptVisionScannerTest.kt    CR=935 LF=935 lone-LF=0  U+200C  98 ->  98
+     CRLF preserved on every line; the count of ZWNJ (U+200C) is identical before and after,
+     so no Persian prose anywhere in either file was re-typed or mangled by my edits.
+  2. git diff of added lines: lines over 100 chars = 0, trailing whitespace = 0, characters in
+     the Persian range inside added lines = none ("Persian typed in added lines: False").
+  3. A pure-Python replica of classifyVisionFailure, with the probe labels, the two marker lists
+     and AntiSanctionDns's constants read off the source files at run time (nothing retyped),
+     reproducing the DNS-before-connectivity ordering. It re-checked the routing claims the two
+     cases make - 10 checks on the first run, 9 repeated after the comment re-flow - and every
+     one came out the way the cases assert. Note what this is NOT: it is the same substring
+     arithmetic the classifier does, on the same constants; it is not the Kotlin assert calls
+     running, and it says nothing about whether my Kotlin parses.
+  4. The same replica with the new entry dropped (the deliberate break the controller will do
+     for real): case A lands on RequestRejected and case B on NoConnectivity, i.e. BOTH new
+     cases go red. So neither case is hollow; each one only stays green because of line 322.
+
+WHAT I DID NOT RUN, AND WHAT REMAINS UNPROVEN:
+  No Gradle, no kotlinc, no JVM test, no device, no adb - forbidden by the dispatch, and I did
+  not try to work around it. Nothing here was compiled: the Kotlin syntax of my two cases is
+  eyeballed plus a brace count (109 open / 109 close in the test file), not verified by a
+  compiler. Everything above is intent plus arithmetic on the same substring rule the
+  classifier uses; the controller's run is the first real evidence.
+  For the record, the expected behaviour of the bare headline BEFORE this change is
+  RequestRejected, not NoConnectivity: nothing in the connectivity list matches plain Persian
+  prose. The register row's "reported as the internet is down" happens for the wrapped shape
+  (case B), which is why case B is the one that reproduces the card the device actually showed.
+
+
+APPENDED FROM git diff -U0 (bytes taken from the working tree, not retyped)
+@@ -308,3 +308,10 @@ class ReceiptVisionScanner(
+-         * resolver phrase above: the two witnesses that name resolution failed. Built from the same
+-         * official labeller the markers in the list above come from, so the classifier and the client
+-         * cannot drift apart, and no user-facing text is authored here.
++         * resolver phrase above: two of the three witnesses that name resolution failed. Built from
++         * the same official labeller the markers in the list above come from, so the classifier and
++         * the client cannot drift apart, and no user-facing text is authored here.
++         * B-73 — the third witness is this app's own headline for a silent resolver, referenced as
++         * AntiSanctionDns.DNS_FAILURE_HEADLINE_FA and never copied. dnsFailureMessage() builds the
++         * transport failure out of that constant and UNAVAILABLE_MESSAGES_FA shows it for the very
++         * bucket this list decides, so a message carrying it is a message the app wrote itself: the
++         * classifier that sorts it may not treat its own wording as a stranger. Left out, that
++         * message fell through to the connectivity markers and the user was told the internet was
++         * down, which is the accusation B-45 and B-62 were filed to stop.
+@@ -314,0 +322 @@ class ReceiptVisionScanner(
++            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
+@@ -542,0 +543,99 @@ class ReceiptVisionScannerTest {
++    // ---- B-73: the app's own resolver sentence stops accusing the internet ---------------------
++    //
++    // B-45 gave the resolver needles priority over the connectivity markers and B-62 added the
++    // device's own English phrase, but the sentence this app composes for a silent resolver
++    // (AntiSanctionDns.dnsFailureMessage, built on DNS_FAILURE_HEADLINE_FA) was never one of
++    // them. A message carrying nothing else fell through to the connectivity scan, or to the
++    // refusal bucket, and the card that then accused the internet contradicted the resolver fact
++    // printed above it. Reproduced on the desk 2026-10-13 by b73-01, with every string sliced out
++    // of the source. As in the two sections above, nothing here types user-facing text: the
++    // message under test is the one production composes and every expected sentence is read out
++    // of a production constant, so no remembered copy can satisfy the assertion.
++
++    /** The bare headline: the shape the app writes when only the resolvers stayed silent. */
++    @Test
++    fun theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation() {
++        val reason = ReceiptVisionScanner.classifyVisionFailure(
++            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
++            false,
++        )
++        assertEquals(
++            "a sentence the app wrote about its own resolvers is not a stranger to its classifier",
++            VisionUnavailableReason.DnsBlocked,
++            reason,
++        )
++        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
++
++        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
++        assertEquals(
++            "the user reads the resolver headline back, by reference to that same constant",
++            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
++            sentence,
++        )
++        assertFalse(
++            "and no internet accusation is hiding inside the sentence shown",
++            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
++        )
++    }
++
++    /**
++     * The shape the transport layer really hands over: the official transport label in front, this
++     * app's own resolver sentence inside it. The label is itself a connectivity marker, so the two
++     * witnesses race and the resolver one has to win by ordering, not by absence.
++     */
++    @Test
++    fun theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked() {
++        val transportLabel = probeFailureLabelFa(GeminiProbeVerdict.TransportError)
++        val unansweredServerIp = "178.22.122.100"
++
++        // Not decoration: take the app's own sentence away and this very text is a route failure, a
++        // verdict read out of production's marker list rather than a literal this file retypes.
++        assertEquals(
++            "the transport label alone stays a route failure, so this case cannot pass by accident",
++            VisionUnavailableReason.NoConnectivity,
++            ReceiptVisionScanner.classifyVisionFailure(transportLabel, false),
++        )
++
++        val dnsOnlyMessage = AntiSanctionDns.dnsFailureMessage(listOf(unansweredServerIp))
++        val message = "$transportLabel ($dnsOnlyMessage)"
++        assertTrue(
++            "the message production composes does carry the headline it is built from",
++            message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
++        )
++
++        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
++        assertEquals(
++            "the app's own resolver sentence outranks the transport label it travelled under",
++            VisionUnavailableReason.DnsBlocked,
++            reason,
++        )
++        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
++
++        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
++        assertTrue(
++            "the sentence for that reason is the resolver headline itself, by reference",
++            sentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
++        )
++        assertFalse(
++            "so one card cannot accuse the internet in the same breath as the resolvers",
++            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
++        )
++
++        // And the fix is not a blanket silence: when HTTPS 443 was measured closed, the same
++        // composer writes the outage sentence and no headline at all, and that stays out of the
++        // resolver bucket.
++        val outageMessage = AntiSanctionDns.dnsFailureMessage(
++            listOf(unansweredServerIp),
++            port443Reachable = false,
++        )
++        assertFalse(
++            "a measured-closed 443 carries no resolver headline to match on",
++            outageMessage.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
++        )
++        assertNotEquals(
++            "a measured-closed 443 may not be relabelled as resolver silence",
++            VisionUnavailableReason.DnsBlocked,
++            ReceiptVisionScanner.classifyVisionFailure(outageMessage, false),
++        )
++    }
++
+
+HOW THE TWO CASES MAP ONTO THE REGISTER ROW (docs/ISSUES.md line 155, read not edited)
+  The row asks for: "One JVM case feeds the composed message and asserts the DNS bucket, a second
+  keeps the offline message on the connectivity bucket, and the deliberate break is deleting the new
+  entry and watching the first case redden." It describes the cases, it does not name functions, so
+  the names below are mine, in the same shape as the neighbours' names.
+    - composed message -> DnsBlocked            : case B, line 587 (main claim)
+    - offline message -> NoConnectivity         : case B, line 593 (probeFailureLabelFa for
+                                                   TransportError alone, no resolver sentence in it)
+    - red when the new entry is deleted         : case A and case B both, measured on the replica
+    - the dispatch's extra half: the bare headline alone is DnsBlocked and not the outage sentence
+                                                   : case A, line 557
+  So the row's two shapes and the dispatch's two shapes are all covered between the two cases; the
+  row's "offline stays offline" claim is carried by the guard inside case B rather than by a third
+  case, because the dispatch capped me at two.
+  Also still owed by the row and NOT touched here: the register line for B-61 must stay free of any
+  claim about the fully-offline sentence, and the handset half of B-61/B-73 needs the dead emulator.
