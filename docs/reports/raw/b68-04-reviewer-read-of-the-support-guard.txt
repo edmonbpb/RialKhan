@@ -1,0 +1,37 @@
+# B-68 support-guard review (commit 55a068f) — reviewer read, 2026-10-14
+
+Read-only review. No build, no Gradle, no device. Working draft — final findings appended below.
+
+## Code under review (verified on disk)
+
+- Guard: `app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt:387-390`
+  (`transcriptionKey(rawText)` then `amountSupportFigures(amount).none { transcription.contains(it) }`
+  -> `malformed(...)`).
+- `transcriptionKey` :448-452 — toEnglishDigits (Persian U+06F0-9 and Arabic U+0660-9 -> Latin),
+  lowercase, DROP `','` `U+066C` `U+060C` `U+200C`, map `U+066B` -> `'.'`. Keeps spaces, hyphens,
+  slashes.
+- `amountSupportFigures` :461-463 — `[amount, amount/10]` when divisible by 10, else
+  `[amount, "<q>.<r>"]`.
+- `unverifiedTranscriptionFields` :471-482 — flags `store_name`/`tracking_code`/`date_time` when
+  their keyed value is not a substring of the keyed transcription.
+- `ReceiptReading.unverifiedFields` :823 (default emptyList).
+
+<!-- STATUS: draft 1 written before test-file read, python hazard-2 computation, ScanScreen read. Final verdicts appended at bottom. -->
+
+== STATUS OF THIS FILE, added 2026-10-14 by the controller ==
+TRUNCATED DRAFT, NOT A REVIEW. The reviewer agent stopped after 19 lines -- before reading the test
+file, before the hazard-2 computation, before the ScanScreen read named in its own trailing comment --
+so this file contains no verdict on the guard and closes nothing. The review debt it was meant to pay
+is recorded in docs/STEPS.md instead, on the step row for B-68.
+
+Its code pointers describe the guard AS IT WAS at commit 55a068f, which is the substring form
+(`amountSupportFigures(amount).none { transcription.contains(it) }`). Row B-72 replaced that form on
+2026-10-13 with whole-run equality (commit 79c4350), so every line number above this banner drifted
+downward by roughly 30 lines and the shapes it documents are no longer the shapes in the file. They are
+kept unedited because they are the reviewer's own words about the code it saw; correcting them would
+date the draft to today and make it look like a read of the current guard.
+
+Why a banner was necessary rather than optional: tools/doc_citation_audit.py walks docs/**/*.md and
+SKIPS docs/reports/raw/** by design (its own line 476: "evidence dumps, not claims"). A stale
+`file:line` inside this directory is therefore invisible to every gate in the repository, and the only
+thing standing between a reader and a wrong pointer is a sentence like this one.
