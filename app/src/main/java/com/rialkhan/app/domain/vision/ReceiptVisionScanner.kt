@@ -398,8 +398,20 @@ class ReceiptVisionScanner(
             // printed at 15,000,000 Rial support 1,500,000 (which is that same sum in Toman, so the
             // ten-times unit error certified itself), and let a digit run belonging to another field
             // such as a card number stand in for the amount.
-            val witnessRuns = transcriptionDigitRuns(rawText)
-            if (amountSupportFigures(amount).none { figure -> figure in witnessRuns }) {
+            // B-72 closed containment: a support figure has to EQUAL one whole digit run of the key.
+            // B-75 measured that this line still asked two questions it never thought to ask. It let
+            // the Toman arm of an answer claiming 1,500,000 - the run `150000` - vouch for itself from
+            // a line printing 150,000 with the Rial word beside it (the tenth printed ten times larger,
+            // reported back as Rial), and it let `1500000` standing alone on the slip's tracking line
+            // vouch for the amount, because the runs were cut out of the whole transcription with no
+            // record of which line a run came from. Both are answered line by line now, inside
+            // [amountHasTranscriptionWitness].
+            if (!amountHasTranscriptionWitness(
+                    rawText = rawText,
+                    amount = amount,
+                    otherFieldValues = listOf(payload.trackingCode, payload.dateTime),
+                )
+            ) {
                 return malformed(text, amountNotInTranscriptionProblemFa(amount))
             }
 
@@ -456,8 +468,11 @@ class ReceiptVisionScanner(
          * digits become Latin ([PersianNumberUtil.toEnglishDigits]), the thousands marks a model
          * sprinkles inside a number are dropped (the ASCII comma, U+066C, U+060C), the Persian decimal
          * mark U+066B becomes a dot, ZWNJ and Latin letter case stop mattering. Spaces and hyphens are
-         * kept on purpose: dropping them would weld two neighbouring numbers into one bigger number
-         * and let an unrelated digit pair "support" an amount that was never transcribed.
+         * kept on purpose: dropping them wholesale would weld two neighbouring numbers into one bigger
+         * number and let an unrelated digit pair "support" an amount that was never transcribed.
+         * [transcriptionDigitRuns] re-joins a space ONLY where it sits exactly in a thousands group
+         * ([GROUPED_FIGURE_WITH_SPACES]), which is the B-75 measurement of what a grouped figure really
+         * looks like; this key itself stays space-keeping for every other caller.
          */
         internal fun transcriptionKey(text: String): String =
             PersianNumberUtil.toEnglishDigits(text)
@@ -471,6 +486,12 @@ class ReceiptVisionScanner(
          * when it is not, a slip written in Toman shows the sub-Toman digit after a decimal mark, and
          * that spelling is matched as written (so "124746.8" supports 1247468 Rial, which is the same
          * number). A receipt that transcribes neither form supports neither claim.
+         *
+         * B-75 — the second element is the one that needs a witness in the OTHER direction too. Almost
+         * every Rial figure is divisible by ten, so `amount / 10` is offered on nearly every slip, and
+         * the paper legitimately shows that smaller number whenever it prices in Toman. It is also
+         * exactly what a ten-times-too-small transcription shows, so the arm alone proves nothing:
+         * [amountHasTranscriptionWitness] only lets it stand when the line carrying it names Toman.
          */
         internal fun amountSupportFigures(amount: Long): List<String> =
             if (amount % 10L == 0L) listOf(amount.toString(), (amount / 10L).toString())
@@ -487,11 +508,82 @@ class ReceiptVisionScanner(
          * Deliberately taken from the output of [transcriptionKey] and never from `raw_text`: the key has
          * already folded the thousands marks away, so cutting the runs out of the raw text splits a
          * grouped Persian figure at U+066C into pieces and leaves a correct reading with no witness.
-         * That mistake is measured in the row's evidence. Spaces and hyphens survive normalisation on
-         * purpose, so "1 500 000" stays three runs and cannot weld into one number.
+         * That mistake is measured in the row's evidence.
+         *
+         * B-75 — "with or without grouping marks" now covers the space spelling too, because the amount
+         * field itself parses it ([PersianNumberUtil.parseAmount] drops spaces) and the guard refusing
+         * `1 500 000` for a paper printing 1,500,000 was the third measured failure of that row. The
+         * weld is bounded by [GROUPED_FIGURE_WITH_SPACES]: a run is joined only where the spaces sit
+         * exactly where a thousands group puts them, so two numbers printed side by side ("1500 000",
+         * "1403 0712") are never fused into one bigger number and nothing fuses across a line break.
+         * Equality with a whole run is what carries the containment rule, and the weld re-tokenises
+         * that equality without relaxing it: `1 150 000` becomes the single run `1150000`, which equals
+         * neither arm of 1,500,000, and `15 000 000` becomes `15000000`, which is refused the same way.
          */
         internal fun transcriptionDigitRuns(rawText: String): Set<String> =
-            KEY_DIGIT_RUN.findAll(transcriptionKey(rawText)).mapTo(mutableSetOf<String>()) { it.value }
+            KEY_DIGIT_RUN.findAll(weldGroupedFigures(transcriptionKey(rawText)))
+                .mapTo(mutableSetOf<String>()) { it.value }
+
+        /**
+         * B-75 item 2 — does this answer's own transcription carry a witness for [amount], asked line by
+         * line instead of over the whole text. Three questions, in this order:
+         *
+         *  1. a run equal to the amount itself is a witness, as it always was;
+         *  2. B-75 F-01 — a run equal to the Toman arm (`amount / 10`, or the quotient-and-remainder
+         *     tail) is a witness ONLY where the paper prices that line in Toman. The arm exists because
+         *     a Toman slip is transcribed in Toman, and it was being satisfied by a Rial line printed
+         *     one tenth of the claimed figure, which is the oldest wrong-figure class in this app
+         *     (register row B-11) arriving mirrored. A line that says Rial, says no unit, or says both,
+         *     refuses;
+         *  3. B-75 F-02 — a run that is the reported value of another field (`tracking_code`,
+         *     `date_time`) is not evidence unless the same digits also stand on a line that names a
+         *     unit beside them, so a tracking line stops vouching for an amount while a slip whose
+         *     amount and tracking code happen to be the same digits keeps its reading.
+         *
+         * Every branch here can only REMOVE a witness, never add one: the whole-run equality it is
+         * called from (in [parseModelJson]) and the grouping weld above stay exactly as B-72 left them,
+         * so a tighter rule cannot become a second way to fabricate a figure.
+         */
+        internal fun amountHasTranscriptionWitness(
+            rawText: String,
+            amount: Long,
+            otherFieldValues: List<String?>,
+        ): Boolean {
+            val figures = amountSupportFigures(amount)
+            val amountFigure = figures.first()
+            val tomanFigures = figures.drop(1).toSet()
+            val otherFields = otherFieldValues.mapNotNull { value ->
+                transcriptionKey(value?.trim().orEmpty()).takeIf { it.isNotEmpty() }
+            }.toSet()
+
+            for (line in rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+                for (run in transcriptionDigitRuns(line)) {
+                    val unit = unitBesideRun(run, line)
+                    if (run == amountFigure) {
+                        if (run in otherFields && unit == null) continue
+                        return true
+                    }
+                    if (run in tomanFigures && unit == AmountUnit.Toman) return true
+                }
+            }
+            return false
+        }
+
+        /**
+         * B-75 — the unit word printed beside this run, on the one line the run was cut from, or `null`
+         * when that line names no unit or names two. [ReceiptOcrProcessor.nearestUnitIn] is handed the
+         * line as its whole window on purpose: given the full transcription it walks outward by line
+         * distance, and a Toman word some lines away would then vouch for a figure the paper never
+         * priced in Toman — the exact thing this check exists to stop. Same two-word vocabulary and the
+         * same tie-means-unknown rule as [decideAmountUnit], so the guard and the unit decision cannot
+         * drift into two different scanners.
+         */
+        private fun unitBesideRun(run: String, line: String): AmountUnit? =
+            when (ReceiptOcrProcessor.nearestUnitIn(run, listOf(line), 0)) {
+                ReceiptOcrProcessor.TOMAN_UNIT_FA -> AmountUnit.Toman
+                ReceiptOcrProcessor.RIAL_UNIT_FA -> AmountUnit.Rial
+                else -> null
+            }
 
         /**
          * B-72 — one number inside a [transcriptionKey] result: digits, and at most one decimal tail (the
@@ -502,6 +594,30 @@ class ReceiptVisionScanner(
          * numbers printed side by side count as one.
          */
         private val KEY_DIGIT_RUN = Regex("""\d+(?:\.\d+)?""")
+
+        /**
+         * B-75 item 3 — one figure whose thousands groups are separated by spaces instead of commas:
+         * 1-3 digits, then one or more groups of a single space and EXACTLY three digits, with no digit
+         * on either side. Anchored both ways on purpose, so the separator only counts as grouping when
+         * the result is a well-formed number: "1500 000", "1403 0712" and "1 500 0007" hold no match at
+         * all and stay separate runs, and a newline is not in the space class, so nothing welds two
+         * lines into one figure. Written as an ordinary string (not a raw one) because the two non-breaking
+         * spaces travel as codepoints, which is also how this file keeps Persian text out of the source:
+         * U+00A0 and U+202F are the spellings a model puts inside a grouped Persian figure, and a plain
+         * U+0020 is the one the measured failure used.
+         */
+        private val GROUPED_FIGURE_WITH_SPACES =
+            Regex("(?<!\\d)\\d{1,3}(?:[ \u00A0\u202F]\\d{3})+(?!\\d)")
+
+        /**
+         * B-75 — the key's text with every [GROUPED_FIGURE_WITH_SPACES] figure squeezed down to its
+         * digits, so the run extractor sees the number the line shows rather than three numbers. Only
+         * [transcriptionDigitRuns] uses this: [transcriptionKey] still keeps spaces and hyphens for the
+         * field check below, where a store name or a date is not a number and a fused value would only
+         * hide an invention.
+         */
+        private fun weldGroupedFigures(keyText: String): String =
+            GROUPED_FIGURE_WITH_SPACES.replace(keyText) { match -> match.value.filter { it.isDigit() } }
 
         /**
          * B-68 — which reported fields the transcription does not carry, named by the JSON keys the

@@ -1,0 +1,122 @@
+b75-03 - the three deliberate breaks, run, and what each one actually measures
+Controller, on the desk. Gradle run by the controller only. Raw log lines are copied verbatim from
+the saved stdout of each run ($TEMP/b75_brk_A.txt, b75_brk_B.txt, b75_brk_C.txt).
+
+BANNER (the convention this directory forces): the citation gate walks docs/**/*.md and skips this
+evidence directory, so every number below was read off disk by hand at the moment of writing and none
+of it is guarded by a tool. Line addresses are given as words, not as live pins, for the same reason.
+
+==========================================================================================
+WHAT WAS ALREADY MEASURED BEFORE THESE RUNS
+
+The three holes were established by execution, not by reading, in
+  docs/reports/raw/vision-lane-02-controller-ran-three-of-the-thirteen-findings.txt
+(3 probes, 3 red). The engineer's delivery is in
+  docs/reports/raw/b75-02-engineer-handoff.txt
+After the delivery the whole JVM lane came back 819 tests / 0 failures, and the vision package's own
+run held 11 tests / 0 failed in the class that carries the four new cases.
+
+==========================================================================================
+THE BREAKS
+
+Harness: $TEMP/b75_breaks.py  (backup | apply A|B|C | restore | verify), one source file, one line per
+break, so a red names the half it measured. `restore` copies the pristine bytes back from the sidecar
+and compares the sha256(16) of the file with the sidecar hash before anything else runs.
+Target file: app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt
+
+  A  tenth arm without the unit question
+       if (run in tomanFigures && unit == AmountUnit.Toman) return true
+     -> if (run in tomanFigures) return true
+  B  the other-field exclusion switched off
+       if (run in otherFields && unit == null) continue
+     -> if (false) continue
+  C  the bounded grouping weld made unbounded
+       GROUPED_FIGURE_WITH_SPACES.replace(keyText) { match -> match.value.filter { it.isDigit() } }
+     -> keyText.filter { it.isDigit() }
+
+Each run: the result XMLs for the class were deleted first, then
+  ./gradlew.bat :app:testDebugUnitTest --rerun --tests "*VisionAnswerSupportedByItsOwnTranscriptionTest"
+
+------------------------------------------------------------------------------------------
+BREAK A  (11 tests completed, 4 failed)  BUILD FAILED in 1m 14s
+  VisionAnswerSupportedByItsOwnTranscriptionTest > aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo FAILED
+  VisionAnswerSupportedByItsOwnTranscriptionTest > aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes FAILED
+  VisionAnswerSupportedByItsOwnTranscriptionTest > groupingSpacesWeldNoTwoNumbersIntoOneWitness FAILED
+  VisionAnswerSupportedByItsOwnTranscriptionTest > aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes FAILED
+
+------------------------------------------------------------------------------------------
+BREAK B  (11 tests completed, 1 failed)  BUILD FAILED in 1m 22s
+  VisionAnswerSupportedByItsOwnTranscriptionTest > aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes FAILED
+
+------------------------------------------------------------------------------------------
+BREAK C  (11 tests completed, 1 failed)  BUILD FAILED in 1m 15s
+  VisionAnswerSupportedByItsOwnTranscriptionTest > groupingSpacesWeldNoTwoNumbersIntoOneWitness FAILED
+
+------------------------------------------------------------------------------------------
+AFTER ALL THREE: the harness restore printed, for each break,
+  restored: sha=734120eade77f3c8  pristine=734120eade77f3c8  MATCH
+and `verify` on the file as it stands now:
+  sha=734120eade77f3c8  pristine=734120eade77f3c8
+    break A anchor present intact: True
+    break B anchor present intact: True
+    break C anchor present intact: True
+
+==========================================================================================
+WHAT THAT BUYS, AND WHAT IT DOES NOT
+
+Proven load-bearing: all three shipped rules. Removing any one of them turns at least one named case
+red, so none of the three is decoration.
+
+Isolation, which is the register's own standard ("one deliberate break per case, and only that case
+red"), is met for two of the three halves:
+  * the other-field half: break B reddened exactly the tracking-line case;
+  * the grouping-weld half: break C reddened exactly the containment case, which is what that case's
+    own comment predicted - "break the weld into 'drop every space' and the '1500 000' refusal reddens
+    while nothing else in the class notices".
+  * the unit half: NOT isolated. Break A reddened four cases, not one, because every one of the four
+    fixtures deliberately contains a Rial line printed at one tenth of the amount - the tenth arm is
+    the shared shape - so switching the unit question off makes all four refusals come back as
+    accepted. All four failures sit in the shared refusal helper (line 187 of the test file), which is
+    the assertion that says "this amount must be refused", so the reds are the same statement made four
+    times over.
+
+So the unit rule is measured (four cases depend on it) but not attributable to one case. Two further
+states of that rule have no fixture at all today: a tenth run on a line that names NO unit, and a
+tenth run on a line that names BOTH words. The first is reached indirectly by the date fixture inside
+the containment case, and the second is not reached anywhere.
+
+Still owed by this row and not touched by these runs: the device half. The three owner receipts have
+not been re-read on a handset, and no device exists (see docs/reports/raw/b61-01 and the register's own
+note on the emulator being off), so the row stays open.
+
+==========================================================================================
+ONE OBSERVATION ABOUT THE DOCS GATE, BECAUSE IT CHANGED UNDER ME
+
+`python tools/doc_citation_audit.py --selftest` was run twice, twenty-five seconds apart. The first
+printed "SELFTEST 4 failed / 91 passed"; the file's own modification time on disk moved to 11:57:17
++0530 between the two, and the second run died before printing anything:
+
+  File "tools/doc_citation_audit.py", line 1884, in run_selftest
+    match = case.match_in_row()
+  AttributeError: 'Case' object has no attribute 'match_in_row'
+
+Read on disk, the shape of that failure is by symbol, because the file's line numbers are not stable
+enough to pin: the class `Case` offers `materialize`, which returns a `ResolvedCase`, and
+`match_in_row` is a method on `ResolvedCase` only; the selftest loop walks `SELFTEST_CASES`, which holds
+`Case` objects, and calls `match_in_row` on them directly. So the fixture-resolution step was missing
+from that loop body in the version on disk at that instant.
+
+The file is being rewritten under me, measured rather than inferred: its size and modification time on
+disk went 119,075 bytes at 11:57:17, then 121,490 bytes at 12:00:03, with my two selftest runs sitting
+between those two stamps, and `git diff --stat` for it grew from +192 to +475 lines over the same
+minutes. That is not a B-75 defect, and it is now resolved by the controller in
+docs/reports/raw/gate-15-02-dead-agent-left-the-probe-crashing-four-breaks-finish-it.txt: the writer was
+this session's own background agent for the gate's second half, which died at its turn ceiling with the
+data structures written and the loops that read them not. The measurement this section keeps is the one
+that matters for B-75 - the B-75 commit deliberately does NOT include tools/doc_citation_audit.py, and
+the selftest result of a file that is being rewritten under you is not evidence about anything, neither
+about the gate nor about this row. The two gates that were run on the same tree do agree with the
+register: the citation audit passes 491 occurrences with 104 adjudicated and 0 unadjudicated, and the
+witness audit resolves every closed row.
+The other two gates were run on the same tree and agree with the register: the citation audit passes 491
+occurrences with 104 adjudicated and 0 unadjudicated, and the witness audit resolves every closed row.

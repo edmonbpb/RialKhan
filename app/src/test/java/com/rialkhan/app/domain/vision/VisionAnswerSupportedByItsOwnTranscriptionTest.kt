@@ -15,8 +15,21 @@ import org.junit.Test
  * transcribed - [ReceiptVisionScanner.parseModelJson] checked the number's shape and range, and never
  * asked whether the text it was supposedly read from mentions it.
  *
- * All seven cases pour a JSON answer into that one seam on a bare JVM: no Android, no Robolectric, no
+ * All eleven cases pour a JSON answer into that one seam on a bare JVM: no Android, no Robolectric, no
  * Bitmap, no network, no Gradle from this side.
+ *
+ * B-75 - the last four cases close what B-72's run equality left open, on three inputs measured by
+ * running the shipped parser (docs/reports/raw/vision-lane-02-controller-ran-three-of-the-thirteen-findings.txt).
+ * Run equality says a support figure has to BE one whole number of the transcription; it never asked
+ * which line that number came from, or what unit word sat beside it, or whether the paper grouped its
+ * figure with spaces instead of commas. Three measurements: an answer claiming 1,500,000 Rial was
+ * accepted on a line printing 150,000 and labelling it Rial (the tenth arm, the ten-times error
+ * mirrored); the same claim was accepted on a line printing "tracking: 1500000", where those digits are
+ * the tracking code's own value and nowhere else; and the same figure written "1 500 000" - which the
+ * amount field itself parses - was refused with a sentence naming it as found nowhere. Each of the three
+ * new rules carries its own proof that the door B-72 closed stays closed: a neighbour, a ten-times
+ * figure and a card number, each reprinted with spaces or as another field's value, is still refused,
+ * and each honest spelling beside it is still accepted.
  *
  * B-72 - the last three cases close a hole the first four left open. The guard used to look for the
  * amount's support figures as a SUBSTRING of the key this app prints with, and that key drops its
@@ -49,6 +62,27 @@ import org.junit.Test
  *     [ReceiptVisionScanner.transcriptionKey] - [theSameAmountWrittenInPersianDigitsWithAGroupingMarkIsAccepted]
  *     reddens on the U+066C spelling and [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] on the
  *     comma-grouped one, because the raw text still carries the mark and cuts a genuine figure in three.
+ * B-75 adds four cases, and the two directions of each break tell the rules apart:
+ *  8. answer the tenth arm wherever it matches, i.e. drop the unit question
+ *     [ReceiptVisionScanner.amountHasTranscriptionWitness] asks of it -
+ *     [aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes] reddens on its
+ *     refusal while [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] stays green. Refuse the tenth
+ *     arm outright instead, and [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] reddens together
+ *     with the Toman fixtures of [aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes]
+ *     and [aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo], which is what says the break is in
+ *     the unit question and not in the fixtures.
+ *  9. let a run that is another reported field's value stand as a witness -
+ *     [aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes] reddens on
+ *     its refusal. Make the opposite break, dropping such a run with no exception, and the same case
+ *     reddens on its accepted half: a slip whose amount happens to equal its tracking code keeps a
+ *     witness only because the same digits also stand where the paper names a unit.
+ * 10. refuse a figure grouped with spaces, i.e. drop the weld -
+ *     [aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo] reddens on every space-grouped
+ *     spelling while all four comma/Persian/Latin spellings of the older case stay green. Loosen the
+ *     weld to "drop every space" instead and
+ *     [groupingSpacesWeldNoTwoNumbersIntoOneWitness] reddens on its "1500 000" assertion, because two
+ *     numbers printed side by side fuse into the amount - the one way this item could hand back the
+ *     containment hole B-72 closed.
  *
  * Every Persian string this file compares against is written as codepoint escapes so the file stays
  * pure ASCII, as the contract requires. The escapes were sliced from the strings already on disk -
@@ -111,6 +145,15 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
     /** The same digits written as the model writes them: one line of receipt text, one figure. */
     private fun transcriptionWith(figures: String, unit: String): String =
         "$storeNameFa\\n$payableLabelFa: $figures $unit"
+
+    /**
+     * The controller's probe fixture, reproduced verbatim: an ASCII shop word and an ASCII amount
+     * label, so a B-75 case can say "this is the input that was measured" rather than a Persian line
+     * nobody ran. Only the unit word is Persian, escaped like everything else in this file, because it
+     * is the fact these three cases are about.
+     */
+    private fun probeLine(figures: String, unit: String): String =
+        "SuperMarket\\namount payable: $figures $unit"
 
     private fun answer(
         rawText: String,
@@ -432,5 +475,201 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
             "a transcription carrying the amount beside another field's digits did not support it",
         )
         assertEquals(amount, withItsOwnRun.amountRial)
+    }
+
+    // -- (h) the tenth arm has to be priced in Toman where it matched (B-75 F-01) ------------------------
+
+    /**
+     * B-75, hole one - the measured input, run against the shipped parser on 2026-10-14: the paper
+     * prints 150,000 and labels it Rial, the answer claims 1,500,000, and the guard answered
+     * RECOGNISED with unit=Rial. [ReceiptVisionScanner.amountSupportFigures] offers `150000` as the
+     * Toman arm of almost every Rial figure, and the witness check never asked what unit word sat
+     * beside the run that matched, so the tenth walked in ten times too large - the mirrored shape of
+     * the oldest wrong-figure class in this app. RED against the code as it stands, at the refusal
+     * below (the parser hands back a Recognised, and the helper's first assert is where it lands).
+     *
+     * The two fixtures after the refusal are what keep this from being "never trust a smaller number":
+     * the same digits on a line priced in Toman still support the matching Rial amount - which is also
+     * what [aTomanOnlyTranscriptionSupportsTheMatchingRialAmount] holds - and the amount printed whole
+     * on a Rial line still supports itself.
+     */
+    @Test
+    fun aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes() {
+        val amount = 1_500_000L
+        val rialLine = probeLine("150,000", rialFa)
+        assertTrue("the fixture no longer prints one tenth of the amount as a whole run, so the tenth arm is not exercised",
+            ReceiptVisionScanner.transcriptionDigitRuns(rialLine)
+                .contains(ReceiptVisionScanner.amountSupportFigures(amount)[1]))
+
+        assertUnsupportedAmountIsRefused(
+            answer(rialLine, amount),
+            amount,
+            "a Rial line printed at one tenth of the amount vouched for the ten-times figure",
+        )
+
+        val tomanReading = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(probeLine("150,000", tomanFa), amount)),
+            "a slip priced in Toman stopped supporting the Rial amount it is",
+        )
+        assertEquals(amount, tomanReading.amountRial)
+        assertEquals("the Toman line must still be read as Toman", AmountUnit.Toman, tomanReading.reportedUnit)
+
+        val wholeOnARialLine = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(probeLine("1,500,000", rialFa), amount)),
+            "the amount printed whole on its own Rial line was refused",
+        )
+        assertEquals(amount, wholeOnARialLine.amountRial)
+        assertEquals(AmountUnit.Rial, wholeOnARialLine.reportedUnit)
+    }
+
+    // -- (i) another field's own value is not a witness (B-75 F-02) --------------------------------------
+
+    /**
+     * B-75, hole two - the measured input, accepted by the shipped parser: the only place the figure
+     * stands whole is the tracking line, and that run vouched for the amount. B-72 cut runs out of the
+     * normalised text with no record of which line one came from, so a tracking or date value printed
+     * as its own standalone number stayed evidence even though the same answer reports it in
+     * `tracking_code`. RED against the code as it stands, at the refusal below.
+     *
+     * Two doors behind that refusal. The honest one: a slip whose amount and tracking code really do
+     * carry the same digits keeps its reading, because those digits also stand on a line where the
+     * paper names a unit - the rule drops a field's value, it does not drop the figure. And the closed
+     * one: another field's digits beside a ten-times Rial line still refuse the smaller claim, and the
+     * figure the paper really shows is still accepted, so the rule does not manufacture refusals. Both
+     * halves of that second door already hold today; they are here to be broken, not to be proven new.
+     */
+    @Test
+    fun aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes() {
+        val amount = 1_500_000L
+        val tracking = "1500000"
+        val body = "tracking: $tracking\\n" + probeLine("150,000", rialFa)
+        assertTrue("the tracking line no longer carries the amount as one standalone run, so the hole is not exercised",
+            ReceiptVisionScanner.transcriptionDigitRuns("tracking: $tracking").contains(tracking))
+
+        assertUnsupportedAmountIsRefused(
+            answer(body, amount, tracking = tracking),
+            amount,
+            "a whole digit run belonging to the tracking code vouched for the amount",
+        )
+
+        val sameDigitsOnBothLines = recognised(
+            ReceiptVisionScanner.parseModelJson(
+                answer("tracking: $tracking\\n" + probeLine("1,500,000", rialFa), amount, tracking = tracking),
+            ),
+            "an amount that happens to equal the tracking code was refused on the line that names a unit",
+        )
+        assertEquals(amount, sameDigitsOnBothLines.amountRial)
+
+        val card = "6037991815000021"
+        val cardAndTenTimes = "card: $card\\n" + probeLine("15,000,000", rialFa)
+        assertUnsupportedAmountIsRefused(
+            answer(cardAndTenTimes, amount, tracking = card),
+            amount,
+            "another field's digits beside a ten-times Rial line walked the amount through",
+        )
+        val shownOnThePaper = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(cardAndTenTimes, 15_000_000L, tracking = card)),
+            "the figure the transcription really shows was refused",
+        )
+        assertEquals(15_000_000L, shownOnThePaper.amountRial)
+    }
+
+    // -- (j) a figure grouped with spaces is the same figure (B-75 F-03) ----------------------------------
+
+    /**
+     * B-75, the third measurement - the same 1,500,000 written "1 500 000" on the amount line was
+     * REFUSED with the sentence naming the figure as found nowhere in `raw_text`, while the amount
+     * field itself parses that spelling because [com.rialkhan.app.domain.engine.PersianNumberUtil]
+     * drops spaces. A space is a grouping mark on an Iranian slip, so the guard's own promise ("with or
+     * without grouping marks") and its behaviour disagreed. RED against the code as it stands, at every
+     * accepted fixture in this case; the refusals inside it already hold today.
+     */
+    @Test
+    fun aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo() {
+        val amount = 1_500_000L
+        val spaced = probeLine("1 500 000", rialFa)
+        assertTrue("the fixture no longer groups its figure with spaces", spaced.contains("1 500 000"))
+
+        val reading = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(spaced, amount)),
+            "a figure grouped with spaces was refused although the amount field parses that spelling",
+        )
+        assertEquals(amount, reading.amountRial)
+        assertEquals("the line names Rial, and the reading says Rial", AmountUnit.Rial, reading.reportedUnit)
+        assertTrue("the transcription was not handed back with the reading", reading.rawText.contains("1 500 000"))
+
+        val spacedPersian = "$storeNameFa\\n$payableLabelFa: ${persianGrouped(amount, " ")} $rialFa"
+        val persianReading = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(spacedPersian, amount)),
+            "a Persian figure grouped with spaces was refused",
+        )
+        assertEquals(amount, persianReading.amountRial)
+
+        // The weld must not become a second way to feed the tenth arm: "150 000" on a Rial line is one
+        // grouping fix away from looking like the amount's Toman spelling, and it is still refused.
+        assertUnsupportedAmountIsRefused(
+            answer(probeLine("150 000", rialFa), amount),
+            amount,
+            "a space-grouped Rial line at one tenth of the amount became a witness again",
+        )
+
+        val tomanReading = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(probeLine("150 000", tomanFa), amount)),
+            "a space-grouped Toman line stopped supporting the matching Rial amount",
+        )
+        assertEquals(amount, tomanReading.amountRial)
+    }
+
+    // -- (k) the grouping weld does not loosen containment (B-75 item 3's proof) ---------------------------
+
+    /**
+     * The proof the brief asks for before a space may count as a grouping separator: containment is
+     * carried by EQUALITY with a whole run, and the weld only decides where a run begins and ends - it
+     * fires on a strict thousands shape (1-3 digits, then one or more groups of one space and EXACTLY
+     * three digits) and on nothing looser. So 1 150 000 becomes the one run `1150000`, which is neither
+     * arm of 1,500,000; 15 000 000 becomes `15000000`; a card written in groups and a date written with
+     * spaces fuse into no amount at all.
+     *
+     * Which assertion here is red before the delivery: the accepted one in the middle (a figure grouped
+     * with spaces is not a witness until B-75 item 3 lands) and the date fixture (its only candidate is
+     * the tenth arm on a Rial line, which is hole one). Every other refusal above and below already
+     * holds today, which is the point: this case exists to turn red when the weld is loosened. Break
+     * the weld into "drop every space" and the "1500 000" refusal reddens - two numbers printed side by
+     * side fuse into the amount - while nothing else in the class notices.
+     */
+    @Test
+    fun groupingSpacesWeldNoTwoNumbersIntoOneWitness() {
+        val amount = 1_500_000L
+
+        assertUnsupportedAmountIsRefused(
+            answer(probeLine("1 150 000", rialFa), amount),
+            amount,
+            "a neighbour figure printed with spaces vouched for the amount",
+        )
+        assertUnsupportedAmountIsRefused(
+            answer(probeLine("1500 000", rialFa), amount),
+            amount,
+            "two numbers separated by one space fused into the amount",
+        )
+        assertUnsupportedAmountIsRefused(
+            answer(probeLine("15 000 000", rialFa), amount),
+            amount,
+            "a ten-times figure printed with spaces vouched for the amount",
+        )
+        val shownOnThePaper = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(probeLine("15 000 000", rialFa), 15_000_000L)),
+            "the figure the transcription really shows was refused for being grouped with spaces",
+        )
+        assertEquals(15_000_000L, shownOnThePaper.amountRial)
+        assertUnsupportedAmountIsRefused(
+            answer("date: 1403 07 12 14 30\\n" + probeLine("150,000", rialFa), amount),
+            amount,
+            "a date printed with spaces became the amount's witness through the weld",
+        )
+        assertUnsupportedAmountIsRefused(
+            answer("card: 6037 9918 1500 0021\\n" + probeLine("15,000,000", rialFa), amount),
+            amount,
+            "a card number written in groups vouched for the amount through the weld",
+        )
     }
 }

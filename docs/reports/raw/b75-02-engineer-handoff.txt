@@ -1,0 +1,181 @@
+B-75 item 2/3 delivery - engineer handoff (written first, kept current)
+Repo: C:\Users\edmon\Desktop\rial kahn repo-qoder
+Brief: C:\Users\edmon\AppData\Local\Temp\b75_brief.md
+Files I own and touched, nothing else:
+  app/src/main/java/com/rialkhan/app/domain/vision/ReceiptVisionScanner.kt
+  app/src/test/java/com/rialkhan/app/domain/vision/VisionAnswerSupportedByItsOwnTranscriptionTest.kt
+  docs/reports/raw/b75-02-engineer-handoff.txt   (this file)
+Untouched by choice: docs/ISSUES.md (B-75 and B-72 rows are the controller's), docs/STEPS.md, every
+other test class, every other main-source file. `git diff --stat` at hand-back time shows exactly three
+changed paths plus two the controller/another lane had already modified (docs/ISSUES.md, the androidTest
+probe) - neither is mine and I did not edit them.
+
+NOTHING HERE CLAIMS GREEN. I ran no Gradle, no compile, no test. The controller compiles and runs, and
+takes every deliberate break. Where I say "the code now does X" that is intent read off the bytes, not a
+result.
+
+== 1. item 1 - the tenth arm became unit-aware (DONE) ==
+Rule now in force: a run equal to the amount itself is a witness as before; a run equal to the Toman arm
+(`amount / 10`, or the quotient-and-remainder tail) counts ONLY when the line that run came from names
+Toman beside it. A line that says Rial, says no unit, or says both words, refuses.
+Reused, not re-scanned: ReceiptOcrProcessor.nearestUnitIn(run, listOf(line), 0) - the matched run's own
+line is handed to it as the whole window, which is what makes it a same-line test instead of a
+"nearest word anywhere, walking outward by line distance" test. Its existing tie rule (two unit words at
+one distance -> null) is what makes "the line says both" a refusal, same as AmountUnit.Unknown elsewhere.
+New helper: unitBesideRun at ReceiptVisionScanner.kt:581; called from amountHasTranscriptionWitness at
+:547-570; the guard call site is :409-416 (the two-line `witnessRuns` check it replaced was :401-404 in
+HEAD). amountSupportFigures' KDoc gained the reason at :490-494.
+Test case: aRialLineAtOneTenthOfTheAmountDoesNotSupportItButATomanLineWithTheSameDigitsDoes
+ (VisionAnswerSupportedByItsOwnTranscriptionTest.kt:497). Fixture is the measured f01 input verbatim:
+ raw_text "SuperMarket\namount payable: 150,000 <rial>", amount_rial 1500000, then the same digits on a
+ <toman> line (must stay accepted) and the amount printed whole on a Rial line (must stay accepted).
+ Untouched: aTomanOnlyTranscriptionSupportsTheMatchingRialAmount (:307) and
+ aFigureTenTimesTheAmountDoesNotSupportItEvenWhenThePaperCarriesBothSpellings (:419).
+
+== 2. item 2 - another field's value stopped being a witness (DONE, and which option is in force) ==
+Chosen: the FIRST option - a run that equals the reported `tracking_code` or `date_time` (after the same
+transcriptionKey normalisation) is dropped from the witnesses - NOT the "line must carry a unit word or
+the amount label" alternative. Stated in the KDoc at :528-545 in English.
+The one qualification it needed, or it broke an honest reading: dropping by value alone also drops the
+amount's OWN run whenever a slip's amount and its tracking code happen to be the same digits. So the drop
+applies unless the same digits also stand on a line that names a unit beside them (:562-565). That escape
+can only ever remove a witness, never add one, which is the property the brief demands of this item: the
+whole-run equality B-72 shipped is untouched, and so is the containment proof in item 3.
+Why not the alternative, in one line each: it is implementable in this file, but it reddens three tests in
+ReceiptVisionScannerTest.kt (:86, :92, :99) whose raw_text puts the figure on a bare line with no unit
+word and no label, and the label list that would rescue those lines - ReceiptOcrProcessor.AMOUNT_KEYWORDS
+- is `private` at ReceiptOcrProcessor.kt:50, so referencing it means editing a file outside my set. A
+guard delivery that reddens another class is not a delivery. See "Blockers" below.
+Test case: aWholeRunThatIsAnotherFieldsValueDoesNotSupportTheAmountButTheSameRunOnAUnitLineDoes (:542).
+Fixture is the measured f02 input plus the field the slip's own line states (tracking_code "1500000");
+then the honest half (same digits on the amount line beside a Rial unit -> accepted), then the closed door
+(a card number reported as tracking_code beside a 15,000,000 Rial line -> the 1,500,000 claim still
+refused, the 15,000,000 reading still accepted).
+
+== 3. item 3 - the space-separated figure (DONE, option A) ==
+Chosen: the FIRST option - a single space is now a grouping separator inside the amount's witness runs -
+with the containment proof case the brief demands. Not the narrowed KDoc, because the narrowed-doc option
+cannot be written red-first: the third measured input is refused by the code as it stands, so a case
+asserting "refused" is green before and after and proves nothing in this project.
+How far it goes: the weld fires only on a strict thousands shape, `(?<!\d)\d{1,3}(?:[ \u00A0\u202F]\d{3})+
+(?!\d)` (GROUPED_FIGURE_WITH_SPACES at :609-610, applied by weldGroupedFigures at :619-620, used only by
+transcriptionDigitRuns at :523-525). So "1 500 000" becomes the one run `1500000`, while "1500 000",
+"1403 0712" and "1 500 0007" match nothing and stay separate runs; a newline is not in the space class, so
+two lines never fuse. transcriptionKey itself is left alone - it still keeps spaces and hyphens, and
+unverifiedTranscriptionFields is unchanged. Both KDoc sentences that promised the old behaviour were
+rewritten instead of left disagreeing with the code: :470-475 (transcriptionKey) and :513-521
+(transcriptionDigitRuns, which is the paragraph that used to read "1 500 000 stays three runs").
+Test cases: aFigureGroupedBySpacesSupportsTheAmountTheSameWayCommasDo (:588) is the measured f03 input,
+plus a Persian-digit space grouping, plus the tenth arm through the same weld (150 000 on a Rial line
+stays refused; on a Toman line it supports 1,500,000 - which is exactly what the paper says).
+groupingSpacesWeldNoTwoNumbersIntoOneWitness (:641) is the proof the option asked for: 1 150 000, 1500
+000, 15 000 000 for the smaller claim, a date line and a card number written in groups are all still
+refused, and 15 000 000 is still accepted for 15,000,000 so the rule is not "refuse the bigger number".
+
+== 4. red-first map: which line each new failure lands on against HEAD's code ==
+Assert helpers: recognised() fails at VisionAnswerSupportedByItsOwnTranscriptionTest.kt:175, and
+assertUnsupportedAmountIsRefused() fails at :187 (both print what the parser actually answered).
+  (h) aRialLineAtOneTenth...      -> :187. Today the parser returns Recognised for 1,500,000 Rial on a
+                                     150,000-Rial line, because the tenth arm is met by the run `150000`
+                                     with no unit question at all. Its two accepted fixtures pass already.
+  (i) aWholeRunThatIsAnotherField... -> :187. Today the run `1500000` on the tracking line is taken as the
+                                     amount's own witness; runs carry no line. Its honest fixture and both
+                                     card fixtures pass already.
+  (j) aFigureGroupedBySpaces...   -> :175. Today "1 500 000" is cut into `1`, `500`, `000`, so the parser
+                                     answers MalformedModelOutput with the sentence naming the figure as
+                                     found nowhere. Its refusal fixture passes already.
+  (k) groupingSpacesWeld...       -> :175 (the accepted 15 000 000 fixture) and, once that one is fixed,
+                                     :187 (the date fixture, whose only candidate is the tenth arm on a
+                                     Rial line). The other four refusals in it already hold today.
+So every one of the four new cases is red against the code as it stands and none of them is satisfied by
+refusing everything: each carries an accepted fixture beside its refusal.
+
+== 5. deliberate-break map the controller can use (my prediction, not a result) ==
+  break 8a: in amountHasTranscriptionWitness, drop the unit question (accept the tenth arm wherever it
+      matches) -> (h) reddens on :187; (c) aTomanOnly... stays green.
+  break 8b: refuse the tenth arm outright (delete the `run in tomanFigures` branch) -> (c), and the Toman
+      fixtures of (h) and (j), redden on :175.
+  break 9a: never drop another field's value (delete the `run in otherFields` line) -> (i) reddens on :187.
+  break 9b: always drop it, no unit escape -> (i) reddens on its accepted half, :175.
+  break 10a: delete weldGroupedFigures (back to raw key runs) -> (j) and (k) redden on :175 while the four
+      comma/Persian/Latin spellings of (b) stay green.
+  break 10b: loosen the weld to "drop every space" -> ONLY (k)'s "1500 000" refusal reddens, which is the
+      one break that would hand the containment hole back. If a loosening reddens nothing, (k) is hollow
+      and I want to be told so.
+  break 11 (the class's own old ones): 1-7 in the class KDoc still apply unchanged.
+
+== 6. what I actually ran, and how much it is worth ==
+No Gradle, no build, no test execution, no device, no adb. Instead:
+  1. `PYTHONIOENCODING=utf-8 python C:\Users\edmon\AppData\Local\Temp\b75_sim.py` -> 37 fixtures,
+     "mismatches: 0". The script re-implements transcriptionKey, the run extraction, the weld,
+     amountSupportFigures and nearestUnitIn in Python - including ReceiptOcrProcessor.isWholeWord's
+     real asymmetry (ASCII tokens are boundary-checked, Persian words are not) - slices every Persian
+     string out of the Kotlin source's own \u escapes (nothing Persian typed by me), and runs each
+     fixture through the OLD guard and the NEW guard. It confirms: the three measured holes accept-then-
+     refuse, the f03 spellings refuse-then-accept, all 16 fixtures of the seven existing witness cases
+     identical before and after, and seven accepted fixtures from ReceiptVisionScannerTest /
+     ReceiptAnswerTruncationTest (the bare "shop 1500000" line, "جمع: ۱۵۰,۰۰۰", "Store 7\nTotal: 150,000
+     Toman", the spec-shaped JSON, the 250000 and MAX_ACCEPTED_RIAL fixtures) identical before and after.
+     That is a check of my REASONING, not of the shipped parser: if I transcribed the Kotlin wrongly into
+     Python, the simulation agrees with me and not with the app. The suite is the only real evidence, and
+     it is the controller's to run.
+  2. `PYTHONIOENCODING=utf-8 python tools/rtl_integrity.py` -> "--- 0 finding(s) in 690 file(s)".
+     Note what this is worth: it judges Persian/RTL integrity of the tree, so it stays green if my guard
+     LOGIC is wrong. It is here as the byte check for the rule this host needs - that I did not corrupt
+     any Persian text - not as a test of the change.
+  3. byte and shape checks with git show HEAD vs the working copy:
+       ReceiptVisionScanner.kt: U+200C 176 -> 176, non-ASCII delta = 9 em dashes I wrote in English KDoc
+         lines (42 -> 51), no other non-ASCII added, CRLF 1040 lines with 0 bare LF, braces balanced,
+         parenthesis balance unchanged from HEAD (-10 -> -10).
+       the test class: 0 non-ASCII bytes (its pure-ASCII contract holds), U+200C 0 -> 0, 672 CRLF lines
+         with 0 bare LF, braces/parens balanced, @Test count 7 -> 11.
+       `git diff -U0` deleted-line review: eight removed lines, all of them the ones this delivery was
+         supposed to replace (the two-line witnessRuns check, the two KDoc sentences that promised "no
+         welding", the old runs body, and the "All seven cases" count). No drive-by reformatting.
+
+== 7. decisions that were mine, and why ==
+  - item 2 option (a) with a unit escape rather than option (b): keeps every other class's green, and the
+    escape is needed for the honest case where amount == tracking code. Both recorded in the KDoc.
+  - item 3 option (A) with a pattern-bounded weld rather than a narrowed promise: the narrowed promise
+    cannot be written red-first, and the bound is what keeps the weld from becoming a new way to fuse two
+    numbers into a fake amount.
+  - the weld lives in the run extractor, not in transcriptionKey: containment for the other three fields
+    stays exactly as B-68 left it, and the amount guard is the only reader that reads grouping spaces.
+
+== 8. blockers / needs outside my lane ==
+  1. RESIDUAL HOLE, not closed by this delivery and not closeable in my two files: the measured f02 probe
+     carried NO `tracking_code` key. Option (a) only knows about a field the model actually reported, so a
+     bare "1500000" standing on a tracking line with `tracking_code` absent from the answer is still a
+     witness for the amount arm. My (i) case therefore carries the field the slip's own line states, and
+     says so. Closing the unreported variant needs either (a) the label rule - blocked by
+     ReceiptVisionScannerTest.kt:86/:92/:99, which would then need their fixtures widened, or (b) a
+     field-line needle: ReceiptOcrProcessor.TRACKING_LINE_REGEX does not hold the ASCII word "tracking"
+     (its English needles are RRN/STAN/Trace/Ref/Terminal/Merchant/persian forms), so that list would have
+     to grow in a file I do not own. Either way it is a second dispatch with two more files.
+  2. ReceiptOcrProcessor.AMOUNT_KEYWORDS is `private` at ReceiptOcrProcessor.kt:50. Making it internal is
+     a one-word edit that would let a future delivery require "a unit word or an amount label" per line
+     without touching the other test class's fixtures for nothing. I did not make it.
+  3. B-72's fix column still claims run equality closed the ten-times class "at once". Measured otherwise
+     and now fixed by this delivery; the row's own words are the controller's to correct, along with
+     B-75's fix column.
+
+== 9. follow-ups I did not start ==
+  - F-03's refusal wording: a refusal for a figure the paper DOES print, spaced, now says "found nowhere
+    in raw_text" for the (k)/(j) families only until the weld lands; after it, the remaining case where
+    that sentence is technically about spacing is the unreported-field shape from B-68's F-03 note. I left
+    the sentence alone - amountNotInTranscriptionProblemFa is one place and B-75's minors wait behind the
+    two holes.
+  - Wiring `unverifiedFields` into the screen (row B-70) - untouched, still has a producer and no reader.
+  - No device work of any kind: the three owner receipts still have to be re-read on a handset by the
+    controller, which is the half of B-72 and B-75 no JVM case can close.
+== progress log ==
+- read the brief, the controller's measurement, both my files, ReceiptOcrProcessor's unit and field
+  helpers, and every other parseModelJson fixture in the JVM suite before deciding.
+- decisions locked (sections 1-3), report written before code, as the brief orders.
+- production change written: ReceiptVisionScanner.kt :402-416, :470-475, :490-494, :513-525, :528-570,
+  :573-586, :598-620.
+- test cases written: 155 (probeLine fixture helper), 497, 542, 588, 641, plus the class KDoc count at
+  :18, the B-75 paragraph at :21-32 and the break list at :65-85.
+- checks re-run after the last edit: byte/CRLF checks, `git diff` deletion review, rtl_integrity gate.
+- still owed by me, if the controller wants it before committing: nothing. The four cases and the two
+  proofs are on disk; the suite run and every deliberate break are the controller's.
