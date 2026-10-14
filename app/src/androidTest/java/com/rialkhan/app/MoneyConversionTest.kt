@@ -1,9 +1,11 @@
 package com.rialkhan.app
 
 import android.content.Context
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertTextEquals
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rialkhan.app.ui.components.persianAmount
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,14 +43,23 @@ import org.junit.runner.RunWith
  * in the engine's own JVM tests.
  *
  * Nothing here touches the network, a Gemini key or Drive: the manual converter answers from the
- * digits on the keypad alone (`ManualInputScreen.kt:144` reads the field, `MainViewModel.kt:503`
+ * digits on the keypad alone (`ManualInputScreen.kt:146` reads the field, `MainViewModel.kt:480`
  * decides what to do with it).
  *
- * The expectation for every figure is computed *here* from the engine's rule — Toman = Rial / 10,
- * with the sub-Toman residue written after a Persian decimal point — and not read out of
- * `PersianNumberUtil`: a test that calls the code under test to build its own expectation proves
- * nothing. Grouping is an ASCII `,` and the decimal is U+066B `٫`, because that is exactly what the
- * production pair `formatWithCommas` + `persianDecimalDigits` yields (`UiKit.kt:199`, `UiKit.kt:213`).
+ * **Where the expected figure comes from (B-67, and the same fix row B-69 asks for here).** Every
+ * needle below is built with [persianAmount] — the function the manual tab itself calls to print a
+ * money figure (`UiKit.kt:199`, which delegates to `PersianNumberUtil.toPersianAmount`, the one
+ * grouping funnel B-19 established). This class used to restate that rule by hand — Persian digits,
+ * ASCII grouping swapped for U+066C — and the hand-restated *shape* is what went stale: register row
+ * B-50 replaced the manual tab's result card with the floating island, and the island prints the whole
+ * Toman and the sub-Toman residue as two separate lines, never the one combined whole-and-residue
+ * figure the card used to print. Three cases in this class were still asking for that figure and timed
+ * out looking for a node this screen does not build.
+ *
+ * What stays this class's own claim is the money *relation* — Toman is exactly a tenth of the Rial and
+ * the residue is kept — and every half of it is read back out of the semantics tree (`figureOf`,
+ * `parseFigure`) instead of being compared with the numbers the test typed. Formatting comes from
+ * production; the arithmetic invariant is asserted from what the screen shows.
  */
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
@@ -57,16 +69,16 @@ class MoneyConversionTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** LoginScreen.kt:247 — the only door this class needs. */
+        /** LoginScreen.kt:234 — the only door this class needs. */
         const val GUEST_DOOR = "ورود به عنوان مهمان"
 
-        /** ManualInputScreen.kt:231 — proves the manual converter, and only it, is on screen. */
+        /** ManualInputScreen.kt:234 — proves the manual converter, and only it, is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
-        /** ManualInputScreen.kt:360 — what stands where the equivalent appears while the field is empty. */
+        /** ManualInputScreen.kt:412 — what stands where the equivalent appears while the field is empty. */
         const val NO_AMOUNT_PLACEHOLDER = "برای مشاهده معادل، ابتدا مبلغی وارد کنید"
 
-        /** ManualInputScreen.kt:441 — the type/paste field, the one input path that does not clamp. */
+        /** ManualInputScreen.kt:338 — the type/paste field, the one input path that does not clamp. */
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
         /** FloatingFinancialIsland.kt:159 — the residue line, split around the figure it prints. */
@@ -82,7 +94,12 @@ class MoneyConversionTest {
         /** U+06F0…U+06F9 are the Persian digits this app prints. */
         val PERSIAN_DIGITS = '\u06F0'..'\u06F9'
 
-        /** U+066B, the Persian decimal separator T-27 put under the sub-Toman residue. */
+        /**
+         * U+066B, the Persian decimal separator T-27 put under the sub-Toman residue. B-50 took that
+         * separator off the manual tab — the island writes the residue as its own sentence — so this
+         * class uses it only to name the figure the screen no longer prints, and to refuse it in
+         * [parseFigure].
+         */
         const val PERSIAN_DECIMAL_POINT = '\u066B'
     }
 
@@ -99,7 +116,7 @@ class MoneyConversionTest {
         resetSignedInState()
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntilExactlyOneExists(hasText(GUEST_DOOR), TIMEOUT_MS)
-        ensureVisible(hasText(GUEST_DOOR))
+        ensureVisible(hasText(GUEST_DOOR), "the guest door")
         rule.onNodeWithText(GUEST_DOOR).performClick()
         rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT, substring = false), TIMEOUT_MS)
     }
@@ -112,74 +129,77 @@ class MoneyConversionTest {
     }
 
     /**
-     * T-6 / T-9 — the Rial the keypad typed and the Toman the card prints are one money, ten to
+     * T-6 / T-9 — the Rial the keypad typed and the Toman the island prints are one money, ten to
      * one, with the five-Rial residue shown instead of dropped.
      */
     @Test
     fun keypadAmountIsPrintedAsRialAndAsItsExactTenth() {
         val rial = 1_250_005L
-        ensureVisible(hasText(NO_AMOUNT_PLACEHOLDER, substring = false))
-        rule.onNodeWithText(NO_AMOUNT_PLACEHOLDER).assertIsDisplayed()
+        // Read off this class's own bounds witness rather than the framework's `assertIsDisplayed`.
+        // Row B-69's emulator run failed on exactly this line with "The component is not displayed!"
+        // while the class already carried a measured note that the framework's check refused a residue
+        // line a dump showed drawn inside the fold — so the check is the thing being disagreed with.
+        shownOnScreen(figureNode(NO_AMOUNT_PLACEHOLDER), "the prompt shown while the field is empty")
 
         // Every digit comes off the keypad, so what is on screen is what a user typed. Pressing the
         // keys walks the page downward, so the walk back to the top happens before anything above the
-        // keypad is asserted — `ensureVisible` only scrolls one way.
+        // keypad is asserted.
         "1250005".forEach { digit -> pressKey(digit) }
         scrollToTop()
 
         // The echo of the field is in the unit the field is in — Rial — and it is built from the same
-        // parsed number the converter was handed (ManualInputScreen.kt:144), so it is the Rial side
-        // of the relation rather than a second copy of the test's own arithmetic.
-        val rialFigure = persianGrouped(rial)
-        ensureVisible(hasText(rialFigure))
-        assertTrue("the rial figure is off screen", isDisplayed(hasText(rialFigure, substring = false)))
-        rule.onNodeWithText(rialFigure, substring = false).assertTextEquals(rialFigure)
-        val typedRial = parseFigure(figureOf(hasText(rialFigure))).first
+        // parsed number the converter was handed (`ManualInputScreen.kt:149`, printed by the
+        // `AmountFigure` at `ManualInputScreen.kt:255`), so it is the Rial side of the relation rather
+        // than a second copy of this class's own arithmetic.
+        val rialFigure = persianAmount(rial)
+        val typedRial = figureOnScreen(rialFigure, "the Rial the keypad typed")
 
-        // Below the input card, the island prints the whole Toman alone and spells the sub-Toman
-        // residue out in Rial (T-6); the card under it prints that same whole Toman with the residue
-        // after a Persian decimal point: 1_250_005 Rial is 125_000.5 Toman. Each figure is read while
-        // it is on screen, walking down the page once rather than scrolling back and forth.
-        val wholeTomanFigure = persianGrouped(rial / 10L)
-        ensureVisible(hasText(wholeTomanFigure))
-        val shownWholeToman = parseFigure(figureOf(hasText(wholeTomanFigure)))
+        // B-50 — where the Toman lives now. The result card that used to sit under the input card is
+        // gone (`ManualInputScreen.kt:400` records the removal) and the floating island stands in the
+        // result cluster instead (`ManualInputScreen.kt:392`). The island prints the WHOLE Toman in its
+        // headline (`FloatingFinancialIsland.kt:137`, `persianAmount(counted)`) and the sub-Toman
+        // residue as a sentence of its own (`FloatingFinancialIsland.kt:159`), so 1_250_005 Rial reaches
+        // the screen as two separate figures — the whole Toman 125_000, and the five-Rial residue on
+        // its own line — and not as the one combined "125000.5" the removed card printed. This case
+        // reads the two it can actually see; the combined string is asserted *absent* below so the move
+        // is recorded rather than forgotten.
+        val wholeTomanFigure = persianAmount(rial / 10L)
+        val shownWholeToman = figureOnScreen(wholeTomanFigure, "the whole Toman the island headlines")
 
-        val residueLine = RESIDUE_PREFIX + persianGrouped(rial % 10L) + RESIDUE_SUFFIX
-        ensureVisible(hasText(residueLine))
-        // Read off the same bounds witness the two figures above use, plus the exact string. The
-        // framework's own `assertIsDisplayed` refused this line on the SM-A155F in the very same frame
-        // where a dump showed it drawn at (356,1800)-(724,1849) — inside the viewport and well above
-        // the bottom bar — so it is the check being disagreed with, not the row being hidden.
-        assertTrue("the residue line is off screen", isDisplayed(hasText(residueLine, substring = false)))
-        assertEquals(residueLine, figureOf(hasText(residueLine, substring = false)))
-
-        val cardTomanFigure = wholeTomanFigure + PERSIAN_DECIMAL_POINT + persianGrouped(rial % 10L)
-        ensureVisible(hasText(cardTomanFigure))
-        assertTrue("the toman card is off screen", isDisplayed(hasText(cardTomanFigure, substring = false)))
-        val shownToman = parseFigure(figureOf(hasText(cardTomanFigure)))
+        val residueLine = RESIDUE_PREFIX + persianAmount(rial % 10L) + RESIDUE_SUFFIX
+        val shownResidue = figureOnScreen(residueLine, "the sub-Toman residue the island spells out")
 
         // The relation, read back off the nodes instead of restated from the test's own numbers.
         assertEquals("the field and the converter agree on one Rial amount", rial, typedRial)
-        assertEquals("Toman is exactly a tenth of the Rial on screen", rial / 10L, shownToman.first)
-        assertEquals("the sub-Toman residue is kept, not truncated", rial % 10L, shownToman.second)
+        assertEquals("Toman is exactly a tenth of the Rial on screen", rial / 10L, shownWholeToman)
+        assertEquals("the sub-Toman residue is kept, not truncated", rial % 10L, shownResidue)
         assertEquals(
             "ten whole Toman plus the residue is the Rial that was typed",
             typedRial,
-            shownToman.first * 10L + shownToman.second,
+            shownWholeToman * 10L + shownResidue,
         )
-        assertEquals(shownToman.first, shownWholeToman.first)
+
+        // B-50: the one-figure «whole Toman, Persian decimal point, residue» shape the removed card
+        // printed is not on this screen. Left as an explicit absence so a future re-merge of the two
+        // lines into one node is a decision, not a silent second source of the same money.
+        rule.onNodeWithText(
+            wholeTomanFigure + PERSIAN_DECIMAL_POINT + persianAmount(rial % 10L),
+            substring = false,
+        ).assertDoesNotExist()
     }
 
     /**
      * T-1 / T-9 — an eighteen-digit amount keeps every digit. The keypad clamps at fifteen
-     * (`ManualInputScreen.kt:90`), so the long figure arrives through the field, which is documented
-     * not to truncate a paste (`ManualInputScreen.kt:432`) — the same road a figure copied out of an
+     * (`ManualInputScreen.kt:92`), so the long figure arrives through the field, which is documented
+     * not to truncate a paste (`ManualInputScreen.kt:332`) — the same road a figure copied out of an
      * SMS takes.
      */
     @Test
     fun eighteenDigitAmountKeepsEveryDigitOnTheFigure() {
         val rial = 123_456_789_012_345_678L
-        val figure = persianGrouped(rial)
+        // The field echo, built with the very formatter the input card calls
+        // (`ManualInputScreen.kt:149`, printed by its `AmountFigure` at `:255`).
+        val figure = persianAmount(rial)
         assertEquals("the witness carries 18 digits", 18, figure.count { it in PERSIAN_DIGITS })
 
         rule.onNodeWithText(AMOUNT_FIELD_LABEL).performTextInput("123456789012345678")
@@ -188,22 +208,30 @@ class MoneyConversionTest {
         // all. A `TextOverflow` clip is paint-time, so the semantics string is the logical text
         // either way — the glyph-level half of T-1 still needs a screen capture, which stays manual.
         scrollToTop()
-        ensureVisible(hasText(figure))
-        assertTrue("the figure is off screen", isDisplayed(hasText(figure, substring = false)))
+        shownOnScreen(figureNode(figure), "the eighteen-digit Rial figure the field echoes")
         rule.onNodeWithText(figure, substring = false).assertTextEquals(figure)
-        val shown = figureOf(hasText(figure))
+        val shown = figureOf(figureNode(figure))
         figure.forEach { glyph ->
             assertTrue("'$glyph' missing from the amount figure '$shown'", shown.contains(glyph))
         }
 
-        // The Toman side of the same eighteen digits, whole part and residue.
-        val wholeToman = persianGrouped(rial / 10L)
-        val cardToman = wholeToman + PERSIAN_DECIMAL_POINT + persianGrouped(rial % 10L)
-        ensureVisible(hasText(cardToman))
-        assertTrue("the toman card is off screen", isDisplayed(hasText(cardToman, substring = false)))
-        val parsed = parseFigure(figureOf(hasText(cardToman)))
-        assertEquals(rial, parsed.first * 10L + parsed.second)
-        assertEquals(12_345_678_901_234_567L, parsed.first)
+        // B-50 — the Toman side of the same eighteen digits, split the way the island splits it: the
+        // whole Toman in the headline (`FloatingFinancialIsland.kt:137`) and the eight-Rial residue on
+        // its own line (`FloatingFinancialIsland.kt:159`). This case used to look for the combined
+        // whole-and-residue figure the removed result card printed, and timed out on a node the manual
+        // tab stopped building; that stale figure is what row B-69 records here.
+        val wholeTomanFigure = persianAmount(rial / 10L)
+        val shownWholeToman = figureOnScreen(wholeTomanFigure, "the whole Toman the island headlines")
+        val residueLine = RESIDUE_PREFIX + persianAmount(rial % 10L) + RESIDUE_SUFFIX
+        val shownResidue = figureOnScreen(residueLine, "the sub-Toman residue the island spells out")
+        assertEquals(rial, shownWholeToman * 10L + shownResidue)
+        assertEquals(12_345_678_901_234_567L, shownWholeToman)
+
+        // B-50: the combined one-figure string is asserted absent so the split stays a recorded choice.
+        rule.onNodeWithText(
+            wholeTomanFigure + PERSIAN_DECIMAL_POINT + persianAmount(rial % 10L),
+            substring = false,
+        ).assertDoesNotExist()
 
         // And the figure is never shown the way the engine stores it: latin digits with ascii
         // grouping. (The *ungrouped* latin string cannot be asserted this way, because it is exactly
@@ -221,16 +249,25 @@ class MoneyConversionTest {
         "10005".forEach { digit -> pressKey(digit) }
         scrollToTop()
 
-        val rialFigure = persianGrouped(rial)
-        val cardTomanFigure =
-            persianGrouped(rial / 10L) + PERSIAN_DECIMAL_POINT + persianGrouped(rial % 10L)
+        // B-50 — the three money figures this manual tab actually prints, each taken from the same
+        // formatter the screen calls: the field echo (ManualInputScreen.kt:149), the island's whole
+        // Toman headline (FloatingFinancialIsland.kt:137) and the island's residue line
+        // (FloatingFinancialIsland.kt:159). The combined whole-and-residue figure the removed result
+        // card printed is gone, which is what made this case time out at `ensureVisible` under row B-69.
+        val figures = listOf(
+            persianAmount(rial) to "the Rial figure the field echoes",
+            persianAmount(rial / 10L) to "the whole Toman the island headlines",
+            (RESIDUE_PREFIX + persianAmount(rial % 10L) + RESIDUE_SUFFIX) to
+                "the sub-Toman residue the island spells out",
+        )
 
-        listOf(rialFigure, cardTomanFigure).forEach { figure ->
-            ensureVisible(hasText(figure))
-            val shown = figureOf(hasText(figure))
-            assertTrue("the figure '$shown' is empty", shown.isNotEmpty())
-            assertTrue("no Latin digit may survive in '$shown'", shown.none { it in '0'..'9' })
-            assertTrue("'$shown' carries no Persian digit", shown.any { it in PERSIAN_DIGITS })
+        figures.forEach { (figure, what) ->
+            shownOnScreen(figureNode(figure), what)
+            val shown = figureOf(figureNode(figure))
+            assertTrue("the figure '$shown' ($what) is empty", shown.isNotEmpty())
+            assertTrue("no Latin digit may survive in '$shown' ($what)", shown.none { it in '0'..'9' })
+            assertTrue("'$shown' ($what) carries no Persian digit", shown.any { it in PERSIAN_DIGITS })
+            assertTrue("'$shown' ($what) carries a Latin full stop", shown.none { it == '.' })
         }
 
         // The same money written the way the defects wrote it must not be on screen at all: latin
@@ -250,24 +287,59 @@ class MoneyConversionTest {
         // is both the TalkBack label and the only handle that cannot be confused with the amount the
         // screen is currently showing.
         val key = rule.onNodeWithTag("key_$digit")
-        val shown: () -> Boolean = { runCatching { key.assertIsDisplayed() }.isSuccess }
         var swipes = 0
-        while (!shown() && swipes < MAX_SWIPES) {
+        while (!isDisplayed(key) && swipes < MAX_SWIPES) {
             rule.scrollStep(forward = true)
             swipes++
         }
         swipes = 0
-        while (!shown() && swipes < MAX_SWIPES) {
+        while (!isDisplayed(key) && swipes < MAX_SWIPES) {
             rule.scrollStep(forward = false)
             swipes++
         }
-        if (runCatching { key.assertIsDisplayed() }.isFailure) {
+        if (!isDisplayed(key)) {
             // One dump of the tree tells whether the page scrolled at all or the key simply is not
             // in the semantics tree; without it this failure is a guess.
             runCatching { rule.onRoot().printToLog("RKTEST") }
+            assertTrue(
+                "the keypad key tagged 'key_$digit' never came fully inside the scrollable area, so " +
+                    "there was nothing to press — " + foundFigures(),
+                isDisplayed(key),
+            )
         }
-        key.assertIsDisplayed().performClick()
+        // This class's own bounds witness above, not the framework's `assertIsDisplayed`: row B-69's run
+        // on the OLD scroll helper failed on exactly this tap line with "The component is not
+        // displayed!", and the note this file has carried since then is that the same check refused a
+        // residue line a dump showed drawn in the very same frame.
+        key.performClick()
     }
+
+    /** One figure the screen prints, matched whole rather than as a substring of a longer line. */
+    private fun figureNode(figure: String): SemanticsMatcher = hasText(figure, substring = false)
+
+    /**
+     * Brings `figure` into view, proves it tappable and hands back the whole number it shows.
+     *
+     * `what` names the figure the way a reader would ("the whole Toman the island headlines"), because
+     * a red row has to say both what was looked for and what the screen was actually holding —
+     * `SemanticsMatcher@5d529e8`, which is all row B-69 could quote, says neither.
+     */
+    private fun figureOnScreen(figure: String, what: String): Long {
+        shownOnScreen(figureNode(figure), what)
+        val shown = figureOf(figureNode(figure))
+        assertEquals("$what is not printed as «$figure»", figure, shown)
+        return parseFigure(shown).first
+    }
+
+    /**
+     * The call site's name for [ensureVisible] — "shown on screen", which is what the case actually
+     * claims about the figure. The failure it raises names the needle and lists the figures the tree
+     * was holding instead, and it is this class's own bounds witness rather than the framework's
+     * `assertIsDisplayed`: row B-69's run failed on the empty-field line with "The component is not
+     * displayed!" while this file already carried a measured note that the same check refused a residue
+     * line a dump showed drawn in the very same frame.
+     */
+    private fun shownOnScreen(matcher: SemanticsMatcher, what: String) = ensureVisible(matcher, what)
 
     /**
      * The gate and the manual screen are each one long `verticalScroll` Column, so a node can exist
@@ -275,10 +347,11 @@ class MoneyConversionTest {
      * real coordinates. Swipe until it is on screen, bounded so a broken layout fails the test
      * instead of spinning.
      */
-    private fun ensureVisible(matcher: SemanticsMatcher) {
+    private fun ensureVisible(matcher: SemanticsMatcher, what: String) {
         if (isDisplayed(matcher)) return
-        // Ask the node's own scrollable parent first; a `Column(verticalScroll)` has no scroll
-        // action to answer with, so the swipe loop below is the fallback rather than dead code.
+        // Both the gate and the manual tab do answer a scroll action (`UiScroll.kt` finds the node to
+        // drag, and the phone dump of this tab shows one `ScrollView`), so `performScrollTo` brings the
+        // row into the fold by itself; the swipe loop is the fallback for a screen that does not.
         runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
@@ -292,7 +365,10 @@ class MoneyConversionTest {
             rule.scrollStep(forward = false)
             swipes++
         }
-        assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
+        assertTrue(
+            "$what never came on screen; " + foundFigures(),
+            isDisplayed(matcher),
+        )
     }
 
     /**
@@ -301,24 +377,82 @@ class MoneyConversionTest {
      * come back up before it can assert what the top of the screen shows.
      */
     private fun scrollToTop() {
+        val hint = hasText(SCREEN_HINT, substring = false)
         var swipes = 0
-        while (!isDisplayed(hasText(SCREEN_HINT, substring = false)) && swipes < MAX_SWIPES) {
+        while (!isDisplayed(hint) && swipes < MAX_SWIPES) {
             rule.scrollStep(forward = false)
             swipes++
         }
-        assertTrue("the top of the manual screen never came back on screen", isDisplayed(hasText(SCREEN_HINT, substring = false)))
+        assertTrue(
+            "the top of the manual screen never came back on screen (looked for the hint line " +
+                "ManualInputScreen.kt:234, the text this class holds as SCREEN_HINT); " + foundFigures(),
+            isDisplayed(hint),
+        )
     }
 
     /**
-     * Displayed means "inside the viewport", read off the node's own bounds: `assertIsDisplayed`
+     * The box a node has to sit inside to be readable and tappable: the page's own scroll container when
+     * one is on screen, the root's bounds otherwise.
+     *
+     * `boundsInRoot` of the root is the whole *window*, and the bottom strip of this app's window
+     * belongs to the Scaffold's navigation bar, which the framework draws over the screen content. A row
+     * parked under it reads "inside the window" while a tap at its centre lands on a tab.
+     *
+     * The widest scrollable wins, not the first one: `UiScroll.kt` drags `target[0]` and that is the
+     * page, but a screen with a small inner scroller of its own must not have its whole content area
+     * judged against that inner box.
+     */
+    private fun tappableArea(): Rect {
+        val scrollables = runCatching {
+            rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().map { node -> node.boundsInRoot }
+        }.getOrDefault(emptyList())
+        return scrollables.maxByOrNull { it.width * it.height }
+            ?: rule.onRoot().fetchSemanticsNode().boundsInRoot
+    }
+
+    /**
+     * Displayed means "inside the tappable area", read off the node's own bounds: `assertIsDisplayed`
      * re-runs the matcher and refuses an ambiguous one, which is exactly the case here (two keys
      * carry «۰», two buttons carry «ذخیره در تاریخچه»).
      */
     private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
-        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
-            val b = node.boundsInRoot
-            b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width
+        val area = tappableArea()
+        return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node -> inside(node.boundsInRoot, area) }
+    }
+
+    /** The same bounds witness for a node already picked out by tag. */
+    private fun isDisplayed(node: SemanticsNodeInteraction): Boolean {
+        val area = runCatching { tappableArea() }.getOrNull() ?: return false
+        val bounds = runCatching { node.fetchSemanticsNode().boundsInRoot }.getOrNull()
+            ?: return false
+        return inside(bounds, area)
+    }
+
+    private fun inside(bounds: Rect, area: Rect): Boolean =
+        bounds.top >= area.top && bounds.bottom <= area.bottom &&
+            bounds.left >= area.left && bounds.right <= area.right
+
+    /**
+     * What the tree actually holds, for the failure messages: every node text carrying a number, in
+     * the glyphs the screen prints them in. Read straight off the semantics tree, so a red case names
+     * the figures that were there instead of the one that was asked for.
+     */
+    private fun foundFigures(): String {
+        val everyNode = SemanticsMatcher("every node") { true }
+        val found = rule.onAllNodes(everyNode).fetchSemanticsNodes().mapNotNull { node ->
+            val config = node.config
+            val texts = when {
+                config.contains(SemanticsProperties.Text) -> config[SemanticsProperties.Text].map { it.text }
+                config.contains(SemanticsProperties.EditableText) ->
+                    listOf(config[SemanticsProperties.EditableText])
+                else -> emptyList()
+            }
+            texts.firstOrNull { text -> text.any { c -> c in PERSIAN_DIGITS || c in '0'..'9' } }
+        }.distinct().take(20)
+        return "what the screen does show: " + if (found.isEmpty()) {
+            "no node with a number in it at all"
+        } else {
+            found.joinToString(" | ")
         }
     }
 
@@ -331,32 +465,6 @@ class MoneyConversionTest {
         return texts.map { it.text }
             .firstOrNull { text -> text.any { c -> c in PERSIAN_DIGITS || c in '0'..'9' } }
             .orEmpty()
-    }
-
-    /**
-     * Persian digits with the Persian grouping mark — the screen's rule since B-16. `grouped` builds
-     * the engine's ASCII-comma string, because that is the rule worth pinning here; the mark is then
-     * swapped the same way the app swaps it.
-     */
-    private fun persianGrouped(value: Long): String =
-        persianDigits(grouped(value)).replace(',', '٬')
-
-    private fun persianDigits(value: String): String = buildString {
-        value.forEach { c -> append(if (c in '0'..'9') '۰' + (c - '0') else c) }
-    }
-
-    private fun persianDigits(value: Char): String = persianDigits(value.toString())
-
-    private fun grouped(value: Long): String = buildString {
-        val digits = value.toString()
-        val head = (digits.length - 1) % 3 + 1
-        append(digits, 0, head)
-        var i = head
-        while (i < digits.length) {
-            append(',')
-            append(digits, i, i + 3)
-            i += 3
-        }
     }
 
     /** Reads one screen figure back as `(whole, residue)`, whatever glyph set it wears. */

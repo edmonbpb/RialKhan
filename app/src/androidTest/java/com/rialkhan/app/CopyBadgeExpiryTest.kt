@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -53,6 +55,21 @@ import org.junit.runner.RunWith
  * `hasContentDescription("کپی")` matches the button's own merged node, whose centre is inside the 48dp
  * touch target, so the tap lands where a finger lands — the same handle `HistoryPersistenceTest`
  * presses a history row's delete button with on this phone.
+ *
+ * **Which copy control this premise belongs to (B-69).** The app has four copy controls and this test
+ * stands in front of exactly one of them. `کپی در کلیپ‌بورد` belongs to the amount card that only the
+ * scan tab builds (`GlassComponents.kt:325`), `کپی متن رسید در کلیپ‌بورد` to the scan tab's raw-text
+ * panel (`ScanScreen.kt:1342`), `کپی مبلغ` to a single history row (`HistoryScreen.kt:585`), and the
+ * history *header's* copy button was removed by register row B-52. This case never leaves the manual
+ * tab — it types into `AMOUNT_FIELD_LABEL`, which only `ManualInputScreen.kt:338` has — so the control
+ * its premise belongs to is the island's own, labelled «کپی» until the confirmation expires
+ * (`FloatingFinancialIsland.kt:172-179`, the icon description at `:218`). Row B-69 measured the press
+ * reaching nothing, and two things can intercept a tap that this class now removes before it presses
+ * anything: the soft keyboard the type step opens is a second window over the island, and the bottom
+ * strip of this app's window is the Scaffold's navigation bar, which the framework paints over the
+ * scroll content. So the keyboard is dismissed before the walk, and "on screen" is measured against
+ * the scroll container rather than the window (see [tappableArea]). Neither is a reason to pass: if the
+ * control is missing, or the badge still never appears after the press, the case says so and stops.
  */
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
@@ -117,16 +134,41 @@ class CopyBadgeExpiryTest {
 
         rule.onNodeWithText(AMOUNT_FIELD_LABEL).performTextInput("250000")
 
+        // B-69 — two things stand between this press and the island, and both are removed before the
+        // clock is touched, so a badge that still fails to appear means the control, not the reach.
+        // (1) The keyboard: `performTextInput` focuses the field, which opens the soft keyboard, and the
+        // keyboard is a second window over the lower half of this one; a tap injected at the island
+        // button's own coordinates can be taken by that window instead, leaving `copied` unwritten.
+        // `HistoryPersistenceTest` dismisses the keyboard before it presses anything on this very
+        // screen (its `saveConversion`, the step register row B-67 put in), so the call below is the
+        // sibling class's own answer rather than a new invention. The island does not go away with it:
+        // the amount is the field's value, not the keyboard's, so both halves of the premise are still
+        // read after this call.
+        // (2) The bottom bar — see [tappableArea], which is what "on screen" is measured against now.
+        Espresso.closeSoftKeyboard()
+
         // Both halves of the screen exist before the clock is touched: the caption is what is read,
         // the button is what is pressed, and neither assertion is left to guess about the other.
         rule.waitUntilExactlyOneExists(idle, TIMEOUT_MS)
-        rule.waitUntilExactlyOneExists(copyButton, TIMEOUT_MS)
+
+        // Counted here rather than left to the framework's own "expected exactly one node", so a manual
+        // tab that stopped building the island's copy button names the control that is missing — and
+        // stops, instead of walking into an expiry check that a never-reachable badge would pass.
+        val copyNodes = rule.onAllNodes(copyButton).fetchSemanticsNodes().size
+        assertTrue(
+            "the manual tab has no copy control to press: $copyNodes nodes carry the island icon's " +
+                "description «$COPY_IDLE» (the button FloatingFinancialIsland.kt:172-179 builds, icon " +
+                "description at :218). " + whereIsIt(copyButton) + " — the badge expiry below cannot be " +
+                "earned without a press, so this case fails here rather than passing on a confirmation " +
+                "it never reached.",
+            copyNodes > 0,
+        )
 
         // A tap is hit-tested at the node's real coordinates, so the button has to be inside the
-        // viewport; the manual screen is one long `verticalScroll` column and a node can sit in
-        // semantics below the fold. This walk runs with the clock still free, because a fling is
-        // frame-driven and it must be allowed to settle.
-        ensureVisible(copyButton)
+        // tappable area; the manual screen is one long `verticalScroll` column and a node can sit in
+        // semantics below the fold, or inside the window but under the navigation bar. This walk runs
+        // with the clock still free, because a fling is frame-driven and it must be allowed to settle.
+        ensureVisible(copyButton, "the island's copy button")
 
         // Fail here, loudly and with a named cause, rather than downstream: if the node carrying the
         // icon's description is not the clickable one, the press below taps nothing and the only thing
@@ -145,10 +187,11 @@ class CopyBadgeExpiryTest {
             appearedAfterFrames++
         }
         assertTrue(
-            "«$COPY_CONFIRMED» never appeared after the press on $copyButton: $appearedAfterFrames " +
-                "frames were pumped, which is ${appearedAfterFrames * 16}ms of virtual time and so " +
-                "less than the ${BADGE_LIFETIME_MS}ms the confirmation lasts — the tap never reached " +
-                "the copy button, and the expiry below would have been vacuous",
+            "«$COPY_CONFIRMED» never appeared after the press on the island's own copy control " +
+                "(«$COPY_IDLE» icon, FloatingFinancialIsland.kt:174): $appearedAfterFrames frames were " +
+                "pumped, which is ${appearedAfterFrames * 16}ms of virtual time and so less than the " +
+                "${BADGE_LIFETIME_MS}ms the confirmation lasts — the tap never reached the copy button, " +
+                "and the expiry below would have been vacuous",
             exists(confirmed),
         )
         // The same caption flipped, it was not joined by a second one: «کپی» is off the screen while
@@ -196,13 +239,18 @@ class CopyBadgeExpiryTest {
         rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * Scrolls the node into the viewport, bounded, exactly as the other classes on this phone do: a
-     * node can exist in semantics while off screen, and a tap is hit-tested at its real coordinates.
+     * Scrolls the node into the tappable area, bounded, exactly as the other classes on this phone do:
+     * a node can exist in semantics while off screen, and a tap is hit-tested at its real coordinates.
+     *
+     * `what` names the control, because row B-69 could only quote
+     * `SemanticsMatcher@e088689` from this line — which tells the next reader nothing.
      */
-    private fun ensureVisible(matcher: SemanticsMatcher) {
+    private fun ensureVisible(matcher: SemanticsMatcher, what: String) {
         if (isDisplayed(matcher)) return
-        // Ask the node's own scroll parent first; a `Column(verticalScroll)` may have no scroll action
-        // to answer with, so the swipe loop below is the fallback rather than dead code.
+        // Ask the node's own scroll parent first: the manual tab does answer a scroll action
+        // (`UiScroll.kt` drags exactly that node, and the phone dump of this tab shows one `ScrollView`),
+        // so `performScrollTo` brings the control into the fold by itself. The swipe loop stays as the
+        // fallback for a screen that answers with nothing.
         runCatching { rule.onAllNodes(matcher)[0].performScrollTo() }
         var swipes = 0
         while (!isDisplayed(matcher) && swipes < MAX_SWIPES) {
@@ -214,19 +262,51 @@ class CopyBadgeExpiryTest {
             rule.scrollStep(forward = false)
             swipes++
         }
-        assertTrue("the node never came on screen: $matcher", isDisplayed(matcher))
+        assertTrue("$what never came inside the tappable area — " + whereIsIt(matcher), isDisplayed(matcher))
     }
 
     /**
-     * Displayed means "inside the viewport", read off the node's own bounds: `assertIsDisplayed`
+     * The box a node has to sit inside for a tap to reach it: the page's own scroll container when one
+     * is on screen, the root's bounds otherwise.
+     *
+     * The root's bounds are the whole *window*, and the bottom strip of this app's window is the
+     * Scaffold's navigation bar, which the framework paints over the screen content. A control parked
+     * under it is inside the window and outside the page: a press injected at its centre lands on a tab
+     * of the bottom bar instead, and the badge never appears.
+     *
+     * The widest scrollable wins, not the first one, so a screen with a small inner scroller of its own
+     * is not judged against that inner box.
+     */
+    private fun tappableArea(): Rect {
+        val scrollables = runCatching {
+            rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().map { node -> node.boundsInRoot }
+        }.getOrDefault(emptyList())
+        return scrollables.maxByOrNull { it.width * it.height }
+            ?: rule.onRoot().fetchSemanticsNode().boundsInRoot
+    }
+
+    /** Where the matched nodes actually sit, next to the area a tap can reach: the "found" half. */
+    private fun whereIsIt(matcher: SemanticsMatcher): String {
+        val area = tappableArea()
+        val found = rule.onAllNodes(matcher).fetchSemanticsNodes().map { node ->
+            val b: Rect = node.boundsInRoot
+            "[${b.left.toInt()},${b.top.toInt()}][${b.right.toInt()},${b.bottom.toInt()}]"
+        }
+        return "the tappable area is " +
+            "[${area.left.toInt()},${area.top.toInt()}][${area.right.toInt()},${area.bottom.toInt()}] " +
+            "and the matcher holds ${found.size} node(s): " + found.joinToString(" | ")
+    }
+
+    /**
+     * Displayed means "inside the tappable area", read off the node's own bounds: `assertIsDisplayed`
      * re-runs the matcher and refuses an ambiguous one, and it was measured on this phone refusing
      * nodes that were visibly drawn.
      */
     private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
-        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val area = tappableArea()
         return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
             val b: Rect = node.boundsInRoot
-            b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width
+            b.top >= area.top && b.bottom <= area.bottom && b.left >= area.left && b.right <= area.right
         }
     }
 }

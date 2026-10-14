@@ -1,0 +1,97 @@
+B-69 evidence: the two rewritten instrumented classes, checked before they were committed.
+Taken 2026-10-14 against HEAD 79c4350 with the B-69 rewrite sitting uncommitted in the tree.
+Every number below was printed by a command run in this repository; nothing is quoted from memory.
+This file is deliberately pure ASCII: the Persian it refers to is named by line number in the
+source that owns it, so no hand-retyped label can enter the record.
+
+== 1. what the rewrite touched ==
+  git diff --stat
+    .../java/com/rialkhan/app/CopyBadgeExpiryTest.kt   | 116 +++++--
+    .../java/com/rialkhan/app/MoneyConversionTest.kt   | 336 ++++++++++++++-------
+    2 files changed, 320 insertions(+), 132 deletions(-)
+  MoneyConversionTest.kt   488 lines, 396 non-ASCII bytes
+  CopyBadgeExpiryTest.kt   313 lines, 312 non-ASCII bytes
+  LocalOcrAgainstTheOwnerReceipts.kt  577 lines, 0 non-ASCII bytes (new, separate commit)
+
+== 2. the needles are the production tree's own lines, not a restatement ==
+Probe: collect every run of 3+ Persian/Arabic codepoints (letters, Persian punctuation, ZWNJ)
+that appears anywhere in either class, and look for that run verbatim in app/src/main.
+  -> "Every Persian run in both classes also occurs in app/src/main."  exit 0
+Why this is the right probe: the stale shape B-69 was filed for was exactly a hand-restated
+figure ("this class used to restate that rule by hand -- Persian digits, ASCII grouping swapped
+for U+066C"). A run typed from memory would be absent here, or would differ by one codepoint and
+still be absent. The gate tools/rtl_integrity.py cannot see that class of defect at all.
+
+Per-needle result (class line -> codepoint length -> occurrences in app/src/main -> cited line):
+  MoneyConversionTest.kt:73   len 19  in-main 2   LoginScreen.kt:234            HOLDS-NEEDLE
+  MoneyConversionTest.kt:76   len 38  in-main 1   ManualInputScreen.kt:234      HOLDS-NEEDLE
+  MoneyConversionTest.kt:79   len 40  in-main 1   ManualInputScreen.kt:412      HOLDS-NEEDLE
+  MoneyConversionTest.kt:82   len 20  in-main 1   ManualInputScreen.kt:338      HOLDS-NEEDLE
+  MoneyConversionTest.kt:85   len 12  in-main 1   FloatingFinancialIsland.kt:159 HOLDS-NEEDLE
+  MoneyConversionTest.kt:88   len 20  in-main 1   FloatingFinancialIsland.kt:159 HOLDS-NEEDLE
+  CopyBadgeExpiryTest.kt:82   len 19  in-main 2   (no citation on the const itself)
+  CopyBadgeExpiryTest.kt:83   len 20  in-main 1   (no citation on the const itself)
+  CopyBadgeExpiryTest.kt:86   len  3  in-main 12  FloatingFinancialIsland.kt:174 HOLDS-NEEDLE
+  CopyBadgeExpiryTest.kt:89   len  6  in-main  3  FloatingFinancialIsland.kt:174 HOLDS-NEEDLE
+The five in-main counts above 1 are the same label appearing in more than one place in the app
+(for example the guest-door phrase sits in LoginScreen.kt at both :79 and :234); that is a fact
+about the app, not a stale needle.
+
+== 3. the ownership claim the copy-badge KDoc makes, verified line by line ==
+The case presses ONE of the app's four copy controls and says so. Read from the tree:
+  ui/components/GlassComponents.kt:325        contentDescription = <label 'copy to clipboard'>
+  ui/screens/ScanScreen.kt:1342               private const val CopyActionFa = <'copy receipt text'>
+  ui/screens/HistoryScreen.kt:585             contentDescription = <'copy amount'>
+  ui/screens/ManualInputScreen.kt:338         label = { Text(<'type or paste amount'>) }
+  ui/screens/LoginScreen.kt:234               text = <'sign in as guest'>
+  ui/components/FloatingFinancialIsland.kt:174  label = if (copied) <'copied'> else <'copy'>
+  ui/components/FloatingFinancialIsland.kt:218  Icon(imageVector = icon, contentDescription = label, ...)
+
+== 4. why the press is aimed at the icon description, not the caption ==
+FloatingFinancialIsland.kt:213-221 as it stands on disk:
+  213      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+  214          IconButton(
+  215              modifier = Modifier.size(MinTouchTarget),
+  216              onClick = onClick,
+  217          ) {
+  218              Icon(imageVector = icon, contentDescription = label, tint = tint)
+  219          }
+  220          Text(text = label, fontSize = fs(10), color = tint)
+  221      }
+The caption is a SIBLING of the button, not its child, so a matcher that asks for the label text
+and a click action on one node asks for a node this screen does not build. The rewrite therefore
+matches the button's own merged node through its content description, which is the node whose
+centre lies inside the 48dp touch target.
+
+Two citations in that KDoc are RANGE citations (FloatingFinancialIsland.kt:207-222 for the whole
+IslandAction body, :172-179 for the call site). A single-line probe that reads only the first line
+of a range reports them as misses -- measured, line 207 is `private fun IslandAction(` and line
+172 is `IslandAction(`. Both ranges do contain what the prose claims, as section 4 shows. Recorded
+here so a later single-line check does not "fix" a citation that was already right.
+
+== 5. compiling the instrumented lane: the gate's own verdict was not enough ==
+  python tools/androidtest_compile_check.py
+    androidTest lane compiles
+      task outcome  UP-TO-DATE
+      BUILD SUCCESSFUL in 2s
+    NOTE: compiling is not running. No test was executed and no device was used.
+UP-TO-DATE says only that Gradle recognised inputs it had already built. It is not evidence that
+the bytes now in the tree compile, so the task was forced:
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --rerun --console=plain
+    > Task :app:compileDebugAndroidTestKotlin          <- no suffix, the task really executed
+    BUILD SUCCESSFUL in 32s
+SHA-1 of both classes taken before and after that build, identical, so the executed build saw
+these bytes and nothing else:
+  40ff585921066db1cc47fd150131b882afeafcfc  MoneyConversionTest.kt
+  c337fa4754c99c3af4983e867713cda56d6dde5e  CopyBadgeExpiryTest.kt
+Full gradle output: $TEMP/b69_compile_rerun.txt (scratch, not committed).
+
+== 6. what this does NOT establish ==
+  - No test in this lane has been RUN. `am instrument` needs a device; the emulator is gone
+    (docs/reports/raw/b61-01-device-lane-lost-the-emulator-died-mid-measurement.txt) and the
+    handset is off.
+  - The two breaks a closure needs -- seen green, then red on purpose -- have not been taken.
+    Until then this row stays OPEN, and tools/witness_audit.py is the gate that refuses a CLOSED
+    row whose named witness is not on disk.
+  - Compiling also does not say the case is correct: the four failures B-69 was filed for were
+    stale EXPECTATIONS inside code that compiled fine.
