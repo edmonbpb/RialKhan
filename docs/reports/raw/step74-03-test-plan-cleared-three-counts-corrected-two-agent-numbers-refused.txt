@@ -1,0 +1,66 @@
+# step 74 part 2, tranche 2 -- TEST_PLAN.md cleared, three stale counts corrected, two agent numbers rejected
+
+Date: 2026-10-14. Controller-run measurements throughout; the engineer's report was treated as
+intent until each number was reproduced on disk.
+
+## What landed
+
+`TEST_PLAN.md` went from 28 findings to **0**. It was the last document of the round-1 set whose
+engineer had recorded 36 decisions but applied only 7 edits, so the second engineer worked from the
+same dump plus its predecessor's decisions file and was told explicitly that the predecessor's
+bookkeeping was not trustworthy. Delivered: 19 lines changed, 25 re-pins, 2 symbol namings, 1
+false claim -- and 3 of the predecessor's own numbers were wrong on current disk and were
+corrected before adoption.
+
+After adoption the whole root corpus reads **13 unadjudicated** where this morning it read 199:
+SPEC 10, PRD 1, TASKS 1, DESIGN_SYSTEM 1. The `docs/` walk is unmoved at `PASS 492 citations,
+103 adjudicated as KNOWN`, and the integrity gate says `0 finding(s)` over 704 files.
+
+## The false claim, and why it was not re-pinned
+
+`TEST_PLAN.md` line 66 promised that the five out-of-code jobs needed to open the Google sign-in
+door are listed at `GoogleIdentityLauncher.kt:60-70`. The file is 78 lines; 60 to 70 is the body of
+`interface GoogleIdentityLauncher` -- a `isConfigured` property and a `requestIdentity` declaration.
+There is no five-item list in it, and no numbered-list marker anywhere in the file. The sentence's
+other half pointed at "بند ۶.۱" of `TASKS.md`: that section does not exist either (searched in both
+Latin and Persian digit forms).
+
+A re-pin would have made the gate quiet while the sentence went on lying about where the list lives.
+So the sentence now says what is true and measured: the list is in none of the three documents, the
+pointer named the interface body, and searching for the word "پنج" in SPEC/TASKS/PRD returns three
+unrelated hits ("پنج مقصد", "پنج پالت رنگ", "پنج ریال"). The absence is stated as a search, with
+what the search returned.
+
+## Three counts on the page that disk contradicts, corrected
+
+The agent reported these as stale prose and deliberately did not touch them (pointer-free text is
+outside the three resolutions its contract allowed). They are the same class as row B-85's README
+numbers, so the controller fixed them and measured each before writing:
+
+| claim on the page | measured today | how it was measured |
+|---|---|---|
+| 47 test classes, 590 methods (JVM lane) | **66 classes, 821 tests** | the Gradle result XMLs on disk: 66 files in `app/build/test-results/testDebugUnitTest/`, sum of the `tests=` attribute = 821 |
+| 8 instrumented files, 11 methods | **9 files, 16 methods** | `@Test` annotations outside comment lines in `app/src/androidTest/**/*.kt` -- 7 of the 9 files carry one, and the annotation is counted, not a run |
+| 6 files (4 tests + 2 helpers), 9 methods, and "Robolectric named in eleven files" | **9 files (7 with `@Test`, 2 helpers), 16 methods; 29 files mention Robolectric and none outside a comment** | same annotation scan; then every file under `app/src` read for the token, split into comment lines and non-comment lines |
+
+Each correction names its own instrument in the sentence, because the register's rule is that a
+number without a method is a number that cannot be re-measured -- and the instrumented row says
+plainly that it is a source count, not a suite run, since no device is available.
+
+## Two agent numbers that were refused
+
+1. The engineer reported **17** `@Test` methods and used it to reject a predecessor's number. The
+   17th is not an annotation: line 155 of the offline probe is a KDoc sentence -- "JUnit4 builds a
+   fresh instance for every `@Test`" -- and a whole-file `\b`-anchored search counts it. Excluding
+   comment lines gives **16**, which is also the number the same scan gives for every other file
+   individually (3+0+1+3+4+3+0+1+1). The corrected document says 16, and says how it was counted.
+2. The same report counted **26** files mentioning Robolectric; reading every `.kt` under `app/src`
+   for the token gives **29**. Both agree on the point that matters -- none of them uses it outside
+   a comment -- and the document carries the number that was measured here.
+
+## What is still owed on this step
+
+13 findings, all `NO_COMMON_IDENTIFIER`, in four documents, held by the engineer that is running
+now. The promise documents still fail `--root-docs`, so the flag stays out of the pre-commit set
+until they are green, and no adjudication key can shorten that: the gate refuses a key whose first
+field is not a `docs/` path, and row B-84 now fails the run when an entry excuses nothing at all.
