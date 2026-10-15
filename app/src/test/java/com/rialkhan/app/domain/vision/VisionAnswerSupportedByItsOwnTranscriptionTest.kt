@@ -923,4 +923,25 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
             reading.unverifiedFields.contains("store_name"),
         )
     }
+
+    // Hole: a line may carry more than one figure and still be priced, so the refusal must ask the unit question first.
+    @Test
+    fun anAmountRepeatedInTomanOnTheSameLineIsStillSupported() {
+        val slip = "SuperMarket\\n" + probeLine("1,500,000", rialFa) + " (150,000 $tomanFa)"
+        val reading = recognised(
+            ReceiptVisionScanner.parseModelJson(answer(slip, 1_500_000L)),
+            "an amount printed twice on one unit-named line was refused",
+        )
+        assertEquals(1_500_000L, reading.amountRial)
+    }
+
+    // Hole: two figures on one line with no unit word are not a price - that is the shape the line-role rule exists for.
+    @Test
+    fun twoFiguresOnOneUnitlessLineDoNotSupportTheAmount() {
+        assertUnsupportedAmountIsRefused(
+            answer("SuperMarket\\ntotal: 1,500,000 discount: 200,000", 1_500_000L),
+            1_500_000L,
+            "a unitless line carrying two figures vouched for the amount through one of them",
+        )
+    }
 }

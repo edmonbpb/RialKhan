@@ -577,6 +577,16 @@ class ReceiptVisionScanner(
                 // the rule above it - measured as the difference between two runs of the same break.
                 val witnessLine = weldGroupedFigures(transcriptionKey(line))
                 val runsOnLine = transcriptionDigitRuns(line)
+                // Does the LINE name a currency at all? That is the difference between a line of
+                // unrelated figures (a card number in groups, a phone number with its area code --
+                // never priced) and a line that shows the same amount twice, once in Rial and once
+                // in Toman. The unit LOOKED UP beside this run cannot answer it: on a line naming
+                // both words it is deliberately null (B-80), which would have refused the ordinary
+                // "1,500,000 Rial (150,000 Toman)" layout for the wrong reason -- measured
+                // 2026-10-15 by the fixture written for it.
+                val lineNamesUnit =
+                    ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) } ||
+                        ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) }
                 for (run in runsOnLine) {
                     val unit = unitBesideRun(run, witnessLine)
                     if (run == amountFigure) {
@@ -587,7 +597,8 @@ class ReceiptVisionScanner(
                         // vouch for the amount. Measured red on 2026-10-15 by the two fixtures that
                         // fed exactly those two shapes through this function. Only the amount arm:
                         // the tenth arm is already priced by the unit word beside its run.
-                        if (runsOnLine.size > 1) continue
+                        // ... unless the line names a currency anywhere on it (see lineNamesUnit).
+                        if (runsOnLine.size > 1 && !lineNamesUnit) continue
                         return true
                     }
                     if (run in tomanFigures && unit == AmountUnit.Toman) return true

@@ -53,8 +53,8 @@
   - هیچ‌کدام از این حالت‌ها به مبلغ صفر یا خوانش موفق تبدیل نمی‌شود؛ هر کدام شاخهٔ مستقل دارند: `NoApiKey`، `NoConnectivity`، `SanctionBlocked`، `RequestRejected`، `ImageUnavailable`، به‌علاوهٔ `MalformedModelOutput` و `NoAmountFound` (`ReceiptVisionScanner.kt:422-428, 458-486`).
   - برنامه نمی‌خورد و بن‌بست نمی‌شود: موتور محلی سوییچ می‌شود و نتیجه در همان شاخهٔ `localFallback` نگه داشته می‌شود، ولی **شاخهٔ بیرونی همان شکستِ بینایی ماشین می‌ماند** تا صفحه دروغ «خوانش هوشمند گوگل» نگویید (`:145-152, 450-457`).
   - **محدودیتی که باید دیده شود:** موتور آفلاین `com.google.mlkit.vision.text.latin.TextRecognizerOptions` است، پس خط فارسی رسید را **نمی‌خواند** و حداکثر گروه‌های رقم ASCII را برمی‌دارد؛ عددِ آمده ممکن است شمارهٔ پیگیری یا تاریخ باشد (`ReceiptOcrProcessor.kt:9, 28`; `ReceiptVisionScanner.kt:202-206`).
-  - صفحه همان سه محدودیت را در پنل «محدودیت‌های این خوانش» چاپ می‌کند (`ScanScreen.kt:693-696, 826-829`, `LimitationsPanel`, `LimitationsTitleFa`) و اگر موتور محلی هیچ مبلغی نیابد، شاخهٔ `NoAmountFound` با همین جملهٔ صریح و با ارجاع به ورود دستی می‌آید (`ReceiptVisionScanner.kt:818-824`, `localReadingFrom`; `ScanScreen.kt:642-659`).
-  - برچسب موتور در هر دو حالت خوانا است: «بینایی ماشین گوگل» یا «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» (`ReceiptVisionScanner.kt:934` (`ReadingEngine`), `labelFa`).
+  - صفحه همان سه محدودیت را در پنل «محدودیت‌های این خوانش» چاپ می‌کند (`ScanScreen.kt:693-696, 826-829`, `LimitationsPanel`, `LimitationsTitleFa`) و اگر موتور محلی هیچ مبلغی نیابد، شاخهٔ `NoAmountFound` با همین جملهٔ صریح و با ارجاع به ورود دستی می‌آید (`localReadingFrom`; `ScanScreen.kt:642-659`).
+  - برچسب موتور در هر دو حالت خوانا است: «بینایی ماشین گوگل» یا «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» (`ReadingEngine.labelFa`, `labelFa`).
 - **نکتهٔ تست:** اگر تصویر از گالری بیاید، فریم پیش از ارسال به مدل صاف و در محدودهٔ ۱۲۰۰ پیکسل می‌شود تا مدل و موتور محلی همان چیزی را ببینند که کاربر دید (`ScanScreen.kt:214-228, 1206-1244`, `decodeReceiptFromUri`, `sampleSizeFor`, `VISION_MAX_EDGE`).
 
 ---
