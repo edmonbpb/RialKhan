@@ -781,7 +781,7 @@ class ReceiptVisionScannerTest {
     /**
      * B-27 — شمارشِ عددهای رقیب از قیفِ نمایشی می‌گذرد.
      *
-     * این سطر از `limitationsFa` به `LimitationsPanel` در `ScanScreen.kt:651-652` می‌رسد، پس رقمِ آن
+     * این سطر از `limitationsFa` به `LimitationsPanel` در `ScanScreen.kt` می‌رسد، پس رقمِ آن
      * چیزی است که کاربر روی صفحه می‌بیند. `rivals` یک `Int` خام بود، یعنی «3 عدد دیگر» در پیغامی
      * که بقیه‌اش فارسی است، با رقمِ لاتین چاپ می‌شد.
      */

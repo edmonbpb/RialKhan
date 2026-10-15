@@ -127,7 +127,7 @@ object PersianNumberUtil {
      * swap the glyphs ([toPersianDigits]), swap the mark for U+066C ([toPersianGrouping]). It is on the
      * engine side so `MainViewModel` and the export path can reach it without importing a view, and it
      * has three names for the one body: this function, `UiKit.persianAmount` (`UiKit.kt:199`) in the view
-     * layer, and `persianMoneyFa` (`MainViewModel.kt:1226`) on the exported row.
+     * layer, and `persianMoneyFa` (`MainViewModel.kt:1449`) on the exported row.
      *
      * A display site that restates the three calls instead of calling this is the drift B-16 was
      * reopened for: four sites, one rule, and one figure read two ways — the OCR candidate chip on the

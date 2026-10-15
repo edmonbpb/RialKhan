@@ -211,8 +211,8 @@ fun persianDigits(value: String): String = PersianNumberUtil.toPersianDisplay(va
 /**
  * T-27 — Persian digits with the *Persian* decimal separator.
  *
- * `ConversionResult.formattedToman` is built as `0.5` with an ASCII full stop
- * (`PersianNumberUtil.kt:305`), and [persianDigits] only maps the digits, so a sub-Toman residue
+ * `ConversionResult.formattedToman` is built as `0.5` with an ASCII full stop (`PersianNumberUtil.kt:345`),
+ * and [persianDigits] only maps the digits, so a sub-Toman residue
  * reached the screen as «۰.۹ تومان»: Persian digits around a Latin separator, which an Iranian eye
  * reads as a thousands mark. U+066B (`٫`, ARABIC DECIMAL SEPARATOR) is the Persian decimal point,
  * and it pairs with the U+066A «٪» the invoice card already prints.

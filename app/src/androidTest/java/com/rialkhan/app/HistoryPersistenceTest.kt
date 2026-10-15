@@ -41,9 +41,9 @@ import org.junit.runner.RunWith
  * its own delete button is pressed.
  *
  * The note field exists in `ManualInputScreen` as it was read for this suite
- * (`ManualInputScreen.kt:478`), so the «یادداشت: …» line is asserted rather than left as a TODO: the
+ * (`ManualInputScreen.kt:485`, its own `label`), so the «یادداشت: …» line is asserted rather than left as a TODO: the
  * note is written by `saveCurrentConversionToHistory` through `historyNoteOrNull`
- * (MainViewModel.kt:1056) and printed by HistoryScreen.kt:517.
+ * (MainViewModel.kt:579) and printed from the row's `notes` at HistoryScreen.kt:551.
  *
  * Nothing here assumes the phone's history is empty — it is the owner's real data. Every assertion is
  * about figures this suite wrote itself, and the note search is used to isolate the new row so a
@@ -57,16 +57,16 @@ class HistoryPersistenceTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** LoginScreen.kt:247 */
+        /** The guest door: the `LoginScreen` row whose `onGuestContinued` tap enters the app. */
         const val GUEST_DOOR = "ورود به عنوان مهمان"
 
-        /** ManualInputScreen.kt:231 — the manual converter is on screen. */
+        /** ManualInputScreen.kt:233 — the `text` that says the manual converter is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
-        /** ManualInputScreen.kt:441 */
+        /** The amount field's `label`: ManualInputScreen.kt:337. */
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
-        /** ManualInputScreen.kt:484 — the note that becomes the row's `notes` column. */
+        /** ManualInputScreen.kt:485 — the note field's `label`, which becomes the row's `notes`. */
         const val NOTE_FIELD_LABEL = "یادداشت (اختیاری)"
 
         /**
@@ -80,22 +80,22 @@ class HistoryPersistenceTest {
         /** AppScreen.kt:26 — the history tab in the bottom bar. */
         const val TAB_HISTORY = "تاریخچه"
 
-        /** HistoryScreen.kt:517 — the prefix the row prints in front of its stored note. */
+        /** HistoryScreen.kt:551 — the prefix the row prints in front of its stored `notes`. */
         const val NOTE_PREFIX = "یادداشت: "
 
         /**
-         * HistoryScreen.kt:496 — the unit printed after the row's Rial figure. Copied with its
+         * HistoryScreen.kt:530 — the unit printed after the row's `formattedRialFa`. Copied with its
          * leading space, which is how the production template `"$formattedRialFa ریال"` spells it.
          */
         const val RIAL_UNIT_SUFFIX = " ریال"
 
         /**
-         * HistoryScreen.kt:131 — the header count of the *filtered* list, for one row. The digit is
-         * the engine's own `toPersianDigits(size)`, so it is built here rather than pasted.
+         * HistoryScreen.kt:134 — the header count of the *filtered* `historyList`, for one row. The
+         * digit is the engine's own `toPersianDigits(size)`, so it is built here rather than pasted.
          */
         const val COUNT_SUFFIX = " مورد ذخیره شده"
 
-        /** HistoryScreen.kt:587 — the content description of a row's own delete button. */
+        /** HistoryScreen.kt:621 — the content description of a row's own delete button. */
         const val DELETE_ROW_ACTION = "حذف این مورد"
 
         /** T-40 — the row's own confirmation, its two answers. */
@@ -103,7 +103,7 @@ class HistoryPersistenceTest {
         const val DELETE_CONFIRM = "بله، حذف کن"
         const val DELETE_CANCEL = "انصراف"
 
-        /** HistoryScreen.kt:204 — clears the search field. */
+        /** HistoryScreen.kt:191 — the button that clears the search field. */
         const val CLEAR_SEARCH_ACTION = "پاک کردن جستجو"
 
         /**
@@ -125,10 +125,10 @@ class HistoryPersistenceTest {
         const val DELETE_ALL_ACTION = "\u067e\u0627\u06a9 \u06a9\u0631\u062f\u0646 \u0647\u0645\u0647 " +
             "\u062a\u0627\u0631\u06cc\u062e\u0686\u0647"
 
-        /** HistoryScreen.kt:709 — the empty state, reached when the filtered list has nothing left. */
+        /** HistoryScreen.kt:714 — the `HistoryEmptyState` this screen reaches when nothing is left. */
         const val EMPTY_HISTORY = "تاریخچه خالی است"
 
-        /** HistoryScreen.kt:231, :237, :243 — the type filter chips. */
+        /** The type filter chips — the three `HistoryFilterChip` calls in `HistoryScreen`. */
         const val CHIP_ALL = "همه"
 
         const val CHIP_SCAN = "اسکن"
@@ -136,13 +136,13 @@ class HistoryPersistenceTest {
 
         const val AUTH_PREFS = "rialkhan_auth_prefs"
 
-        /** AppDatabase.kt:35 */
+        /** The Room database file's own `DATABASE_NAME`, AppDatabase.kt:35. */
         const val DB_NAME = "rialkhan.db"
 
-        /** HistoryItemEntity.kt:12 */
+        /** The entity's Room `tableName`, HistoryItemEntity.kt:12. */
         const val HISTORY_TABLE = "history_items"
 
-        /** HistoryItemEntity.kt:44 */
+        /** The `notes` column as `@ColumnInfo` declares it, HistoryItemEntity.kt:44. */
         const val NOTES_COLUMN = "notes"
 
         const val TIMEOUT_MS = 10_000L
@@ -193,8 +193,8 @@ class HistoryPersistenceTest {
         saveConversion(rial, NOTE_PROBE)
         openHistoryTab()
 
-        // The row prints the Toman with its sub-Toman residue (HistoryScreen.kt:401, T-6), the Rial it
-        // was stored as (HistoryScreen.kt:496), and the note (HistoryScreen.kt:517).
+        // The row prints the Toman with its sub-Toman residue (HistoryScreen.kt:510; register row T-6),
+        // the Rial it was stored as (HistoryScreen.kt:530), and the note (item.notes, HistoryScreen.kt:551).
         val tomanFigure = tomanFigureOf(rial)
         val rialLine = rialLineOf(rial)
         val noteLine = NOTE_PREFIX + NOTE_PROBE
@@ -372,7 +372,7 @@ class HistoryPersistenceTest {
 
     private fun clickChip(label: String) {
         // `hasClickAction()` matters here: the row badges print the very same words «دستی» and «اسکن»
-        // (HistoryScreen.kt:448 and :450) but are plain text, so without it both the chip and a badge match.
+        // (the row badge's own `isScan` branch) but are plain text, so without it both the chip and a badge match.
         val matcher = hasText(label, substring = false) and hasClickAction()
         ensureVisible(matcher)
         rule.onNode(matcher).performClick()

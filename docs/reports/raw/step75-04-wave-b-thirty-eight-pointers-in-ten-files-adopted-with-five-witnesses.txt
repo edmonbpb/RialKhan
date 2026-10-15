@@ -1,0 +1,71 @@
+Step 75 part 3, wave B -- three agent lanes adopted (38 of the 98 comment pointers)
+====================================================================================
+Date: 2026-10-15 (00:01 local). Controller: Qoder session. Baseline commit: 5fe8fe8.
+Lanes adopted from three isolated worktrees, each branched from 4f47df0 (one commit BEFORE
+wave A, which is why every worktree measured 113 rather than 98 at its own root).
+
+WHAT THE SWEEP SAID, MEASURED IN THE WORKTREE BEFORE ADOPTION (not from the reports)
+  worktree ed6389d9  CopyBadgeExpiryTest.kt          7 -> 0    repo total 113 -> 106
+  worktree 6a7d4761  HistoryPersistenceTest.kt      21 -> 0     repo total 113 -> 92
+  worktree 5b9372ad  eight one-finding files        10 -> 0     repo total 113 -> 103
+                     (ChimeTrackInitProbeTest, GoogleSignInLauncher, PersianNumberUtil, UiKit,
+                      ReceiptAnswerTruncationTest, ReceiptVisionScannerTest,
+                      BackupResultNoticeIsInsideScrolledContentTest, GeminiProbeNoKeyGuardTest)
+  Every drop matched the agent's own claim exactly. Nothing was accepted on a report.
+
+GATES RUN IN EACH WORKTREE (python tools/doc_citation_audit.py --comments --known
+tools/doc_citation_known.txt --quiet --report ...) -- see the three agent reports for the
+pasted output; the controller re-measured independently with --root pointing at each worktree.
+
+WHAT THE CONTROLLER CHECKED BEFORE COPYING ANY FILE ($TEMP/s75p3_check3.py, $TEMP/s75p3_adopt.py)
+  1. Line count identical to HEAD blob for all ten files. (Two files were 313 and 517 lines.)
+  2. Non-ASCII byte count identical for all ten files: 312, 669, 9, 1131, 6412, 68, 76, 8291,
+     12, 136. So no Persian was retyped anywhere -- an independent witness to rule 3.
+  3. Every changed line starts with a comment marker ("//", " * ", "/*"). Zero non-comment
+     line changes across 39 rewritten lines.
+  4. Per changed line, the non-ASCII codepoint sequence matched HEAD: no Persian run differs.
+  5. Nothing was staged, committed, stashed or checked out by any agent; each worktree showed
+     only its own file(s) modified.
+
+A LINE-ENDING TRAP FOUND WHILE CHECKING (this is why the first two harnesses died)
+  `git show HEAD:file` returns LF; the agent worktrees were checked out with core.autocrlf=true
+  so their working files are CRLF, while the MAIN checkout's working files are LF (written by
+  tools that never asked git). Comparing the two raw said "312 of 313 lines changed". Adoption
+  therefore normalises CRLF -> LF, asserts no stray CR survives, and only then writes. The
+  resulting `git diff --numstat` is symmetric per file (7/7, 20/20, 3/3, 2/2, 1/1 x6) -- 39
+  added and 39 removed lines, exactly the comment lines.
+
+THE SWEEP AFTER ADOPTION, IN THE MAIN CHECKOUT
+  comments: 135 source file(s), 139 citation(s) judged, 26 on a non-comment line NOT judged
+  NO_COMMON_IDENTIFIER=60  KNOWN=103  OK=472  (was 98 / 103 / 445)
+  judged citations 150 -> 139: eleven numbers became names, so they can never rot again
+  nonconforming pin=0  truncated pointer=4 (was 6 -- two comma-list pointers became real pins)
+  weak-camel OK=214 (was 207): seven new passes land on a hump, written up honestly by the agents
+  report agreement: 635 occurrences indexed, 635 data lines -> AGREE
+  python tools/rtl_integrity.py -> --- 0 finding(s) in 713 file(s)
+
+BUILD (controller only, one daemon at a time)
+  ./gradlew.bat :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin --offline
+  BUILD SUCCESSFUL in 2m 54s -- 33 actionable tasks: 6 executed, 27 up-to-date
+  (executed: ksp + compile for both lanes, so both new comment sets were really parsed)
+
+WHAT THE AGENTS LEFT FOR ME TO DECIDE (recorded, not silently fixed)
+  - CopyBadgeExpiryTest lines 160 and 191: two `FloatingFinancialIsland.kt:NNN` pointers sit
+    inside ASSERTION MESSAGES, not comments. Both numbers are correct today; the sweep counts
+    them among the 26 it does not judge. Fixing them is a code change.
+  - CopyBadgeExpiryTest line 66: a bare `:218` with no file name -- invisible to both this sweep
+    and bare_pointer_sweep.py.
+  - MoneyConversionTest line 388: `ManualInputScreen.kt:234` inside a scrollToTop() assert
+    message (same class of hole, reported by that agent in wave C).
+  - HistoryPersistenceTest line 106 now points at the button calling setHistorySearchQuery("")
+    instead of the icon's description; line 93 keeps "the engine's own toPersianDigits" one step
+    indirect through persianDigits -> toPersianDisplay. Both are the agent's judgement calls and
+    go to the reviewer.
+  - No agent filed a NEEDS-A-DECISION row: none of the 38 turned out to be a comment that lies
+    about behaviour.
+
+RULE KEPT
+  No agent ran Gradle. One exception self-reported: the MoneyConversionTest agent says it ran a
+  helper tool that turns out to call the build system; it failed instantly, its worktree showed
+  only its own source file modified, and nothing was added to git. Recorded rather than trusted:
+  the worktree's `git status` is the witness, and it stayed clean.

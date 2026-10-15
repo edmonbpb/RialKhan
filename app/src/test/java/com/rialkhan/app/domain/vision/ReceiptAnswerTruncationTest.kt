@@ -15,7 +15,7 @@ import org.junit.Test
  *
  * Measured on the owner's handset: `gemini-2.5-flash` charges its hidden thinking against the same
  * `maxOutputTokens` as the visible body (measured at 588..3929 thinking tokens, recorded at
- * `GeminiClient.kt:289`), so the receipt JSON arrived cut mid-string. The app then said
+ * `GeminiClient.kt:457`), so the receipt JSON arrived cut mid-string. The app then said
  * «the model's answer was not a readable JSON object» — a sentence that blames the model for
  * writing garbage when Google had in fact said "out of room" — and threw away an amount the model
  * had read correctly. Two things were wrong: the ceiling sat at the chat default of 2048, and the

@@ -58,9 +58,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    hope: `GetSignInWithGoogleOption.Builder` takes the server client id and its only other setters are
  *    `setHostedDomainFilter` and `setNonce` — there is no scope parameter to ask with. The scope is asked
  *    where it is spent instead: [GoogleDriveTokenSource] names `DriveBackupProtocol.APP_DATA_SCOPE` on
- *    the `authorize()` call itself (auth/GoogleDriveTokenSource.kt:124), a missing grant comes back as a
+ *    the `authorize()` call itself, at its `setRequestedScopes` line, a missing grant comes back as a
  *    resolution that becomes [GoogleDriveTokenSource.TokenRequest.NeedsConsent]
- *    (auth/GoogleDriveTokenSource.kt:112-116), `MainViewModel.pushBackupToDrive` publishes that
+ *    in its `TokenDecision.NeedsConsent` branch, `MainViewModel.pushBackupToDrive` publishes that
  *    consent (ui/viewmodel/MainViewModel.kt:912-921) and the settings screen starts it with a
  *    `StartIntentSenderForResult` (ui/screens/SettingsScreen.kt:691-694). A backup therefore never runs on
  *    a scope the app did not get: until the person answers that page, the engine gets a null token and
@@ -121,7 +121,7 @@ class GoogleSignInLauncher(
         }
         val failure = answer.exceptionOrNull()
         // A cancelled caller stays cancelled, the way GoogleDriveTokenSource.request decides it
-        // (auth/GoogleDriveTokenSource.kt:93-94): the screen that walked away from this coroutine is not
+        // at its `CancellationException` re-throw: the screen that walked away from this coroutine is not
         // a fault the provider reported, and reporting it as one would show a Persian error nobody caused.
         if (failure is CancellationException) throw failure
         return when (

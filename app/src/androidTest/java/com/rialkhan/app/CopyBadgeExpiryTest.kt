@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
  * «کپی شد» used to latch: after the first copy the button kept announcing a confirmed copy forever,
  * even once the amount had changed and even when nothing new had been copied. The fix retires it with
  * a coroutine `delay(1_600)` (FloatingFinancialIsland.kt:81-86) under a label that reads that state
- * (FloatingFinancialIsland.kt:174), so this test presses the button and then proves both halves: the
+ * (FloatingFinancialIsland.kt:174's `label`), so this test presses the button and proves both halves: the
  * confirmation is drawn, and after its lifetime it is gone and the idle caption is back.
  *
  * **Why the clock is driven by hand.** The badge lives 1600ms of *composition* time, not of wall
@@ -58,11 +58,11 @@ import org.junit.runner.RunWith
  *
  * **Which copy control this premise belongs to (B-69).** The app has four copy controls and this test
  * stands in front of exactly one of them. `کپی در کلیپ‌بورد` belongs to the amount card that only the
- * scan tab builds (`GlassComponents.kt:325`), `کپی متن رسید در کلیپ‌بورد` to the scan tab's raw-text
- * panel (`ScanScreen.kt:1342`), `کپی مبلغ` to a single history row (`HistoryScreen.kt:585`), and the
+ * scan tab builds (`GlassComponents.kt`'s `PersianAmountCard`), `کپی متن رسید در کلیپ‌بورد` to the raw-text
+ * panel (`ScanScreen.kt:856`), `کپی مبلغ` to a single history row (`HistoryScreen.kt:418`), and the
  * history *header's* copy button was removed by register row B-52. This case never leaves the manual
- * tab — it types into `AMOUNT_FIELD_LABEL`, which only `ManualInputScreen.kt:338` has — so the control
- * its premise belongs to is the island's own, labelled «کپی» until the confirmation expires
+ * tab — it types into `AMOUNT_FIELD_LABEL`, the `label` only `ManualInputScreen.kt:337` has — so the
+ * control its premise belongs to is the island's own, labelled «کپی» until the confirmation expires
  * (`FloatingFinancialIsland.kt:172-179`, the icon description at `:218`). Row B-69 measured the press
  * reaching nothing, and two things can intercept a tap that this class now removes before it presses
  * anything: the soft keyboard the type step opens is a second window over the island, and the bottom
@@ -82,10 +82,10 @@ class CopyBadgeExpiryTest {
         const val GUEST_DOOR = "ورود به عنوان مهمان"
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
-        /** FloatingFinancialIsland.kt:174 — the caption and the icon description, before the press. */
+        /** FloatingFinancialIsland.kt:174 — the caption and icon description `label`, before the press. */
         const val COPY_IDLE = "کپی"
 
-        /** FloatingFinancialIsland.kt:174 — what the same two read while the confirmation is up. */
+        /** FloatingFinancialIsland.kt:174 — the `label` both read while the confirmation is up. */
         const val COPY_CONFIRMED = "کپی شد"
 
         const val TIMEOUT_MS = 10_000L

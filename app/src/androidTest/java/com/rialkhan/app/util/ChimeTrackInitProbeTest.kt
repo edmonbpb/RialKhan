@@ -157,7 +157,7 @@ class ChimeTrackInitProbeTest {
         const val TAG = "ChimeProbe"
 
         /** 48000 = ChimeSynth.DefaultSampleRate, 44100 = the second entry of CandidateSampleRates
-         *  (ChimePlayer.kt:331); 22050 and 16000 widen the probe below both production candidates. */
+         *  in `ChimePlayer.kt`; 22050 and 16000 widen the probe below both production candidates. */
         val Rates = intArrayOf(ChimeSynth.DefaultSampleRate, 44_100, 22_050, 16_000)
 
         /** The two transfer modes: MODE_STATIC is what production builds, MODE_STREAM is the sibling. */
