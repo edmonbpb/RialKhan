@@ -36,7 +36,7 @@ row 117 (B-39, guest promise vs online recogniser)
         "theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown" is declared at :166 (14 cases).
   claim "MicRouteDisclosureHonestyTest.kt:239" -- same mistake: :227 declares
         "everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine", :239 is an assertion in it (14 cases).
-  claim "LoginScreen.kt:379 and :383 now hold nothing" -- FALSE: the file is 387 lines and
+  claim "LoginScreen.kt:379 and :383 now hold nothing" -- FALSE: the file is 386 lines and
         :379 is the last line of the GUEST_DRIVE_NEEDS_SESSION_FA value (declared at :377) while :383 is
         "GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle" inside toneFa. What is really gone is the boolean
         overload, so the false clause was deleted and the note names what those lines hold today.
@@ -76,8 +76,8 @@ U+06C1/U+06D5 drift. Every Persian fragment was SLICED from the register itself 
 "azmun" and both digits came from row 112's own bytes, never retyped; the deleted clause was printed to
 the log so its removal is auditable.
 Proof on disk: sha e010fa6c54603e71... -> 373df73d05b9f0b2...; bytes 513908 -> 515675; CR 0 -> 0
-(the file is LF-only and stayed LF-only); non-ASCII 299696 -> 299662; ZWNJ 3421 -> 3421; lines 351 -> 351.
-Five lines changed, nothing inserted: docs/ISSUES.md 112 (+560), 116 (-1), 117 (+358), 119 (+464), 132 (+403)
+(the file is LF-only and stayed LF-only); non-ASCII 299696 -> 299662; ZWNJ 3421 -> 3421; lines 350 -> 350 (newline-terminated count; `split("\n")` reports 351 because of the trailing newline).
+Five lines changed, nothing inserted (350 newline-terminated lines): docs/ISSUES.md 112 (+560), 116 (-1), 117 (+358), 119 (+464), 132 (+403)
 so no line number in any other document rotted by this edit.
 tools/doc_citation_known.txt: the entry that excuses the surviving LoginScreen.kt:334 occurrence now records
 that the ASK column was re-pinned to :373 today, so the waiver states today's truth, not last week's.

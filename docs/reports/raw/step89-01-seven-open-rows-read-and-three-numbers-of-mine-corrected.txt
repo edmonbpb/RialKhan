@@ -1,0 +1,132 @@
+STEP 89 -- SEVEN REGISTER ROWS READ AGAINST THE TREE (SIX OPEN, ONE CLOSED), ELEVEN CLAIMS CORRECTED,
+AND A REVIEWER CORRECTED THREE OF MY OWN NUMBERS
+measured 2026-10-15 on the tree at HEAD 12fe43c. Two lanes fed this step: an auditor that read rows 93 (B-11),
+94 (B-12), 115 (B-37), 120 (B-42), 125 (B-47) and 133 (B-33), and the read-only reviewer of step 88, which is the
+lane that read rows 112/116/117/119/132 and then pointed at row 113 (B-35), a row neither sweep had ever opened.
+Every number below was re-taken by the controller from the tracked source before it was written into the register;
+the auditor's and the reviewer's reports were treated as intent, not evidence.
+
+=====================================================================
+WHAT WENT INTO THE REGISTER (7 edits across 5 rows)
+=====================================================================
+row 120 (B-42, DNS/proxy banner)
+  The 2026-10-10 addendum said "the only proxy surface is OkHttp-local at `AppNetworkManager.kt:393-406`" and then
+  "the pin above is stale: `.dns(antiSanctionDns)` is at `AppNetworkManager.kt:398`". Read today:
+    393  is blank, 394 `fun getCurrentConfig()`, 396 `private fun buildClient(): OkHttpClient {`,
+    398  `.dns(antiSanctionDns)`  <-- exactly what the body already cited, so nothing was stale,
+    403  `if (dnsConfig.proxyEnabled && dnsConfig.proxyHost.isNotBlank()) {`,
+    409  `builder.proxy(proxy)`   <-- the call that sets the proxy, OUTSIDE the span that was cited,
+    414-419 the HTTP proxy authenticator inside the same branch.
+  So the correction sentence was the false one, and the span ended three lines before the thing it described.
+  `verdict = verdict,` at :368 was called "a data-class copy": :363 opens `return GeminiHealthStatus.Error(` and the
+  call closes at 369, so 368 is a named argument of a fresh construction. Re-measured also: `ProxySelector` 0 hits
+  and `setDefault(` 0 hits under app/src/main/java (grep -rn, counted by newlines), so the "no global proxy" half
+  the row leans on is true.
+row 93 (B-11, the chime that may never be heard)
+  The 2026-10-11 addendum announced "both cited pins drifted" and then named three lines. Read today:
+    `ChimePlayer.kt:293` = `track = AudioTrack.Builder()`  and `ChimePlayer.kt:322` = `} catch (t: Throwable) {`
+    -- those are the two pins the row's body carries, and both still say what the body says, so nothing drifted;
+    `ChimePlayer.kt:193` = `internal fun chimeOutcomeOf(` -- the declaration of a function the addendum itself
+    names, never a pin this row carried; and the AudioTrack chain ends at `ChimePlayer.kt:310` (`.build()`), so the
+    cited 293-309 stopped one line short of the object it described.
+  Confirmed true in the same addendum: `ChimePlayer.kt:325` returns `chimeOutcomeOf(...)`, :251 sets
+  `_lastAttempt.value = outcome`, :212 declares `chimeOutcomeMessageFa`. Case counts re-measured: ChimeBufferTest
+  11 @Test over 182 lines, ChimeOutcomeTest 14 @Test over 307 lines (the addendum's 25-for-this-file stands).
+row 113 (B-35, history search answering from the wrong column) -- a row neither sweep had opened
+  This row is CLOSED (its first cell is `B-35 -- check`), which makes the two dead addresses worse than stale prose
+  rather than less bad: a closed row is the kind a later session trusts without re-reading, and `witness_audit` only
+  checks that named classes and report paths exist on disk -- never that a line number still holds what the sentence
+  claims. The auditor that found it filed it as an open row; the id cell says otherwise, and the correction was
+  written anyway.
+  Two addresses were still written as live pointers to things that are not there:
+    "`MainViewModel.kt:1244-1245` (`historyPartMatches`)" -- :1244 is `}` and :1245 is blank; the live declaration
+    is `MainViewModel.kt:1512` (`private fun historyPartMatches(item: HistoryItemEntity, part: String): Boolean {`);
+    "the comment sentence at `MainViewModel.kt:1215-1216`" -- :1215 is the `// ---- receipt vision ----` divider and
+    :1216 blank, and the row's own point is that this comment was REMOVED by the fix.
+  Both were rewritten as history: the first keeps its live pin at 1512 and says what 1244-1245 is today; the second
+  keeps the number but drops the colon form, so the gate no longer judges a dead address as a claim about current
+  code. Verified true in the same row: :1480 `val asked = parts.filter { historyPartAsksForAnything(it) }`,
+  :1481 `if (asked.isEmpty()) return item.holdsText(typed)`, :1482 `return asked.all { historyPartMatches(item, it) }`,
+  :1493 the predicate, :1516 the numeric-equality line, :1461 the KDoc that names `historyPartMatches`.
+row 117 (B-39) -- the reviewer caught my own step in an unfinished job
+  My step-88 pass deleted the "those lines hold nothing" clause but left, two sentences earlier, "`guestScopeNoteFa`
+  has two `internal` copies -- the `RecogniserRoute` one at `LoginScreen.kt:373` and the `Boolean` one at
+  `LoginScreen.kt:383`", which is what step 88 then *proved* false: `grep -n guestScopeNoteFa LoginScreen.kt`
+  returns exactly two hits, :351 (the call) and :373 (the only declaration). Now: one copy, and the sentence about
+  the dead boolean arm says it no longer exists in the file. The 2026-10-11 run record ("they drive the boolean
+  overload at `LoginScreen.kt:379`") became words, because that line is now the tail of a string constant.
+row 125 (B-47) -- a census that promised to reach HEAD
+  "the four defective word-forms survived in twenty-four revisions after it up to HEAD (25 of 149 revisions of this
+  file carry them)" was a true census on 2026-10-11 and a false one today:
+  `git rev-list --count 8e3485d..HEAD -- docs/ISSUES.md` = 132, and `git rev-list --count HEAD -- docs/ISSUES.md` = 257.
+  The sentence now says "up to that day's HEAD" and carries today's two numbers beside it.
+
+=====================================================================
+MEASURED CLEAN, NO EDIT NEEDED
+=====================================================================
+row 115 (B-37): `SettingsScreen.kt:553` is the `ApiKeyValidation.Empty -> NoticeBanner(...)` arm, :568 is the
+  `testActiveGeminiConnection(requireKey = true)` click, `MainViewModel.kt:768` is the
+  `geminiProbeOrSkipWhenNoKey(...)` wrap, `:1607-1612` is its definition and 1612 matches the row's
+  `if (requireKey && apiKey.isBlank()) GeminiHealthStatus.NoKeyToTest() else probe()` word for word.
+  GeminiProbeNoKeyGuardTest carries 16 @Test including the keyless-press and whitespace-key cases.
+row 94 (B-12): `util/LiveVoiceManager.kt` exists; `git grep -l LiveVoiceManager` over app/src/test and
+  app/src/androidTest returns nothing, which is the row's "no device witness" premise. Everything else is device-only.
+row 125 (B-47), the code half: `ScanScreen.kt:279-283` is exactly five conditions; `ReceiptCameraPreview.kt:162` is
+  `LaunchedEffect(active, granted) {` and is still the sole binding driver (the other effect at :241 keys on
+  `torchOn, boundCamera`); :250 `enableTorch(false)` and :251 `unbindAll` inside `onDispose`. CameraActiveBindingTest
+  5 @Test.
+row 133 (B-33): `GoogleSignInLauncher.kt:104` and :193 both build `GoogleSignIn.getClient(...)`, and the KDoc at
+  96-100 still says clearing credential state does not withdraw the grant.
+row 120, the rest: `GoogleSignInLauncher.kt:527` is `firebaseFailedFa(error: Throwable)`, :534 is the tunnel sentence
+  whose string measures 53 chars; five @Test in its guard.
+Witnesses named by these seven rows: all 12 `docs/reports/raw/*.txt` paths exist (the witness gate also reports 0
+references pointing at nothing).
+
+=====================================================================
+ONE MEASUREMENT THAT CHANGED HOW I COUNT OPEN ROWS
+=====================================================================
+Splitting a register row on the pipe character gives NINE cells for row 102 (B-21), because that row writes a shell
+pipeline as an escaped pipe inside a code span. The gate reports TABLE_SHAPE=0 for it, so the gate unescapes before
+it counts and my quick census did not -- which means a census built on a naive split can drop a row out of the
+"open" list without noticing. The 23-open count used by this step was re-taken without the seven-cell rule and did
+not move, and the coverage claim below rests on that re-take: after steps 87, 88 and 89 every open row of the
+82-175 table has been read against the tree.
+
+=====================================================================
+THE REVIEWER'S THREE NUMBERS ABOUT MY OWN PREVIOUS STEP -- all three were right
+=====================================================================
+1. "the file is 387 lines" for LoginScreen.kt: `wc -l` = 386, and the blob splits to 386 content lines with a
+   trailing newline. My count came from `split("\n")`, whose last element is the empty string after the final
+   newline. Corrected to 386 in the ledger row, in the register cell and in the step-88 witness.
+2. "351 -> 351 lines" for docs/ISSUES.md: same off-by-one convention; the register holds 350 newline-terminated
+   lines before and after (bytes 513908 -> 515675, CR 0 -> 0, ZWNJ 3421 -> 3421, sha e010fa6c -> 373df73d all
+   matched my claim exactly). The ledger row and the witness now state the convention.
+3. The step-87 title repair: I reported "a dropped letter came back" and left out that the edit also DELETED the
+   invented compound that followed it and normalised a hamza-ezafe to the file's zer-ezafe
+   (the five-letter word for "report" replaced the four-letter non-word, and the phrase "the open rows of the
+   register" lost a stray hamza so that it carries the same connecting vowel as the rest of the file).
+   The ledger row now says all three. The reviewer could not tell whether that compound was a coinage or a second
+   dropped-letter artifact, and neither can I: it has no other occurrence in the repository, so it stays unjudged
+   rather than guessed.
+
+=====================================================================
+CONSEQUENCE FOR THE WAIVER FILE
+=====================================================================
+Writing the B-35 comment address as words left its adjudication entry excusing nothing, and the walk said so
+("FAIL 1 adjudication entry that excuses nothing"). The key was retired by deleting it and recording why at the
+head of `tools/doc_citation_known.txt`, in the file's own convention. Measured movement: 548 citations / 99 waived
+before this step, 550 / 95 after -- four adjudicated occurrences left the corpus as their pointers became words or
+live pins (this one, the B-39 pair at LoginScreen.kt 379 and 383, and the AppNetworkManager 393-406 span).
+Final walks, all exit 0: 550 default / 891 root-docs / 681 comments with 95 adjudicated and 0 unadjudicated
+before the step-89 ledger row was written, and 562 / 903 / 693 with that row in the corpus,
+selftest 126 passed, no-id-cell 9, weak-camel 196.
+
+=====================================================================
+NOT DONE HERE
+=====================================================================
+No row was closed. Every one of the seven still needs something only a handset or the owner can give: the chime
+being heard, the microphone being spoken into, the gallery receipt being read, a real Google session. What this
+step changed is what those rows ASSERT while they wait.
+Rows still never opened at the desk: none in the B-table -- after steps 87, 88 and 89 every open row of the 82-175
+table has been read against the tree. The next register lane, if there is one, is the T-table (267-320) and the
+risk table (179-186), which no sweep has read.
