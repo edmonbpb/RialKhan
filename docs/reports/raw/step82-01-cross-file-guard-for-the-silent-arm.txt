@@ -1,0 +1,54 @@
+STEP 82 -- THE GUARD THE REVIEWER ASKED FOR, AND THE ONE MISTAKE IT COST ME
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+follows step 81 (commit 37bec85); reviewer finding 2, deferred there on purpose, taken here on its own
+
+=====================================================================
+THE HOLE
+=====================================================================
+Two lists in two files have to agree and nothing said so:
+- `ReceiptVisionScanner.kt` decides which fields may be flagged as unsourced. Read off the source today:
+  three pairs -- "store_name", "tracking_code", "date_time" -- each written as `"<key>" to payload.<getter>`.
+- `ScanScreen.kt`'s `unverifiedFieldCaveatsFa` decides what each flagged field is CALLED on the caveat
+  line, as `"store_name" -> StoreLabelFa` and two siblings, and the `when` ends in `else -> null`.
+
+A `when` over a String with an `else` is not checked for exhaustiveness by the compiler. So the next
+person who adds a fourth field to the scanner (a merchant address, an invoice number) gets a clean
+compile, a green suite, and a value the model invented that is still printed as fact -- because the card
+silently returns no caveat for a key it has never heard of. That is the same defect class B-70 was,
+moved one step earlier: not a wrong message, a missing one nobody asks for.
+
+=====================================================================
+THE GUARD (one file, no production change)
+=====================================================================
+`everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard` in
+`app/src/test/java/com/rialkhan/app/ui/screens/ScanResultNoticeIsAboveFoldTest.kt` (that file already
+reads source text, because Robolectric resolves no android-all jar offline on this machine):
+- pulls every `"key" to payload` pair out of the scanner source with `KEY_TO_PAYLOAD`;
+- pulls every `"key" -> SomeLabelFa` arm out of the card source with `CARD_ARM`;
+- refuses when either set is EMPTY -- a guard that reads nothing must not be able to pass;
+- then refuses for every flagged key that has no arm, naming the key and the arms it did find.
+
+Measured after adding it: JVM 66 classes / 825 tests / 0 failures (824 before, this is the one new case).
+
+DELIBERATE BREAK: the card arm for `date_time` was renamed to a key the scanner never returns.
+Red cases, both of them: `everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard` (the guard, which is
+what this step is for) AND `theFieldTheTranscriptionDoesNotCarryIsNamedByTheCaveatLineItReaches` (which
+notices the same hole through behaviour -- the date line stops producing a caveat). Two reds from one
+break is the honest reading: the guard is not the only witness, it is the one that names the key.
+
+=====================================================================
+THE COST OF MY OWN SCRIPT, RECORDED BECAUSE IT IS THE USEFUL PART
+=====================================================================
+The restore after that break was written through a text-mode read and a binary write, which silently
+turned the whole 1394-line file from CRLF to LF, and then pasted the arm line back with double
+indentation. Both were invisible to the compiler, to the tests (825 green) and to the RTL/citation gates:
+- found by comparing the restored file's hash against the pre-break hash, then by `git diff --numstat`,
+  which showed a line changed against HEAD when the intended answer was zero;
+- fixed by normalising the endings back to CRLF and dropping the extra 12 spaces, after which
+  `git diff --numstat` lists ONLY the new test file (32 insertions, 0 deletions).
+Rule taken from it: a deliberate break must restore BY BYTES (read binary, write binary), and the proof
+of a clean restore is an empty diff against HEAD, not a green build.
+
+Tree after this step: 825 JVM tests / 0 failures on fresh XMLs; citation walks 511 default, 852 with the
+root documents, 642 with code comments, all 0 findings, 100 adjudicated; selftest 126/126;
+rtl_integrity 0 findings over 725 files; witness_audit clean; the stamp loop at a fixed point.

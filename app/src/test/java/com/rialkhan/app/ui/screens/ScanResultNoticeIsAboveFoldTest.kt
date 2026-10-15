@@ -292,6 +292,35 @@ class ScanResultNoticeIsAboveFoldTest {
         )
     }
 
+    /**
+     * B-70's silent arm, the guard the read-only reviewer asked for. The scanner decides which fields may be
+     * flagged and the card decides what each flagged field is called; nothing ties the two lists together. Add
+     * a fourth field on the scanner side, forget the arm on the card side, and that field's caveat is dropped
+     * in silence -- no compile error, no red case, and the value keeps printing as fact. This reads both lists
+     * out of the sources themselves and refuses when they stop agreeing.
+     */
+    @Test
+    fun everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard() {
+        val flagged = KEY_TO_PAYLOAD.findAll(sourceOf(VISION_SCANNER).readText()).map { it.groupValues[1] }.toSet()
+        assertTrue(
+            "not one field was read out of the scanner's unverified-field list -- the guard would be judging " +
+                "nothing and passing",
+            flagged.isNotEmpty(),
+        )
+        val arms = CARD_ARM.findAll(sourceOf(SCAN_SCREEN).readText()).map { it.groupValues[1] }.toSet()
+        assertTrue(
+            "unverifiedFieldCaveatsFa has no label arms at all in $SCAN_SCREEN: $arms",
+            arms.isNotEmpty(),
+        )
+        for (field in flagged) {
+            assertTrue(
+                "the scanner can flag $field but unverifiedFieldCaveatsFa has no arm for it, so that caveat " +
+                    "would be dropped in silence; arms on the card today: $arms",
+                field in arms,
+            )
+        }
+    }
+
     private fun trimmedLines(relativeUnderMain: String): List<String> =
         sourceOf(relativeUnderMain).readText().lineSequence().map { it.trim() }.toList()
 
@@ -342,6 +371,9 @@ class ScanResultNoticeIsAboveFoldTest {
         const val SCAN_SCREEN = "ui/screens/ScanScreen.kt"
         const val DIMENS = "ui/theme/Dimens.kt"
         const val UI_KIT = "ui/components/UiKit.kt"
+        const val VISION_SCANNER = "domain/vision/ReceiptVisionScanner.kt"
+        val KEY_TO_PAYLOAD = Regex("\"([a-z_]+)\"\\s+to\\s+payload")
+        val CARD_ARM = Regex("\"([a-z_]+)\"\\s*->\\s*\\w+LabelFa")
 
         const val SPACE_OBJECT = "Space"
         const val MEDIUM_TOKEN = "Medium"
