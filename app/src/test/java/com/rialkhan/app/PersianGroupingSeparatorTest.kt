@@ -125,7 +125,7 @@ class PersianGroupingSeparatorTest {
                     .rialCaption.removeSuffix(RIAL_UNIT)
             },
             // The chip expression itself — `ScanScreen.kt:991`'s `toPersianAmount` — on the value the parser read.
-            "ScanScreen.kt:991 chip" to { figure: Long ->
+            "ScanScreen chip (toPersianAmount)" to { figure: Long ->
                 PersianNumberUtil.toPersianAmount(
                     OcrCandidate(amount = figure, formattedText = "1,485,000", confidence = 90).amount,
                 )
