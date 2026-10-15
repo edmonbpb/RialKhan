@@ -1,0 +1,63 @@
+STEP 85 -- EVERY GATE RE-RUN FROM A FRESH CHECKOUT, AND THE FILE-COUNT DIFFERENCE THAT EXPLAINED
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+clone used: `git clone --no-hardlinks --shared .` into %TEMP%\fresh84 at HEAD 934a085 (no network)
+
+WHY: the ledger, the register and eleven closed rows quote gate output as evidence -- "PASS 511",
+"0 finding(s) in 727 file(s)", "witness_audit clean". None of that had ever been reproduced from a
+checkout that holds only what the repository actually carries. A number that depends on my working
+directory (on a build folder, a leftover scratch file, or a secret-bearing local config) is not
+evidence the next session can repeat.
+
+=====================================================================
+RESULT: the gates reproduce, with one measured exception
+=====================================================================
+                          fresh checkout        this working tree
+doc_citation --selftest   0 failed / 126        0 failed / 126        same
+default walk              PASS 511, 100 KNOWN   PASS 511, 100 KNOWN   same
+--root-docs               PASS 852, 100 KNOWN   PASS 852, 100 KNOWN   same
+--comments                PASS 642, 100 KNOWN   PASS 642, 100 KNOWN   same
+witness_audit             42 classes named,     42 named,             same
+                          0 dangling            0 dangling
+bare_pointer_sweep        2 UNBOUND, exit 0     2 UNBOUND, exit 0     same
+rtl_integrity             0 findings / 725      0 findings / 727      +2 files, explained below
+
+The +2: `tools/rtl_integrity.py` skips .git, .gradle, build, .kotlin, node_modules, .idea, tmp and
+.qoder, and walks .kt .kts .java .xml .md .json .txt .html. What only this tree has, of those
+suffixes, is exactly:
+  .wrangler/cache/pages.json
+  .wrangler/cache/wrangler-account.json
+Both are untracked and ignored, so a clean checkout never sees them and reads 725. The register's
+and the ledger's "727 files" is therefore a BUILT-AND-CONFIGURED-TREE number, not a checkout number.
+That is not a defect -- but a future session comparing one run against the other would otherwise chase
+a phantom, and the configured-tree figure keeps moving anyway: it read 727 before this witness was added
+and 728 after it, because the total counts documents. Recorded here and in the ledger's gate recipe.
+
+Full inventory of what only this tree has (9 files, none tracked):
+  .env, .wrangler/cache/pages.json, .wrangler/cache/wrangler-account.json, debug.keystore,
+  rk-debug.keystore, local.properties, tools/__pycache__/*.pyc (3)
+Tracked-file comparison: nothing exists in the clone that this tree lacks (0), and nothing tracked
+is missing (git status clean).
+
+=====================================================================
+THE IGNORE AUDIT THAT CAME FREE WITH IT
+=====================================================================
+Every local file the repo could leak was checked against a NAMED rule, not against a clean
+`git status`:
+  .env                                  .gitignore:17  .env
+  local.properties                      .gitignore:16  local.properties
+  debug.keystore                        .gitignore:25  *.keystore
+  rk-debug.keystore                     .gitignore:25  *.keystore
+  .wrangler/cache/pages.json            .gitignore:28  .wrangler/
+  .wrangler/cache/wrangler-account.json .gitignore:28  .wrangler/
+`git ls-files` returns one match in that whole family: `.env.example`, which is the template and
+carries no value. No build artefact, no key store and no wrangler account file is tracked.
+
+=====================================================================
+LIMITS OF THIS CHECK -- WHAT IT DOES NOT PROVE
+=====================================================================
+The clone shares objects with this repository, so it proves the gates reproduce from committed
+state, not that the history is portable to a machine without my .git. The JVM lane was NOT re-run in
+the clone: it is offline-only here and depends on the Gradle cache in this user profile, which is
+exactly the kind of dependency worth naming rather than hiding -- a fresh machine would need the
+dependencies warmed first. The device half of every open row is still unproven: the emulator lane
+has been down since 2026-10-13 21:12 and starting it is the owner's decision.
