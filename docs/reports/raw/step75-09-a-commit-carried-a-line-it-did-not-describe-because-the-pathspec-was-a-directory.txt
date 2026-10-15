@@ -1,0 +1,56 @@
+Step 75 addendum -- commit b64736d carried one line it did not describe, and the pathspec that let it through
+==============================================================================================================
+Date: 2026-10-15 (00:40 local). Controller: Qoder session. No code change in this note.
+
+WHAT HAPPENED, IN ORDER
+  00:03  the reviewer (rev75wB) delivered eight findings on waves B and C.
+  00:18  a repair lane (rep75A) was dispatched for three of them. It reported back at 00:19 that no
+         shell was available and it had used Edit only -- and disk showed ZERO: main checkout clean,
+         no new worktree, the four existing expert-engineer worktrees dated 2026-10-11 and all still
+         holding the old text. Recorded as "a report read back as a delivery".
+  00:20  the controller applied the six repairs itself (wave E, committed 7077887).
+  00:22  the lane was NOT dead. It went on working -- in the main checkout, because it had never been
+         given a worktree -- wrote one more line (GoogleSignInLauncher.kt:64, adding
+         "into `_driveConsent`" so the row passes on two whole words instead of a hump), ran the gates
+         and a deliberate break, and reported at 00:40.
+  00:33  the controller committed wave F (b64736d) with the pathspec `-- app/src <artifact>`.
+
+WHY THE COMMIT SWALLOWED IT
+  A pathspec on the commit bypasses the shared index, which is the point of it -- but `app/src` is a
+  whole tree, not a set of named files. Any other live lane's edit under app/src is inside that
+  pattern. The memory rule this session already carries says exactly this about `git add path && git
+  commit`; the same failure just arrived through the pathspec door, because the pathspec was a
+  directory instead of the three files I meant. Consequence: the message of b64736d describes twelve
+  pins in two files, while the commit contains a thirteenth change in a third file. The history no
+  longer describes itself, which is the exact cost that rule was written to avoid.
+
+WHAT IS MEASURED ABOUT THE STRAY LINE ITSELF (so the content is not in doubt)
+  git diff 7077887 b64736d -- GoogleSignInLauncher.kt: one line, 64, comment-only,
+  "consent (ui/viewmodel/MainViewModel.kt:1033) and ..." -> "consent into `_driveConsent`
+  (ui/viewmodel/MainViewModel.kt:1033) and ...".
+  File: 550 lines and 1131 non-ASCII bytes, unchanged across 2c113a4 -> 7077887 -> HEAD; the lane
+  proved the same and added a break: moving 1033 back to 912 makes the sweep print
+  NO_COMMON_IDENTIFIER=1 and exit 1, then it restored from the HEAD blob byte-identically.
+  The line is an improvement and stays. The defect is the bookkeeping, not the bytes.
+  Repo state today, re-measured: PASS 627 citations with --comments, NO_COMMON_IDENTIFIER=0,
+  weak-camel OK=228, rtl integrity 0 findings in 718 files, witness audit resolves.
+
+WHAT CHANGES IN PROCEDURE, NOT IN PROSE
+  1. A pathspec commit names FILES, never a directory, whenever another lane might be live. That is
+     the whole reason the form exists; used as `-- app/src` it is a bare commit with extra steps.
+  2. Before adopting a lane's silence as death, re-check disk at the END of the round, not only right
+     after the failure. The lane here was alive for 22 more minutes and its work was good.
+  3. Dispatches get a worktree only if the harness gave them one. This lane said plainly: "No
+     isolated worktree was given to me ... My session's working directory was the main checkout."
+     When a dispatch must not touch the shared tree, the controller has to pass the isolation flag and
+     then say which tree it expects the artifact in.
+  4. Two follow-ups the lane recommended are recorded, not done: CopyBadgeExpiryTest.kt:62 is now the
+     file's longest line (117, was 109) and could shed "and the" to line 63; and the clause about
+     `کپی مبلغ` no longer says which CONTROL owns that label, only which line holds the text -- the
+     paragraph's whole point is four different copy buttons. Both are prose balance in one comment
+     line and belong to the next comment wave, not to this closure.
+  5. 108 comment rows elsewhere pass on a hump only (DriveSendResultTest 19, AccessGateTest 7,
+     HistoryPersistenceTest 6, MoneyConversionTest 5, ...). The gate will not fail on them and the
+     sweep reports the count every run. Whether another wave hunts them is an open decision; they are
+     not findings, and calling them findings would be exactly the unmeasured claim this part spent
+     eleven waves avoiding.
