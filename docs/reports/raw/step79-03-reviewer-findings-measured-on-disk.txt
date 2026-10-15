@@ -1,0 +1,114 @@
+STEP 79 BAND 3 -- REVIEWER FINDINGS, MEASURED ON DISK AFTER THE FACT
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+reviewer brief: /tmp/step79_REVIEW_BRIEF.txt (five numbered questions, read-only, no gradle)
+commits reviewed by that brief: f830782, 8f5f78c, 798c945, ae7aacb, 7d09bc6, 7eb9c9f
+
+=====================================================================
+Q1 DID ANY BEHAVIOUR CHANGE -- measured, clean. The keys are labels only.
+=====================================================================
+The one consumer of MARKERS is DriveSendResultTest.kt:505 (firstMarker opens at :504), read this round:
+
+    private fun firstMarker(texts: List<String>): String? =
+        MARKERS.firstOrNull { (_, phrase) -> texts.any { line -> line.contains(phrase) } }?.first
+
+The pair is destructured with the KEY discarded ("_"); matching is done against the VALUE
+("phrase") with line.contains(); "?.first" hands the key back only to be printed. Renaming a
+key therefore cannot change what the probe detects, only what a failing run says about itself.
+Repo-wide grep for the old key text found it only in stale .qoder/worktrees/ agent copies,
+never in a document, never in another test, never in an assertion needle. (1 file in the
+main tree, line 142.)
+
+=====================================================================
+Q2 IS THE NEW RULE BLOCKING, AND IS ITS OWN TEST HONEST -- finding, now closed
+=====================================================================
+Reproduced earlier (commit ae7aacb): planting a Foo.kt:1 inside a string body makes the
+comment walk print one FAIL row, one verdict row, and the tally counts it; exit is 1.
+Selftest at that time grew 122 -> 126 guards.
+OPEN PART the reviewer named: the rule only speaks when --comments is asked for, and
+--comments is off by default. That is not a defect in the rule, it is the same owner
+decision already owed on register row B-90 ("should these run at commit time"), and STEPS.md
+row 79 says so rather than implying the corpus is guarded by default.
+ADDED THIS ROUND (the reviewer's "a rule with no guard that goes red when the rule is
+deleted is the finding"): the verdict reader inside run_selftest now also requires the
+advice half of the verdict row, "Writing a key is not a way", so deleting the instruction
+-- leaving a complaint that no longer tells the author what to do -- is caught.
+Break witness: with the advice half removed the selftest printed SELFTEST 2 failed /
+124 passed; restoring the 10 bytes (md5 b95f0cc3c8f789b5) returned it to 0 failed / 126
+passed. The guards test the rule, not the printout.
+
+=====================================================================
+Q3 DOES THE EARLY-EXIT ORDERING STILL HOLD -- measured, clean
+=====================================================================
+Guard "comments: the non-comment complaint charges the count the corpus line printed"
+passes: charged=1 printed=1 wanted=1, and the blocking tally line counts it. Guard
+"comments: no --known entry can reach a non-comment citation either" passes with
+complaint=1 key_refused=True idle_noted=True, i.e. the complaint is raised before the exit
+and a waiver key cannot silence it.
+
+=====================================================================
+Q4 ARE THE NAMES THE LABELS NOW CARRY TRUE -- three findings, all fixed
+=====================================================================
+The reviewer's example was "SettingsScreen.CloudPushed". A note carried into this band from
+the previous one said part of that was already fixed by commit 7eb9c9f. That claim was
+wrong and is corrected here: git show --stat 7eb9c9f lists only docs/ISSUES.md and
+docs/STEPS.md, two files with two insertions, and its diff for DriveSendResultTest.kt is
+empty -- none of the three labels had been touched on disk. All three re-attributions, plus
+the tail, are this band's work:
+  line 140 key  SettingsScreen.CloudPushed          ->  SyncOutcome.CloudPushed
+  line 142 key  SettingsScreen.CloudPushed.partial  ->  SyncOutcome.CloudPushed.imagesFailed
+  line 144 key  SettingsScreen.Uploaded             ->  SyncOutcome.Uploaded
+"partial" named no member anywhere; "imagesFailed" does: GoogleDriveSyncManager.kt:187
+declares "class CloudPushed(" and :192 declares "imagesFailed: Int", and SettingsScreen.kt:907
+branches on it. Line-by-line truth of the three pins, read this round:
+  SettingsScreen.kt:921  is SyncOutcome.Uploaded -> "... در Drive بارگذاری شد."
+  SettingsScreen.kt:926  is SyncOutcome.CloudPushed -> buildString {
+  SettingsScreen.kt:929  append(" ... برای همین این ارسال کامل نبود.")
+So the label's class name, the pinned file, and the pinned line now agree. The remaining 19
+keys keep name-shaped tails (no.token, authorize.timeout, consent.asked) whose comment line
+names the real file and line; four of the 19 were opened and read against their target and
+all four aims hold, which is why they were left alone.
+
+=====================================================================
+Q5 WHAT DID THE WAVES LEAVE UNCOVERED -- counted from the gate's own report
+=====================================================================
+Comment walk: PASS 633 citations (502 default, 843 with the root documents), 103 adjudicated
+as KNOWN, 0 findings, no non-comment
+citation left in the corpus. weak-camel passes 231 of the 630 measured at the start of this band -- by citing document:
+ISSUES.md 151, STEPS.md 26, DriveSendResultTest.kt 19, AccessGateTest.kt 7,
+HistoryPersistenceTest.kt 6. That flag marks a WEAK PROOF (the row passes on one camel-hump
+identifier, not on a symbol the sentence names), not a wrong pointer. Real rot risk: yes,
+but only for the 151 inside the register, and those were adjudicated row by row in step 74.
+Nonconforming pins 0, truncated pointers 0, NO_COMMON_IDENTIFIER 0. String-body citations
+are now a blocking class instead of an unjudged one -- cosmetic before, guarded now.
+
+=====================================================================
+VERIFICATION RUN FOR THIS BAND (all on the tree being committed)
+=====================================================================
+:app:testDebugUnitTest --rerun --offline  BUILD SUCCESSFUL, 33 tasks (1 executed, 32
+  up-to-date); 66 result XMLs, 821 tests, 0 failures, 0 errors, all written in one second.
+:app:compileDebugAndroidTestKotlin --offline --rerun-tasks  BUILD SUCCESSFUL in 2m41s,
+  31 actionable tasks: 31 executed, 0 FROM-CACHE (run twice: before and after the rename).
+  Two "Exception in thread AWT-EventQueue-0 NullPointerException ...ApplicationManager
+  .getApplication()" rows come from KSP's shaded IntelliJ at shutdown; they are in
+  s78_build.log and s79_tr.log too, i.e. they predate this band and the build still succeeded.
+doc_citation_audit --selftest  0 failed / 126 passed
+doc_citation_audit default     PASS 502 citations, 103 KNOWN
+doc_citation_audit --root-docs PASS 843 citations, 103 KNOWN
+doc_citation_audit --comments  PASS 633 citations, 103 KNOWN, report agreement 633/633
+  (each is three above the reading taken earlier in this band: this band's own ledger row
+   adds three pointers. One of them was first pinned one line too far -- :506, whose line
+   holds logRead, not the claim -- and the gate went red with NO_COMMON_IDENTIFIER=1 before
+   it was corrected to :505, the line that really carries MARKERS)
+rtl_integrity.py               0 finding(s) in 723 file(s) (722 before this artifact existed)
+witness_audit.py               42 named classes, 0 references pointing at nothing
+bare_pointer_sweep.py          exit 0; two UNBOUND items at STEPS.md row 128 are quoted
+  example text about the waveform file, pre-existing and not pointers
+converge3.py                   FIXED POINT after 2 rounds, problems=0; round one re-stamped the
+  ledger's gate-recipe line from 499 to 502, round two confirmed the stamp
+tools/doc_citation_audit.py    3612 lines, 0 non-ASCII bytes (ledger said 3607 -- corrected)
+
+WHAT I COULD NOT ANSWER: the runtime behaviour of the renamed keys. The probe that reads
+those strings off the screen is an instrumented case and the device lane has been down on
+emulator-5554 since 2026-10-13 21:12; starting it is the owner's decision, not mine. So
+"the failing message still says what it used to say" is proven by reading the consumer, not
+by watching a run.

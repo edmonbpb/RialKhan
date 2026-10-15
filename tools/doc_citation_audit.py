@@ -2981,6 +2981,11 @@ def run_selftest(root):
     # demanded of the promise documents, where a printed complaint nobody read left 107
     # checks green over a corpus that had quietly lost a document.
     import io as _io                    # the module needs no stream outside this guard
+    # The advice half of the verdict row is part of what these guards hold. A complaint that
+    # stops telling the author what to do has been weakened, not left working, so the reader
+    # below refuses to recognise it and every guard built on the verdict goes red.
+    _CM_ADVICE = "Writing a key is not a way"
+
     CM_GUARDS = (
         "comments: off by default and on with the flag, both states judged",
         "comments: the printed corpus count is the corpus actually opened",
@@ -3083,7 +3088,8 @@ def run_selftest(root):
         hit = re.match(r"^FAIL ([0-9]+) citation\(s\) sit on a non-comment line", fail)
         verdict = next((row for row in text.split("\n")
                         if row.startswith("verdict:")
-                        and "non-comment citation" in row), "")
+                        and "non-comment citation" in row
+                        and _CM_ADVICE in row), "")
         return (int(hit.group(1)) if hit else None), verdict
 
     def blocking_total_of(text):

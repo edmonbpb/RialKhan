@@ -133,15 +133,15 @@ class DriveSendResultTest {
          * The strings a send can put on screen, as the literal substring each one carries plus the
          * `file:line` that spells it. Every phrase is copied from the source, never paraphrased. The
          * restore-path strings (`CloudBackupEngine.kt`'s `readCloudPayload` throws) are deliberately absent: this probe
-         * only ever presses send.
+         * only ever presses send. A pair's first element is a label printed on failure, not a path a tool resolves.
          */
         val MARKERS: List<Pair<String, String>> = listOf(
             // SettingsScreen.kt:926 — the success line of SyncOutcome.CloudPushed.
-            "SettingsScreen.CloudPushed" to "به Drive فرستاده شد",
+            "SyncOutcome.CloudPushed" to "به Drive فرستاده شد",
             // SettingsScreen.kt:929 — the same banner's `imagesFailed` arm: pictures the account does not hold.
-            "SettingsScreen.CloudPushed.partial" to "این ارسال کامل نبود",
+            "SyncOutcome.CloudPushed.imagesFailed" to "این ارسال کامل نبود",
             // SettingsScreen.kt:921 — the older Uploaded line, kept in case the push routes through it.
-            "SettingsScreen.Uploaded" to "در Drive بارگذاری شد",
+            "SyncOutcome.Uploaded" to "در Drive بارگذاری شد",
             // MainViewModel.kt's twice-then-stop consent branch — Skipped, Google asked for the folder consent again.
             "MainViewModel.consent.asked" to "یک بارِ دیگر اجازه می‌خواهد",
             // MainViewModel.kt:1638 — Skipped, the consent page was closed twice.

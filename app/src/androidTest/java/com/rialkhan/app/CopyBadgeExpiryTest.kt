@@ -158,7 +158,7 @@ class CopyBadgeExpiryTest {
         assertTrue(
             "the manual tab has no copy control to press: $copyNodes nodes carry the island icon's " +
                 "description «$COPY_IDLE» (the button FloatingFinancialIsland's IslandAction builds, icon " +
-                "description at :218). " + whereIsIt(copyButton) + " — the badge expiry below cannot be " +
+                "description on its own line). " + whereIsIt(copyButton) + " — the badge expiry below cannot be " +
                 "earned without a press, so this case fails here rather than passing on a confirmation " +
                 "it never reached.",
             copyNodes > 0,
