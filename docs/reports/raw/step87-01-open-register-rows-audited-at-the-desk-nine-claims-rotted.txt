@@ -1,0 +1,84 @@
+STEP 87 -- A DESK AUDIT OF THE OPEN REGISTER ROWS: EVERY CLAIM A PERSON WITHOUT A PHONE CAN STILL FALSIFY
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+input: a read-only audit of the 12 open register rows in docs/ISSUES.md lines 139-172 (agent regaudit-B),
+       followed by the controller re-measuring every finding on disk before a single word was written
+
+Scope rule for this sweep: an open row may still carry claims from a day when the tree looked different.
+A claim that needs a handset stays where it is; a claim about the CODE, a COUNT, a POINTER or a GATE is
+checkable now, and a stale one is a defect -- the register is the thing the next session trusts.
+
+=====================================================================
+FIXED, each after being measured twice (auditor, then me)
+=====================================================================
+1. B-76, the run count. Row said the shipped guard reads `1.500.000` as "one token here and THREE runs
+   there". Run the same shape against the shipped pattern `\\d+(?:\\.\\d+)?`: it yields TWO -- `1.500` and
+   `000`. The probe's own comment at `LocalOcrAgainstTheOwnerReceipts.kt:122` had been saying TWO all
+   along, so the register and the code contradicted each other and the code was right. Now: two.
+
+2. B-71, the floor test. Row said the fourth case "has no `assumeTrue` at all and would go green on an
+   artifact built from no readable pixels". True when written; the repair landed in commit 625a2a5 on
+   2026-10-14 and `LocalOcrAgainstTheOwnerReceipts.kt:229` now refuses unless some report is both
+   `pixelsReadable` and `engineAnswered`, with :243 demanding a non-empty `candidateAmounts`. The cell
+   says that, and keeps the part still true: what is unproven is the DEVICE reading, not the skip logic.
+
+3. B-70, three stale sentences in a row that was edited TODAY -- a warning about editing a claim without
+   re-reading its neighbours:
+   - it named the sentence constant `UNVERIFIED_FIELD_NOT_IN_ANSWER_FA`; step 83 renamed it to
+     `UnverifiedFieldNotInAnswerFa` and left the register behind. Repo-wide grep for the old spelling: 0.
+   - it said "the composable has no JVM cover, so seeing the line on the panel is a device run". Steps 82
+     and 83 added exactly the two JVM cases that watch that wiring
+     (`theCaveatPanelIsHandedTheEnginesLinesPlusTheUnsourcedFieldLines` at
+     `ScanResultNoticeIsAboveFoldTest.kt:273`, `everyFieldTheScannerCanFlagHasItsOwnNonBlankLabelArmOnTheCard`
+     at :305). The row now limits itself to what no JVM case can do: render on a handset.
+   - it asserted "the only reader anywhere in the tree is the case at ...:370". That was the 2026-10-13
+     reading; there are now several. The sentence is dated instead of deleted, and the 823-test counts in
+     the same cell are labelled as the counts of that run (the suite is 825 today).
+
+4. B-68's "producer and no reader" clause: marked as the 2026-10-13 state, with step 81 as the closure.
+
+5. B-75's "the two word-states have no test". Measured: both ARE asserted, inside ONE case at
+   `VisionAnswerSupportedByItsOwnTranscriptionTest.kt:794`
+   (`aTenthRunIsRefusedWhenItsLineNamesNoUnitOrNamesBothWordsAndAcceptedWhenItNamesOnlyToman`). The
+   honest gap is an ISOLATED case per state, and the row now says that.
+
+6. B-83, two premises and one count:
+   - "no gate reads a pointer inside a code comment" was the reason the row gave for leaving numbers
+     unwatched. Step 75 built `--comments` and it does read them (off by default), so the sentence now
+     speaks about the DEFAULT walk and not about a gate that does not exist. A second occurrence of the
+     same premise, inside the parenthesis that explains why "line N" is written as words, was corrected
+     the same way -- leaving it would have taught the next session that the mode was never built.
+   - "three pointers in the file's comments" is three of NINE. Counted from the file: lines 39, 51, 52,
+     53, 57, 60, 67, 69 and 405 hold `File.kt:NNN`. The four the row names are all correct, and so are
+     the five it never mentioned; the row now says three-of-nine and that the rest hold.
+
+7. B-90, two claims:
+   - the open ask said `SPEC.md` and `TASKS.md` still name `googleSignInIntent` / `finishGoogleSignIn`.
+     Measured in the documents today: `SPEC.md:122` and `TASKS.md:56` describe the real path
+     (`requestIdentity` on `CredentialManager`, one `GetCredentialRequest` with only
+     `GetSignInWithGoogleOption`, then `GoogleIdTokenCredential.createFrom`) and the two dead names
+     appear only in a sentence saying no file holds them. What is actually left on that row is the
+     owner's commit-time decision, and the row now says only that.
+   - "both places that build a `GenerationConfig` supply their own value": measured, there is ONE
+     construction (`GeminiClient.kt:566`); the second occurrence at :70 is the data-class declaration.
+     The substance (the 2048 default is never consumed) stands; the count did not.
+
+=====================================================================
+WHAT THE AUDIT RETURNED AS CLEAN -- so the sweep is not only a list of edits
+=====================================================================
+B-57 (5 claims), B-61 (3), B-69 (4), B-72 (5), B-77 (4) and the bulk of B-68/B-70/B-71/B-75/B-76/B-83/
+B-90 held up under re-measurement: pointer targets, symbol existence, witness files present and
+non-empty, and the gate claims. B-72's three pins (`ReceiptVisionScanner.kt:580`, `:808`, `:812`) were
+re-read after today's `ScanScreen.kt` insertions and are exact. All 22 witnesses named by these rows
+exist on disk.
+
+=====================================================================
+AFTER THIS STEP
+=====================================================================
+Citation walks 518 default / 859 with the root documents / 649 with code comments, 0 findings, 100
+adjudicated (the +7 pointers are this sweep's own, each re-pinned onto a line read today with the symbol
+named beside it); selftest 126/126; rtl_integrity 0 findings over 728 files; witness_audit clean; the
+ledger stamp loop at a fixed point, having re-stamped the totals the sweep moved.
+
+NOT DONE: the other half of the open rows (docs/ISSUES.md lines 93-133, eleven rows) has not been
+audited -- the agent dispatched for it died at its own turn ceiling and returned nothing, and its
+findings are not being guessed at. That sweep is the next item in this series.
