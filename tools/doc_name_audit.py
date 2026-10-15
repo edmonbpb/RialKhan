@@ -226,11 +226,18 @@ ABSENT_PERSIAN = (FA_DELETED, FA_STALE, FA_GONE, FA_ZERO_RESULT, FA_ZERO_IS,
                   FA_DO_NOT_EXIST_PL, FA_NOT_IN_CODE, FA_LEFT_NOTHING)
 # (marker, probe label) for the selftest: each is held in both directions, so a marker that stops
 # matching -- or matches everything -- reddens the suite instead of quietly changing the backlog.
-FA_PROBE_MARKERS = ((FA_ZERO_RESULT, "zeroResult"), (FA_ZERO_IS, "zeroIs"),
+# The first three entries were missing from this tuple until 2026-10-15: the three MOST-USED absence
+# words (125, 40 and 109 carriers) were the three not proven in both directions. The completeness
+# assert below is what keeps that from happening to the next marker anyone adds.
+FA_PROBE_MARKERS = ((FA_DELETED, "deleted"), (FA_STALE, "stale"), (FA_GONE, "gone"),
+                    (FA_ZERO_RESULT, "zeroResult"), (FA_ZERO_IS, "zeroIs"),
                     (FA_DOES_NOT_EXIST, "notExist"), (FA_IN_NO_FILE, "noFile"),
                     (FA_WIPED, "wiped"), (FA_PASSIVE_REMOVED, "passiveRemoved"),
                     (FA_DO_NOT_EXIST_PL, "notExistPlural"), (FA_NOT_IN_CODE, "notInCode"),
                     (FA_LEFT_NOTHING, "leftNothing"))
+assert set(m for m, _l in FA_PROBE_MARKERS) == set(ABSENT_PERSIAN) and \
+       len(FA_PROBE_MARKERS) == len(ABSENT_PERSIAN), \
+       "every absence marker needs a both-directions probe -- see FA_PROBE_MARKERS"
 ABSENT_ENGLISH_RE = re.compile(
     r"\b(deleted|removed|gone|renamed|zero\s+hits|no\s+longer|never)\b", re.IGNORECASE)
 
