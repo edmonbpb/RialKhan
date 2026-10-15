@@ -1,0 +1,147 @@
+STEP 81 -- B-70'S DESK HALF: THE UNSOURCED-VALUE LIST NOW REACHES THE CAVEAT PANEL
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+team lane used: ONE engineer (expert-engineer, no gradle, no device) + controller verification
+contract: C:\Users\edmon\AppData\Local\Temp\step81_CONTRACT.txt   report: step81_REPORT.txt
+
+=====================================================================
+WHAT WAS BROKEN
+=====================================================================
+`unverifiedTranscriptionFields` (ReceiptVisionScanner.kt:657-668) returns the JSON keys whose
+value the model reported but its own transcription does not contain -- the invented store name,
+the made-up tracking code, the wrong date. `ReceiptReading.unverifiedFields` (declared at
+:1009, defaulted to emptyList()) carried it, and NOTHING in app/src/main/java/com/rialkhan/app/ui
+read it. So the card at ScanScreen.kt printed the invented value in the same voice as a sourced
+one, while a caveat panel the app already owns (`LimitationsPanel`, fed by `limitationsFa`)
+stayed empty for every Gemini answer. That is register row B-70, filed 2026-10-13.
+
+=====================================================================
+WHAT THE ENGINEER DELIVERED (two files)
+=====================================================================
+- ScanScreen.kt:1348  `UNVERIFIED_FIELD_NOT_IN_ANSWER_FA` -- the sentence, written as \\uXXXX
+  escapes exactly as handed over in the contract, so the source line is pure ASCII. This is the
+  pattern ReceiptVisionScanner.kt already documents for its own cut-answer sentence.
+- ScanScreen.kt:1361  `internal fun unverifiedFieldCaveatsFa(reading: ReceiptReading)` maps
+  store_name / tracking_code / date_time onto `StoreLabelFa` / `TrackingLabelFa` /
+  `DateTimeLabelFa` -- the very labels the card prints beside each value at :682-684.
+- ScanScreen.kt:694  the panel now gets `receipt.limitationsFa + unverifiedFieldCaveatsFa(receipt)`
+  and still shows itself only when something came out, so a local-engine reading keeps what it
+  had and a clean Gemini reading gains nothing.
+- VisionAnswerSupportedByItsOwnTranscriptionTest.kt:403 and :436 -- two JVM cases (positive and
+  negative). The positive one asserts exactly one line, that a non-blank label sits between the
+  guillemets, that the words saying "not found" survive, and that the store, tracking and date
+  lines differ from one another while the sentence after the label is identical.
+
+Non-ASCII bytes in ScanScreen.kt: 4474 before, 4474 after. The file grew 64897 -> 66448 bytes,
+all of it ASCII. The engineer used 28 tool calls against the 14 asked for, and said so; nothing
+outside the two files was touched (git status confirmed: only those two paths modified).
+
+=====================================================================
+VERIFICATION, ALL OF IT RUN BY THE CONTROLLER
+=====================================================================
+:app:testDebugUnitTest --rerun --offline      BUILD SUCCESSFUL, 33 tasks (7 executed)
+    66 result XMLs / 823 tests / 0 failures / 0 errors. 823 = the 821 measured earlier today
+    plus the two new cases; both names appear in the class XML (14 tests in that class).
+
+DELIBERATE BREAK 1 -- every field handed the STORE label (`"\\u00ab" + it` -> `"\\u00ab" + StoreLabelFa`):
+    BUILD FAILED as expected; the B-70 class showed 14 tests / 1 failure, suite failures 1 of 823.
+    Red case: theFieldTheTranscriptionDoesNotCarryIsNamedByTheCaveatLineItReaches -- ALONE.
+    So that case measures the key-to-label mapping, not merely that a string exists.
+DELIBERATE BREAK 2 -- one caveat returned whatever the reading supports
+    (`reading.unverifiedFields` -> `listOf("store_name")`):
+    suite failures 2 of 823; red cases: BOTH the positive case and
+    aReadingWhoseTranscriptionCarriesEveryReportedValueGainsNoCaveatLine.
+    Honest limit: that break reddens the negative case together with the positive one, because
+    both observe the same call. The negative case therefore does measure something (it goes red
+    when an unsupported caveat appears) but its red is not individually attributable.
+Both breaks were undone by hash: ScanScreen.kt md5 96048ff012 after each restore, and a clean
+lane was run again afterwards (823 tests, 0 failures, XML written seconds before the count).
+
+=====================================================================
+THE COLLATERAL THE EDIT ITSELF CREATED -- 34 pointers rotted by inserting lines
+=====================================================================
+Inserting 1 line at 693 and 25 more at 1345 moved every later line in a 1394-line file. The
+register, the six root documents and two code comments pointed at that file 69 times; 37 of them
+were at or below the first insertion and did not move, 34 had to move. Measured shift: +1 for
+693..1344, +26 for 1345 and beyond (read off the diff hunks, not guessed).
+
+First repair pass was WRONG in a way worth writing down: it renumbered only the FIRST number of
+every range and comma-list citation, leaving the far endpoint at its pre-edit line, so spans like
+`856-868` became `857-868` instead of `857-869`. Second pass rebuilt every such citation from the
+committed text instead of from the working copy (HEAD supplies the original numbers, the measured
+shift supplies the new ones, replacement is positional and refuses when the citation count on the
+line differs), which repaired 15 citations across SPEC/TEST_PLAN/TASKS/PRD/DESIGN_SYSTEM. Two
+code-comment pins were re-pinned individually: `CopyBadgeExpiryTest.kt:62` now names
+`ScanScreen.kt:1343` (`CopyActionFa`) and `PersianGroupingSeparatorTest.kt:219` names
+`ScanScreen.kt:1165` (`messageFa = problemFa`).
+
+Two numbers in ISSUES.md row 127 were NOT renumbered, on purpose: both sentences use `1113` to
+say that a pointer written earlier landed on a blank line -- history, not a claim about today's
+code. They are written as words now, because a citation form there makes the gate judge history
+as a live pointer; the --known key that excused one of them went with it and its retirement is
+recorded in tools/doc_citation_known.txt (KNOWN 102 -> 100 over this step, with the two
+B-70-side keys following their citations).
+
+AFTER THE REPAIRS (this tree):
+  doc_citation_audit default        PASS 509 citations, 100 KNOWN, 0 findings
+  doc_citation_audit --root-docs    PASS 850 citations, 100 KNOWN, 0 findings
+  doc_citation_audit --comments     PASS 640 citations, 100 KNOWN, 0 findings
+  --selftest                        0 failed / 126 passed
+  rtl_integrity.py                  0 finding(s) in 724 file(s)
+  witness_audit.py                  every witness named by every closed row resolves
+  converge3 (ledger stamp)          fixed point after 2 rounds; it re-stamped 505 -> 509 and
+                                    102 -> 100 in the ledger's own recipe lines
+
+=====================================================================
+WHAT THIS DOES NOT PROVE
+=====================================================================
+Nobody has SEEN the caveat on the phone. The panel wiring lives inside a composable, the JVM
+cases judge the list production hands it, not the pixels, and Robolectric cannot fetch its jars
+on this machine. Register row B-70 therefore stays OPEN: its acceptance asks for an instrumented
+case over a real scan result with its own deliberate break, and the device lane has been down on
+emulator-5554 since 2026-10-13 21:12 -- starting it is the owner's decision, not mine.
+Also not proven: that the sentence reads well to a Persian speaker on a narrow phone screen. The
+words are "«label» در متنِ پاسخِ مدل پیدا نشد؛ این مقدار تأیید نشده است." and they were drafted
+as codepoints, checked letter by letter against the repository's own alphabet (0 stray letters),
+and reviewed by eye after writing -- the gate cannot see a wrong WORD, only a foreign script.
+
+=====================================================================
+AFTER THE READ-ONLY REVIEWER (second band of this step, same day)
+=====================================================================
+The reviewer was handed the uncommitted tree, told not to build, and returned eight findings plus a
+list of what it checked and found clean. Adopted, and each adoption measured afterwards by me:
+
+- Finding 1 (major): the panel call had NO witness of any kind -- delete the second argument and the
+  app goes back to printing an invented store name while both new cases stay green, because they judge
+  the list, not the call. Added `theCaveatPanelIsHandedTheEnginesLinesPlusTheUnsourcedFieldLines` in
+  `ScanResultNoticeIsAboveFoldTest.kt` -- a source-reading case, the pattern that file already uses
+  because Robolectric resolves no android-all jar offline. Deliberate break: swapping the concatenation
+  to `unverifiedFieldCaveatsFa(receipt) + receipt.limitationsFa` reddened THAT ONE case
+  (suite failures 1 of 824, nothing else red), then restored (ScanScreen.kt md5 e32a0f51b2).
+- Finding 3: the positive case's KDoc promised the Persian words were "sliced from the sentence itself,
+  never retyped" while the test held a typed copy of them -- the sentence was `private`, so no test
+  could have sliced it. The const is `internal UnverifiedFieldNotInAnswerFa` now, the assertion compares
+  against `UnverifiedFieldNotInAnswerFa.substringAfter("guillemet-right")` at runtime, and the KDoc says
+  what the code actually does. A promise a test cannot keep is worse than no promise.
+- Finding 4: the sentence doubted "این مقدار" (this value) directly under a screen whose biggest number
+  is also a مقدار -- it doubted the money when the store name is what lacks a witness. Now "این مورد"
+  (this item), still written as escapes, non-ASCII bytes still 4474.
+- Finding 5 (nit, taken): the file's other text constants are PascalCase ending in Fa, so the sentence is
+  `UnverifiedFieldNotInAnswerFa`, not the shouty form.
+- Findings 7 and 8: three RANGE citations that my own first repair had shifted at the START as well as at
+  the end. The block's first line never moved -- the insertion happened on it -- so 694-696 is back to
+  693-696 in TEST_PLAN and PRD, and 694-695 to 693-695 in SPEC. The B-19 waiver note argued about
+  "line 943" while its pointer carries 944; the note now names the number it excuses.
+- Finding 2, NOT done, deliberately: lift the scanner's key list into a named constant so a future fourth
+  field cannot lose its caveat silently. Measured: today the scanner returns only store_name,
+  tracking_code and date_time and all three have arms, so nothing is broken; the guard asked for an
+  interface change in a second file, which belongs in its own delivery, not smuggled into this one.
+- Finding 6 (nit): the 289-character escape line stays. No gate measures line length here, and splitting
+  the string would break the one byte-count check this row leans on.
+
+Consequence the walk caught rather than memory: adding the import line moved the two new test cases from
+402/435 to 403/436, and the register row went red on both pins until they were re-pinned.
+
+FINAL STATE OF THIS STEP'S TREE: JVM 66 classes / 824 tests / 0 failures on fresh XMLs;
+citation walks 511 default, 852 with the root documents, 642 with code comments, all with 0 findings and
+100 adjudicated; selftest 126 of 126; rtl_integrity 0 findings over 725 files; witness_audit clean;
+the ledger stamp loop at a fixed point.

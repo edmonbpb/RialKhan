@@ -262,6 +262,36 @@ class ScanResultNoticeIsAboveFoldTest {
         return raw.subList(start, end).joinToString("\n")
     }
 
+    /**
+     * B-70 - the wiring, not only the list it feeds. The one caveat-panel call in this composable has to be
+     * handed the engine's own lines first and the unsourced-field lines second: drop the second argument and
+     * the app is back to printing an invented store name in silence while both `unverifiedFieldCaveatsFa`
+     * cases stay green, because those judge the list, not the call. Robolectric resolves no android-all jar
+     * on this machine, so this guard reads the source line the way the fold cases above do.
+     */
+    @Test
+    fun theCaveatPanelIsHandedTheEnginesLinesPlusTheUnsourcedFieldLines() {
+        val lines = trimmedLines(SCAN_SCREEN)
+        val fed = onlyLine(
+            lines,
+            "(receipt.limitationsFa + unverifiedFieldCaveatsFa(receipt))",
+            SCAN_SCREEN,
+        )
+        val call = onlyLine(
+            lines,
+            ".takeIf { it.isNotEmpty() }?.let { LimitationsPanel(it) }",
+            SCAN_SCREEN,
+        )
+        assertTrue(
+            "the panel call at line ${call + 1} is not fed by the concatenation at line ${fed + 1}",
+            call in (fed + 1)..(fed + 3),
+        )
+        assertTrue(
+            "the engine's own limitations must stay first, or a Gemini reading pushes them out: " + lines[fed],
+            lines[fed].startsWith("(receipt.limitationsFa + unverifiedFieldCaveatsFa(receipt))"),
+        )
+    }
+
     private fun trimmedLines(relativeUnderMain: String): List<String> =
         sourceOf(relativeUnderMain).readText().lineSequence().map { it.trim() }.toList()
 

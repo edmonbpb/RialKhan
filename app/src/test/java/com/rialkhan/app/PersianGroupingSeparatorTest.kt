@@ -216,7 +216,7 @@ class PersianGroupingSeparatorTest {
      * JVM test can open the very sentence the scan screen prints — and the name scan cannot, because
      * the digits are interpolated at runtime rather than written into a `Text(`. Each money refusal
      * must therefore carry the funnel's own spelling of its figure, and no Latin digit or comma may
-     * survive in a Persian sentence: `ScanScreen.kt:1164` prints `problemFa` into a `NoticeBanner`.
+     * survive in a Persian sentence: `ScanScreen.kt:1165` prints `problemFa` into a `NoticeBanner`.
      */
     @Test
     fun everyVisionRefusalSpellsItsFigureThroughTheFunnel() {

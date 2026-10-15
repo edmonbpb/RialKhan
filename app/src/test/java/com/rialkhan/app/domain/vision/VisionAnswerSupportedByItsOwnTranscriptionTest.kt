@@ -1,7 +1,10 @@
 package com.rialkhan.app.domain.vision
 
+import com.rialkhan.app.ui.screens.UnverifiedFieldNotInAnswerFa
+import com.rialkhan.app.ui.screens.unverifiedFieldCaveatsFa
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -381,6 +384,90 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
         )
         assertEquals("a field the transcription carries was still reported as unverified: " +
             writtenIn.unverifiedFields, emptyList<String>(), writtenIn.unverifiedFields)
+    }
+
+    /**
+     * B-70 - the list recorded above is now read by the panel the screen already renders, so an invented
+     * store name stops being printed in silence. The card's own label (`StoreLabelFa`) is private to
+     * `ScanScreen.kt` and cannot be named from here, so the case pins the shape against what production
+     * builds rather than a copy: the invented name comes back as exactly ONE line, that line opens with the
+     * guillemets the sentence reserves for a field's own label, what sits between them is not blank, and it
+     * still carries the words that say the value was not found (escaped codepoints sliced from the sentence
+     * itself, read at runtime from `UnverifiedFieldNotInAnswerFa`). Two sibling readings of the same answer - one with the tracking digits missing
+     * from the transcription, one with the date line missing - then show that the store line is neither of
+     * the other two, so two arms of the key-to-label mapping cannot be swapped or folded together without
+     * reddening here, while the words after the closing guillemet stay identical for all three: the caveats
+     * differ only in the field they name.
+     */
+    @Test
+    fun theFieldTheTranscriptionDoesNotCarryIsNamedByTheCaveatLineItReaches() {
+        val amount = 1_500_000L
+        val dateFigures = "\u06f1\u06f4\u06f0\u06f3/\u06f0\u06f7/\u06f1\u06f2"
+        val trackingFigures = "\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7"
+        val amountLine = transcriptionWith(persianGrouped(amount, ","), rialFa)
+        val dateLine = "$dateLabelFa: $dateFigures\\n"
+
+        val storeCaveat = caveatFor(dateLine + amountLine + "\\n" + trackingFigures, amount, dateFigures)
+        assertTrue("the store caveat opens with no guillemet: $storeCaveat",
+            storeCaveat.startsWith("\u00ab"))
+        val labelFa = storeCaveat.substringAfter("\u00ab").substringBefore("\u00bb")
+        assertTrue("the store caveat wraps a blank label: $storeCaveat", labelFa.isNotBlank())
+        assertTrue("the store caveat lost the words saying the value was not found: $storeCaveat",
+            storeCaveat.endsWith(UnverifiedFieldNotInAnswerFa.substringAfter("\u00bb")))
+
+        val trackingCaveat = caveatFor(dateLine + amountLine + "\\n" + otherStoreFa, amount, dateFigures)
+        val dateCaveat = caveatFor("$amountLine\\n$trackingFigures\\n$otherStoreFa", amount, dateFigures)
+        assertNotEquals("the store caveat is word for word the tracking caveat, so the key does not pick the " +
+            "card's own label", trackingCaveat, storeCaveat)
+        assertNotEquals("the store caveat is word for word the date caveat, so the key does not pick the " +
+            "card's own label", dateCaveat, storeCaveat)
+        assertEquals("only the field named inside the guillemets changes, never the sentence after it",
+            storeCaveat.substringAfter("\u00bb"), trackingCaveat.substringAfter("\u00bb"))
+        assertEquals("only the field named inside the guillemets changes, never the sentence after it",
+            storeCaveat.substringAfter("\u00bb"), dateCaveat.substringAfter("\u00bb"))
+    }
+
+    /**
+     * B-70 - the other side of the same wire, on the fixture the case above already uses for a clean
+     * reading: when the transcription does carry every value the model reported, the panel gains NO line, so
+     * an honest slip is shown exactly as it was shown before this wiring existed.
+     */
+    @Test
+    fun aReadingWhoseTranscriptionCarriesEveryReportedValueGainsNoCaveatLine() {
+        val amount = 1_500_000L
+        val dateFigures = "\u06f1\u06f4\u06f0\u06f3/\u06f0\u06f7/\u06f1\u06f2"
+        val trackingFigures = "\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7"
+        val body = "$dateLabelFa: $dateFigures\\n" + transcriptionWith(persianGrouped(amount, ","), rialFa) +
+            "\\n" + trackingFigures
+        val writtenIn = recognised(
+            ReceiptVisionScanner.parseModelJson(
+                answer("$body\\n$otherStoreFa", amount, store = otherStoreFa,
+                    tracking = "1234567", dateTime = dateFigures),
+            ),
+            "the same answer with the store name in its transcription did not parse",
+        )
+
+        assertEquals("a reading the transcription supports gained a caveat line",
+            emptyList<String>(), unverifiedFieldCaveatsFa(writtenIn))
+    }
+
+    /**
+     * B-70 - the one caveat line the panel is handed for an answer that reports all three fields, with the
+     * given text as its own transcription. The three fixtures differ only in which reported value the
+     * transcription leaves out.
+     */
+    private fun caveatFor(rawText: String, amount: Long, dateFigures: String): String {
+        val caveats = unverifiedFieldCaveatsFa(
+            recognised(
+                ReceiptVisionScanner.parseModelJson(
+                    answer(rawText, amount, store = otherStoreFa, tracking = "1234567",
+                        dateTime = dateFigures),
+                ),
+                "an answer reporting all three fields did not parse",
+            ),
+        )
+        assertEquals("the panel got other than one caveat line for: $rawText", 1, caveats.size)
+        return caveats.single()
     }
 
     // -- (e) a neighbour's digits are not the amount (B-72) ------------------------------------------

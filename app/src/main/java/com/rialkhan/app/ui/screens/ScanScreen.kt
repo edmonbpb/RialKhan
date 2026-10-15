@@ -690,8 +690,9 @@ private fun VisionOutcome(
             RawTextPanel(title = RawTextTitleFa, text = receipt.rawText)
         }
 
-        reading?.limitationsFa?.takeIf { it.isNotEmpty() }?.let { limits ->
-            LimitationsPanel(limits)
+        reading?.let { receipt ->
+            (receipt.limitationsFa + unverifiedFieldCaveatsFa(receipt))
+                .takeIf { it.isNotEmpty() }?.let { LimitationsPanel(it) }
         }
 
         if (showCandidates) {
@@ -1343,6 +1344,31 @@ private const val CopyActionFa = "کپی متن رسید در کلیپ‌بور�
 private const val CopiedFeedbackFa = "همهٔ متن در کلیپ‌بورد کپی شد"
 private const val EmptyTextFa = "هیچ خطِ خوانایی در این متن نیست."
 private const val LimitationsTitleFa = "محدودیت‌های این خوانش"
+
+internal const val UnverifiedFieldNotInAnswerFa =
+    "\u00ab\u00bb \u062f\u0631 \u0645\u062a\u0646\u0650 \u067e\u0627\u0633\u062e\u0650 \u0645\u062f\u0644 \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f\u061b \u0627\u06cc\u0646 \u0645\u0648\u0631\u062f \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u062f\u0647 \u0627\u0633\u062a."
+
+/**
+ * B-70 - what the caveat panel says about a value the model reported but its own transcription does not
+ * carry. The fields arrive as the ASCII keys the prompt asks for; the label beside each one is the same
+ * words the card prints above, so the caveat cannot name a field the user has never seen named.
+ *
+ * The sentence is written as codepoint escapes on purpose, the way
+ * [ReceiptVisionScanner.TRUNCATED_ANSWER_PROBLEM_FA] documents: this project's tooling has been measured
+ * corrupting Persian on write, so the line stays pure ASCII and the suite judges it by codepoints. The two
+ * guillemets are the placeholder the field's own card label is dropped between.
+ */
+internal fun unverifiedFieldCaveatsFa(reading: ReceiptReading): List<String> =
+    reading.unverifiedFields.mapNotNull { field ->
+        when (field) {
+            "store_name" -> StoreLabelFa
+            "tracking_code" -> TrackingLabelFa
+            "date_time" -> DateTimeLabelFa
+            else -> null
+        }?.let {
+            UnverifiedFieldNotInAnswerFa.replace("\u00ab\u00bb", "\u00ab" + it + "\u00bb")
+        }
+    }
 
 private const val CandidatesTitleFa = "یک عدد را خودتان انتخاب کنید"
 private const val CandidatesNoteFa =
