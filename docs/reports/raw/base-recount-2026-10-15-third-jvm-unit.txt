@@ -1,0 +1,51 @@
+NO GATE READS THIS FILE. Raw evidence for one measurement of the JVM unit-test base, taken on
+2026-10-15 while auditing the sentences in docs/STEPS.md that quote what the checks print. Nothing
+here is a step: docs/STEPS.md still holds 93 rows, 58 closed, 35 open.
+
+WHAT WAS ASKED
+The register's status line claims a base of 66 classes and 825 unit tests with zero failures, and it
+claims all 66 result files carried the same timestamp. A second claim about the SAME artifact -- the
+count -- had already gone stale once today without the number changing. So both halves were re-taken:
+the counts, and whether the files really come from one run.
+
+COMMAND (run from Git Bash in the repository root; the controller owns builds)
+
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline
+
+RESULT
+  BUILD SUCCESSFUL in 1m 43s
+  33 actionable tasks: 1 executed, 32 up-to-date
+  Configuration cache entry reused.
+  gradle exit code 0 (captured with ${PIPESTATUS[0]}, not from a pipe's tail)
+
+COUNTS, taken from the tool's own artifacts, not from the banner
+  app/build/test-results/testDebugUnitTest/*.xml
+  files=66  tests=825  failures=0  errors=0  skipped=0
+
+FRESHNESS -- the part the earlier snapshots did not measure
+  BEFORE this run: the 66 result files on disk did NOT share one write time. The oldest sat about
+    336 minutes behind a group whose directory listing showed a time minutes before this run started,
+    i.e. the tree held a MIX of runs -- a partial suite execution had rewritten some files in the
+    shared checkout without this session running it.
+  AFTER this run: the spread across the 66 files is 0.1 s, which is what "one run" has to look like.
+
+WHY THIS MATTERS AS MUCH AS THE COUNT
+  "825 tests, 0 failures" is a claim about the code. "written inside one second" is a claim about the
+  EVIDENCE. The first was still true while the second had quietly stopped being true -- a green banner
+  read over mixed-age artifacts would have reported a base that no single run ever produced. A count
+  without its freshness measurement is not a witness.
+
+CAVEATS, stated rather than smoothed over
+  - The mixed ages before the run were not attributed to any named step or session: another session
+    writes into this working tree (recorded elsewhere in the register), and the observation proves a
+    partial run happened, not who ran it.
+  - The 336-minute figure is an artifact of this host's clock as read by python's os.path.getmtime;
+    re-take it with the same command rather than copying the number.
+  - No device work was done for this measurement and no document other than this file changed the
+    tree; the register status line gained one dated clause pointing here.
+
+HOW TO RE-TAKE IT
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline
+  then count the XML files, sum tests/failures/errors/skipped, and print max(mtime)-min(mtime) over
+  the result files. Or run `python tools/live_counts.py`, which prints every document-check number
+  in one command (it does NOT run gradle; the JVM base is measured by the command above).
