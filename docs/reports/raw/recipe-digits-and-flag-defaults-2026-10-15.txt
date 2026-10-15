@@ -69,7 +69,8 @@ shape of that error is the more useful half of this record.
 
   python tools/rtl_integrity.py                              rc 0   0 finding(s) in 743 file(s)
   python tools/doc_name_audit.py --selftest                  rc 0   selftest PASS (102 assertions)
-  python tools/doc_name_audit.py                             rc 0   PASS 3682 / 3463 / 219
+  python tools/doc_name_audit.py                             rc 0   PASS 3684 / 3465 / 219  (this total moved twice more
+                                                         after the line above was first typed -- see section 7)
   python tools/doc_citation_audit.py --selftest              rc 0   SELFTEST 0 failed / 126 passed
   python tools/doc_citation_audit.py --known ... --root-docs --comments
                                                              rc 0   PASS 1074 citations, 95 KNOWN
@@ -79,7 +80,8 @@ shape of that error is the more useful half of this record.
                                                                     16 citing a run / 1 by eye (B-60)
   python tools/vocabulary_census.py --selftest               rc 0   36 assertions, 0 failed
   python tools/vocabulary_census.py                          rc 0   77 needles, 0 without a carrier
-  python tools/bare_pointer_sweep.py                         rc 0   2 UNBOUND (reports, never decides)
+  python tools/bare_pointer_sweep.py                         rc 0   2 UNBOUND of 51 examined (it was 4 of 53 for an hour:
+                                                         two came from the separate plan itself -- section 7)
 
   Ledger recount rule used above (so it can be re-run, not re-membered): a row counts when it starts
   with a pipe and its first cell holds two Persian digits (U+06F0-U+06F9); the row is closed when
@@ -117,3 +119,31 @@ code was changed: both current behaviours are honest, and a bare run of the cita
 95 adjudicated findings is the more useful of the two defaults. Writing one sentence into the two
 recipe bullets is the fix; it is left for the owner's decision because it changes the interface the
 next session types, not a claim about the tree. See docs/PROBLEMS_PLAN.md, item 15.
+
+
+7. AN EIGHTH CHECK WAS ADDED BECAUSE THIS TURN PROVED THE NEED, AND IT CAUGHT ME IMMEDIATELY
+
+  tools/live_counts.py -- one command that runs the seven document checks with the flags this recipe
+  names and pulls each figure out of the check's OWN printed line. Written by a write-only subagent,
+  verified by the controller on disk: 483 lines, 0 bytes above 127, 0 CR, no Gradle reference, writes
+  only under the OS temp directory and removes it. Its own --selftest: 35 assertions, 0 failed, and the
+  loud branch is exercised on renamed and de-numbered labels, not asserted in prose.
+
+  Output shape, measured on the tree this file was committed into:
+    rtl      findings=0  files=743
+    name     occurrences=3684  PRESENT=3465  KNOWN=219  unadjudicated=0
+    citation 594 bare / 943 --root-docs / 725 --comments / 1074 both, each KNOWN=95 rc=0
+    witness  closed_rows=109  open_rows=25  refs_pointing_at_nothing=0
+    ask      asked=30  disclosed=13  citing_a_run=16  by_eye=1
+    sweep    unbound=2  (of 51 silent pointers examined)
+    census   needles=77  lists=7  zero_carrier_needles=0  report_files=503
+
+  What its FIRST run did to this ledger: it printed sweep unbound=4, against the 2 written in the
+  separate plan and in the section above. Re-running the sweep alone showed two of the four sitting in
+  docs/PROBLEMS_PLAN.md -- colon-number shapes inside a sentence about unbound pointers, in a file
+  whose own header declared that no check reads it. Both were true and both were wrong: five checks
+  really do not open that file (each was run and never named it), and the sixth does. The shapes were
+  rewritten as words, the tally returned to 2 of 51, and the header sentence was narrowed to what was
+  measured. The same run moved the name total again, 3682 -> 3684, because the recipe bullet that
+  documents this tool adds two resolvable names -- which is why that bullet refuses to carry the totals
+  and points at the command instead.
