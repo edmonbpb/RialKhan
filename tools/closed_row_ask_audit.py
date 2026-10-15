@@ -6,10 +6,12 @@ row *demands*. So a row can carry "the picture must look lighter on the owner's 
 cell, be closed on a JVM assertion, and stay green in both gates. Register row B-66 is this measurement.
 
 Three passes, all on disk, nothing remembered:
-  1  the closed rows whose ACCEPT cell holds a device word -- phone, device, quiet room, touch, ear,
-     picture, a screen resolution;
+  1  the closed rows whose ACCEPT cell holds a device word -- phone, device, quiet room, touch, ear, a
+     screen resolution ("picture" was on this list until 2026-10-15; the bytes written for it were not a
+     word and nothing carried them, and the word the register really writes is too wide to be an ask);
   2  does that row answer the ask? either it discloses the half that stayed outstanding, or it cites the
-     run inside the row (a serial, adb, dumpsys, a screenshot, a raw test log);
+     run inside the row (a serial, dumpsys, a screenshot, a raw test log), or the report it names holds
+     one of those marks;
   3  rows that do neither are the work list, and each one is read by eye before anything is concluded --
      pass two is a keyword screen, and a keyword screen was already wrong twice on this file: once with
      an empty marker in its list ("" is inside every row, so it reported all 25 as disclosed), and once
@@ -17,9 +19,15 @@ Three passes, all on disk, nothing remembered:
 
 Because the disclosure words include "still" and "remains", which rows also use for unrelated reasons,
 the tool prints which marker fired for each disclosure and how many rest on those two words alone.
-That number is the one to re-read by eye. Read-only; exits 0; it never edits a document.
+That number is the one to re-read by eye. Read-only: it never edits a document.
 
-  python tools/closed_row_ask_audit.py
+  python tools/closed_row_ask_audit.py            the report; exits 0 whatever it finds
+  python tools/closed_row_ask_audit.py --loose    + the sentence context of each ordinary-word case
+  python tools/closed_row_ask_audit.py --selftest  + the needle census and branch-order checks; exits 1
+                                                   on any failed check, and prints the report first
+Run it from the repository root: the register path and the reports are read relative to the working
+directory, and from anywhere else the first open dies with FileNotFoundError. Carrier counts are
+case-sensitive, the way the pass itself matches.
 """
 import io
 import os
@@ -62,8 +70,10 @@ STRONG_4 = "\u0634\u0627\u0647\u062f\u0650 \u062f\u0633\u062a\u06af\u0627\u0647\
 STRONG_5 = "\u067e\u0627\u0628\u0631\u062c\u0627\u0633\u062a"                                  # "still stands"
 STRONG_6 = "\u0628\u0633\u062a\u06af\u06cc \u0628\u0647"                                       # "depends on"
 # The bytes written here on 2026-10-15 held a U+0648 between the U+0634 and the U+062F: a word that is not a
-# word, carrying nothing, added to fix a row the tool had reported silent. The correct form ends U+0646 U+0634
-# U+062F U+0647 and has exactly one carrier in the register -- and it is the row this needle was added for.
+# word, carrying nothing. Corrected, it has exactly one carrier in the register -- the B-80 row it was added
+# for. Measured honestly though: that row ALSO carries "still stands" and "depends on", so the dead needle
+# had changed no verdict, and fixing it did not move the buckets. It matters for the census, not for today's
+# report -- which is the difference this file keeps getting wrong by praising its own fixes.
 STRONG_7 = "\u062e\u0648\u0627\u0646\u062f\u0647 \u0646\u0634\u062f\u0647"               # "has not been re-read"
 STRONG_LABELS = ["never recorded", "not done", "a device test", "a device witness", "still stands",
                  "depends on", "has not been re-read"]
@@ -76,7 +86,13 @@ DISC = (["Disclosure (", "\u0628\u0627\u0632 \u0627\u0633\u062a",      # "is ope
          "handset", "not measured", "stays open", "no device"]
         + DISCLOSED_BY["loose"] + DISCLOSED_BY["strong"])
 
-EVID = ["RUN 2026", "R58X", "SM-A155", "adb", "dumpsys", "logcat", "emulator", ".png", ".xml",
+# Measured 2026-10-15 against the 30 device-asked closed rows -- the only rows this list is ever tested
+# on. Four marks the first draft kept ("RUN 2026", "R58X", "adb", "emulator") carry 2, 7, 5 and 18 hits in
+# the register at large but ZERO inside a device-asked row, so as an in-row citation they could never
+# fire: they stay reachable where they do fire, in the reports, through RUN_MARKS. Dropping them from the
+# row side changed no bucket: asked/disclosed/evidenced/silent stayed 30/13/16/1, which is the check that
+# the drop was cosmetic and not a verdict move.
+EVID = ["SM-A155", "dumpsys", "logcat", ".png", ".xml",
         "\u0631\u0648\u06cc \u0647\u0645\u0627\u0646 \u06af\u0648\u0634\u06cc",   # "on that same phone"
         "\u0631\u0648\u06cc \u0627\u06cc\u0646 \u06af\u0648\u0634\u06cc",          # "on this phone"
         "\u0633\u0646\u062c\u06cc\u062f\u0647 \u0634\u062f",                      # "was measured"
@@ -103,7 +119,13 @@ lines = raw.split("\r\n" if "\r\n" in raw else "\n")
 # counts each one's carriers on every run.
 RUN_MARKS = ["RUN 2026", "R58X", "SM-A155", "adb", "dumpsys", "logcat", "emulator", "am instrument",
              "install -r", "input tap"]
-WPATH = re.compile(r"docs/reports/[A-Za-z0-9_./-]+\.(?:txt|md|log|xml|png)")
+# One extension list for two jobs: the pattern that finds a report a row names, and the census that
+# proves each RUN mark is written somewhere. They drifted once already (the census read three
+# extensions while the pattern read five), which is how a guard ends up certifying ground the tool
+# never walks.
+RUN_EXTS = (".txt", ".md", ".log", ".xml", ".png")
+WPATH = re.compile(r"docs/reports/[A-Za-z0-9_./-]+\.(?:%s)"
+                   % "|".join(e.strip(".") for e in RUN_EXTS))
 
 
 def witness_records_a_run(row_text):
@@ -122,6 +144,10 @@ def witness_records_a_run(row_text):
 
 asked = disclosed = evidenced = 0
 silent, loose_only, cited, by_report = [], [], [], []
+# Two sets the --selftest needs and only the pass itself can build: the rows the pass actually walks
+# (a needle that fires nowhere in these cannot fire in any verdict), and the rows that carry BOTH a run
+# mark and a disclosure word -- the only rows where the branch order changes the printed answer.
+asked_rows, order_sensitive = [], []
 for n, row in enumerate(lines, 1):
     cells = row.split("|")
     if not row.startswith("| ") or len(cells) < 6 or DONE not in cells[1]:
@@ -130,11 +156,16 @@ for n, row in enumerate(lines, 1):
     if not [d for d in DEV if d in accept]:
         continue
     asked += 1
-    # The row's own id, not the whole first cell: measured today, row B-35 writes its status mark AFTER the
-    # id (its first cell reads "B-35 <em-dash> <check>"), so stripping only the check mark left the identity
-    # as "B-35 -", which the --loose lookup then cannot find again. Take the id, leave the punctuation out.
+    asked_rows.append(row)
+    # The row's own id, not the whole first cell. Measured today with an auditor reading the diff: NO
+    # device-asked row changes identity under this rule, and the --loose lookup matched the old label
+    # too, so this fixes a printed label, not a reachable verdict. Row B-35 (not device-asked) writes
+    # its status mark AFTER the id, and the old strip left the printed label carrying that dash.
     id_hit = re.search(r"([A-Z]+-[0-9]+)", cells[1])
     ident = id_hit.group(1) if id_hit else cells[1].replace(DONE, "").strip()
+    if ([e for e in EVID if e in row] and [d for d in DISC if d in row]) or \
+       ([e for e in EVID if e in row] and witness_records_a_run(row)):
+        order_sensitive.append(ident)
     # Order matters, and getting it wrong was today's third bug: a row that CITES the run settles its own
     # ask, and saying "it disclosed" instead hides that the proof exists. So: evidence first, then the
     # report the row names, then the row's own words about what is still outstanding.
@@ -201,26 +232,8 @@ print("  screen is repaired.")
 
 
 # ------------------------------------------------------------------- selftest --
-def carriers(needle, corpus):
-    """How many times this exact byte string is written in the given text."""
-    return sum(body.count(needle) for body in corpus)
-
-
-def report_bodies():
-    out = []
-    for base, _sub, names in os.walk(os.path.join("docs", "reports")):
-        for nm in names:
-            if nm.lower().endswith((".txt", ".md", ".log")):
-                p = os.path.join(base, nm)
-                try:
-                    if os.path.getsize(p) < 4 * 1024 * 1024:
-                        out.append(io.open(p, encoding="utf-8", errors="replace").read())
-                except OSError:
-                    continue
-    return out
-
-
 def accept_cells():
+    """The ACCEPT column of every closed row -- the ground the DEV list is asked to stand on."""
     cells = []
     for row in lines:
         c = row.split("|")
@@ -229,41 +242,68 @@ def accept_cells():
     return cells
 
 
+def carriers(needle, corpus):
+    """How many times this exact byte string is written in the given text. Case-sensitive, like the pass."""
+    return sum(body.count(needle) for body in corpus)
+
+
+def report_bodies():
+    """Every file under docs/reports that a row could name: the same extensions WPATH accepts."""
+    out = []
+    for base, _sub, names in os.walk(os.path.join("docs", "reports")):
+        for nm in names:
+            if nm.lower().endswith(RUN_EXTS):
+                p = os.path.join(base, nm)
+                try:
+                    if os.path.getsize(p) < 8 * 1024 * 1024:
+                        out.append(io.open(p, encoding="utf-8", errors="replace").read())
+                except OSError:
+                    continue
+    return out
+
+
 def run_selftest():
-    """Every needle must be carried by text that really exists, and the pass must add up.
+    """Every needle must be carried by text the pass can actually reach, and the branch order must bite.
 
     Written 2026-10-15, the day this tool was found to have no selftest at all while its four word lists
     were hand-typed. The census it now runs had already gone wrong twice: one "visual" ask-word and one
-    "has not been re-read" disclosure word both carried an extra letter, so each matched nothing and the
-    rows they were written for stayed reported as silent; four adb commands were listed that no report in
-    this tree had ever written. A needle that matches nothing is not coverage -- and here it silently
-    changed a verdict. The register text, the accept cells and the report files are the three corpora the
-    pass itself reads, so the guard tests the same ground the report walks.
+    "has not been re-read" disclosure word both carried an extra letter, so each matched nothing; four adb
+    commands were listed that no report in this tree had ever written.
+
+    An auditor reading the first draft of this function caught three ways IT could pass while the tool was
+    broken, and all three are closed here: (1) the sum identity is a tautology, because every counted row
+    leaves the loop through exactly one of three continue paths -- so the buckets are also pinned against
+    the order-sensitive rows, which is the only place the ordering changes an answer; (2) DISC and EVID
+    were being censused over the whole register while the pass reads only device-asked closed rows, which
+    let four needles look alive with zero reach -- they are censused over asked_rows now, and the marks
+    that survive only register-wide were dropped from EVID because RUN_MARKS still sees them in reports;
+    (3) the report census used a narrower extension list than the pass, so the guard and the tool walked
+    different ground -- both now read RUN_EXTS.
     """
     results = []
 
     def that(name, ok, detail=""):
         results.append((name, bool(ok), detail))
 
-    body = [raw]
     acc = accept_cells()
     rep = report_bodies()
     that("the register is readable (%d lines)" % len(lines), len(lines) > 300, len(lines))
-    that("closed rows were found at all", asked + disclosed + evidenced + len(silent) > 0, asked)
+    that("the pass walked device-asked rows at all", len(asked_rows) == asked,
+         "%d vs %d" % (len(asked_rows), asked))
     for nd in DEV:
         that("DEV needle %r is carried by an accept cell" % nd, carriers(nd, acc) >= 1,
              carriers(nd, acc))
     for nd in DISC:
-        that("DISC needle %r is carried by the register" % nd, carriers(nd, body) >= 1,
-             carriers(nd, body))
+        that("DISC needle %r fires on a device-asked closed row" % nd,
+             carriers(nd, asked_rows) >= 1, carriers(nd, asked_rows))
     for nd in EVID:
-        that("EVID needle %r is carried by the register" % nd, carriers(nd, body) >= 1,
-             carriers(nd, body))
+        that("EVID needle %r fires on a device-asked closed row" % nd,
+             carriers(nd, asked_rows) >= 1, carriers(nd, asked_rows))
     for nd in RUN_MARKS:
         that("RUN mark %r is written in a report" % nd, carriers(nd, rep) >= 1, carriers(nd, rep))
 
-    # the two directions the guard needs: a live needle passes, and a mis-typed copy of the same word
-    # (one extra letter inside a real word, which no encoding check can see) is reported dead.
+    # both directions of the census: a live needle passes, a needle with one letter inserted inside a real
+    # word (which no encoding check can see) is reported dead.
     sample = DEV[0]
     mished = sample[:2] + chr(0x0648) + sample[2:]
     that("a needle with an inserted letter is reported dead (the rule fires)",
@@ -271,9 +311,30 @@ def run_selftest():
     that("the untouched needle from the same list is alive (the rule stays quiet)",
          carriers(sample, acc) >= 1, carriers(sample, acc))
 
-    that("the pass adds up: asked = disclosed + evidenced + silent",
-         asked == disclosed + evidenced + len(silent),
+    # the ordering, non-tautologically: rows that carry a run mark AND a disclosure word (or a named
+    # report) are the only rows where evidence-first vs disclosure-first changes the printed answer, and
+    # every one of them must land in `cited`/`by_report`, never in `disclosed`.
+    that("the corpus contains rows whose answer depends on the branch order",
+         len(order_sensitive) >= 1, len(order_sensitive))
+    misplaced = [i for i in order_sensitive if i not in cited and
+                 i not in [x for x, _p, _m in by_report]]
+    that("every order-sensitive row is counted as evidence, not as a disclosure",
+         not misplaced, ", ".join(misplaced) or "-")
+    that("the buckets still add up", asked == disclosed + evidenced + len(silent),
          "%d vs %d + %d + %d" % (asked, disclosed, evidenced, len(silent)))
+
+    # pass three, tested directly: today no closed row reaches it by_report, so the only honest way to
+    # prove the report-reading branch works is to hand it a row that names a real report.
+    with_mark = None
+    for p in report_paths_named():
+        if witness_records_a_run("witness: %s" % p):
+            with_mark = p
+            break
+    that("opening a report a row names really does find a run mark (pass three is not dead code)",
+         with_mark is not None, str(with_mark)[:120])
+    that("a row naming nothing returns no witness (the branch cannot invent one)",
+         witness_records_a_run("no file named here at all") is None)
+
     named = ([i for i, _x in silent] + [i for i, _f in loose_only] + list(cited) +
              [i for i, _p, _m in by_report])
     bad = [i for i in named if not re.match(r"^[A-Z]+-[0-9]+$", i)]
@@ -288,9 +349,23 @@ def run_selftest():
         if not ok:
             print("FAIL  %s  -- %s" % (name, str(detail)[:160]))
     print("selftest: %d assertion(s), %d failed" % (len(results), len(failed)))
-    print("needle counts: DEV %d, DISC %d, EVID %d, RUN %d; reports read %d"
-          % (len(DEV), len(DISC), len(EVID), len(RUN_MARKS), len(rep)))
+    print("needle counts: DEV %d, DISC %d, EVID %d, RUN %d; asked rows %d, order-sensitive %d, "
+          "reports read %d" % (len(DEV), len(DISC), len(EVID), len(RUN_MARKS), len(asked_rows),
+                               len(order_sensitive), len(rep)))
+    if not by_report:
+        print("note: no device-asked closed row needed pass three today; the report branch is proved by "
+              "the direct probe above, not by a verdict")
     return 1 if failed else 0
+
+
+def report_paths_named():
+    """Every report path under docs/reports, so the direct probe has something real to open."""
+    out = []
+    for base, _sub, names in os.walk(os.path.join("docs", "reports")):
+        for nm in names:
+            if nm.lower().endswith(RUN_EXTS):
+                out.append(os.path.join(base, nm).replace("\\", "/"))
+    return sorted(out)
 
 
 if "--selftest" in sys.argv:
