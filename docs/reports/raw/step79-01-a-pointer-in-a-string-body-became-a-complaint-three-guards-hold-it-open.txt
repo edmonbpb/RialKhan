@@ -1,0 +1,57 @@
+Step 79 lane B -- a pointer inside a string body became a complaint, and three self-test guards are what keeps it a rule
+===========================================================================================================================
+Date: 2026-10-15 (01:45 local). Controller: Qoder session. Baseline commit: 1e28b8e.
+File: tools/doc_citation_audit.py (173 added, 4 removed). Lane worked in its own worktree
+(.qoder/worktrees/agent-expert-engineer-5d5adc8b), adopted after byte witnesses.
+
+WHAT LANDED
+  The comment sweep used to print "N citation(s) on a non-comment line ... counted but NOT judged" and
+  forgive them. Now, under --comments, N > 0 raises a FAIL row plus a verdict line and charges
+  `blocking += 1`, in the same verdict section as the other complaints -- no new exit path, so no later
+  gate is skipped (an early hard exit silencing downstream checks is a known failure shape in this
+  script and cost a round of discovery in step 75 part 2). The number it prints is the SAME value the
+  corpus line prints: the lane declared `comment_not_judged` beside `comment_judged` and reused
+  `audit_comments`'s third return instead of recounting -- two numbers for one population is how a
+  denominator starts lying.
+  The lane also self-caught a false citation in its own comments: it first wrote "register row B-88
+  measured: 22 keys of a probe table rotted...", then checked B-88 (it is about six promise documents),
+  found no row carrying that measurement, and removed the attribution rather than leaving an invented
+  witness in the tool. That is the third time today an agent's own claim was refused by the agent after
+  measurement, and it is worth naming because the register's whole method depends on it.
+
+WHY THE LIVE TREE STILL PASSES
+  It passes because lane A emptied the population first (798c945: 3 -> 0). The lane reported its own
+  worktree as RED with 3, refused to relax the rule to get green, and proved the red came from lane A by
+  running the OLD tool copy against the same tree -- old tool: PASS 630 and "3 ... NOT judged"; new tool:
+  FAIL 3. Reconciled: both statements were true of different code, and the merged tree is the only one
+  that ever had to be green.
+
+MEASURED BY THE CONTROLLER, AFTER ADOPTION
+  python tools/doc_citation_audit.py --selftest                -> SELFTEST 0 failed / 126 passed (was 122)
+  python tools/doc_citation_audit.py --comments --known ...     -> PASS 630 citations, 103 KNOWN, exit 0
+  python tools/doc_citation_audit.py --known ...                -> PASS 499 citations
+  python tools/doc_citation_audit.py --root-docs --known ...    -> PASS 840 citations
+  python tools/rtl_integrity.py                                 -> 0 finding(s) in 721 file(s)
+  python tools/witness_audit.py                                 -> every witness resolves
+  pure ASCII held: non-ASCII bytes 0, 3607 lines, `git diff --numstat` 173/4
+
+THE BREAK I RAN MYSELF (not the lane's -- the controller's own, on the adopted bytes)
+  Forcing the condition to `if False and args.comments and comment_not_judged:` ->
+    SELFTEST 3 failed / 123 passed
+      FAIL comments: a pointer on a non-comment line is a complaint, not a denominator  (exit=0 complaint=None wanted=1)
+      FAIL comments: no --known entry can reach a non-comment citation either            (complaint=None)
+      FAIL comments: the non-comment complaint charges the count the corpus line printed (charged=None printed=1)
+  So without the rule the same fixture corpus goes GREEN and prints the number as a footnote -- which is
+  exactly the failure mode this lane exists to close, and the proof that the three guards measure the
+  rule rather than the print. Restored byte-for-byte: sha256(16) b47cea095ac01f77 both before the break
+  and after it, and 126 passes again.
+
+WHAT IS STILL NOT COVERED (stated so the green is not over-read)
+  - The rule fires only under --comments, and --comments is still off by default. Making it the default,
+    or installing anything at commit time, is the owner's open decision recorded in register row B-90.
+  - `weak-camel OK=231`: a pointer that passes because it shares only a hump of a camelCase word. Not a
+    finding, not reviewed in bulk, and the sample the next reviewer should pull -- the wave-B review
+    found its Critical inside this class.
+  - A symbol named in prose with no line number at all (two of those cost a register row and a test
+    comment today: `GoogleIdTokenVerifier`, `MainViewModel.googleSignInIntent()`). Nothing checks those;
+    they are invisible by construction, not by oversight.

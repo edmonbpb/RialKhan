@@ -212,6 +212,16 @@ M citation(s)`` -- N is the number of files the comment walk actually opened, no
 number handed to it, and a corpus member that is missing from disk is named on the
 same line and costs the run its green.
 
+A pointer written on a NON-comment line of that same corpus -- inside a string body, an
+assertion message, a dictionary key -- is counted, printed as the third number on that
+line, and judged by nothing, because the sweep reads comment lines only. That is the
+population where a rotted pin hides best: it names a file and a number, it reads as a
+citation to anyone scanning the source, and no row of any document and no comment line
+carries it, so nothing resolves it. Since step 79 lane B it is a blocking complaint rather
+than a footnote. It is not adjudicable by ``--known`` either, for the same reason a comment
+finding is not: a source-file row has no id cell. The author's road is to name the symbol
+inside the string, move the pointer onto a comment line the sweep judges, or drop it.
+
 A code-comment citation cannot be adjudicated by ``--known``, and that is a measured
 outcome, not a preference. Two independent rules refuse it: the adjudication loader
 rejects a key whose first field is not a ``.md`` document path (FIX 3, "a key that
@@ -2142,8 +2152,22 @@ CM_EXPECT_FILES = 6
 CM_EXPECT_CITATIONS = 7
 
 # One citation in the corpus sits inside a val, outside every comment: Alpha.kt's line
-# "val alphaCodeNotComment = \"Gamma.kt:6\"". The guard below pins that the walker says 1.
+# "val alphaCodeNotComment = \"Gamma.kt:6\"". The guard below pins that the walker says 1,
+# and step 79 lane B charges that 1 as a blocking complaint.
 CM_EXPECT_NOT_JUDGED = 1
+
+# STEP 79 lane B: Alpha.kt again with that same string-body pointer taken out of it. It
+# is kept as a whole-file replacement rather than a line edit so the two trees the non-
+# comment guards build differ by exactly this one line, and a run that goes red on one
+# of them can be charged to the pointer and to nothing else in the corpus.
+CM_NJ_ALPHA_CLEAN = ["package com.rialkhan.cmprobe",
+                     "// the marker betaMarkerNamed is defined at Gamma.kt:4",
+                     "val alphaUnused = 0",
+                     "val alphaCodeNotComment = 0"]
+
+# The three files of CM_CORPUS whose comment pins are rotten by design, so dropping them
+# leaves a corpus with nothing wrong but the pointer inside Alpha.kt's val.
+CM_NJ_SKIP = ("app/src/main/Beta.kt", "app/src/main/Zeta.kt", "app/src/main/Eta.kt")
 
 # The clean partial corpus: the same tree with Beta.kt's three bad pins and the build
 # script both taken away, so the only thing that can make that run red is the corpus
@@ -2967,6 +2991,10 @@ def run_selftest(root):
         "comments: the skipped-citation count comes from the corpus it walked",
         "comments: no --known key can reach a comment citation, in three ways",
         "comments: one run prints every blocking complaint instead of the first one",
+        "comments: a pointer on a non-comment line is a complaint, not a denominator",
+        "comments: a corpus with no non-comment pointer still passes with the flag on",
+        "comments: no --known entry can reach a non-comment citation either",
+        "comments: the non-comment complaint charges the count the corpus line printed",
     )
     cm_reached = set()
 
@@ -2974,12 +3002,18 @@ def run_selftest(root):
         cm_reached.add(guard)
         results.append((guard, ok, detail))
 
-    def cm_write_tree(base, skip):
-        """Build the comment corpus under BASE, leaving out every path named in SKIP."""
+    def cm_write_tree(base, skip, swap=None):
+        """Build the comment corpus under BASE, leaving out every path named in SKIP.
+
+        SWAP is a {path: lines} map applied to what is written: step 79 lane B needs two
+        trees that differ by the one line carrying a pointer and by nothing else, which a
+        skip cannot express because that line shares its file with a good citation.
+        """
         docs = os.path.join(base, "docs")
         os.mkdir(docs)
         with open(os.path.join(docs, "row.md"), "w", encoding="ascii") as out:
             out.write(CM_DOC)
+        swap = swap or {}
         for rel, lines in list(CM_CORPUS) + list(CM_OUTSIDE):
             if rel in skip:
                 continue
@@ -2988,7 +3022,7 @@ def run_selftest(root):
             if not os.path.isdir(parent):
                 os.makedirs(parent)
             with open(target, "w", encoding="ascii") as out:
-                out.write("\n".join(lines) + "\n")
+                out.write("\n".join(swap.get(rel, lines)) + "\n")
 
     def cm_rm(where):
         # Three directories deep under app/src, so a single listdir loop would leave the
@@ -3032,6 +3066,36 @@ def run_selftest(root):
 
     def counts_row_of(text):
         return next((row for row in text.split("\n") if row.startswith("counts: ")), "")
+
+    def nj_complaint_of(text):
+        """The non-comment blocking complaint, read as its two printed rows.
+
+        A substring search for "non-comment" would be satisfied by the corpus line, which
+        states the same number while charging nobody for it -- that line is precisely the
+        behaviour these guards replace, so the complaint is found by the sentence only it
+        says ("non-comment line of the source corpus" / "non-comment citation") and by its
+        own FAIL / verdict prefix. A run that lost either row comes back with a None count
+        or an empty verdict list, and every guard built on it goes red.
+        """
+        fail = next((row for row in text.split("\n")
+                     if row.startswith("FAIL ")
+                     and "non-comment line of the source corpus" in row), "")
+        hit = re.match(r"^FAIL ([0-9]+) citation\(s\) sit on a non-comment line", fail)
+        verdict = next((row for row in text.split("\n")
+                        if row.startswith("verdict:")
+                        and "non-comment citation" in row), "")
+        return (int(hit.group(1)) if hit else None), verdict
+
+    def blocking_total_of(text):
+        """The final tally line's own number, or None when no blocking line was printed."""
+        hit = re.search(r"verdict: ([0-9]+) blocking complaint\(s\)", text)
+        return int(hit.group(1)) if hit else None
+
+    def fail_row_count(text):
+        return len([row for row in text.split("\n") if row.startswith("FAIL ")])
+
+    def passed_row(text):
+        return any(row.startswith("PASS ") for row in text.split("\n"))
 
     cm_dirs = []
     try:
@@ -3157,6 +3221,83 @@ def run_selftest(root):
                          for row in flagged.split("\n")),
                      " | ".join(row for row in flagged.split("\n")
                                 if row.startswith("verdict:"))[:150]))
+        # STEP 79 lane B: the same tree written twice, one line apart. NJ_DIR keeps
+        # Alpha.kt's pointer inside the string body; NJC_DIR swaps that one line for the
+        # same declaration with no pointer in it. Both skip the three files whose COMMENT
+        # pins are rotten by design and both keep the build script on disk, so the corpus
+        # is neither narrower nor different in the two runs -- the only thing that can
+        # make the first red and the second green is the complaint this step added, and
+        # the blocking tally has to move with it. Measured before the rule existed: the
+        # first run came back exit 0 with the number printed and nobody charged for it.
+        nj_dir = tempfile.mkdtemp(prefix="dca-commentsnj-")
+        cm_dirs.append(nj_dir)
+        cm_write_tree(nj_dir, CM_NJ_SKIP)
+        rc_nj, nj_text = cm_run(nj_dir, ["--comments", "--quiet"])
+        nj_count, nj_verdict = nj_complaint_of(nj_text)
+        nj_pair = cm_corpus_line(nj_text)[:2]
+        cm_append(CM_GUARDS[9],
+                  rc_nj == 1 and not passed_row(nj_text)
+                  and nj_count == CM_EXPECT_NOT_JUDGED
+                  and "--known" in nj_verdict and "id cell" in nj_verdict
+                  and blocking_total_of(nj_text) == 1
+                  and fail_row_count(nj_text) == 1,
+                  "exit=%d complaint=%s wanted=%d tally=%s fail_rows=%d PASS=%s "
+                  "verdict='%s'" % (rc_nj, nj_count, CM_EXPECT_NOT_JUDGED,
+                                    blocking_total_of(nj_text), fail_row_count(nj_text),
+                                    passed_row(nj_text), nj_verdict[:70]))
+        njc_dir = tempfile.mkdtemp(prefix="dca-commentsnjclean-")
+        cm_dirs.append(njc_dir)
+        cm_write_tree(njc_dir, CM_NJ_SKIP,
+                      swap={"app/src/main/Alpha.kt": CM_NJ_ALPHA_CLEAN})
+        rc_njc, njc_text = cm_run(njc_dir, ["--comments", "--quiet"])
+        # A rule that fails every --comments run is not this rule: take the pointer out
+        # and the same corpus has to go green again, over the same two files and the same
+        # two judged citations, with no complaint line and no tally printed at all.
+        cm_append(CM_GUARDS[10],
+                  rc_njc == 0 and passed_row(njc_text)
+                  and cm_corpus_line(njc_text)[:2] == nj_pair
+                  and "non-comment line of the source corpus" not in njc_text
+                  and blocking_total_of(njc_text) is None,
+                  "exit=%d PASS=%s corpus=%s of_red=%s tally=%s"
+                  % (rc_njc, passed_row(njc_text), cm_corpus_line(njc_text)[:2],
+                     nj_pair, blocking_total_of(njc_text)))
+        nk_dir = tempfile.mkdtemp(prefix="dca-commentsnk-")
+        cm_dirs.append(nk_dir)
+        cm_write_tree(nk_dir, CM_NJ_SKIP)
+        with open(os.path.join(nk_dir, "known.txt"), "w", encoding="ascii") as nk_out:
+            nk_out.write("app/src/main/Alpha.kt Gamma.kt:6 B-900 a key aimed at the "
+                         "pointer written inside the string body\n")
+        rc_nk, nk_text = cm_run(nk_dir, ["--comments", "--known",
+                                         os.path.join(nk_dir, "known.txt"), "--quiet"])
+        nk_count, nk_verdict = nj_complaint_of(nk_text)
+        # The refusal has to arrive in the same pass as the complaint it cannot reach:
+        # the key names the source file, so the loader turns it away, and the tally is
+        # two -- this complaint plus the idle entry -- printed side by side.
+        cm_append(CM_GUARDS[11],
+                  rc_nk == 1 and nk_count == CM_EXPECT_NOT_JUDGED
+                  and "must be the doc path" in nk_text
+                  and "excuses nothing" in nk_text and not passed_row(nk_text)
+                  and blocking_total_of(nk_text) == 2,
+                  "exit=%d complaint=%s key_refused=%s idle_noted=%s tally=%s PASS=%s "
+                  "verdict='%s'" % (rc_nk, nk_count, "must be the doc path" in nk_text,
+                                    "excuses nothing" in nk_text,
+                                    blocking_total_of(nk_text), passed_row(nk_text),
+                                    nk_verdict[:70]))
+        flag_nj, flag_verdict = nj_complaint_of(flagged)
+        denom_hit = re.search(r", ([0-9]+) citation\(s\) on a non-comment line", flagged)
+        # Whole corpus, every bad pin left in: the charged number and the printed
+        # denominator are the SAME number, read off the two lines separately, so a lane
+        # that later prints a second denominator cannot disagree with this one -- and the
+        # tally equals the FAIL rows, which is what "counts into blocking" has to mean.
+        cm_append(CM_GUARDS[12],
+                  flag_nj is not None and denom_hit is not None
+                  and flag_nj == int(denom_hit.group(1)) == CM_EXPECT_NOT_JUDGED
+                  and blocking_total_of(flagged) == fail_row_count(flagged)
+                  and blocking_total_of(flagged) == 2 and "--known" in flag_verdict,
+                  "charged=%s printed=%s wanted=%d tally=%s fail_rows=%s verdict='%s'"
+                  % (flag_nj, denom_hit.group(1) if denom_hit else "absent",
+                     CM_EXPECT_NOT_JUDGED, blocking_total_of(flagged),
+                     fail_row_count(flagged), flag_verdict[:70]))
     except (IOError, OSError, ValueError, KeyError) as exc:
         cm_append("comments harness", False, "error: %s" % exc)
     finally:
@@ -3276,6 +3417,11 @@ def main(argv=None):
         emit(sys.stderr, "error: unreadable input: %s" % exc)
         return 2
     comment_findings, comment_opened, comment_judged = [], [], 0
+    # Step 79 lane B: the not-judged denominator is charged as a complaint below, not
+    # only printed above, so the verdict section has to see the SAME number the corpus
+    # line carries. Declared here, on the same footing as comment_judged, so a run with
+    # the flag off reads 0 instead of reading nothing at all.
+    comment_not_judged = 0
     if args.comments:
         # Off by default, and the lines above run untouched when it is: the register's
         # standing green claim is a claim about docs/, and a control session reads it.
@@ -3391,6 +3537,29 @@ def main(argv=None):
                                  "cell, and a key whose first field is a source file is "
                                  "refused. Repair those in the comment itself -- name the "
                                  "symbol, not the number." % len(in_comments))
+        blocking += 1
+    # STEP 79 lane B: the number this run prints as a denominator used to be judged by
+    # nobody. A pointer written on a NON-comment line -- inside a string body, an
+    # assertion message, a dictionary key -- is counted, reported, and then never
+    # resolved against the file it names, because the sweep that reads this corpus
+    # judges comment lines only. That population is where a rotted pin hides best: it
+    # names a file and a number, it reads as a citation to anyone scanning the source,
+    # and no gate resolves it -- the shape of the find that emptied the comment lines in
+    # the first place. A class that has been cleaned out cannot be left to refill
+    # silently, so the count is a complaint now -- the same number the corpus line above
+    # prints, reused here, never recounted, so the two can never disagree.
+    if args.comments and comment_not_judged:
+        emit(sys.stdout, "FAIL %d citation(s) sit on a non-comment line of the source "
+                         "corpus -- inside a string body, an assertion message, a "
+                         "dictionary key -- where no row of any document and no comment "
+                         "line of any source file carries them: the sweep counted them "
+                         "and judged none of them" % comment_not_judged)
+        emit(sys.stdout, "verdict: no --known entry can reach a non-comment citation, "
+                         "for the same reason none can reach a comment finding -- a "
+                         "source-file row has no id cell to adjudicate against. Name "
+                         "the symbol the pointer means inside the string, or move the "
+                         "pointer onto a comment line this sweep judges; dropping the "
+                         "pointer is a third way. Writing a key is not a way at all.")
         blocking += 1
     # B-84: a waiver that excuses nothing is not a harmless line in a text file. It
     # is a live wildcard: the next finding written at that same address is silenced by
