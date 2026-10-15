@@ -1,0 +1,105 @@
+step 97 -- the name gate's own vocabulary measured, the quotation class closed, backlog 32 -> 0
+date 2026-10-15, HEAD at start of step: 90e4e9a
+lane: docs / gate tooling. No build, no device, no network, nothing published.
+
+WHAT WAS ASKED
+The name gate (tools/doc_name_audit.py) excuses a name a row declares gone only when the citing
+cell carries an absence word. The word list is Persian bytes assembled from codepoints in the
+tool's source. Nothing had ever counted how many sentences in this repository actually use each
+of those words -- including the two added yesterday, whose correctness rested on the same
+fixture probe that writes the marker's own bytes and therefore cannot see a mis-coded letter.
+
+MEASURED -- carrier census (needles imported from the module, never retyped)
+  command: python %TEMP%/s97_marker_real.py   (counts each marker over the audited documents)
+  at step start: markers=14 dead=3
+    U+062A U+063A U+06CC U+0631 U+0020 U+0646 U+0627 U+0645   carriers=0   "renamed"
+    U+062F U+0631 U+0020 U+0647 U+06CC U+0681 U+0020 ...      carriers=0   "in no file"
+    U+0647 U+06CC U+0681 U+062C U+0627 U+0020 U+0628 U+0627 U+0642 U+06CC ...  carriers=0  "nothing left"
+  plus one exact duplicate: U+0635 U+0641 U+0631 U+0020 U+0627 U+0633 U+062A was in the tuple twice.
+  The two zero-carrier phrases were built with U+0681 where U+0686 belongs -- a letter from another
+  alphabet inside the same Unicode block, so the text gate reports nothing and the eye sees nothing.
+  Rename word checked separately: U+062A U+063A U+06CC U+06CC U+0631 appears 40 times in ISSUES plus
+  10 in STEPS and every one reads as "change", never as "renamed" ("the form with a space" and "the
+  form with a half-space" both returned zero hits), so a marker on it would have excused live claims.
+  at step end: markers=12 dead=0. Carriers: 125, 40, 109, 4, 4, 38, 5, 6, 23, 2, 7, 1.
+
+MEASURED -- the fixture probe cannot see this class, and the new count can
+  selftest after the change: 96 assertion(s), 0 failed.
+  Falsification, mis-coded needle injected on purpose (U+0681 form appended to the tuple):
+    FAIL  marker U+0647+U+06CC+U+0681+U+200C+U+062C+U+0627 is carried by a real sentence (0)  -- carriers=0
+    selftest: 89 assertion(s), 1 failed     rc 1
+  So the same bytes that passed both directions under the old probe now redden the suite.
+
+MEASURED -- a second hole in the same class, found while choosing waiver words
+  A waiver of the shape  quotation: "<the waived name itself>"  parsed and applied: the premise
+  check only asks that the quoted clause be found in the citing line, and a name is always inside
+  its own line. Probe on a copy (fixture tree, name cited in a sentence that vouches for it):
+    parsed ok: [('docs/issues.md', 'phantomLoopholeName')] refused: []
+    verdicts with name-self quotation: ['KNOWN'] reason ['quotation']
+  Rule added: a carrier clause must hold at least one word besides the waived name.
+  Cost measured: 13 keys already written in that class, none of them the degenerate shape, all 13
+  kept passing; backlog did not move when the rule landed.
+  Docstring updated (the class contract the adjudication file header repeats).
+
+MEASURED -- backlog drain, the last tranche
+  before this step: 32 unadjudicated occurrences over 21 distinct names (measured at step 96).
+  after the cutter fix landed: 30 occurrences / 20 names, 1 refused waiver, 5 inert waivers.
+  restoring two markers deleted for a wrong reason: 29 occurrences, and the refusal on
+  DESIGN_SYSTEM.md line 130 ("which is not in the code") went away -- the deletion had been
+  justified by "this gate does not read the root documents", which is false: build_corpus adds the
+  citation gate's root-doc list, and the per-document table printed nine root files. The claim was
+  remembered instead of measured; three minutes of reading the code undid it.
+  after the pass below: PASS 3677 name occurrence(s), 3458 PRESENT, 219 adjudicated as KNOWN,
+  0 unadjudicated, 0 refused, 0 inert.
+  19 keys added, 5 retired. The retired five (markazi_text, rubik, pre_restore_1791302617812,
+  receipt_6, classes5) were all cut out of dotted spans by the OLD first-dot rule; the step-97
+  cutter fix skips a dotted lowercase span instead of inventing a name from it, so those waivers
+  lost the citation they excused and became wildcards.
+
+WHAT EACH NEW KEY RESTS ON (read from the citing line, not from the row id)
+  declared-absent -- the cell itself carries the word: B-39 writes "search in app/src/main is zero";
+    B-74 writes "before this repair"; step-50 writes "no longer in any file ... search: zero";
+    DESIGN_SYSTEM writes "do not exist in the code" and "are no longer in app/src";
+    TEST_INFRA writes "zero hits in all of app/src" about its own status spellings.
+  external -- the name's home is elsewhere: GOOGLE_ANDROID_CLIENT_ID belongs to .env (the row lists
+    it as a step to do); Animatable is androidx.compose.animation; runOnIdle never existed in any
+    commit here (git log --all -S runOnIdle returns document commits only), so it is the test
+    framework's function quoted inside a copied error message; speechservices/voiceinteraction are
+    platform package names; EventDispatchThread is an IDE thread class copied out of a stack frame.
+  quotation -- the row is ABOUT a name: T-25 lists animateFloat/Animatable/tween( as three search
+    needles; step-76 reports the pair googleSignInIntent -> finishGoogleSignIn as what three
+    documents still write; DESIGN_SYSTEM names the old component only in the sentence that gives
+    its replacement.
+  Three keys were refused by my own duplicate assert before writing: the (doc,name) pair was
+  already adjudicated and working, so re-adding it would have made the file refuse to load.
+
+DOCUMENT TEXT CHANGED
+  TASKS.md, three parentheses that asserted absence in the weakest shape ("is not", "not X") now use
+  the register's own phrase ("is not in the code"). Persian bytes came from doc_name_audit's measured
+  marker and from the file's own surrounding words -- nothing retyped. Line count held at 84 newlines;
+  tools/rtl_integrity.py over TASKS.md and docs/STEPS.md: 0 finding(s) in 2 file(s). The rows those
+  names belong to were already listed as the deleted branch's old names in that document's preamble,
+  so no claim moved: only the words that state it.
+  docs/STEPS.md gained row 97. The gate refused one name from MY OWN new row: `build_corpus` --
+  defined in the checker's own source, which the tool deliberately excludes from the tree index so
+  that a checker cannot be evidence about itself. The row was rewritten to say "the documents this
+  gate reads" instead of citing the function. That refusal is the rule working, not a finding to
+  waive; no key was minted for it.
+
+GATES RUN AT THE END (all on this tree, this session)
+  python tools/doc_name_audit.py --selftest      -> 96 assertions, 0 failed
+  python tools/doc_name_audit.py --known ...     -> PASS 3677 occurrences, 0 unadjudicated
+  python tools/doc_citation_audit.py --known ... --root-docs -> PASS 943 citations, 95 KNOWN
+  python tools/witness_audit.py                  -> every witness named by a closed row resolves
+  python tools/bare_pointer_sweep.py             -> 2 informational UNBOUND in STEPS row 145 (the                            waveform ":95/:96" pair, written as prose about a 73-line file on purpose)
+  python tools/closed_row_ask_audit.py           -> unchanged read; work list only, never a verdict
+  python %TEMP%/converge3.py                     -> FIXED POINT, idx=594, stale=0, problems=0
+  ledger counted from the table: 93 rows, 58 closed, 35 open
+
+STILL OPEN AFTER THIS STEP
+  The device lane is still down (emulator transport dead since 2026-10-13 21:12; starting it is the
+  owner's call). Nine register steps need a handset. Twenty-two rows wait on the owner. The
+  pre-commit question on register row B-90 is undecided: the --comments mode of the pointer gate is
+  still off by default, so nothing runs these checks at commit time.
+
+no gate reads this file

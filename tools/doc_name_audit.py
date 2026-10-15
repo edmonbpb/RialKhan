@@ -47,16 +47,23 @@ these guards was paid for by a mistake:
   declared-absent:  the citing line itself says the name is gone, deleted, renamed or was
                     never built. GUARD: the tool RE-READS the citing line from disk and
                     requires an absence word in it -- the register's own labels, built from
-                    codepoints (reused from ``doc_citation_audit.CLASS_C_MARKERS``, plus
-                    Persian for deleted / stale / renamed / gone and the English set
-                    deleted|removed|gone|renamed|zero hits|no longer|never), scoped to the
-                    CELL for a table row and to the LINE for a bullet. A waiver whose
+                    codepoints (reused from ``doc_citation_audit.CLASS_C_MARKERS``, plus the
+                    Persian phrases measured against this corpus on 2026-10-15 -- deleted,
+                    stale, gone, was wiped, was taken out, does not exist, do not exist, is
+                    not in the code, in no file, is zero, zero result, nothing left -- and the
+                    English set deleted|removed|gone|renamed|zero hits|no longer|never), scoped
+                    to the CELL for a table row and to the LINE for a bullet. A waiver whose
                     premise the line does not carry is refused and the refusal printed: a
-                    guard that only runs at write time is a note, not a gate.
+                    guard that only runs at write time is a note, not a gate. Every marker in
+                    that Persian set is counted against the audited documents by ``--selftest``,
+                    because a needle nobody writes is not coverage, it is decoration.
   quotation:        the name sits inside a sentence ABOUT a name, not a claim about the tree.
-                    GUARD: the reason must QUOTE the carrier clause in double quotes, and
-                    that quote must be found verbatim (whitespace-collapsed, case-folded) in
-                    the citing line. An elided quote (``...``) is accepted as written.
+                    GUARD: the reason must QUOTE the carrier clause in double quotes, that
+                    quote must be found verbatim (whitespace-collapsed, case-folded) in the
+                    citing line, and the clause must hold at least one word BESIDES the waived
+                    name -- a clause that only repeats the name is found in every line citing
+                    it, so it excuses any absent name on a live sentence (measured 2026-10-15).
+                    An elided quote (``...``) satisfies the found-verbatim check as written.
 
 Also refused, before any document is opened: a line whose first field is not a ``.md`` path
 (a key aimed at a source file is a standing waiver for files nobody adjudicated), a name of
@@ -177,8 +184,6 @@ CLASS_PREFIX_RE = re.compile(r"^\s*(?:class\s*\([abc]\)\s*)?([a-z-]+)\s*:\s*(.*)
 # "earlier", "re-read", "gone from the tree", "superseded", "was rotted", "then-current".
 FA_DELETED = "".join(chr(c) for c in (0x062D, 0x0630, 0x0641))            # deleted / removal
 FA_STALE = "".join(chr(c) for c in (0x06A9, 0x0647, 0x0646, 0x0647))      # stale, old
-FA_RENAMED = "".join(chr(c) for c in (0x062A, 0x063A, 0x06CC, 0x0631,
-                                      0x0020, 0x0646, 0x0627, 0x0645))    # renamed
 FA_GONE = "".join(chr(c) for c in (0x0631, 0x0641, 0x062A, 0x0647))       # gone, has left
 # Five more absence shapes, taken from the sentences this register actually writes when a name is
 # gone. Measured on 2026-10-15: names declared absent in these words could not be waived at all, so
@@ -191,7 +196,7 @@ FA_ZERO_IS = "".join(chr(c) for c in (0x0635, 0x0641, 0x0631, 0x0020, 0x0627,
                                       0x0633, 0x062A))                       # "is zero"
 FA_DOES_NOT_EXIST = "".join(chr(c) for c in (0x0648, 0x062C, 0x0648, 0x062F, 0x0020, 0x0646,
                                              0x062F, 0x0627, 0x0631, 0x062F))  # "does not exist"
-FA_IN_NO_FILE = "".join(chr(c) for c in (0x062F, 0x0631, 0x0020, 0x0647, 0x06CC, 0x0681,
+FA_IN_NO_FILE = "".join(chr(c) for c in (0x062F, 0x0631, 0x0020, 0x0647, 0x06CC, 0x0686,
                                          0x0020, 0x0641, 0x0627, 0x06CC, 0x0644))  # "in no file"
 FA_WIPED = "".join(chr(c) for c in (0x067E, 0x0627, 0x06A9, 0x0020, 0x0634, 0x062F))  # "was wiped"
 # Three more, each taken from a sentence a real row writes, and each multi-word for the same reason:
@@ -201,20 +206,40 @@ FA_DO_NOT_EXIST_PL = "".join(chr(c) for c in (0x0648, 0x062C, 0x0648, 0x062F, 0x
                                               0x062F, 0x0627, 0x0631, 0x0646, 0x062F))  # "do not exist"
 FA_NOT_IN_CODE = "".join(chr(c) for c in (0x062F, 0x0631, 0x0020, 0x06A9, 0x062F, 0x0020,
                                           0x0646, 0x06CC, 0x0633, 0x062A))         # "is not in the code"
-ABSENT_PERSIAN = (FA_DELETED, FA_STALE, FA_RENAMED, FA_GONE, FA_ZERO_RESULT, FA_ZERO_IS,
+# One more, from the sentence register row B-39 writes about a name nothing was left of.
+FA_LEFT_NOTHING = "".join(chr(c) for c in (0x0647, 0x06CC, 0x0686, 0x200C, 0x062C, 0x0627,
+                                           0x0020, 0x0628, 0x0627, 0x0642, 0x06CC))  # "nothing left"
+# Two markers were removed on 2026-10-15 after counting, for every one of them, how many sentences in
+# THIS gate's own corpus (`build_corpus`) actually carry it. Both were shapeless: one was an exact
+# codepoint duplicate of FA_ZERO_IS, and one was a rename word the register never writes -- U+062A
+# U+063A U+06CC U+06CC U+0631 appears forty times in these documents always as "change" and never as
+# "renamed", so a marker built on it would have excused live claims instead of absent ones. All the
+# others are now counted, on every selftest run, over the very files the audit reads. The fixture
+# probe below cannot catch a shapeless marker: it writes the marker's OWN bytes into the copy, so a
+# mis-coded letter (U+0681 written where U+0686 belongs, twice) passed both directions while matching
+# nothing anyone ever wrote. Two markers were also deleted on this date for the wrong reason -- they
+# fire only in the root documents -- and restored a few minutes later, because `build_corpus` reads
+# those documents too and `DESIGN_SYSTEM.md` line 130 says "which is not in the code" in exactly the
+# words one of them carries. A claim about what a gate reads has to be measured, not remembered.
+ABSENT_PERSIAN = (FA_DELETED, FA_STALE, FA_GONE, FA_ZERO_RESULT, FA_ZERO_IS,
                   FA_DOES_NOT_EXIST, FA_IN_NO_FILE, FA_WIPED, FA_PASSIVE_REMOVED,
-                  FA_DO_NOT_EXIST_PL, FA_NOT_IN_CODE)
+                  FA_DO_NOT_EXIST_PL, FA_NOT_IN_CODE, FA_LEFT_NOTHING)
 # (marker, probe label) for the selftest: each is held in both directions, so a marker that stops
 # matching -- or matches everything -- reddens the suite instead of quietly changing the backlog.
 FA_PROBE_MARKERS = ((FA_ZERO_RESULT, "zeroResult"), (FA_ZERO_IS, "zeroIs"),
                     (FA_DOES_NOT_EXIST, "notExist"), (FA_IN_NO_FILE, "noFile"),
                     (FA_WIPED, "wiped"), (FA_PASSIVE_REMOVED, "passiveRemoved"),
-                    (FA_DO_NOT_EXIST_PL, "notExistPlural"), (FA_NOT_IN_CODE, "notInCode"))
+                    (FA_DO_NOT_EXIST_PL, "notExistPlural"), (FA_NOT_IN_CODE, "notInCode"),
+                    (FA_LEFT_NOTHING, "leftNothing"))
 ABSENT_ENGLISH_RE = re.compile(
     r"\b(deleted|removed|gone|renamed|zero\s+hits|no\s+longer|never)\b", re.IGNORECASE)
 
 # Class (c): a quoted carrier clause, in double quotes, three characters or more.
 QUOTE_RE = re.compile(r"\"([^\"]{3,})\"")
+# A word inside a quoted carrier clause: letters first, three or more, so "a" and "of" do not
+# count as the something-besides-the-name that makes a quotation an adjudication (see the
+# CLASS_QUOTATION branch of parse_known_line).
+CLAUSE_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,}")
 ELLIPSIS_MARKS = ("...", "".join(chr(0x2026)))
 
 KIND_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
@@ -231,9 +256,21 @@ def is_ascii_only(text):
     return all(ord(ch) < 128 for ch in text)
 
 
+DOTTED_LOWER_RE = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
+
+
 def name_from_span(span):
-    """A backticked span -> the name it vouches for, or None when it vouches for nothing."""
+    """A backticked span -> the name it vouches for, or None when it vouches for nothing.
+
+    A lowercase dotted run (`api.github.com`, `userinfo.email`, `rubik.ttf`, `rialkhan_key.rkk`) is a
+    host, an OAuth scope or a file name -- not a symbol this tree could declare. Cutting such a span at
+    the first dot invents a name the document never claimed: measured on this repository, the register's
+    `github.io` and `userinfo.email` produced the "missing symbols" `github` and `userinfo`. Dropping the
+    whole run is the fix; a name that really is a symbol still reaches the cutter unchanged.
+    """
     head = span.strip()
+    if DOTTED_LOWER_RE.fullmatch(head):
+        return None
     cut = len(head)
     for ch in CUT_CHARS:
         at = head.find(ch)
@@ -465,6 +502,18 @@ def parse_known_line(row):
             return None, None, ("quotation: must quote the carrier clause in double quotes "
                                 "of three or more characters, so the sentence the name sits "
                                 "in can be re-read")
+        # Measured on 2026-10-15: a waiver of the shape `quotation: "<the name itself>"` was accepted
+        # and turned an ABSENT name KNOWN on a sentence that vouches for it as live. The premise check
+        # only asks that the clause be found in the line, and the name is always in its own line, so
+        # that form is not an adjudication but a standing wildcard -- any absent name could be excused
+        # by quoting it back. A carrier clause has to say something besides the name it carries.
+        carrier = [tok for clause in quoted for tok in CLAUSE_WORD_RE.findall(clause)
+                   if tok != name]
+        if not carrier:
+            return None, None, ("quotation: quotes only the name itself (%r), which is found in "
+                                "every line that cites it -- the clause must carry another word, "
+                                "the one that shows the row is REPORTING the name and not vouching "
+                                "for it" % name)
         return (doc.lower(), name), marker, (body, quoted)
     return (doc.lower(), name), marker, (body, None)
 
@@ -1227,6 +1276,20 @@ def run_selftest():
         that("quotation with NO quoted clause is refused (rule fires)",
              verdicts(qn, "phantomQuote") == ["ABSENT_UNADJUDICATED"]
              and "must quote the carrier clause" in refusal_text(qn), refusal_text(qn)[:220])
+        # The shape this class had no defence against until 2026-10-15: quote the name back and the
+        # premise check passes on every line that cites it, so an absent name on a live sentence goes
+        # green. Measured before the rule landed: `quotation: "<the name>"` returned KNOWN.
+        q_self = 'docs/ISSUES.md phantomQuote quotation: "phantomQuote"\n'
+        qsl = probe(q_self)
+        that("quotation that quotes ONLY the name is refused (rule fires) -- that clause is in "
+             "every citing line, so it excuses any absent name on a live claim",
+             verdicts(qsl, "phantomQuote") == ["ABSENT_UNADJUDICATED"]
+             and "quotes only the name itself" in refusal_text(qsl),
+             refusal_text(qsl)[:220])
+        k_side, _mk, pl_side = parse_known_line('docs/ISSUES.md phantomQuote '
+                                                'quotation: "phantomQuote, not wired" lines\n')
+        that("the same class stays quiet when the clause says one more word besides the name",
+             k_side == ("docs/issues.md", "phantomQuote"), pl_side)
 
         # ---- the two refusals copied from the citation gate ---------------
         kt = "app/src/main/java/com/rialkhan/app/data/SoundPlayer.kt phantomCli " \
@@ -1334,6 +1397,26 @@ def run_selftest():
                  bool([o for o in occ_by_name(r, "phMiss_%s" % label) if o["refused"]]),
                  str([o["refused"] for o in occ_by_name(r, "phMiss_%s" % label)])[:160])
         write_fixture(base, "docs/ISSUES.md", saved_doc)
+
+        # ---- every marker is a sentence this corpus really writes ------------
+        # The loop above cannot catch a mis-coded marker: it writes the marker's OWN bytes into the
+        # fixture, so a needle built from the wrong letter ("U+0681" where "U+0686" belongs) passes
+        # both directions and still matches nothing anyone ever wrote. Two of the markers were like
+        # that on 2026-10-15, and one more was an exact duplicate of another. So each marker is
+        # counted, here, against the documents the audit actually reads -- the real files in this
+        # checkout, through the same `build_corpus` the audit itself calls, not the fixture copy.
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        corpus_paths, corpus_missing = build_corpus(repo)
+        that("the audited corpus is readable for the carrier count (%d documents, missing %d)"
+             % (len(corpus_paths), len(corpus_missing)),
+             len(corpus_paths) >= len(CORPUS_DOCS) and not corpus_missing,
+             "found=%d missing=%s" % (len(corpus_paths), ", ".join(corpus_missing) or "-"))
+        corpus = [io.open(p, encoding="utf-8", errors="replace").read() for p in corpus_paths]
+        for marker in ABSENT_PERSIAN:
+            carriers = sum(body.count(marker) for body in corpus)
+            that("marker %s is carried by a real sentence (%d)"
+                 % ("+".join("U+%04X" % ord(c) for c in marker), carriers), carriers >= 1,
+                 "carriers=%d" % carriers)
 
         # ---- key folding ---------------------------------------------------
         that("the document path is case-folded in the key",

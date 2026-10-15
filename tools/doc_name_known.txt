@@ -87,8 +87,6 @@ docs/STEPS.md GeminiChatService declared-absent: the citing cell says it in its 
 docs/STEPS.md CustomServerDns declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
 docs/ISSUES.md d2e86722162ebc85898366a6ac595aa243b6ee63 external: cert-fingerprint -- a signing-certificate SHA-1; the row's own witness docs/reports/raw/c1-02-release-resign.txt carries the same value
 docs/ISSUES.md user_version external: sql-column -- a SQLite PRAGMA column read off the handset, not a Kotlin symbol
-docs/ISSUES.md receipt_6 external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
-docs/ISSUES.md pre_restore_1791302617812 external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
 docs/ISSUES.md Muted external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
 docs/ISSUES.md streamVolume external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
 docs/ISSUES.md AlarmManager external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
@@ -141,8 +139,6 @@ docs/ISSUES.md isLanguageAvailable external: android-api -- a class, constant or
 docs/ISSUES.md ExposureCompensation external: android-api -- a class, constant or column of the Android/AndroidX/MediaTek SDK, zero hits in app/src
 docs/ISSUES.md GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md InvoiceMath declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-docs/ISSUES.md rubik declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-docs/ISSUES.md markazi_text declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md anUnchangedHeightContributesNothing declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md atTheTopANegativeShiftAlsoStaysPut declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
@@ -155,7 +151,6 @@ docs/ISSUES.md googleSignInIntent quotation: "neither of which exists in any fil
 docs/STEPS.md APM_AudioPolicyManager quotation: "tool and logcat strings" -- the citing sentence names this only to say the thing about it
 docs/STEPS.md InvoiceExpense quotation: "one search needle the row reports scanning for" -- the citing sentence names this only to say the thing about it
 docs/STEPS.md LabelFa declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-docs/STEPS.md classes5 external: build-artifact -- a file the packaging step drops (`classes5.dex`), named while proving a string is in the shipped package
 docs/STEPS.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
 docs/STEPS.md de415c7bfb175320 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
 docs/STEPS.md caf26c80cc5c6fa0 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
@@ -183,3 +178,33 @@ DESIGN_SYSTEM.md CurrencyHighlightCard declared-absent: the citing cell states i
 # RETIRED 2026-10-15 (step 95): 4 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
 # RETIRED 2026-10-15 (step 95): 0 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
 # RETIRED 2026-10-15 (step 96): six entries were dropped -- two duplicates the second tranche wrote over a first-tranche key, and four whose premise the CITING cell does not carry (the absence word sits in a neighbouring cell). Those four names stay red until the label is written into the cell that makes the claim, which is what the register does elsewhere; dropping the key was chosen over loosening the guard.
+# Retired 2026-10-15: the name-gate cutter was fixed the same day to stop inventing a
+# name out of a dotted span (it cut 'Rubik.ttf' to 'rubik', 'classes5.dex' to
+# 'classes5', 'api.github.com' to 'github'). Five waivers were left with nothing to
+# excuse, and an inert waiver is a live wildcard for tomorrow's finding, so each is
+# retired here with its reason rather than kept as a key that matches no citation.
+# RETIRED 2026-10-15 docs/ISSUES.md markazi_text -- the cutter no longer invents a name by cutting a dotted span at the first dot, so no line cites it any more
+# RETIRED 2026-10-15 docs/ISSUES.md rubik -- same: cut from 'Rubik.ttf' by the old first-dot rule
+# RETIRED 2026-10-15 docs/ISSUES.md pre_restore_1791302617812 -- same: cut from a '.png' backup artifact name by the old first-dot rule
+# RETIRED 2026-10-15 docs/ISSUES.md receipt_6 -- same: cut from a device screenshot file name
+# RETIRED 2026-10-15 docs/STEPS.md classes5 -- same: cut from a '.dex' file name
+
+docs/ISSUES.md GOOGLE_ANDROID_CLIENT_ID external: env-key -- the row lists five Credential-Manager steps and puts this name in .env, which is not tracked here; nothing in the row claims the tree holds it
+docs/ISSUES.md offlineSpeechPackageInstalled declared-absent: B-39's own cell writes that the search in app/src/main is zero and in app/src/test also zero, after the Boolean parameter was taken out (13 lines removed)
+docs/ISSUES.md InvoiceExpense declared-absent: the B-74 cell sweeps app/src for it, calls the single remainder 'before this repair', and records that the card was removed in B-50
+docs/ISSUES.md runOnIdle quotation: "Functions that involve synchronization cannot be run from the main thread" -- the name sits inside the quoted test-framework error the B-9 row copies; measured with git log --all -S runOnIdle, the bytes never appeared in any commit of app/
+docs/ISSUES.md Animatable external: library -- androidx.compose.animation.Animatable: T-25's cell names it beside animateFloat and tween( as three search needles and reports which file they return, so the row is about a library symbol the app does not carry
+docs/STEPS.md GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED declared-absent: both mentions sit in cells that say the constant is no longer in any file -- the 2026-10-11 re-read in the same row writes 'search in app/src: zero'
+docs/STEPS.md finishGoogleSignIn quotation: "GoogleIdTokenVerifier" -- the row names four old identifiers together as what three documents still WRITE, and says in the next cell that none of them is in any file of this repository
+docs/STEPS.md googleSignInIntent quotation: "GoogleIdTokenVerifier" -- same cell pair as finishGoogleSignIn: the pair is reported as the promise documents' wording, and measured absent in the row's own re-read
+docs/STEPS.md isLanguageAvailable declared-absent: the step-90 bullet exists precisely to list names the register writes down after proving them absent, and says the sweep returned zero hits
+docs/STEPS.md speechservices external: android-api -- named in the same bullet as 'the names a fix might use later', and it is an Android framework package, not a file here
+docs/STEPS.md voiceinteraction external: android-api -- same list, same reason: a platform feature package name
+docs/STEPS.md EventDispatchThread external: library -- the bullet says the remaining reds are JVM and IDE stack frames copied out of build logs; this is an IntelliJ platform thread class, never a citation about this repository
+DESIGN_SYSTEM.md VoiceCustomizationBottomSheet quotation: "VoiceCustomizationSheet" -- both mentions name the old component only to say which component stands in its place: line 7 lists the two components that do not exist in the code, line 181 is the replacement heading
+DESIGN_SYSTEM.md InvoiceMath declared-absent: the section says the pre-invoice card was removed in B-50 and that AdvancedInvoiceCard.kt and InvoiceMath.kt are no longer in app/src
+TEST_INFRA.md SUCCESS_UNBLOCKED declared-absent: the line measures SANCTION_BLOCKED at zero hits and SUCCESS_UNBLOCKED at zero hits in all of app/src, and says both spellings are this document's vocabulary, not identifiers the app carries
+TEST_PLAN.md GOOGLE_ANDROID_CLIENT_ID external: env-key -- the checklist item is 'create the Android OAuth client and put its id in .env': a console job outside the tree, and the row says so
+TASKS.md Glassmorphism declared-absent: line 7 lists it among the deleted com.example branch's old names that are not in this file, and line 41 now says in code words that the name Glassmorphism.kt is not in the code
+TASKS.md ReceiptOcrScanner declared-absent: line 7 lists it among the deleted branch's old names, and line 65 now states in code words that ReceiptOcrScanner.kt is not in the code -- the live file is ReceiptVisionScanner.kt
+TASKS.md VoiceCustomizationBottomSheet declared-absent: line 7 lists it among the deleted branch's old names, and line 68 now states in code words that VoiceCustomizationBottomSheet.kt is not in the code
