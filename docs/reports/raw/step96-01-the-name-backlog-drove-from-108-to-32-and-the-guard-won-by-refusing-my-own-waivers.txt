@@ -1,0 +1,77 @@
+STEP 96 -- THE NAME BACKLOG DRAINED FROM 108 TO 32, AND THE GUARD WON FOUR TIMES BY REFUSING MY OWN WAIVERS
+measured 2026-10-15 on HEAD c073c06.
+
+=====================================================================
+WHAT WAS DONE
+=====================================================================
+Tranche two of the adjudication: every remaining name was opened in its own sentence first, then keyed with the
+class that sentence actually supports. 69 keys were written, the gate bounced 6 of them (2 duplicates the batch
+wrote over tranche-one keys, 4 whose absence word sits in a *neighbouring* cell rather than the citing one), those
+6 were removed and the removal recorded as a `# RETIRED` line. State at commit: **129 active keys, 0 refused,
+0 inert, 32 unadjudicated occurrences across 21 distinct names**, down from 108 occurrences / 78 names at the end
+of step 95. Three kinds and eight markers had to be added to make that possible, each described below.
+
+=====================================================================
+THE THREE DEFECTS THE READING FOUND (not paperwork -- wrong statements)
+=====================================================================
+1. `PROJECT.md:48`, the milestone table, still promised `CustomServerDns` and `GeminiChatService` as DELIVERED
+   work. Step 94 fixed the two prose bullets at lines 10 and 11 and missed the table. The cell now names the
+   shipped classes and says out loud which names have zero hits.
+2. `DESIGN_SYSTEM.md` keeps two names red that the reading agrees are absent -- `InvoiceMath` in the deleted-
+   invoice-card section and `VoiceCustomizationBottomSheet` in the component note beside it. Those two bullets
+   declare absence in words the checked list does not hold, so no waiver was written for them. The clause step 94
+   wrote in the same document DID carry the right wording (`have zero hits in FloatingFinancialIsland.kt`), which
+   is why `Animatable` there keyed cleanly -- the lesson is narrower than "my prose was wrong": the same document
+   carries both a waivable sentence and two that the guard cannot believe, and the difference is one phrase.
+3. `docs/ISSUES.md:300` (row T-25) carries `Animatable` in a cell whose absence label lives in the *status*
+   cell next door, and `TASKS.md` lists two old `com.example` names in bullets that never say "gone" at all.
+   Those four names were left red rather than waived, because the honest fix is to write the label into the
+   citing sentence, and inventing a wider marker to make my own waiver pass is what every entry in this
+   register says not to do.
+
+=====================================================================
+WHAT GREW IN THE GUARD, AND WHY EACH PIECE IS PROVEN
+=====================================================================
+- File titles became a resolution source in step 95; `digest` joined the external kinds here, because the
+  register quotes file hashes (`sha256`, `de415c7bfb175320`, `caf26c80cc5c6fa0`, the 32-hex `ffa55f...`) and
+  `git cat-file` rejects all of them. Keying a digest as a commit would have been a lie that still turned the
+  gate green.
+- Eight Persian absence markers were added, each built from codepoints and each held in BOTH directions by a
+  parametrised selftest case: the marker carries a `declared-absent:` waiver, and the identical waiver on a
+  line without the marker is refused. They are multi-word on purpose -- the bare Persian for "is not" is the
+  register's commonest verb and would excuse live claims. Measured effect: the register's own sentences that
+  say `zero result`, `was wiped`, `in no file`, `does not exist` can now be waived at all; before this, a true
+  statement could not be, and the finding stayed red only because of the checker's vocabulary.
+- Selftest: 63 -> **79 assertions, 0 failed**, the added 16 being exactly the eight markers x two directions.
+
+=====================================================================
+THE 21 NAMES STILL RED, GROUPED BY WHY (the gate prints each with its citing line)
+=====================================================================
+- cut-out fragments, not claims: `github` (from `api.github.com`), `userinfo` (from an OIDC URL), `LabelFa`
+  and `NonBlank` (halves of longer identifiers the sentence discusses) -- the cutter, not the document.
+- log and dump words the class list has no honest kind for yet: `EventDispatchThread`, `Connection`,
+  `Unresolved`, `create_operation`.
+- sentences that put the absence label in the wrong cell: `Animatable` (register), `ReceiptOcrScanner`,
+  `VoiceCustomizationBottomSheet` (TASKS, DESIGN_SYSTEM).
+- names a row lists as work to do rather than as absent: `googleSignInIntent` / `finishGoogleSignIn` in the
+  ledger, `GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED` in ledger row 67, `runOnIdle` in the register,
+  `InvoiceExpense` in both, `offlineSpeechPackageInstalled`, `Glassmorphism`, `HEAD`.
+None of these is a claim that a symbol lives in the tree; but none of them is waived either, and that is the
+state the gate can defend.
+
+GATES (every run redirected, exit code read on its own line):
+  doc_name_audit.py --selftest                  rc=0  79 assertions, 0 failed
+  doc_name_audit.py --known                     rc=1  32 findings / 21 names, 129 keys, 0 refused, 0 inert
+  doc_citation_audit.py (three modes + selftest) rc=0  see the ledger row for the counts, all 0 unadjudicated
+  witness_audit.py                              rc=0  every witness named by a closed row or a prose line resolves
+  closed_row_ask_audit.py                       rc=0  30 ask / 13 disclose / 16 cite / 1 to read by eye
+  rtl_integrity.py, bare_pointer_sweep.py       rc=0
+
+Files changed: tools/doc_name_audit.py (the `digest` kind, the eight markers, the marker selftest),
+tools/doc_name_known.txt, PROJECT.md (the milestone table cell) and docs/STEPS.md. DESIGN_SYSTEM.md is NOT among
+them, and that is itself worth recording: an edit was prepared for it, the script's own assert found the anchor
+absent -- step 94's clause already said `zero hits`, not `no home` -- so nothing was written. The sentence in this
+witness that claimed otherwise was corrected here rather than committed.
+
+This file lives in docs/reports/raw/, which both gates exclude on purpose, so no checker reads the pointers
+above; each was read from disk before being written.

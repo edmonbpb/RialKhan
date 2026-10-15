@@ -45,7 +45,7 @@
 |---|------|-------|-------------|--------|
 | M1 | Infrastructure & Persistence | Gradle Kotlin DSL setup, Room Database entities & DAOs, AndroidManifest configs | none | DELIVERED |
 | M2 | Core Calculation & OCR | `PersianNumberUtil`, numeral/word converters, `ReceiptOcrProcessor` with filters & scoring | M1 | DELIVERED |
-| M3 | Anti-Sanction Network & AI | `CustomServerDns`, `AppNetworkManager`, real Gemini ping probe, `GeminiChatService`, 2-way voice | M1 | DELIVERED |
+| M3 | Anti-Sanction Network & AI | `AntiSanctionDns` (this cell named `CustomServerDns`, which has zero hits in the tree), `AppNetworkManager`, real Gemini ping probe via `GeminiClient` (this cell named `GeminiChatService`, zero hits here too), 2-way voice | M1 | DELIVERED |
 | M4 | Design System & UI Engine | 8 themes Dark/Light, `GlassCard`, `FloatingFinancialIsland`, Persian typography, RTL layout | M1 | DELIVERED |
 | M5 | Jetpack Compose Application Screens | ScanScreen, ManualInputScreen, AssistantScreen, HistoryScreen, SettingsScreen, App Navigation | M2, M3, M4 | DELIVERED |
 | M6 | Integration, Testing & Packaging | Pass 100% unit tests & test vectors, assembleDebug APK build verification, Forensic Audit | M5 | DELIVERED |

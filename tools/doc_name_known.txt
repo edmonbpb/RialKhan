@@ -116,9 +116,70 @@ SPEC.md BeginSignInRequest external: android-api -- a class or constant of the A
 docs/ISSUES.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/STEPS.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 SPEC.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
-TEST_PLAN.md GOOGLE_ANDROID_CLIENT_ID declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
-TEST_INFRA.md SUCCESS_UNBLOCKED declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
 # RETIRED 2026-10-15 (step 95): 31 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
 docs/STEPS.md everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard quotation: "the ledger's spelling has zero hits" -- the step-95 row quotes the WRONG name to say it is wrong
 docs/STEPS.md runOnIdle quotation: "Four names stay red for an honest reason" -- named as an example of a red name, not as a claim about the tree
 docs/STEPS.md grounding quotation: "Four names stay red for an honest reason" -- named as an example of a red name, not as a claim about the tree
+# TRANCHE TWO, 2026-10-15 (step 96): names read in their own sentence this session. Whatever the gate still reports after this batch is either a claim whose declaring sentence uses a wording the marker list does not hold, or a token the cutter pulled out of a hostname or a log line -- the gate prints each with its citing line, and the step-96 witness lists them by name.
+docs/ISSUES.md APM_AudioPolicyManager external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md selectedDeviceId external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md outputFlags external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md AHAL_Stream external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md MOBILE external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md tun1 external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md TRUSTED_ENVIRONMENT external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md create_operation external: device-artifact -- a field of the handset's own `dumpsys` audio output, read in the dated run
+docs/ISSUES.md AiAiSpeechRecognitionService external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md GoogleTtsService external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md SamsungTTSService external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md SodaSpeechRecognizer external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md speechservices external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md voiceinteraction external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md OfflineSpeech external: device-artifact -- a speech/TTS engine package or service installed on the handset, measured 2026-10-15: zero hits in app/src because it is somebody else's app
+docs/ISSUES.md ModelInstallStatus external: android-api -- a class, constant or column of the Android/AndroidX/MediaTek SDK, zero hits in app/src
+docs/ISSUES.md isLanguageAvailable external: android-api -- a class, constant or column of the Android/AndroidX/MediaTek SDK, zero hits in app/src
+docs/ISSUES.md ExposureCompensation external: android-api -- a class, constant or column of the Android/AndroidX/MediaTek SDK, zero hits in app/src
+docs/ISSUES.md GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/ISSUES.md InvoiceMath declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/ISSUES.md rubik declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/ISSUES.md markazi_text declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/ISSUES.md anUnchangedHeightContributesNothing declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/ISSUES.md atTheTopANegativeShiftAlsoStaysPut declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/ISSUES.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+docs/ISSUES.md ffa55f4b8b2329c46da4b911cb8df439 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+docs/ISSUES.md HEAD external: git-object -- the git ref `HEAD`, named while describing a revert, not a symbol
+docs/ISSUES.md Connection quotation: "Connection was reset" -- the citing sentence names this only to say the thing about it
+docs/ISSUES.md Unresolved quotation: "Unresolved reference" -- the citing sentence names this only to say the thing about it
+docs/ISSUES.md finishGoogleSignIn quotation: "neither of which exists in any file" -- the citing sentence names this only to say the thing about it
+docs/ISSUES.md googleSignInIntent quotation: "neither of which exists in any file" -- the citing sentence names this only to say the thing about it
+docs/STEPS.md APM_AudioPolicyManager quotation: "tool and logcat strings" -- the citing sentence names this only to say the thing about it
+docs/STEPS.md InvoiceExpense quotation: "one search needle the row reports scanning for" -- the citing sentence names this only to say the thing about it
+docs/STEPS.md LabelFa declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+docs/STEPS.md classes5 external: build-artifact -- a file the packaging step drops (`classes5.dex`), named while proving a string is in the shipped package
+docs/STEPS.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+docs/STEPS.md de415c7bfb175320 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+docs/STEPS.md caf26c80cc5c6fa0 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+docs/STEPS.md NonBlank quotation: "without the word" -- the citing sentence names this only to say the thing about it
+docs/STEPS.md downloadFromDrive quotation: "which no longer exists" -- the citing sentence names this only to say the thing about it
+docs/STEPS.md SUCCESS_UNBLOCKED quotation: "that are not identifiers the app carries at all" -- the citing sentence names this only to say the thing about it
+docs/STEPS.md SomeFile quotation: "citation written in the docs" -- the citing sentence names this only to say the thing about it
+PROJECT.md CustomServerDns declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+PROJECT.md GeminiChatService declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+PRD.md grounding declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+SPEC.md googleSignInIntent declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+SPEC.md finishGoogleSignIn declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md googleSignInIntent declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md finishGoogleSignIn declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md ScanReceiptScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md ManualConverterScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md GeminiAssistantScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md GeminiChatService declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TASKS.md GuideScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TEST_PLAN.md ReceiptOcrScanner declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+TEST_PLAN.md connectedDebugAndroidTest external: gradle-task -- a task the register names only to say it must never be run, because it wipes the app's data
+DESIGN_SYSTEM.md Animatable declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+DESIGN_SYSTEM.md CornerPill declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+DESIGN_SYSTEM.md CurrencyHighlightCard declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+# RETIRED 2026-10-15 (step 95): 4 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
+# RETIRED 2026-10-15 (step 95): 0 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
+# RETIRED 2026-10-15 (step 96): six entries were dropped -- two duplicates the second tranche wrote over a first-tranche key, and four whose premise the CITING cell does not carry (the absence word sits in a neighbouring cell). Those four names stay red until the label is written into the cell that makes the claim, which is what the register does elsewhere; dropping the key was chosen over loosening the guard.

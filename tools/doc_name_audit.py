@@ -161,7 +161,7 @@ REPORT_HEADER = "\t".join([REPORT_DELIMITER_NOTE, "doc", "line", "row-id",
 # wrong class -- "device-artifact" for a git object is a lie that still turns the gate green.
 EXTERNAL_KINDS = ("cli", "gradle-task", "android-api", "library", "env-key",
                   "device-artifact", "sql-column", "git-object", "cert-fingerprint",
-                  "build-artifact")
+                  "build-artifact", "digest")
 
 # Class markers a reason must open with (after an optional "class (a)"-style label, which
 # is how the citation gate's own adjudication file writes its classes).
@@ -180,7 +180,36 @@ FA_STALE = "".join(chr(c) for c in (0x06A9, 0x0647, 0x0646, 0x0647))      # stal
 FA_RENAMED = "".join(chr(c) for c in (0x062A, 0x063A, 0x06CC, 0x0631,
                                       0x0020, 0x0646, 0x0627, 0x0645))    # renamed
 FA_GONE = "".join(chr(c) for c in (0x0631, 0x0641, 0x062A, 0x0647))       # gone, has left
-ABSENT_PERSIAN = (FA_DELETED, FA_STALE, FA_RENAMED, FA_GONE)
+# Five more absence shapes, taken from the sentences this register actually writes when a name is
+# gone. Measured on 2026-10-15: names declared absent in these words could not be waived at all, so
+# the honest waiver was refused and the finding stayed red while being TRUE. They are multi-word on
+# purpose: the bare Persian for "is not" is the register's most common verb and would excuse a live
+# claim, so only these fixed phrases count. Each one is proven in both directions in the selftest.
+FA_ZERO_RESULT = "".join(chr(c) for c in (0x0635, 0x0641, 0x0631, 0x0020, 0x0646, 0x062A,
+                                          0x06CC, 0x062C, 0x0647))          # "zero result"
+FA_ZERO_IS = "".join(chr(c) for c in (0x0635, 0x0641, 0x0631, 0x0020, 0x0627,
+                                      0x0633, 0x062A))                       # "is zero"
+FA_DOES_NOT_EXIST = "".join(chr(c) for c in (0x0648, 0x062C, 0x0648, 0x062F, 0x0020, 0x0646,
+                                             0x062F, 0x0627, 0x0631, 0x062F))  # "does not exist"
+FA_IN_NO_FILE = "".join(chr(c) for c in (0x062F, 0x0631, 0x0020, 0x0647, 0x06CC, 0x0681,
+                                         0x0020, 0x0641, 0x0627, 0x06CC, 0x0644))  # "in no file"
+FA_WIPED = "".join(chr(c) for c in (0x067E, 0x0627, 0x06A9, 0x0020, 0x0634, 0x062F))  # "was wiped"
+# Three more, each taken from a sentence a real row writes, and each multi-word for the same reason:
+FA_PASSIVE_REMOVED = "".join(chr(c) for c in (0x0628, 0x0631, 0x062F, 0x0627, 0x0634, 0x062A,
+                                              0x0647, 0x0020, 0x0634, 0x062F))     # "was taken out"
+FA_DO_NOT_EXIST_PL = "".join(chr(c) for c in (0x0648, 0x062C, 0x0648, 0x062F, 0x0020, 0x0646,
+                                              0x062F, 0x0627, 0x0631, 0x0646, 0x062F))  # "do not exist"
+FA_NOT_IN_CODE = "".join(chr(c) for c in (0x062F, 0x0631, 0x0020, 0x06A9, 0x062F, 0x0020,
+                                          0x0646, 0x06CC, 0x0633, 0x062A))         # "is not in the code"
+ABSENT_PERSIAN = (FA_DELETED, FA_STALE, FA_RENAMED, FA_GONE, FA_ZERO_RESULT, FA_ZERO_IS,
+                  FA_DOES_NOT_EXIST, FA_IN_NO_FILE, FA_WIPED, FA_PASSIVE_REMOVED,
+                  FA_DO_NOT_EXIST_PL, FA_NOT_IN_CODE)
+# (marker, probe label) for the selftest: each is held in both directions, so a marker that stops
+# matching -- or matches everything -- reddens the suite instead of quietly changing the backlog.
+FA_PROBE_MARKERS = ((FA_ZERO_RESULT, "zeroResult"), (FA_ZERO_IS, "zeroIs"),
+                    (FA_DOES_NOT_EXIST, "notExist"), (FA_IN_NO_FILE, "noFile"),
+                    (FA_WIPED, "wiped"), (FA_PASSIVE_REMOVED, "passiveRemoved"),
+                    (FA_DO_NOT_EXIST_PL, "notExistPlural"), (FA_NOT_IN_CODE, "notInCode"))
 ABSENT_ENGLISH_RE = re.compile(
     r"\b(deleted|removed|gone|renamed|zero\s+hits|no\s+longer|never)\b", re.IGNORECASE)
 
@@ -1015,6 +1044,7 @@ def refusal_text(result):
 
 def run_selftest():
     """Assert every rule in both directions. Returns 0 when all checks hold."""
+    import io
     import shutil
     import tempfile
 
@@ -1281,6 +1311,29 @@ def run_selftest():
              and verdicts(probe("docs/STEPS.md phantomNote external: sql-column -- a "
                                 "column\n"), "phantomNote") == ["KNOWN"],
              occ_by_name(result, "phantomNote")[0]["row_id"])
+
+        # ---- every Persian absence marker, in both directions --------------
+        # The register declares a name gone in its own words. When a marker is missing, an honest
+        # waiver is refused and a TRUE finding stays red; when a marker is too wide, a live claim
+        # gets excused. Both shapes are checked here, per marker.
+        saved_doc = io.open(os.path.join(base, "docs", "ISSUES.md"), encoding="utf-8").read()
+        for marker, label in FA_PROBE_MARKERS:
+            hit = "| T-90 ok | `phHit_%s` %s | cell |" % (label, marker)
+            miss = "| T-91 ok | `phMiss_%s` is wired up as ever | cell |" % label
+            write_fixture(base, "docs/ISSUES.md",
+                          saved_doc.replace("| T-1 ok |", hit + "\n| T-1 ok |")
+                          .replace("| T-2 ok |", miss + "\n| T-2 ok |"))
+            keyed = ("docs/ISSUES.md phHit_%s declared-absent: the cell says it in these words\n"
+                     "docs/ISSUES.md phMiss_%s declared-absent: the same claim without a marker\n"
+                     % (label, label))
+            r = probe(keyed)
+            that("absence marker for %s carries a declared-absent waiver (rule fires)" % label,
+                 verdicts(r, "phHit_%s" % label) == ["KNOWN"], verdicts(r, "phHit_%s" % label))
+            that("the identical waiver is refused where the line carries no absence word (%s)"
+                 % label,
+                 bool([o for o in occ_by_name(r, "phMiss_%s" % label) if o["refused"]]),
+                 str([o["refused"] for o in occ_by_name(r, "phMiss_%s" % label)])[:160])
+        write_fixture(base, "docs/ISSUES.md", saved_doc)
 
         # ---- key folding ---------------------------------------------------
         that("the document path is case-folded in the key",
