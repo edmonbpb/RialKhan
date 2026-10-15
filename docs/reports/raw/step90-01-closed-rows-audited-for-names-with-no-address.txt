@@ -1,0 +1,92 @@
+STEP 90 -- CLOSED ROWS TESTED AGAINST THE TREE: SIXTEEN NAMES WITH NO ADDRESS, TWO OF THEM REAL
+measured 2026-10-15 on HEAD 2e8618d. The lesson step 89 wrote down was that a CLOSED row is the one a later session
+trusts without re-reading, and that `tools/witness_audit.py` only proves a named class or report path exists on disk.
+This step asks the next question the register has never asked: does every identifier a closed row puts in backticks
+still exist in the tree?
+
+=====================================================================
+THE CENSUS, AND WHAT THE RAW NUMBER MEANT
+=====================================================================
+Method: take every closed row of the B-table (docs/ISSUES.md lines 82-175, first cell carrying the check mark),
+pull every backticked identifier of six or more characters, and grep the tracked tree for it (git grep -l -F,
+excluding docs/). 60 closed rows, 335 distinct identifiers, 45 with zero hits inside app/src alone -- and 45 was
+the wrong number, because app/src does not contain `app/build.gradle.kts`, so gradle task names came out as
+"missing". Widened to the tracked tree and dropping pure commit SHAs: SIXTEEN names with no address anywhere.
+Triaged by hand, one grep and one sentence each:
+
+  BENIGN BY CONSTRUCTION, 14 of 16
+    apksigner, __lintRuleJars__, the audio-service string APM_AudioPolicyManager  -- tool and logcat names quoted in
+      measurements, never claimed as code.
+    AlarmManager, PeriodicWorkRequest, WorkManager (row 131)             -- the row asserts they are ABSENT;
+      zero hits is the claim being true. Re-grepped today: still zero.
+    isLanguageAvailable, LanguageInstaller, TextToSpeech.Contract,
+      ModelInstallationStatus (row 131)                                  -- same absence claim; still zero.
+    speechservices, voiceinteraction, EXTRA_PREFERRED_OFFLINE,
+      RequestSpeechLanguagesInstall (row 141)                            -- named in the SOLUTION column as
+      things a future fix might use, not as things the tree holds.
+    InvoiceExpense (row 156)                                             -- a search needle: the row reports
+      scanning app/src for it and finding one leftover, which is the finding itself.
+  REAL, 2 of 16
+    RECIPE_CALLS (row 104, B-23, closed)  -- see below.
+    the TTS-settings jump (row 131, B-53, closed) -- not a vanished name but the mirror error: the row asserts an
+      absence that a later commit filled, and never said so.
+
+So the honest precision of this scan is 2 in 16, and the reason is structural: a register that is honest about
+absence writes the absent name down, and a naive "does this symbol exist" test then reports every absence claim as
+a defect. Any future run of this census must first drop the sentences whose verb says "is not" or "zero hits" --
+including the one that quoted a CJK glyph as shorthand and got caught by the project's own text gate, foreign
+script, three findings, before this line replaced it -- or it will cry wolf fourteen times to find two.
+
+=====================================================================
+FINDING 1 -- ROW 104 (B-23) NAMES A LIST THAT THE FIX RENAMED
+=====================================================================
+The row's first defect reads: "`RECIPE_CALLS` at `PersianGroupingSeparatorTest.kt:158` does not carry the name
+`toPersianDigits(`, so if the chip goes back to the previous line the guard stays green." Measured:
+  `git log -S RECIPE_CALLS` and `git log -S PINNED_SOURCES` both end at commit `47f9ea2` --
+  "widen the funnel guard to the whole package and make it check strings, not names" -- whose diff shows
+  `-        val RECIPE_CALLS = listOf("toPersianGrouping(", "formatWithCommas(")` being replaced, and whose message
+  says plainly that it "bans toPersianDigits( as well (the name the reverted chip slipped past)".
+  So the hole the row filed was closed by the same commit that destroyed the name the row points at. Today the list
+  is `PINNED_SOURCES`, declared at `PersianGroupingSeparatorTest.kt:334` and iterated at
+  `PersianGroupingSeparatorTest.kt:286`; the cited :158 is a KDoc sentence, and `RECIPE_CALLS` greps to zero in the
+  whole tracked tree. The row keeps its closed mark -- the defect is fixed -- but a reader who goes looking for the
+  thing the evidence names finds nothing, so the rename is now written into the row (this is the same treatment
+  `nothingResolvedIsStillNotARoute` got in row 117 when a test was renamed under a witness).
+
+=====================================================================
+FINDING 2 -- ROW 131 (B-53) STILL DENIES A JUMP THE TREE NOW HAS
+=====================================================================
+The row's evidence says the app "advises something it never offers": besides `engine?.setLanguage(...)` at
+`SpeechHelper.kt:82-84`, neither `isLanguageAvailable`, `LanguageInstaller`, `TextToSpeech.Contract`,
+`ModelInstallationStatus` nor the jump to the TTS settings page exists anywhere in app/src. Measured today: the
+first four are still absent (git grep -F, zero files each), but `b0b190f` -- "the voice sheet gets a way to the
+language pack, and stops faking one (B-53)" -- added the fifth:
+  `SpeechHelper.kt:575`  const val TtsSettingsAction = "com.android.settings.TTS_SETTINGS"
+  `SpeechHelper.kt:578`  internal const val OpenTtsSettingsLabelFa = ...
+  `SpeechHelper.kt:585`  internal const val TtsSettingsPageFailedFa = ...
+  `VoiceCustomizationSheet.kt:256`  text = OpenTtsSettingsLabelFa   -- the control on the sheet
+  `VoiceRoomNoiseAndLanguagePackExitTest.kt:234`  fun theSettingsActionIsThePublishedTtsPage()
+So the closed row's absence sentence is false in the *good* direction, which is still false: a later session
+reading it could conclude the app gives no way to the language pack and go re-file the defect. The row now carries
+the date, the commit and the five live lines, and keeps the parts of the claim that remain true.
+
+=====================================================================
+WHAT WAS WRITTEN, AND WHAT IT COST
+=====================================================================
+Two appended dated clauses, no line inserted: docs/ISSUES.md stays at 350 newline-terminated lines, CR 0 -> 0, ZWNJ
+unchanged, and the writing script refused to produce a codepoint outside the file's own alphabet. Both clauses are
+ASCII on purpose: the register's own rule is that a guarded string stays ASCII, and a Persian sentence typed for a
+note is a second chance to drop a letter.
+Gates on the tree after the notes: 569 citations with 95 adjudicated and 0 unadjudicated before this step's ledger
+row existed; walks, the text gate, the witness gate and the restamper are reported in the ledger row itself, which
+is where the live numbers belong.
+No row was reopened and no row was closed. Both rows stay closed with the mark they carry; what changed is that
+their evidence now names things a reader can find.
+
+=====================================================================
+NOT DONE
+=====================================================================
+The T-table (docs/ISSUES.md lines 268-316, 38 closed rows) and the risk table (180-183) have not had this census.
+The C-4 row is marked half-closed and is an owner-hearing item, not a desk item. And the scan above judged
+identifiers, not sentences: a closed row can name a symbol that exists and still describe what it used to do.
+The row that proved that is B-35, found in step 89 by a reader, not by this census.
