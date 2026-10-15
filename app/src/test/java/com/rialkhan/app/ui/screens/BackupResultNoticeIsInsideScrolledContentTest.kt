@@ -23,8 +23,8 @@ import org.junit.Test
  * ManualScreenOrderTest do. Whether one press shows the answer without scrolling is still the device
  * question the row's own acceptance cell names, and the height rule it asks for is not measurable here.
  *
- * Break that reddens this, in one line: move `else -> BackupTab(viewModel = viewModel)`
- * (SettingsScreen.kt) out of the scrolled `Column` and into the outer non-scrolling `Column` at
+ * Break that reddens this, in one line: move `else -> BackupTab(viewModel = viewModel)` (SettingsScreen.kt:151)
+ * out of the scrolled `Column` and into the outer non-scrolling `Column` at
  * :103. It still compiles, the tab still paints its banner under its card so
  * [LocalBackupBannerStaysWithItsCardTest] stays green, and this guard goes red. Deleting
  * `.verticalScroll(rememberScrollState())` at :139 reddens it the same way.

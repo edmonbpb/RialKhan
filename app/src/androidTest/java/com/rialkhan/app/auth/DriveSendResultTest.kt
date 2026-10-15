@@ -57,7 +57,7 @@ import org.junit.runner.RunWith
  *
  * **Why the post-click reads are bounded.** `fetchSemanticsNodes()` pumps the test clock until Compose is
  * idle, and the backup card puts an indeterminate `CircularProgressIndicator` on screen while
- * `MainViewModel.runBackup` (MainViewModel.kt:943-958) holds `isBackupBusy` true — an infinite animation
+ * `MainViewModel.runBackup` (MainViewModel.kt:1070-1096) holds `isBackupBusy` true — an infinite animation
  * has no idle state to reach. A push that never returns would therefore take the probe down with it,
  * which is the exact failure this probe is meant to witness. So each read is submitted to a worker and
  * waited on for [READ_TIMEOUT_MS]; a read that does not come back is logged as such, once retried, and
@@ -66,7 +66,7 @@ import org.junit.runner.RunWith
  *
  * **What this class must not do.** The handset is the owner's, already signed in through the Credential
  * Manager door. So: no `resetSignedInState()` and no sign-out, no clearing `rialkhan_auth_prefs`, no
- * `AppStateReset`, no database access, no file deletion, and `«بازیابی از Drive»` (SettingsScreen.kt:736)
+ * `AppStateReset`, no database access, no file deletion, and `«بازیابی از Drive»` (SettingsScreen.kt:778)
  * is never touched — a restore replaces local data, a send only writes the account's own hidden folder.
  * If the gate turns out to be shut, the assumption below aborts the run as skipped rather than opening a
  * door, because choosing the guest door would itself end the owner's session (B-32).
@@ -390,7 +390,7 @@ class DriveSendResultTest {
      * centre of that rectangle is (0,0): the press is accepted and lands at the top-left corner. So
      * every candidate is measured and only a rectangle with a real width and height may become the tap
      * point. The unmerged label is a legitimate candidate rather than a guess — it is the `Text` inside
-     * the very `TextButton` that carries the click action (SettingsScreen.kt:816-826), so its centre is
+     * the very `TextButton` that carries the click action (SettingsScreen.kt:852-862), so its centre is
      * inside that button.
      */
     private fun findPressTarget(clickable: SemanticsMatcher): PressTarget? {
@@ -486,7 +486,7 @@ class DriveSendResultTest {
             if (read == null && attempted) stuck++
             val texts = read?.texts ?: emptyList()
             val fresh = texts.filterNot { it in baselineTexts }
-            // The dismiss button is composed only inside `outcome?.let { }` (SettingsScreen.kt:795-800),
+            // The dismiss button is composed only inside `outcome?.let { }` (SettingsScreen.kt:723-728),
             // so its presence is the structural proof that a SyncOutcome reached the screen whatever its
             // wording; the outcome sentences stay as the secondary marker under it.
             if (read != null && read.bannerCount > baselineDismiss) dismiss = true

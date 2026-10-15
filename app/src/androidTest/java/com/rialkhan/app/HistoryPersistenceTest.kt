@@ -103,7 +103,7 @@ class HistoryPersistenceTest {
         const val DELETE_CONFIRM = "بله، حذف کن"
         const val DELETE_CANCEL = "انصراف"
 
-        /** HistoryScreen.kt:191 — the button that clears the search field. */
+        /** HistoryScreen.kt:194's `contentDescription` — the button that clears the search field. */
         const val CLEAR_SEARCH_ACTION = "پاک کردن جستجو"
 
         /**

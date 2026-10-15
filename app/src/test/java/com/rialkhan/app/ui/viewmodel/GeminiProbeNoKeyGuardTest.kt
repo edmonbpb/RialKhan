@@ -200,7 +200,7 @@ class GeminiProbeNoKeyGuardTest {
 
     /**
      * The default is only safe while the two route callers still take it. Nothing else in this file would
-     * notice someone editing `NetworkSettingsScreen.kt`'s `testActiveGeminiConnection()` or the re-measure inside
+     * notice someone editing `NetworkSettingsScreen.kt:159`'s `testActiveGeminiConnection()` or the re-measure inside
      * `selectDnsMode` to pass `requireKey = true`: the seam stays correct, the settings buttons stay
      * correct, and all nine cases above stay green while the keyless route measurement a sanctioned
      * user depends on (SPEC.md §5.3) quietly disappears. So those two sites are pinned by name —
