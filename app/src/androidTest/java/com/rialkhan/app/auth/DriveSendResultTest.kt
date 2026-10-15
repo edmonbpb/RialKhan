@@ -137,49 +137,49 @@ class DriveSendResultTest {
          */
         val MARKERS: List<Pair<String, String>> = listOf(
             // SettingsScreen.kt:926 — the success line of SyncOutcome.CloudPushed.
-            "SettingsScreen.kt:891.CloudPushed" to "به Drive فرستاده شد",
+            "SettingsScreen.CloudPushed" to "به Drive فرستاده شد",
             // SettingsScreen.kt:929 — the same banner's `imagesFailed` arm: pictures the account does not hold.
-            "SettingsScreen.kt:893.CloudPushed.partial" to "این ارسال کامل نبود",
+            "SettingsScreen.CloudPushed.partial" to "این ارسال کامل نبود",
             // SettingsScreen.kt:921 — the older Uploaded line, kept in case the push routes through it.
-            "SettingsScreen.kt:885.Uploaded" to "در Drive بارگذاری شد",
+            "SettingsScreen.Uploaded" to "در Drive بارگذاری شد",
             // MainViewModel.kt's twice-then-stop consent branch — Skipped, Google asked for the folder consent again.
-            "MainViewModel.kt:1270.consent.asked" to "یک بارِ دیگر اجازه می‌خواهد",
+            "MainViewModel.consent.asked" to "یک بارِ دیگر اجازه می‌خواهد",
             // MainViewModel.kt:1638 — Skipped, the consent page was closed twice.
-            "MainViewModel.kt:1275.consent.declined" to "پنجرهٔ اجازهٔ گوگل بسته شد",
+            "MainViewModel.consent.declined" to "پنجرهٔ اجازهٔ گوگل بسته شد",
             // MainViewModel.kt:1642 — Skipped, no session to send to.
-            "MainViewModel.kt:1279.no.session" to "نشست گوگل بسته نیست",
+            "MainViewModel.no.session" to "نشست گوگل بسته نیست",
             // GoogleDriveSyncManager.kt:417 — Skipped through noTokenOutcome(), which CloudBackupEngine.kt:56 calls with no token.
-            "GoogleDriveSyncManager.kt:325.no.token" to "توکن دسترسی Drive برای این حساب صادر نشد",
+            "GoogleDriveSyncManager.no.token" to "توکن دسترسی Drive برای این حساب صادر نشد",
             // GoogleDriveTokenSource.kt:173 — Refused before a request was even built.
-            "GoogleDriveTokenSource.kt:175.scope.refused" to "درخواستِ دامنهٔ دیگری رد شده است",
+            "GoogleDriveTokenSource.scope.refused" to "درخواستِ دامنهٔ دیگری رد شده است",
             // GoogleDriveTokenSource.kt:178 — Refused, Google answered with a blank token.
-            "GoogleDriveTokenSource.kt:179.no.issued.token" to "گوگل توکنی برنگرداند",
+            "GoogleDriveTokenSource.no.issued.token" to "گوگل توکنی برنگرداند",
             // NO_CONSENT_FA at GoogleDriveTokenSource.kt:182 — Refused, a resolution with no page to show.
-            "GoogleDriveTokenSource.kt:183.no.consent.page" to "صفحهٔ اجازهٔ گوگل در دسترس نبود",
+            "GoogleDriveTokenSource.no.consent.page" to "صفحهٔ اجازهٔ گوگل در دسترس نبود",
             // GoogleDriveTokenSource.kt:193 — Refused, authorize() threw.
-            "GoogleDriveTokenSource.kt:187.authorize.failed" to "توکن Drive از گوگل گرفته نشد",
+            "GoogleDriveTokenSource.authorize.failed" to "توکن Drive از گوگل گرفته نشد",
             // GoogleDriveTokenSource.kt:197 — Refused once Google passed the AUTHORIZE_WAIT_MS of GoogleDriveTokenSource.kt:136.
-            "GoogleDriveTokenSource.kt:191.authorize.timeout" to "توکن Drive را نداد",
+            "GoogleDriveTokenSource.authorize.timeout" to "توکن Drive را نداد",
             // NO_KEY_YET_FA at CloudBackupEngine.kt:482 — Failed, the account has no data key yet.
-            "CloudBackupEngine.kt:442.no.key.yet" to "هنوز کلیدِ پشتیبان ندارد",
+            "CloudBackupEngine.no.key.yet" to "هنوز کلیدِ پشتیبان ندارد",
             // CloudDataKey.kt:119 — Failed, a key document that does not parse; nothing is re-minted.
-            "CloudDataKey.kt:120.corrupt.key" to "فایل کلید این حساب در گوگل درایو خوانده نشد",
+            "CloudDataKey.corrupt.key" to "فایل کلید این حساب در گوگل درایو خوانده نشد",
             // CloudBackupEngine.kt's BackupEnvelopeCodec.seal call site — Failed, the envelope could not be sealed.
-            "CloudBackupEngine.kt:65.seal.failed" to "پوششِ پشتیبان بسته نشد",
+            "CloudBackupEngine.seal.failed" to "پوششِ پشتیبان بسته نشد",
             // GoogleDriveSyncManager.kt's listRefusedFa — Failed, Drive refused the listing.
-            "GoogleDriveSyncManager.kt:317.list.refused" to "دریافت فهرست فایل‌ها با کد",
+            "GoogleDriveSyncManager.list.refused" to "دریافت فهرست فایل‌ها با کد",
             // CloudBackupEngine.kt:300 — Failed, the listing never reached Drive at all.
-            "CloudBackupEngine.kt:259.list.io" to "ارتباط با Drive برقرار نشد",
+            "CloudBackupEngine.list.io" to "ارتباط با Drive برقرار نشد",
             // uploadRefusedFa at GoogleDriveSyncManager.kt:443 — Failed, 401/403 against the bearer token.
-            "GoogleDriveSyncManager.kt:292.upload.401.403" to "توکن دسترسی Drive این درخواست را نپذیرفت",
+            "GoogleDriveSyncManager.upload.401.403" to "توکن دسترسی Drive این درخواست را نپذیرفت",
             // GoogleDriveSyncManager.kt:452 — Failed, any other upload code.
-            "GoogleDriveSyncManager.kt:295.upload.refused" to "آپلود در Drive با کد",
+            "GoogleDriveSyncManager.upload.refused" to "آپلود در Drive با کد",
             // GoogleDriveSyncManager.kt:478 — Failed, a 2xx that named no file id.
-            "GoogleDriveSyncManager.kt:322.no.file.id" to "شناسهٔ فایل را برنگرداند",
+            "GoogleDriveSyncManager.no.file.id" to "شناسهٔ فایل را برنگرداند",
             // CloudBackupEngine.kt:344 — Failed, the upload threw an IOException.
-            "CloudBackupEngine.kt:304.send.io" to "ارسال «",
+            "CloudBackupEngine.send.io" to "ارسال «",
             // CloudBackupEngine.kt:368 — Failed, the key document could not be fetched.
-            "CloudBackupEngine.kt:327.fetch.io" to "دریافت فایل انجام نشد",
+            "CloudBackupEngine.fetch.io" to "دریافت فایل انجام نشد",
             // uploadRefusedFa (GoogleDriveSyncManager.kt:443), DRIVE_CONSENT_DECLINED_FA (MainViewModel.kt:1638) and
             // authorizeFailedFa (GoogleDriveTokenSource.kt:193) all end with this clause, so it names the refusal family rather than one site.
             "refusal.family.nothing.changed" to "هیچ فایلی در ابر ساخته یا عوض نشد",

@@ -1,0 +1,63 @@
+Step 78 -- twenty-two probe keys stopped carrying line numbers, after measuring that most of them pointed nowhere useful
+==========================================================================================================================
+Date: 2026-10-15 (01:20 local). Controller: Qoder session. Baseline commit: 126675e.
+Files: app/src/androidTest/java/com/rialkhan/app/auth/DriveSendResultTest.kt (22 lines),
+app/src/androidTest/java/com/rialkhan/app/MoneyConversionTest.kt (1 line).
+
+WHY THIS WAS NOT IN THE ORIGINAL PLAN
+  Part 3 of step 75 made the comment sweep green and printed a denominator beside it: "26 citation(s)
+  on a non-comment line of these files are counted but NOT judged". Nobody had ever listed those 26.
+  Enumerating them with the gate's OWN regex over the same 135 files (a throwaway harness, not a new
+  rule) is what turned a footnote into a step.
+
+WHAT THE 26 TURNED OUT TO BE
+  22 dictionary keys in the drive-send probe's expected-message table, written as
+  `"SettingsScreen.kt:891.CloudPushed" to "به Drive فرستاده شد"`. Two assertion messages
+  (CopyBadgeExpiryTest 160 and 191), one message in MoneyConversionTest (388), one key in a JVM test
+  (the scan chip, closed before this). So nineteen-plus of them were not claims a reader was meant to
+  follow -- they were labels that happened to wear the shape of a pointer.
+
+MEASURED BEFORE TOUCHING ANYTHING (the hand-judgement no gate performs)
+  Every cited line was printed from the file. The numbers had rotted the way comment numbers had:
+    SettingsScreen.kt:891  -> a comment about the two addresses Google's consent screen shows
+    SettingsScreen.kt:893  -> `internal const val PRIVACY_POLICY_URL = "https://rialkhan.pages.dev/privacy"`
+    SettingsScreen.kt:885  -> `*/`
+    MainViewModel.kt:1270  -> a BLANK line
+    MainViewModel.kt:1275  -> `/** T-5 -- the field holds something that does not read as an amount at all. */`
+    CloudBackupEngine.kt:304 -> `private sealed class Stored {`
+    GoogleDriveSyncManager.kt:327 -> `val fileId = if (response.isSuccessful) {`
+  Worse, the comment line ABOVE each key had already been repaired by the sweep and carried the right
+  number: line 139 says `SettingsScreen.kt:929`-territory, line 143 says `:921`. So inside one file the
+  judged text and the unjudged label disagreed, and only the judged one was checked.
+
+THE FIX, AND WHY IT IS SAFE WITHOUT A DEVICE
+  The number left the key: `"SettingsScreen.kt:891.CloudPushed"` became `"SettingsScreen.CloudPushed"`.
+  The pointer stays in the comment one line above, where the sweep judges it. The consumer was read
+  before renaming, which is the whole safety argument: MARKERS is defined at line 138 and used at
+  line 506 as `MARKERS.firstOrNull { (_, phrase) -> texts.any { line -> line.contains(phrase) } }?.first`
+  -- matching is done against the VALUE (the Persian phrase) and the key is only what gets printed when
+  nothing matched. A label rename therefore cannot change which outcome the probe reports. That is
+  reasoned from the one consumer in the file; it is NOT executed, because the instrumented lane needs
+  the emulator and the lane has been down since 2026-10-13 21:12. Stated in the ledger row too.
+  MoneyConversionTest:388 was a different case: the message told a reader `ManualInputScreen.kt:234`
+  while line 75 of the same file cites 233 and the hint really is on 233. One character of drift inside
+  a failure message -- corrected rather than removed, because the message's job is to send you to the line.
+
+MEASURED AFTER
+  counted-but-not-judged 25 -> 3 (the two CopyBadge pins, verified correct today: 172 is the
+  `IslandAction(` the button is built in and 174 is `label = if (copied) "کپی شد" else "کپی",`, plus
+  the MoneyConversionTest message now pointing at 233)
+  comments: 135 source file(s), 131 citation(s) judged, NO_COMMON_IDENTIFIER=0 -> PASS 629 citations
+  python tools/rtl_integrity.py -> --- 0 finding(s) in 720 file(s)
+  `git diff --numstat` 22/22 and 1/1 -- no line added or removed in either file, non-ASCII byte counts
+  unchanged (the Persian values were never touched), and a regex assertion that no `.kt:<digits>` shape
+  survives inside any key in that table
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --offline -> BUILD SUCCESSFUL in 26s, 31 tasks:
+  2 executed, 29 up-to-date (a real parse of the renamed keys, not a cached read)
+
+WHAT THIS DOES NOT CLAIM
+  Three citations still sit in string bodies and the sweep still counts rather than judges them.
+  Step 79 is filed for the two-part close: drive that denominator to zero, then make the gate treat
+  any NEW number inside a string body as a finding -- so the class cannot silently refill. The device
+  debt for the probe's nineteen behaviours belongs to steps 60 and 61, not here: nothing in this change
+  alters what the probe asserts, only what it prints when it fails.

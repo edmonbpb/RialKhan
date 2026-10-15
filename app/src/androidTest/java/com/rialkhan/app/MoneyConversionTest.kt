@@ -385,7 +385,7 @@ class MoneyConversionTest {
         }
         assertTrue(
             "the top of the manual screen never came back on screen (looked for the hint line " +
-                "ManualInputScreen.kt:234, the text this class holds as SCREEN_HINT); " + foundFigures(),
+                "ManualInputScreen.kt:233, the text this class holds as SCREEN_HINT); " + foundFigures(),
             isDisplayed(hint),
         )
     }
