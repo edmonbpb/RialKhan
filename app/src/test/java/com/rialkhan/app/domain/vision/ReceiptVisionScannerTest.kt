@@ -729,18 +729,18 @@ class ReceiptVisionScannerTest {
         // the printed list starts with exactly the constant's sentences in order, both engine tokens
         // survive on the printed lines, and no line is blank.
         assertTrue(
-            "the printed limitations must start with the scanner's constant sentences, in order",
+            "محدودیت‌های چاپ‌شده باید با همان جمله‌های ثابتِ اسکنر و به همان ترتیب شروع شوند",
             reading.limitationsFa.size >= ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA.size &&
                 reading.limitationsFa.take(ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA.size) ==
                 ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA,
         )
         assertTrue(
-            "the printed limitations must keep both engine tokens: a line naming ML Kit and one naming ASCII",
+            "محدودیت‌های چاپ‌شده باید هر دو نشانه‌ی موتور را داشته باشند: یک سطر با ML Kit و یک سطر با ASCII",
             reading.limitationsFa.any { it.contains("ML Kit") } &&
                 reading.limitationsFa.any { it.contains("ASCII") },
         )
         assertTrue(
-            "the printed limitations must carry no blank line",
+            "محدودیت‌های چاپ‌شده نباید سطرِ خالی داشته باشند",
             reading.limitationsFa.none { it.isBlank() },
         )
         assertTrue(ReadingEngine.LocalMlKit.labelFa.contains("لاتین"))

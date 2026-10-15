@@ -356,6 +356,12 @@ class ScanResultNoticeIsAboveFoldTest {
             open >= 0,
         )
         val body = code.substring(open).substringBefore("\n        }")
+        assertTrue(
+            "the slice for unverifiedTranscriptionFields stopped before its return -- the eight-space "
+                + "brace it cuts on is not this function's end any more, so the guard would judge a "
+                + "truncated body and report a missing field instead",
+            body.contains("return fields.mapNotNull"),
+        )
         return Regex("\"([a-z_]+)\"\\s+to\\s").findAll(body).map { it.groupValues[1] }.toSet()
     }
 

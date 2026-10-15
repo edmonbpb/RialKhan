@@ -547,10 +547,13 @@ class ReceiptVisionScanner(
          *     one tenth of the claimed figure, which is the oldest wrong-figure class in this app
          *     (register row B-11) arriving mirrored. A line that says Rial, says no unit, or says both,
          *     refuses;
-         *  3. B-75 F-02 — a run that is the reported value of another field (`tracking_code`,
-         *     `date_time`) is not evidence unless the same digits also stand on a line that names a
-         *     unit beside them, so a tracking line stops vouching for an amount while a slip whose
-         *     amount and tracking code happen to be the same digits keeps its reading.
+         *  3. B-75 F-02 — a run that is one of the DIGIT RUNS of another reported field
+         *     (`tracking_code`, `date_time`) is not evidence unless the same digits also stand on a
+         *     line that names a unit beside them, so a tracking line, a date line or one group of a
+         *     spaced card number stops vouching for an amount while a slip whose amount and tracking
+         *     code happen to be the same digits keeps its reading. The other field is compared by
+         *     its runs ([transcriptionDigitRuns]) and never by its whole value: a date written
+         *     `1403/07/12 14:30` is no run at all, so as whole values that drop could never fire.
          *
          * Every branch here can only REMOVE a witness, never add one: the whole-run equality it is
          * called from (in [parseModelJson]) and the grouping weld above stay exactly as B-72 left them,
@@ -564,9 +567,7 @@ class ReceiptVisionScanner(
             val figures = amountSupportFigures(amount)
             val amountFigure = figures.first()
             val tomanFigures = figures.drop(1).toSet()
-            val otherFields = otherFieldValues.mapNotNull { value ->
-                transcriptionKey(value?.trim().orEmpty()).takeIf { it.isNotEmpty() }
-            }.toSet()
+            val otherFields = otherFieldValues.flatMapTo(mutableSetOf<String>()) { value -> transcriptionDigitRuns(value.orEmpty()) }
 
             for (line in rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
                 // B-81 - one mechanism for every spelling. The run below is cut from the normalised
@@ -575,10 +576,18 @@ class ReceiptVisionScanner(
                 // place the figure, and the line is refused for a reason that has nothing to do with
                 // the rule above it - measured as the difference between two runs of the same break.
                 val witnessLine = weldGroupedFigures(transcriptionKey(line))
-                for (run in transcriptionDigitRuns(line)) {
+                val runsOnLine = transcriptionDigitRuns(line)
+                for (run in runsOnLine) {
                     val unit = unitBesideRun(run, witnessLine)
                     if (run == amountFigure) {
                         if (run in otherFields && unit == null) continue
+                        // B-75 F-02, the second half the register never shipped: a LINE that carries
+                        // more than one figure is a list, not an amount line - a card number printed
+                        // in groups, a phone number with its area code - so none of its runs may
+                        // vouch for the amount. Measured red on 2026-10-15 by the two fixtures that
+                        // fed exactly those two shapes through this function. Only the amount arm:
+                        // the tenth arm is already priced by the unit word beside its run.
+                        if (runsOnLine.size > 1) continue
                         return true
                     }
                     if (run in tomanFigures && unit == AmountUnit.Toman) return true
@@ -653,9 +662,20 @@ class ReceiptVisionScanner(
          * prompt asks for. Nothing is removed or blanked here: the screen still shows what the model
          * returned, and only the support becomes visible. A field the model left out is not listed,
          * because an absent claim needs no refusal.
+         *
+         * One rule per field, because the three values are not the same kind of thing. A
+         * `tracking_code`, and a `date_time` whose normalised key is nothing but digits, ARE
+         * numbers: they must equal one whole run of [transcriptionDigitRuns] — the same whole-run
+         * rule the amount guard above uses. Containment let the printed run `1234567` vouch for a
+         * claimed `123456`, which is a shorter number that exists nowhere on the paper.
+         * `store_name` keeps containment on purpose: a shop name is not a number and has no run to
+         * be equal to, so a whole-run rule there would refuse every correctly read name. A
+         * `date_time` that still carries its slashes or its clock keeps containment too, because
+         * its key is a sentence of digits rather than one figure.
          */
         internal fun unverifiedTranscriptionFields(payload: GeminiReceiptPayload, rawText: String): List<String> {
             val transcription = transcriptionKey(rawText)
+            val digitRuns = transcriptionDigitRuns(rawText)
             val fields = listOf(
                 "store_name" to payload.storeName,
                 "tracking_code" to payload.trackingCode,
@@ -663,7 +683,13 @@ class ReceiptVisionScanner(
             )
             return fields.mapNotNull { (fieldName, value) ->
                 val key = transcriptionKey(value?.trim().orEmpty())
-                if (key.isEmpty() || transcription.contains(key)) null else fieldName
+                if (key.isEmpty()) return@mapNotNull null
+                val carried = when {
+                    fieldName == "tracking_code" -> key in digitRuns
+                    fieldName == "date_time" && key.all { it.isDigit() } -> key in digitRuns
+                    else -> transcription.contains(key)
+                }
+                if (carried) null else fieldName
             }
         }
 

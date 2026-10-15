@@ -842,4 +842,85 @@ class VisionAnswerSupportedByItsOwnTranscriptionTest {
         )
         assertEquals(amount, tomanOnly.amountRial)
     }
+
+    // Hole: the year sitting on the date line is a figure the slip never prices, so it cannot vouch for an amount.
+    @Test
+    fun amountIsTheYearsYearOnTheDateLineAndIsRefused() {
+        assertUnsupportedAmountIsRefused(
+            answer("SuperMarket\\ndate: 1403/07/12 14:30", 1403L, dateTime = "1403/07/12 14:30"),
+            1403L,
+            "the year on the date line vouched for the amount",
+        )
+    }
+
+    // Hole: the year on the date line is ignored, so a real amount line beside it still carries its own figure.
+    @Test
+    fun theSameAmountIsStillAcceptedWhenARealAmountLineExists() {
+        val slip = "SuperMarket\\ndate: 1403/07/12 14:30\\namount payable: 1,500,000 $rialFa"
+        val reading = recognised(
+            ReceiptVisionScanner.parseModelJson(
+                answer(slip, 1_500_000L, dateTime = "1403/07/12 14:30"),
+            ),
+            "the year beside a real amount line dragged that amount down with it",
+        )
+        assertEquals(1_500_000L, reading.amountRial)
+    }
+
+    // Hole: one group of a space-separated card number is not a printed amount, however much it matches.
+    @Test
+    fun oneGroupOfASpacedCardNumberDoesNotSupportTheAmount() {
+        assertUnsupportedAmountIsRefused(
+            answer("SuperMarket\\ncard: 6037 9918 1500 0021", 1500L),
+            1500L,
+            "one group of a space-separated card number vouched for the amount",
+        )
+    }
+
+    // Hole: the last digits of a phone number are not a printed amount, and containment is not enough.
+    @Test
+    fun theTailOfAPhoneNumberDoesNotSupportTheAmount() {
+        assertUnsupportedAmountIsRefused(
+            answer("SuperMarket\\nphone: 021-88776655", 88_776_655L),
+            88_776_655L,
+            "the tail of a phone number vouched for the amount",
+        )
+    }
+
+    // Hole: a tracking code that is not the run printed on the slip is reported as unverified, not waved through.
+    @Test
+    fun aTrackingCodeOneDigitShortOfTheSlipRunIsFlaggedUnverified() {
+        val reading = recognised(
+            ReceiptVisionScanner.parseModelJson(
+                answer(
+                    "SuperMarket\\namount payable: 1,500,000 $rialFa\\nref: 1234567",
+                    1_500_000L,
+                    tracking = "123456",
+                ),
+            ),
+            "a tracking code one digit short of the slip run stopped the whole reading",
+        )
+        assertTrue(
+            "a tracking code that is not the run on the slip was accepted as verified",
+            reading.unverifiedFields.contains("tracking_code"),
+        )
+    }
+
+    // Hole: a store name read off a longer printed line is still on the slip, so nothing is flagged.
+    @Test
+    fun aStoreNameInsideALongerLineStaysUnflagged() {
+        val reading = recognised(
+            ReceiptVisionScanner.parseModelJson(
+                answer(
+                    "SuperMarket\\namount payable: 1,500,000 $rialFa",
+                    1_500_000L,
+                    store = "Market",
+                ),
+            ),
+            "a store name taken from the slip was refused outright",
+        )
+        assertFalse(
+            "a store name that sits inside the printed line was flagged as unverified",
+            reading.unverifiedFields.contains("store_name"),
+        )
+    }
 }
