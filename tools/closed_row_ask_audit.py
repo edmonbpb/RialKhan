@@ -52,9 +52,17 @@ STRONG_1 = "\u062b\u0628\u062a \u0646\u0634\u062f\u0647"              # "never r
 STRONG_2 = "\u0627\u0646\u062c\u0627\u0645 \u0646\u0634\u062f\u0647"  # "not done"
 STRONG_3 = "\u0622\u0632\u0645\u0648\u0646\u0650 \u062f\u0633\u062a\u06af\u0627\u0647\u06cc"   # "a device test"
 STRONG_4 = "\u0634\u0627\u0647\u062f\u0650 \u062f\u0633\u062a\u06af\u0627\u0647\u06cc"        # "a device witness"
+# Two more shapes the register uses to say "this half is not seen yet", both measured on real rows:
+# B-80 disclosed its handset half in these words on 2026-10-15 and the tool reported it silent, which is
+# the same narrow-list bug that made four rows look undisclosed on 2026-10-13.
+STRONG_5 = "\u067e\u0627\u0628\u0631\u062c\u0627\u0633\u062a"                                  # "still stands"
+STRONG_6 = "\u0628\u0633\u062a\u06af\u06cc \u0628\u0647"                                       # "depends on"
+STRONG_7 = "\u062e\u0648\u0627\u0646\u062f\u0647 \u0646\u0634\u0648\u062f\u0647"             # "has not been re-read"
+STRONG_LABELS = ["never recorded", "not done", "a device test", "a device witness", "still stands",
+                 "depends on", "has not been re-read"]
 DISCLOSED_BY = {
     "loose": [LOOSE_1, LOOSE_2],
-    "strong": [STRONG_1, STRONG_2, STRONG_3, STRONG_4],
+    "strong": [STRONG_1, STRONG_2, STRONG_3, STRONG_4, STRONG_5, STRONG_6, STRONG_7],
 }
 DISC = (["Disclosure (", "\u0628\u0627\u0632 \u0627\u0633\u062a",      # "is open"
          "\u0645\u0646\u062a\u0638\u0631",                             # "waiting for"
@@ -70,6 +78,9 @@ EVID = ["RUN 2026", "R58X", "SM-A155", "adb", "dumpsys", "logcat", "emulator", "
 # An empty marker would match every row -- measured, and the reason this assert is not optional.
 for name, lst in (("DEV", DEV), ("DISC", DISC), ("EVID", EVID)):
     assert all(m for m in lst), (name, [m for m in lst if not m])
+# The printed gloss of the strong list used to be typed into the print statement, where it disagreed with
+# the markers the tool actually matched once two were added. It is derived from the list now.
+assert len(STRONG_LABELS) == len(DISCLOSED_BY["strong"]), (len(STRONG_LABELS), len(DISCLOSED_BY["strong"]))
 
 DONE = chr(0x2705)
 
@@ -150,7 +161,7 @@ print("  answered only by opening the report the row names:        %d  %s"
       % (len(by_report), " ".join(i for i, _p, _m in by_report)))
 for ident, path, marks in by_report:
     print("     %-6s %s  (%s)" % (ident, path, ", ".join(marks)))
-print("  (a strong disclosure is one of: never recorded / not done / a device test / a device witness)")
+print("  (a strong disclosure is one of: %s)" % " / ".join(STRONG_LABELS))
 
 if "--loose" in sys.argv:
     # Those names are a work list only once their context has been read: "still" and "remains" are words a
@@ -168,5 +179,7 @@ if "--loose" in sys.argv:
         print("     marker : ...%s..." % hit[0][max(0, at - 60):at + 60])
         print("     asks   : ...%s..." % cells[5][max(0, wq - 60):wq + 60])
 print("  NOTE the demand side is a keyword screen too: a row was found here whose word for \"touch\" is")
-print("  used as a metaphor (\"the decision touches the shape of the sheet\"), and one of these two is that")
-print("  kind. Read the printed context before believing either list.")
+print("  used as a metaphor (\"the decision touches the shape of the sheet\"). The 'say neither' line above is")
+print("  the work list, NOT a verdict -- some of those rows really do ask for a handset and some are keyword")
+print("  hits like that one; only reading the printed context tells which, and the list moves every time the")
+print("  screen is repaired.")

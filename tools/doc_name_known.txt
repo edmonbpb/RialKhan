@@ -1,0 +1,124 @@
+# tools/doc_name_known.txt -- adjudications for tools/doc_name_audit.py
+#
+# One line = <doc path> <name> <reason>, pure ASCII, keyed by (document path lowercased,
+# name EXACT). A key covers every occurrence of that name in that document and in no other
+# document: the same name cited twice in docs/ISSUES.md needs ONE line and still shows four
+# occurrences, the same name cited in PRD.md as well needs a SECOND line.
+#
+# The reason must open with the class it belongs to, and the tool checks the class instead
+# of trusting it:
+#
+#   external: <kind> -- ...        kind is one of cli, gradle-task, android-api, library,
+#                                  env-key, device-artifact, sql-column. No kind, no waiver.
+#     example (do not copy -- an example is not an adjudication):
+#     docs/ISSUES.md keytool external: cli -- ships with the JDK, not with this tree
+#
+#   declared-absent: -- ...        the citing line itself has to call the name gone. The
+#                                  tool re-reads the line from disk and requires an absence
+#                                  word in the CELL (table row) or the LINE (bullet):
+#                                  deleted / removed / gone / renamed / zero hits / no
+#                                  longer / never, the register's Persian labels for
+#                                  deleted, stale, renamed, gone, and the citation gate's
+#                                  own pre-correction labels. A premise the line does not
+#                                  carry is refused and the finding stays red.
+#     example: PRD.md GeminiChatService declared-absent: the row says the service was removed
+#
+#   quotation: -- "<clause>"       the name sits inside a sentence ABOUT a name. The reason
+#                                  must quote the carrier clause in double quotes and that
+#                                  clause must be found in the citing line (collapsed,
+#                                  case-folded). An elided quote with ... is accepted as is.
+#     example: docs/ISSUES.md downloadFromDrive quotation: "the chain `downloadFromDrive ->
+#              importBytes` is the claim under test"
+#
+# Refused on sight, before any document is opened: a first field that is not a .md path (a
+# key aimed at a source file is a standing waiver for files nobody adjudicated), a name of
+# "-", a reason with no class marker or an unknown one, a reason whose class carries no
+# text, a duplicate key, and any line holding a non-ASCII byte.
+#
+# Retirement is recorded, not silent: retire a line by turning it into a comment
+#     # RETIRED 2026-10-15 <why it stopped being needed>
+# A retired line is counted and excuses nothing. An ACTIVE line that excuses no occurrence
+# today is reported as an inert waiver and costs the run its green, because a waiver that
+# excuses nothing will silently excuse the new finding written at that address tomorrow.
+#
+# --------------------------------------------------------------------------- active keys --
+#
+# Empty on purpose. The tree is expected to be RED on arrival: every unresolving name in
+# docs/ISSUES.md, docs/STEPS.md and the eight root documents has to be adjudicated by
+# reading the sentence that cites it, one at a time, by the owner of the register -- not by
+# whoever wrote the tool. Adding a key here is a ruling about a document, and a ruling
+# written without reading the row is the false witness both gates exist to refuse.
+# TRANCHE ONE, 2026-10-15 (step 95): keyed from measurements taken in the same session -- a grep that returned zero, `git cat-file -t` answering commit, a witness file carrying the value, or a register cell that declares the absence in its own words. Three hex names the register quotes (caf26c80cc5c6fa0, de415c7bfb175320, ffa55f4b8b2329c46da4b911cb8df439) were tested and are NOT git objects, so they are left unadjudicated rather than keyed to a kind that would be a lie. Names not yet read in their own sentence are left red on purpose.
+docs/ISSUES.md apksigner external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+docs/ISSUES.md keytool external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+docs/ISSUES.md chmod external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+docs/ISSUES.md pidof external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+docs/ISSUES.md wrangler external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+docs/ISSUES.md compileDebugKotlin external: gradle-task -- a task name the build lifecycle answers for, measured 2026-10-15: zero hits in app/src because no source declares a task
+docs/ISSUES.md connectedDebugAndroidTest external: gradle-task -- a task name the build lifecycle answers for, measured 2026-10-15: zero hits in app/src because no source declares a task
+docs/ISSUES.md fc75741 external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/ISSUES.md b0b190f external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/ISSUES.md cf4eff3 external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/ISSUES.md fd7088f external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/STEPS.md apksigner external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+docs/STEPS.md fc75741 external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/STEPS.md b0b190f external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/STEPS.md d0409c5 external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/STEPS.md d89d60e external: git-object -- `git cat-file -t` answers commit on this exact string (measured 2026-10-15)
+docs/ISSUES.md RECIPE_CALLS declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md InvoiceTotals declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md finalRial declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md baseRial declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md percentInRange declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md MaxSupportedBaseRial declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md askAssistantText declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md getVoiceMessages declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md pickerHandoff declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md REQUEST_SIGN_IN declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md outcomeFromIntent declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md legacyAccountStrings declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md InvoiceCeilingGuardTest declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md downloadFromDrive declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md nothingIsClaimedAboutTheRouteUntilSomethingAsksThePlatform declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/STEPS.md RECIPE_CALLS declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/STEPS.md Animatable declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/STEPS.md InvoiceCeilingGuardTest declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/STEPS.md GeminiChatService declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/STEPS.md CustomServerDns declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+docs/ISSUES.md d2e86722162ebc85898366a6ac595aa243b6ee63 external: cert-fingerprint -- a signing-certificate SHA-1; the row's own witness docs/reports/raw/c1-02-release-resign.txt carries the same value
+docs/ISSUES.md user_version external: sql-column -- a SQLite PRAGMA column read off the handset, not a Kotlin symbol
+docs/ISSUES.md receipt_6 external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
+docs/ISSUES.md pre_restore_1791302617812 external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
+docs/ISSUES.md Muted external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
+docs/ISSUES.md streamVolume external: device-artifact -- a name from the handset's own dump or filesystem, read in the dated device run
+docs/ISSUES.md AlarmManager external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md AlarmManager external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md PeriodicWorkRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md PeriodicWorkRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md LanguageInstaller external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md LanguageInstaller external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md ModelInstallationStatus external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md ModelInstallationStatus external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md RequestSpeechLanguagesInstall external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md RequestSpeechLanguagesInstall external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md EXTRA_PREFERRED_OFFLINE external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md EXTRA_PREFERRED_OFFLINE external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md RECOGNIZE_SPEECH external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md STREAM_MUSIC external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md ProxySelector external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md GetGoogleIdOption external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md GoogleIdToken external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md GoogleIdToken external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md GoogleSignInAccount external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md BeginSignInRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md BeginSignInRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+SPEC.md BeginSignInRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/ISSUES.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+docs/STEPS.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+SPEC.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+TEST_PLAN.md GOOGLE_ANDROID_CLIENT_ID declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+TEST_INFRA.md SUCCESS_UNBLOCKED declared-absent: the citing cell says it in its own words (zero hits / deleted / no longer), measured 2026-10-15
+# RETIRED 2026-10-15 (step 95): 31 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
+docs/STEPS.md everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard quotation: "the ledger's spelling has zero hits" -- the step-95 row quotes the WRONG name to say it is wrong
+docs/STEPS.md runOnIdle quotation: "Four names stay red for an honest reason" -- named as an example of a red name, not as a claim about the tree
+docs/STEPS.md grounding quotation: "Four names stay red for an honest reason" -- named as an example of a red name, not as a claim about the tree

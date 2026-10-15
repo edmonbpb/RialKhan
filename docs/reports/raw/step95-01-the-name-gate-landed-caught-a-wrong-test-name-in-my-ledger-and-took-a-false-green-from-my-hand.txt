@@ -1,0 +1,118 @@
+STEP 95 -- THE NAME GATE LANDED; IT CAUGHT A WRONG TEST NAME IN MY OWN LEDGER, AND IT TOOK A FALSE GREEN FROM MY HAND
+measured 2026-10-15 on HEAD 21882f6. Numbers below were taken from the tool's own output in this session.
+
+=====================================================================
+WHAT LANDED, AND WHAT I CHANGED IN IT BEFORE COMMITTING
+=====================================================================
+An implementer agent wrote `tools/doc_name_audit.py` (1,344 lines, pure ASCII) and
+`tools/doc_name_known.txt` from a written contract. Verified on disk before anything else: no other gate changed
+(`git diff HEAD --stat tools/doc_citation_audit.py tools/witness_audit.py tools/bare_pointer_sweep.py` empty), the
+file compiles, and its selftest reported 60 assertions, 0 failed.
+
+CORRECTION FIRST. In the middle of this session I passed on an interim figure of 13 findings for this gate. That
+number was the agent's, not mine, and the measured figure on arrival was different: 3,730 indexed name
+occurrences, 1,882 distinct (doc,name) keys, 3,496 PRESENT, **234 unadjudicated occurrences across 150 distinct
+names**. I never re-ran the tool before repeating the 13. This is the exact failure the last three steps were
+about -- quoting a number that lives in a report instead of taking it from the file -- and it is written here
+rather than quietly dropped.
+
+Two things I changed in the delivered tool before committing it:
+
+1. **The contract's own rule was not implemented.** It required names to resolve against tracked file *titles*,
+   and the delivered resolver indexed only words found inside file contents. Measured consequence: `ThemeMode` is
+   cited as `ThemeMode.kt:10-196`, the citation gate proves that file and that window, and the word never appears
+   inside the file -- a file's name is not a string in its own body. After the change, exactly three keys moved
+   from finding to resolved, and each was checked by hand: `.agents/teamwork/ORIGINAL_REQUEST.md` (in TEST_INFRA.md
+   and in the ledger) and `PROJECT_PROMPT.md` (in the register). Nothing else moved, which is the evidence that the
+   added source does not sweep real findings under the rug.
+
+2. **The gate took a false green from my own typing.** While debugging (1) I wrote the word `ThemeMode` into a
+   comment inside the checker to explain the case. The checker indexes `tools/*.py`, so its own source became
+   evidence that `ThemeMode` lives in the tree -- a finding turned into a PASS by the act of describing it. Found
+   by cross-checking, not by the tool: a plain scan of the 373 indexed files says 0 of them contain the bare word.
+   The fix is the rule now stated in the source: a checker is not evidence about its own text, so its own file is
+   excluded from the resolution index and the exclusion is printed in the index line (`1 file(s) excluded because
+   they are this checker's own source`). Measured cost of the exclusion: unadjudicated findings went 219 -> 223,
+   i.e. four occurrences that the checker's prose had been silently excusing came back. Selftest went 60 -> 63
+   assertions, all passing, with both directions held: a name that is only a file title resolves, and a name whose
+   only home is the checker's own source stays a finding.
+
+=====================================================================
+THE FIRST DEFECT THE GATE EARNED: A TEST NAME WRONG IN MY OWN LEDGER
+=====================================================================
+`docs/STEPS.md:98` -- the step-82 row, written by me on 2026-10-15 -- names
+`everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard`. The shipped method is
+`everyFieldTheScannerCanFlagHasItsOwnNonBlankLabelArmOnTheCard` at `ScanResultNoticeIsAboveFoldTest.kt:305`
+(grep for the ledger's spelling: zero hits in `app/src`; grep for the shipped spelling: that one line). The row
+cites it as the cross-file guard that holds the wiring, so a reader who follows the ledger's name finds nothing and
+concludes the guard was never written. The row now carries the shipped name and says out loud that the ledger
+published it without the word `NonBlank` for three days.
+
+This is the method-level shape the step-93 record predicted: the witness gate matches test CLASS names, so a
+closed row can name a deleted or misnamed METHOD and stay green. It took the new name gate to find one.
+
+=====================================================================
+ADJUDICATION TRANCHE ONE, AND THE THREE KINDS THE CONTRACT HAD NOT THOUGHT OF
+=====================================================================
+`external:` requires the reason to name the KIND of externality. The first drain needed three kinds the contract's
+list did not carry, because this register quotes commit hashes, a keystore fingerprint, and a dex file name:
+`git-object`, `cert-fingerprint`, `build-artifact`. They were added rather than mapping a commit hash onto
+`device-artifact`, which would have been a lie that still turned the gate green.
+
+Written and premise-checked: 100 keys, of which the gate itself rejected 31 (inert -- they excused nothing -- or
+refused, because the citing line does not carry the absence the waiver claims). Those 31 were removed, not
+re-worded, and the removal is recorded in the file as a `# RETIRED` line. The step-95 ledger row then had to be
+adjudicated by the very gate it documents: it quotes three names only to say they are red, so three `quotation:`
+keys were added for it. What stands at commit: **72 active keys, 0 refused, 0 inert, 119 occurrences excused, 108
+unadjudicated occurrences across 78 distinct names still red.**
+Every keyed name was verified in this session by one of: `git cat-file -t` answering `commit`; a grep that
+returned zero in the indexed corpus; a witness file carrying the value (the signing SHA-1 is in
+`docs/reports/raw/c1-02-release-resign.txt`); or the citing cell declaring the absence in its own words.
+
+Three hex strings the register quotes are NOT git objects -- `git cat-file` rejects
+`caf26c80cc5c6fa0`, `de415c7bfb175320`, `ffa55f4b8b2329c46da4b911cb8df439` -- so they are left unadjudicated
+instead of keyed to a kind that is false. Four names are red on purpose too: `runOnIdle` (the register's
+past-tense account of a first device run never says the name is gone), `googleSignInIntent` and
+`finishGoogleSignIn` in `docs/STEPS.md:92` (a row that lists them as work to do, not as absent), and `grounding`
+in `PRD.md:57`, whose sentence declares absence with the Persian `نیست` -- a phrase the absence vocabulary does
+not yet hold. That last one is a real vocabulary gap, and it is written here instead of being fixed by widening
+the guard to fit.
+
+Also repaired in prose, not by waiver: two root-document clauses I had written on 2026-10-15 said a name
+`is not a name in this tree`, which the checked vocabulary does not recognise. The clauses now use the register's
+own measured wording (`zero hits in app/src/main`, with the counts taken from grep in this session), because the
+alternative was to loosen a guard so my own sentence could pass it.
+
+=====================================================================
+GATES, ALL REDIRECTED, ALL READ WITH `echo rc=$?`
+=====================================================================
+  doc_citation_audit.py --known                 rc=0  PASS 594 citations, 95 KNOWN, 0 unadjudicated
+  doc_citation_audit.py --root-docs --known     rc=0  PASS 943 citations
+  doc_citation_audit.py --root-docs --comments  rc=0  PASS 1,074 citations
+  doc_citation_audit.py --selftest              rc=0  126 / 126
+  doc_name_audit.py (new)                       rc=1  108 unadjudicated name occurrences (78 names), 72 keys,
+                                                          0 refused, 0 inert -- red on arrival and drained as far
+                                                          as one session could read
+  witness_audit.py                              rc=0  every witness named by a closed row or a prose line resolves
+  rtl_integrity.py                              rc=0  0 findings over the touched files
+  bare_pointer_sweep.py                         rc=0  51 silent pointers, 2 reported (both quotations in the
+                                                          citation gate's own recipe bullet)
+  closed_row_ask_audit.py                       rc=0  30 rows ask the handset; 13 disclose; 16 cite a run; 1 left
+                                                          to read by eye (B-60, the metaphor). Two marker-list
+                                                          changes were needed to get here, both measured: the
+                                                          register's own words `still stands`, `depends on` and
+                                                          `has not been re-read` were not in the disclosure list,
+                                                          so B-80 -- which discloses its handset half in exactly
+                                                          those words -- was reported silent; and the printed
+                                                          gloss of that list was typed into the print statement,
+                                                          where it disagreed with the markers as soon as the list
+                                                          grew. Both are derived now, and the change moved exactly
+                                                          one row (12 -> 13 disclose, 2 -> 1 by eye), which is the
+                                                          evidence that the wider list did not sweep anything else.
+Files changed: docs/STEPS.md (one ledger name), PROJECT.md + TEST_INFRA.md (the two clauses re-worded to the
+checked vocabulary), tools/doc_name_audit.py (title source, self-exclusion, three kinds, 63-assertion selftest),
+tools/doc_name_known.txt (69 active keys + the retirement line), tools/closed_row_ask_audit.py (markers and the
+derived gloss).
+
+This file lives in docs/reports/raw/, which the citation walk excludes on purpose, so no gate reads the pointers
+above; each was read from disk before being written.
