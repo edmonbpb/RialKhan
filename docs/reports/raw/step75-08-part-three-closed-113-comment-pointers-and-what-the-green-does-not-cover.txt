@@ -1,0 +1,77 @@
+Step 75 part 3 CLOSED -- 113 rotted pointers inside code comments, all repaired, the sweep green with --comments for the first time
+==================================================================================================================================
+Date: 2026-10-15 (00:31 local). Controller: Qoder session. Baseline commit: 7077887.
+Lane adopted in this wave: worktree agent-general-purpose-083c26da, two files --
+app/src/test/java/com/rialkhan/app/PersianGroupingSeparatorTest.kt (7) and
+app/src/androidTest/java/com/rialkhan/app/LocalOcrAgainstTheOwnerReceipts.kt (5).
+
+THE WHOLE ARITHMETIC OF THE PART, IN WAVES
+  113 findings at the sweep's first run (155 comment citations judged, 42 passing)
+  wave A   15  AccessGateTest.kt                                commit 5fe8fe8
+  wave B   38  CopyBadge 7, HistoryPersistence 21, eight singles 10   commit 32d49a5
+  wave C   18  MoneyConversionTest.kt                           commit 6be3b05
+  wave D   30  DriveSendResultTest.kt                           commit 2c113a4
+  wave E    0  (aim repairs, no findings removed -- see step75-07)   commit 7077887
+  wave F   12  this wave
+  15+38+18+30+12 = 113 exactly, and every one of them was repaired inside the comment itself. None
+  of them was waived: a comment row has no id cell, so no --known key can reach it, and the gate
+  refuses a key whose first field is a source file.
+
+FINAL MEASURED STATE OF THE SWEEP
+  python tools/doc_citation_audit.py --comments --known tools/doc_citation_known.txt --quiet
+  -> PASS 627 citations, 103 adjudicated as KNOWN
+     comments: 135 source file(s), 131 citation(s) judged, 26 citation(s) on a non-comment line of
+     these files are counted but NOT judged
+     NO_COMMON_IDENTIFIER=0  MISSING_FILE=0  BAD_LINE=0  OUT_OF_RANGE=0  EMPTY_LINE=0  TABLE_SHAPE=0
+     nonconforming pin=0  truncated pointer=1  weak-camel OK=229
+  155 citations judged at the start, 131 today: 24 numbers became names (a name cannot rot), 131
+  stayed numbers and each one now lands on a line that shares a real identifier with its sentence.
+  python tools/doc_citation_audit.py --selftest -> SELFTEST 0 failed / 122 passed
+  python tools/doc_citation_audit.py -> PASS 496 citations (the default walk, untouched all through)
+  python tools/doc_citation_audit.py --root-docs -> PASS 837 citations
+  python tools/witness_audit.py -> every witness named by every closed row resolves
+  python tools/rtl_integrity.py -> --- 0 finding(s) in 716 file(s)
+
+WHAT WAS CHECKED ON THIS LAST COPY (the same five witnesses as every earlier wave)
+  425/425 and 629/629 lines, non-ASCII 293/293 and 0/0, all 12 changed lines start with a comment
+  marker, and on every changed line the non-ASCII codepoint sequence equals HEAD. CRLF normalised to
+  LF on the way in. `git diff --numstat` symmetric: 6/6 and 6/6.
+
+BUILD AND TEST WITNESS (controller only, one daemon at a time)
+  ./gradlew.bat :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin --offline
+  -> BUILD SUCCESSFUL, 33 actionable tasks: 4 executed
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline
+  -> BUILD SUCCESSFUL; 66 result XMLs all written in the same second, read from the files:
+     821 tests, 0 failures, 0 errors, 0 skipped.
+  The unit lane matters here beyond compilation: three of the edited files are read as TEXT by other
+  tests (PersianGroupingSeparatorTest reads UiKit.kt and PersianNumberUtil.kt; the probe test reads
+  settings screens), and they are green, so no needle moved.
+
+WHAT THE LAST LANE REPORTED THAT IS WORTH KEEPING
+  - Two citations were failing only because the sentence wrapped onto the next line: the gate reads
+    the single line the pointer sits on. It moved the pointer down rather than change a correct
+    number -- the right call, and the same class wave E chased: sentence and quotation on two lines.
+  - One rewrite PASSED BY ACCIDENT: its phrase "whole-line comments" matched a target line's
+    "whole-Toman". It caught that itself, rejected the accidental green, and named the money
+    formatting function the comment is really about. That is the failure mode this whole part exists
+    to catch, found by the person who could have shipped it.
+  - It declined to spell out an image wildcard inside a doc comment because that would open a comment
+    block inside a comment and break the build -- a bug the paragraph describes and it could not
+    compile to check. The controller compiled, and the shape it left is the safe one.
+
+WHAT IS DELIBERATELY NOT CLOSED (so nobody reads the green as bigger than it is)
+  - 26 citations sit on a NON-comment line of the same 135 files -- inside code and inside assertion
+    messages. The sweep counts them and judges nothing, and that denominator is printed every run
+    (it was one of the five holes closed in part 2). Known instances: CopyBadgeExpiryTest.kt:160 and
+    :191, MoneyConversionTest.kt:388, and bare pointers without a file name such as
+    CopyBadgeExpiryTest.kt:66 and BackupResultNoticeIsInsideScrolledContentTest.kt:28/30. Repairing
+    those changes a string a test prints, so they are a separate step with a break of their own.
+  - One `truncated pointer` remains (a comma-list shape in a comment). It is reported, not excused.
+  - weak-camel OK=229 is a flag, not a finding: a pass that matched only on a hump of a camelCase
+    word. Wave E turned three of these into whole-word matches; the rest are unreviewed, and a
+    reviewer that wants them must sample the report TSV, because the gate will not fail on them.
+  - The `--comments` flag STAYS OFF BY DEFAULT, and the flag is not added to any automatic
+    commit-time check. Two reasons, both recorded: the step's own acceptance says the checklist
+    should run it with the flag turned on so today's green stays untouched, and installing anything
+    at commit time is a decision the register row B-90 already put to the owner (.git/hooks holds
+    only .sample files today). What is true now is that the command exists and the tree passes it.

@@ -61,7 +61,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    the `authorize()` call itself, at its `setRequestedScopes` line, a missing grant comes back as a
  *    resolution that becomes [GoogleDriveTokenSource.TokenRequest.NeedsConsent]
  *    in its `TokenDecision.NeedsConsent` branch, `MainViewModel.pushBackupToDrive` publishes that
- *    consent (ui/viewmodel/MainViewModel.kt:1033) and the settings screen registers a
+ *    consent into `_driveConsent` (ui/viewmodel/MainViewModel.kt:1033) and the settings screen registers a
  *    `StartIntentSenderForResult` launcher (ui/screens/SettingsScreen.kt:696). A backup therefore never runs on
  *    a scope the app did not get: until the person answers that page, the engine gets a null token and
  *    reports [SyncOutcome.Skipped].

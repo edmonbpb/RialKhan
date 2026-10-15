@@ -124,7 +124,7 @@ class PersianGroupingSeparatorTest {
                 else BentoQuickAmount(labelFa = "", tomanAmount = figure / 10L)
                     .rialCaption.removeSuffix(RIAL_UNIT)
             },
-            // The chip expression itself — `ScanScreen.kt:991` — on the value the parser read.
+            // The chip expression itself — `ScanScreen.kt:991`'s `toPersianAmount` — on the value the parser read.
             "ScanScreen.kt:991 chip" to { figure: Long ->
                 PersianNumberUtil.toPersianAmount(
                     OcrCandidate(amount = figure, formattedText = "1,485,000", confidence = 90).amount,
@@ -154,7 +154,7 @@ class PersianGroupingSeparatorTest {
      *
      * `ScanScreen.kt:991` (was `:943`, then `:947`) builds the chip from `candidate.amount`, a `Long`.
      * It used to print `candidate.formattedText`, which is the receipt's own grouped span handed over
-     * verbatim (`ReceiptOcrProcessor.kt:335,345,368`), so the mark arrived from outside the app and no
+     * verbatim (`ReceiptOcrProcessor.kt`'s `formattedText = candidateStr`), so the mark arrived from outside the app and no
      * display-side mapping could vouch for it — that is B-22, pinned by
      * [theOcrChipIsOneStringForEveryPaperSeparatorStyle]. The site is inline in a composable and cannot
      * be rendered from a JVM test without Android, so this pins the string it now produces for the
@@ -316,7 +316,7 @@ class PersianGroupingSeparatorTest {
 
         /**
          * One call the scan cuts out rather than flags, pinned by path and by its exact text: the
-         * manual field's echo of text the engine *refused*. `ManualInputScreen.kt:152` runs only when
+         * manual field's echo of text the engine *refused*. `ManualInputScreen.kt`'s `toPersianDigits` runs only when
          * `parseAmount` returned null, so there is no amount there to group — and a paste the field
          * cannot read (a figure longer than `Long`, or plain letters) keeps the punctuation it arrived
          * with. Routing it through `UiKit.persianDigits` would rewrite that typed `,` to U+066C, which
@@ -367,11 +367,11 @@ class PersianGroupingSeparatorTest {
          * slash, a star, a slash-star or a star-slash, and a slash-star opens a block only when it is
          * the first thing on the line. The old pass deleted slash-star-to-star-slash spans with one
          * regex instead, so the slash-star inside the two image MIME wildcards — `"image/"` followed by
-         * a star, at `AssistantScreen.kt:265` and `ScanScreen.kt:457` — opened a block *inside real
+         * a star, at `receiptPicker.launch` and `galleryLauncher.launch` — opened a block *inside real
          * code* and every line up to the next star-slash went unread: 420 lines across this tree.
          *
-         * A quote of the dead recipe stays a quote, not a call: `GlassComponents.kt:253` and
-         * `HistoryScreen.kt:448` keep that wording in whole-line comments.
+         * A quote of the dead `formatWithCommas` recipe stays a quote, not a call: `GlassComponents.kt:253` and
+         * `HistoryScreen.kt:429` keep that `formatWithCommas` wording in whole-line comments.
          */
         fun codeOnly(text: String): String {
             val kept = StringBuilder()

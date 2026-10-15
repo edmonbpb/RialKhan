@@ -57,7 +57,7 @@ import org.junit.runner.RunWith
  * Gemini half of the pipeline downscales to 1200 px, while `fallbackToLocal` (`ReceiptVisionScanner.kt:127`)
  * passes the frame through untouched.
  *
- * Everything leaves through [Log] under [TAG], as `ChimeTrackInitProbeTest.kt:24` does, because
+ * Everything leaves through [Log] under [TAG], as `ChimeTrackInitProbeTest.kt:23` does, because
  * instrumented-test stdout is absent from AGP's result XML and a number not sent to logcat is unrecoverable
  * once the process exits. Capture with `adb logcat -c` before and `adb logcat -d -s LocalOcrProbe:V` after.
  * The same text is also returned, as [ProbeOutcome.report], so a caller can keep it beside the run record.
@@ -65,14 +65,14 @@ import org.junit.runner.RunWith
  * Harness conventions copied from this directory: `@RunWith(AndroidJUnit4::class)`, which every class
  * here carries (`MoneyConversionTest.kt` and `AccessGateTest.kt` among them), the Context from
  * `InstrumentationRegistry.getInstrumentation().targetContext` (`AccessGateTest.kt:111`), and a
- * device-state premise handled by `assumeTrue` instead of a failure -- `DriveSendResultTest.kt:318` calls
- * that "a fact about the handset, not about the product".
+ * device-state premise handled by `assumeTrue` instead of a failure -- the premise that
+ * `DriveSendResultTest.kt:318` calls "a fact about the handset, not about the product".
  *
  * **No test in this directory grants or skips a runtime permission, so there is nothing here to reuse on
  * that point** (`MoneyConversionTest`, `HistoryPersistenceTest`, `AccessGateTest`, `AppStateReset` and
  * `UiScroll` touch only app prefs, the database and the semantics tree), and no app state is needed: no
  * activity launch and no `resetSignedInState()`, exactly like the app-state paragraph of
- * `ChimeTrackInitProbeTest.kt:28`. What the missing storage permission costs the shared-storage read is
+ * `ChimeTrackInitProbeTest.kt`. What the missing storage permission costs the shared-storage read is
  * measured and written down, not hidden -- see [readPixels].
  */
 @RunWith(AndroidJUnit4::class)
@@ -402,7 +402,7 @@ class LocalOcrAgainstTheOwnerReceipts {
         }
 
         // The pixels are the premise the handset decides. Without them there is no number to measure, so
-        // the run is reported skipped rather than green -- the convention DriveSendResultTest.kt:318 uses
+        // the run is reported skipped rather than green -- the convention DriveSendResultTest.kt:319 uses
         // for a shut gate, and the reason this row is not closed by the probe on its own.
         assumeTrue(
             "no pixels could be read from ${spec.path} (route=${outcome.field("pixelsRoute")}, " +
@@ -544,7 +544,7 @@ class LocalOcrAgainstTheOwnerReceipts {
 
     /**
      * Full-size decode first, because that is what production hands the engine
-     * (`ReceiptVisionScanner.kt:127` passes the frame through untouched). The half-size retry exists only
+     * (`fallbackToLocal` passes the frame through untouched). The half-size retry exists only
      * so that a 12 MP photo the process cannot hold still gives a number instead of a null;
      * [Pixels.downsampled] records that those were not the pixels the app would have used, which matters
      * because recognising a halved image is a weaker read, not the same read.
