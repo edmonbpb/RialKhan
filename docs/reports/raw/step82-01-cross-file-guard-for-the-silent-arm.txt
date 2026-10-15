@@ -46,8 +46,15 @@ indentation. Both were invisible to the compiler, to the tests (825 green) and t
   which showed a line changed against HEAD when the intended answer was zero;
 - fixed by normalising the endings back to CRLF and dropping the extra 12 spaces, after which
   `git diff --numstat` lists ONLY the new test file (32 insertions, 0 deletions).
-Rule taken from it: a deliberate break must restore BY BYTES (read binary, write binary), and the proof
-of a clean restore is an empty diff against HEAD, not a green build.
+Rule taken from it at the time: a deliberate break must restore BY BYTES (read binary, write binary),
+and the proof of a clean restore is an empty diff against HEAD, not a green build.
+
+SUPERSEDED the same day, measured in step 83: `core.autocrlf=true` and no `.gitattributes` in this
+  checkout, so the committed blob is LF while the working file is CRLF (66433 bytes against 65039 --
+  exactly the 1394 carriage returns). A file with its CRs stripped therefore hashes to the committed
+  blob and diffs EMPTY: the rule above cannot catch the very accident it was written for. Byte equality
+  against a copy taken before the break, plus a CR-line count, is the working proof; a diff proves
+  content and nothing else.
 
 Tree after this step: 825 JVM tests / 0 failures on fresh XMLs; citation walks 511 default, 852 with the
 root documents, 642 with code comments, all 0 findings, 100 adjudicated; selftest 126/126;

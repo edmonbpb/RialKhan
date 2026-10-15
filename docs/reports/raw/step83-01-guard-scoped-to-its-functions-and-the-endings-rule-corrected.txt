@@ -1,0 +1,81 @@
+STEP 83 -- THE GUARD WAS NOT STRONG ENOUGH, AND THE LESSON I WROTE DOWN ABOUT LINE ENDINGS WAS WRONG
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+input: a read-only review of commit 9518be7 (step 82), which returned 8 findings; 5 of them are in this file
+
+=====================================================================
+1) THE RULE I SHIPPED YESTERDAY'S STEP CANNOT BE FOLLOWED (finding 5, major)
+=====================================================================
+Step 82 wrote into the ledger and into its own witness file: "a deliberate break must restore BY BYTES
+... and the proof of a clean restore is an empty `git diff --numstat` against HEAD, not a green build."
+Measured on this machine, that proof proves nothing:
+  - `git config --get core.autocrlf` = true; there is no `.gitattributes` in the checkout;
+    `git ls-files --eol` reports `i/lf w/crlf` for these files.
+  - `ScanScreen.kt`: working copy 66433 bytes, committed blob 65039 -- the difference is exactly 1394,
+    one CR per line. So the blob holds LF and the working tree holds CRLF by design.
+  - Consequence, measured by the reviewer and re-measured here: a version of the file with every CR
+    REMOVED hashes to exactly the committed blob. An empty diff is therefore compatible with the whole
+    file having been re-ended, which is precisely the accident that rule was written to catch.
+The rule that actually works, and what this step did on every break:
+  (a) copy the file's bytes to a side file BEFORE touching it, and after the break compare the two
+      byte for byte -- that is the only byte-level claim available with autocrlf on;
+  (b) count CR lines against total lines before and after (1394/1394 and 1069/1069 today) so an
+      ending change shows up as a number, not as an invisible diff;
+  (c) `git diff --numstat` is kept as the CONTENT check only: after these breaks it lists nothing for
+      both production files, which is what "the mutation is gone" means here.
+Also worth keeping: `git hash-object --no-filters <file>` versus `git rev-parse HEAD:<path>` does NOT
+match on this config even for a perfectly restored file (CRLF bytes against an LF blob), so it is not
+the check either. The reviewer's suggested substitute would have failed every clean run.
+
+=====================================================================
+2) THE GUARD JUDGED THE WHOLE FILE INSTEAD OF THE TWO FUNCTIONS (findings 1 and 2, major)
+=====================================================================
+`KEY_TO_PAYLOAD` (`"<key>" to payload`) and `CARD_ARM` (`"<key>" -> \w+LabelFa`) were run over each
+whole file. Measured on today's tree both happen to match exactly three times, in the right places:
+`ReceiptVisionScanner.kt:660-662` inside `unverifiedTranscriptionFields` (declared at :657) and
+`ScanScreen.kt:1364-1366` inside `unverifiedFieldCaveatsFa` (declared at :1361). So it judged the
+right set by luck of formatting, in four avoidable ways:
+  - it required the receiver word `payload`, so renaming the parameter shrinks what is judged;
+  - it required the label name to end in `LabelFa`, while this very file also holds `CandidatesTitleFa`
+    and `OfflineLimitationFa` -- a correct arm to such a constant would have reddened the guard;
+  - any same-shaped pair elsewhere in either file would have been folded in;
+  - the guard read nothing at all if a function were renamed (that part was already loud: `sourceOf`
+    throws, and the empty-set asserts refuse).
+Now each list is sliced out of its own function first -- `indexOf("fun unverifiedTranscriptionFields")`
+up to the function's own closing brace, and the same for the card -- following the precedent already in
+this test file (`dpIn`, which slices `object Space {` the same way), and the arm's right-hand side is
+accepted whatever it is named.
+
+=====================================================================
+3) THE GUARD PASSED ON A SHRINKING SET AND ON A DEAD ARM (findings 3 and 4, major)
+=====================================================================
+Before: two `isNotEmpty()` checks and a one-way membership loop. Measured: a key quietly leaving the
+scanner's list would leave the remaining two to be judged and the test green. Today the guard refuses
+in four directions and each was broken on purpose:
+  A fourth field flagged with no arm        -> BREAK A: guard red, 1 failing test in the suite (of 825)
+  An arm for a key never flagged (dead)     -> BREAK B: guard red, 1 failing test
+  An arm naming a constant that is not there -> BREAK C: guard red, 1 failing test
+  The flagged set drifting off the three keys it was written for
+        -> asserted equal to `store_name`, `tracking_code`, `date_time`, read from no file: a written
+           contract, not a mirror of itself, so a vanishing key is red rather than a smaller pass.
+The label's WORDS are checked too: each arm's constant must be declared with a non-empty quoted value,
+read out of the card source -- finding 3's hole (an arm that exists but says nothing) is now a failure.
+Cost: the guard is one test file. No production line changed in this step (`git status` after the three
+breaks lists exactly that one file), and the suite is 66 classes / 825 tests / 0 failures on a fresh run.
+
+=====================================================================
+4) THE TWO SMALL THINGS THE REVIEWER CAUGHT IN MY NUMBERS (findings 6, 7, 8)
+=====================================================================
+- The commit message for step 82 said the text gate read "0 finding(s) in 726 file(s)"; the witness
+  file it pinned said 725 and the run before that said 724. Measured again for this step: 726 files,
+  0 findings, after the step-82 witness was added, and 727 with this one. The commit message stays as
+  history (no amending published work); the witness is corrected.
+- Step 82 claimed a deliberate break reddened exactly two named cases but left no raw output behind.
+  This file carries the counts for every break (each printed by the guard's own class XML) instead of
+  asserting them from memory, and the same claim in the step-82 row is now labelled as read off the
+  XML of that run rather than as a preserved artifact.
+- "JVM went 824 -> 825" in the step-82 row: only one generation of XMLs exists on disk. 824 is
+  arithmetic (825 minus the one case this step added), not a measurement, and the row says so now.
+
+WHAT THIS STEP DOES NOT COVER: the behaviour of the caveat on a phone (still row B-70's device half,
+and the lane has been down on emulator-5554 since 2026-10-13). A guard that reads source text cannot
+see the panel, and neither can any other JVM case in this repo while the device is off.

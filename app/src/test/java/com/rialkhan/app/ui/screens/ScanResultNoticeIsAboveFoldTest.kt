@@ -293,32 +293,84 @@ class ScanResultNoticeIsAboveFoldTest {
     }
 
     /**
-     * B-70's silent arm, the guard the read-only reviewer asked for. The scanner decides which fields may be
-     * flagged and the card decides what each flagged field is called; nothing ties the two lists together. Add
-     * a fourth field on the scanner side, forget the arm on the card side, and that field's caveat is dropped
-     * in silence -- no compile error, no red case, and the value keeps printing as fact. This reads both lists
-     * out of the sources themselves and refuses when they stop agreeing.
+     * B-70's silent arm. The scanner decides which fields may be flagged as unsourced and the card decides what
+     * each flagged field is called on the caveat line; nothing ties the two lists together. Add a field on one
+     * side, forget it on the other, and the value keeps printing as fact with no compile error and no red case.
+     * This reads both lists out of the sources -- each from inside the one function that owns it, so a rename or
+     * a reformat elsewhere cannot quietly change what is being judged -- and refuses in four directions: a key
+     * the scanner flags with no arm, an arm for a key the scanner no longer flags, the flagged set drifting off
+     * the three fields this guard was written for, and an arm whose label constant holds no words.
      */
     @Test
-    fun everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard() {
-        val flagged = KEY_TO_PAYLOAD.findAll(sourceOf(VISION_SCANNER).readText()).map { it.groupValues[1] }.toSet()
-        assertTrue(
-            "not one field was read out of the scanner's unverified-field list -- the guard would be judging " +
-                "nothing and passing",
-            flagged.isNotEmpty(),
+    fun everyFieldTheScannerCanFlagHasItsOwnNonBlankLabelArmOnTheCard() {
+        val flagged = flaggableFields()
+        assertEquals(
+            "the scanner's unverified-field list no longer holds the three fields this guard was written for -- " +
+                "a key vanishing from it must be red, not a smaller set judged and passed: $flagged",
+            setOf("store_name", "tracking_code", "date_time"),
+            flagged,
         )
-        val arms = CARD_ARM.findAll(sourceOf(SCAN_SCREEN).readText()).map { it.groupValues[1] }.toSet()
-        assertTrue(
-            "unverifiedFieldCaveatsFa has no label arms at all in $SCAN_SCREEN: $arms",
-            arms.isNotEmpty(),
-        )
-        for (field in flagged) {
+        val arms = cardArms()
+        for (field in flagged - arms.keys) {
             assertTrue(
                 "the scanner can flag $field but unverifiedFieldCaveatsFa has no arm for it, so that caveat " +
-                    "would be dropped in silence; arms on the card today: $arms",
-                field in arms,
+                    "would be dropped in silence; arms on the card today: ${arms.keys}",
+                false,
             )
         }
+        for (field in arms.keys - flagged) {
+            assertTrue(
+                "$field has a label arm on the card but is not in the scanner's flaggable list, so that arm is " +
+                    "dead code no reading can ever reach: $arms",
+                false,
+            )
+        }
+        val card = sourceOf(SCAN_SCREEN).readText()
+        for ((field, labelName) in arms) {
+            val declared = Regex("val " + Regex.escape(labelName) + " = ").find(card)
+            assertTrue(
+                "$field maps to $labelName, which is not declared as a quoted constant in $SCAN_SCREEN -- the " +
+                    "caveat would carry a name the card never resolved to words",
+                declared != null,
+            )
+            val words = card
+                .substring(declared!!.range.last + 1)
+                .lineSequence()
+                .first()
+                .trim()
+                .trim('"')
+            assertTrue(
+                "$field maps to $labelName whose declaration holds no words between the quotes -- the caveat " +
+                    "line would name an empty label: $words",
+                words.isNotEmpty(),
+            )
+        }
+    }
+
+    /** The keys `unverifiedTranscriptionFields` can hand back, read from inside that function only. */
+    private fun flaggableFields(): Set<String> {
+        val code = sourceOf(VISION_SCANNER).readText()
+        val open = code.indexOf("fun unverifiedTranscriptionFields")
+        assertTrue(
+            "no unverifiedTranscriptionFields in $VISION_SCANNER -- this guard would be judging nothing at all",
+            open >= 0,
+        )
+        val body = code.substring(open).substringBefore("\n        }")
+        return Regex("\"([a-z_]+)\"\\s+to\\s").findAll(body).map { it.groupValues[1] }.toSet()
+    }
+
+    /** Key to label constant, read from inside `unverifiedFieldCaveatsFa` on the card only. */
+    private fun cardArms(): Map<String, String> {
+        val code = sourceOf(SCAN_SCREEN).readText()
+        val open = code.indexOf("fun unverifiedFieldCaveatsFa")
+        assertTrue(
+            "no unverifiedFieldCaveatsFa in $SCAN_SCREEN -- this guard would be judging nothing at all",
+            open >= 0,
+        )
+        val body = code.substring(open).substringBefore("\n    }")
+        return Regex("\"([a-z_]+)\"\\s*->\\s*([A-Za-z_][A-Za-z0-9_]*)")
+            .findAll(body)
+            .associate { it.groupValues[1] to it.groupValues[2] }
     }
 
     private fun trimmedLines(relativeUnderMain: String): List<String> =
@@ -372,8 +424,6 @@ class ScanResultNoticeIsAboveFoldTest {
         const val DIMENS = "ui/theme/Dimens.kt"
         const val UI_KIT = "ui/components/UiKit.kt"
         const val VISION_SCANNER = "domain/vision/ReceiptVisionScanner.kt"
-        val KEY_TO_PAYLOAD = Regex("\"([a-z_]+)\"\\s+to\\s+payload")
-        val CARD_ARM = Regex("\"([a-z_]+)\"\\s*->\\s*\\w+LabelFa")
 
         const val SPACE_OBJECT = "Space"
         const val MEDIUM_TOKEN = "Medium"
