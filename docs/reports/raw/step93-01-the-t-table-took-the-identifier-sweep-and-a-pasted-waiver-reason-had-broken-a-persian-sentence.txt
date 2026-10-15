@@ -1,0 +1,114 @@
+STEP 93 -- THE T-TABLE AND THE RISK TABLE GOT THE IDENTIFIER SWEEP; ONE ROTTED NAME, ONE BROKEN PERSIAN SENTENCE, ONE WRONG CLASS NAME
+
+measured 2026-10-15 on HEAD 42fb2b7. Every number below was taken from the tree or from a gate run in this session.
+
+=====================================================================
+DENOMINATORS, TAKEN TWICE BECAUSE THE FIRST TAKING WAS WRONG
+=====================================================================
+First taking: grouping the register by the gate's own `row_id_of` over every line gives "T: 47" and "C: 5". That is
+wrong -- bullets elsewhere in the file name T- and C-ids in prose, and `row_id_of` answers for them. Second taking,
+restricted to lines whose FIRST cell is the id:
+    T-table: 40 rows, physical lines 268..316, ids T-1..T-40 with no gaps; 39 closed, 1 open (T-29, the retracted
+             row kept as a method lesson, marked with its own retraction glyph, not a checkmark).
+    C-table: 4 rows, physical lines 180..183, all closed.
+Identifier census over those 40 rows (backticked tokens, first segment before `:`/`(`/`[`/space, >=4 chars):
+    183 identifiers named | 18 with zero hits in the 373 tracked code files (*.kt, *.kts, *.java, *.xml, *.py,
+    *.gradle) | 15 of the 18 are absences the row itself asserts | 3 became findings, across 3 rows.
+
+=====================================================================
+FINDING 1 -- T-35 (line 311): A CLOSED ROW'S CALL CHAIN NAMED A FUNCTION THAT NO LONGER EXISTS
+=====================================================================
+The defect cell reads "`downloadFromDrive` -> `importBytes` -> `clearAll()`" and the row is closed with its fix
+named. Measured today: `downloadFromDrive` has zero hits under app/src; `importBytes` is alive but only on the
+LOCAL-file path (`GoogleDriveSyncManager.kt:639`); the Drive path today is `MainViewModel.kt:1064`
+`restoreBackupFromDrive()` -> `CloudBackupEngine.kt:154` `restore()` -> `CloudBackupEngine.kt:226` `clearAll()`.
+Two of three names still match, so the chain reads plausible and only the first link fails -- which is exactly the
+shape a grep-then-skim audit misses. The cell now carries the dated sentence saying it is the shape the defect had,
+not today's call graph, with the live names beside it.
+
+=====================================================================
+FINDING 2 -- T-25 (line 300): A WAIVER REASON HAD BEEN PASTED INTO THE REGISTER, MID-SENTENCE
+=====================================================================
+The defect cell's Persian frame is "the search over all of app/src/main/java gives ONLY `VoiceWaveform.kt:57` (the
+voice wave, no number)". What was on disk instead:
+
+    ... only before-the-fix: <English gloss> `VoiceWaveform.kt:57` gives-it-back (the voice wave, no number)
+
+The English gloss was this gate's own adjudication reason, copied into the document it adjudicates:
+"the number is quoted as the one that had rotted, twice in this sentence, and the re-read beside it says so".
+It sits between the Persian verb and its object, so the cell is unreadable as Persian, and the pointer it was
+supposed to explain got pushed inside the note.
+
+Why no gate saw it: the class-(c) premise check looks for a pre-change label in the same CELL as the pointer, and
+the label is there -- it is the paste that carried it. A guard satisfied by the damage cannot see the damage.
+Detection that worked: grep the documents for the reason-boilerplate strings the waiver file uses ("the citing row
+labels", "as read today", "re-read today", "not claimed to be a live pointer", "the number is quoted"). Four hits;
+three of them are deliberate dated notes written in English inside mixed cells (lines 118, 145, and ledger row 64),
+one is this splice. So the sweep gives a candidate list, not a verdict -- each hit has to be read in its sentence.
+
+Repair: the sentence was put back by PERMUTATION ONLY -- the pointer was moved before the Persian verb, the verb's
+own bytes were never retyped, and the label was moved to the end of the cell where it still satisfies the class-(c)
+guard. The gate's label list was read from `CLASS_C_MARKERS` in the tool rather than typed, and the script asserted
+that the sliced label equals that marker plus ": " before writing. Pipe count 6 before and after, the pointer still
+appears exactly twice in the row (once in each of two cells), adjudication line 80 updated to say "Row 300" (it
+said "Row 269", which rotted when rows were added above it).
+
+=====================================================================
+FINDING 3 -- T-37 (line 314): THE ROW NAMES THE GENERIC SUCCESSOR, NOT THE CLASS THAT SHIPPED
+=====================================================================
+The row's "why it stayed untouched" cell says the successor is Credential Manager ("`BeginSignInRequest` with
+`GoogleIdToken`") while its own fix cell names `GetSignInWithGoogleOption` and `GoogleIdTokenCredential`. Measured:
+`BeginSignInRequest` has zero hits under app/src; the two shipped classes are both in `GoogleSignInLauncher.kt`.
+Not a rotted pointer -- a name that was never ours -- but a reader who greps the row's first pair finds nothing and
+concludes the migration did not happen. The cell now says the app did not take that pair and names what it did.
+
+=====================================================================
+THE 15 ZERO-HIT NAMES THAT ARE NOT DEFECTS
+=====================================================================
+Each was read inside its own sentence. They are the names a row asserts are ABSENT, or history it labels:
+  T-8 (275) `baseRial`, `percentInRange`     -- the row says it closed by removal and that both its addresses are
+                                                gone from disk; the names belong to the deleted component.
+  T-13 (284) `RECOGNIZE_SPEECH`              -- named as what the availability check does NOT use.
+  T-16 (287) `InvoiceTotals`, `finalRial`    -- the dated clause states the search for them is zero; the row closed
+         `MaxSupportedBaseRial`              -- sits in the praise clause the same dated clause moots.
+  T-17 (288) `askAssistantText`, `getVoiceMessages` -- both inside the cell labelled "before the fix".
+  T-25 (300) `Animatable`                    -- one of the three names whose absence IS the finding.
+  T-26 (301) two test-method names           -- the row says they were measured inert and deleted; the third method
+                                                it names, `aGrowthThenAShrinkCancelOut`, does exist (checked).
+  T-37 (314) `pickerHandoff`, `REQUEST_SIGN_IN`, `outcomeFromIntent`, `legacyAccountStrings`
+                                             -- listed as the intent machine that was cleaned out.
+Two more flagged names are not code at all:
+  C-1 (180) `d2e86722162ebc85898366a6ac595aa243b6ee63` -- a signing-certificate SHA-1, not a git object;
+                                                `git cat-file` rejects it, and the row's own witness
+                                                `docs/reports/raw/c1-02-release-resign.txt` carries the same value.
+  C-2 (181) `cd0e2fe`                        -- a real commit ("keep the owner's test key out of the release
+                                                package, where it never belonged"), exactly as the row claims.
+A census that produces 18 candidates and 3 findings is not a failure: 15 of the 18 are this register doing its job
+by naming what is gone. The number worth quoting is the other one -- a closed row can name a symbol that no longer
+exists in 18 of 183 slots, and no test or gate notices unless someone greps the names.
+
+=====================================================================
+WHAT THIS TRANCHE DID NOT DO
+=====================================================================
+- The B-table got the same treatment in steps 88..92 (all 90 rows read); the T-table is now read as well, so the
+  remaining unread register space is the prose bullets between tables, not the tables.
+- Method-level witnesses: `witness_audit.py` matches test CLASS names, so a closed row can cite a deleted test
+  METHOD and stay green. This tranche found that shape only in sentences that already declared the deletion, so no
+  new guard was invented; if a future row cites a method as live evidence, the name census above is the detector.
+- Nothing was run on a device. The device lane has been down since 2026-10-13 21:12 and starting it is the owner's
+  decision; the T-35 confirmation-dialog half and the T-13/T-37 handset halves still need a real handset.
+
+GATES ON THE FINISHED TREE (each redirected to a file, exit code read separately, never through a pipe):
+  doc_citation_audit.py --known              rc=0  PASS 583 citations, 95 adjudicated as KNOWN, 0 unadjudicated
+  doc_citation_audit.py --root-docs --known  rc=0  PASS 924 citations
+  doc_citation_audit.py --root-docs --comments --known rc=0  PASS 1055 citations
+  doc_citation_audit.py --selftest           rc=0  SELFTEST 0 failed / 126 passed
+  witness_audit.py                           rc=0  every witness named by a closed row or a prose line resolves
+  rtl_integrity.py on ISSUES/STEPS/known     rc=0  0 finding(s) in 3 file(s)
+  bare_pointer_sweep.py                      rc=0  silent pointers 51, reported 2 (both UNBOUND inside the gate's
+                                                   own recipe bullet, where they are quotations)
+  docs/ISSUES.md sha 4fb842f3 -> 74247246, bytes 520620 -> 521399, 350 newline-terminated lines before and after,
+  CR 0 -> 0, no codepoint outside the file's own alphabet.
+
+This file lives in docs/reports/raw/, which the citation walk excludes on purpose, so no gate reads the pointers
+above; each was read from disk before being written.
