@@ -1,0 +1,35 @@
+NO GATE READS THIS FILE. Raw measurement taken 2026-10-15 by the controller, the second throwaway JVM
+probe of the same hour (the first measured F-02; see
+docs/reports/raw/vision-lane-04-f02-measured-on-jvm-three-inputs-accepted.txt). It turns finding F-04 of
+docs/PROBLEMS_PLAN.md item 18 from a reading of the code into a JVM result. It is NOT a step: docs/STEPS.md
+keeps 93 rows / 58 closed / 35 open.
+
+WHAT WAS MEASURED
+The reviewer said the unverified-field list uses substring containment, so a tracking code whose digits
+sit inside a longer run the slip actually carries is treated as verified. The production line:
+  `if (key.isEmpty() || transcription.contains(key)) null else fieldName`  (all three fields)
+Consequence claimed: tracking_code="123456" against a slip carrying "1234567" is NOT flagged, and nothing
+on the result card warns the user.
+
+HOW, with the temporary file deleted after the run and the full suite re-run to restore the base set:
+  One throwaway test class, two cases, through the production entry point ReceiptVisionScanner.parseModelJson:
+    1. raw_text = "SuperMarket / amount payable: 1,500,000 <Rial> / ref: 1234567", tracking_code = "123456"
+       -> assert the field IS in reading.unverifiedFields.
+    2. CONTROL: same slip with store_name = "Market" inside the longer word "SuperMarket"
+       -> assert the field is NOT flagged (containment stays for names by design).
+  `./gradlew.bat :app:testDebugUnitTest --tests "...TmpF04ProbeTest" --rerun --offline`
+    -> BUILD FAILED; 2 tests, 1 failure. Verdicts from the probe's own result XML:
+       FAILED  aTrackingCodeOneDigitShortOfTheSlipsRunIsFlaggedUnverified
+               message: "F-04 hole MEASURED: the six-digit tracking code passed as verified against the
+               slip's seven-digit run; unverifiedFields=[]"
+       passed  controlAStoreNameInsideALongerLineStaysUnflagged
+
+WHAT THIS ESTABLISHES, and what it does not
+  - Established, on the real path: the one-digit-short tracking code is not flagged (the list is empty),
+    so the same caveat panel that names an unsourced field would stay silent here.
+  - NOT established: the fix. The reviewer's proposed shape (whole-run equality for tracking_code, keep
+    containment for store_name) is untested; that is the filed team package, and its control case must
+    be exactly the one above so the fix cannot turn into flagging every short word inside a longer one.
+  - The probe file was deleted, `git status --porcelain` returned nothing, and the full suite was re-run:
+    66 result files / 825 tests / failures=0 errors=0 skipped=0, all written within 0.1 s. The base row's
+    count and freshness claims both hold again.
