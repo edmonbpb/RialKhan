@@ -63,6 +63,17 @@ CLASS_RE = re.compile(r"[A-Z][A-Za-z0-9]*(?:Test|Probe)")
 # not a witness reference; the word must stand on its own.
 CLASS_WORD_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*(?:Test|Probe)(?![A-Za-z0-9])")
 
+# A prose line is allowed to name a witness that no longer exists, but only when it says so in the
+# same breath AND points at the commit that ended it. Without this the honest correction ("class X
+# was deleted with the card, see commit abc1234") would be indistinguishable from a stale claim, and
+# the only way to satisfy the gate would be to stop writing the history -- the opposite of why this
+# check exists. A SHA-shaped token plus a deletion verb is the pair the rule demands; either alone
+# still reports the reference unresolved.
+DEAD_WITNESS_RE = re.compile(r"[0-9a-f]{7,40}")
+DEAD_WORD_RE = re.compile(
+    r"(deleted|removed|gone|retired|\u062d\u0630\u0641 \u0634\u062f|\u0631\u0641\u062a\u0647|\u0628\u0631\u062f\u0627\u0634\u062a\u0647)"
+)
+
 SKIP_DIRS = {".git", "build", ".gradle", "__pycache__", ".qoder"}
 REGISTER = Path("docs") / "ISSUES.md"
 
@@ -130,6 +141,24 @@ def references(row_text):
     return RAW_PATH_RE.findall(row_text), CLASS_WORD_RE.findall(row_text)
 
 
+def prose_lines(text):
+    """Every non-table line that names a witness, with its 1-based line number.
+
+    The register's tables are not the only place a witness is named. The test-gap section under
+    `### ...` states, in prose, which test classes cover which closed row -- and a sentence like
+    that is exactly the kind a later session trusts without re-opening the tree. A table row is
+    judged by its first cell; a prose line has no first cell, so the closure question does not
+    arise and every class and report path it names is checked.
+    """
+    out = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.startswith("|") or not line.strip():
+            continue
+        if RAW_PATH_RE.search(line) or CLASS_WORD_RE.search(line):
+            out.append((line, number))
+    return out
+
+
 def index_kotlin_files(root):
     """Basename -> list of repo-relative paths, for every .kt file outside SKIP_DIRS.
 
@@ -150,8 +179,8 @@ def index_kotlin_files(root):
     return index
 
 
-def audit(rows, root):
-    """Resolve every reference every closed row names.
+def audit(rows, root, prose=None):
+    """Resolve every reference every closed row and every prose line names.
 
     Returns a report dict. `ok` is False when at least one named witness could not be resolved, and
     `unresolved` then carries one entry per failure, so the caller can both print and exit non-zero.
@@ -183,6 +212,28 @@ def audit(rows, root):
             unresolved.append((identifier, kind, name, why))
         per_row.append((identifier, number, raw_paths, classes, missing_here))
 
+    prose_rows = []
+    history_named = []
+    for line, number in prose or []:
+        raw_paths, classes = references(line)
+        raw_matches.extend(raw_paths)
+        class_names.extend(classes)
+        buries = bool(DEAD_WITNESS_RE.search(line)) and bool(DEAD_WORD_RE.search(line))
+        missing_here = []
+        for raw in raw_paths:
+            if not root.joinpath(*raw.split("/")).is_file():
+                missing_here.append(("raw", raw, "no such repo-relative file"))
+        for name in classes:
+            if kt_index.get(name + ".kt"):
+                continue
+            if buries:
+                history_named.append((name, number))
+                continue
+            missing_here.append(("class", name, "no file ends /%s.kt" % name))
+        for kind, name, why in missing_here:
+            unresolved.append(("prose:%d" % number, kind, name, why))
+        prose_rows.append(("prose:%d" % number, number, raw_paths, classes, missing_here))
+
     distinct_classes = sorted(set(class_names))
     return {
         "ok": not unresolved,
@@ -193,6 +244,8 @@ def audit(rows, root):
         "class_names": distinct_classes,
         "unresolved": unresolved,
         "per_row": per_row,
+        "prose": prose_rows,
+        "history_named": history_named,
         "kt_index": kt_index,
     }
 
@@ -212,9 +265,21 @@ def render(report):
         for kind, name, why in missing:
             out.append("           %s %s -- %s" % (kind, name, why))
     out.append("")
+    for identifier, number, raw_paths, classes, missing in report.get("prose", []):
+        if not missing:
+            continue
+        marks = " ".join(
+            "%s=%s" % (label, len(values)) for label, values in (("raw", raw_paths), ("class", classes))
+        )
+        out.append("%-8s line %-4d UNRESOLVED (%s)" % (identifier, number, marks))
+        for kind, name, why in missing:
+            out.append("           %s %s -- %s" % (kind, name, why))
+    out.append("")
     out.append("--- counts")
     out.append("closed rows                       %d" % len(closed))
     out.append("open rows                         %d" % len(report["open"]))
+    out.append("prose lines naming a witness      %d" % len(report.get("prose", [])))
+    out.append("witnesses named as deleted        %d" % len(report.get("history_named", [])))
     out.append("raw-report paths named            %d" % len(report["raw_matches"]))
     out.append("test/probe class names named      %d" % len(report["class_names"]))
     out.append("references pointing at nothing    %d" % len(report["unresolved"]))
@@ -255,6 +320,20 @@ def selftest():
     # grabs a prefix of a longer word -- `GeminiProbe` out of `GeminiProbeVerdict` -- and reports a
     # file that was never claimed. Row T-E is the fixture that keeps that honest.
     absent_class = "GhostHallucinatedTest"
+    # A prose line is not a row: it has no first cell, so no check mark decides anything about it.
+    # Without this fixture the prose branch could be deleted and every other assertion would still
+    # pass, which is the exact failure mode this selftest exists to catch.
+    absent_prose_class = "GhostProseWitnessTest"
+    # Two more prose fixtures, so the deletion excuse is tested in BOTH directions. A line that says
+    # the witness was deleted and names the commit may pass; the same line without a commit may not.
+    dead_with_commit = "GhostDeletedWitnessTest"
+    dead_no_commit = "GhostUnprovenDeadTest"
+    prose = [
+        ("a prose bullet that names `%s`" % absent_prose_class, 12),
+        ("a prose bullet that names the witnesses that do exist: `%s`, `%sTest`" % (present_raw, present_class), 13),
+        ("`%s` was deleted with the card by commit 0123456789abcdef01" % dead_with_commit, 14),
+        ("`%s` was deleted, but no commit is named here" % dead_no_commit, 15),
+    ]
 
     def fixture_row(identifier, closed, body):
         mark = " %s" % CHECK_MARK if closed else ""
@@ -289,7 +368,7 @@ def selftest():
 
         # State 1: the absent witnesses really are absent. Each must be caught, blamed on the CLOSED
         # row that named it, and the OPEN row must contribute nothing.
-        first = audit(rows, root)
+        first = audit(rows, root, prose)
         by_name = {}
         for identifier, kind, name, why in first["unresolved"]:
             by_name[name] = identifier
@@ -312,9 +391,35 @@ def selftest():
                 "the absent class name was blamed on row %s instead of the closed row T-D"
                 % by_name[absent_class]
             )
-        if len(first["unresolved"]) != 2:
+        if absent_prose_class not in by_name:
             failures.append(
-                "expected exactly 2 unresolved references, got %d (%s)"
+                "a prose line naming a witness that does not exist was NOT reported -- the prose "
+                "branch is unchecked, so deleting it would leave every other assertion green"
+            )
+        elif by_name[absent_prose_class] != "prose:12":
+            failures.append(
+                "the prose witness was blamed on %s instead of the prose line 12"
+                % by_name[absent_prose_class]
+            )
+        if dead_with_commit not in [name for name, _ in first["history_named"]]:
+            failures.append(
+                "a prose line that names the deletion AND the commit was still blamed as unresolved, "
+                "or was not counted as history -- the deletion rule does not work"
+            )
+        if dead_no_commit in [name for name, _ in first["history_named"]]:
+            failures.append(
+                "a prose line that claims a deletion with NO commit was accepted as history; only a "
+                "named commit may excuse a witness that no longer resolves"
+            )
+        elif dead_no_commit not in by_name:
+            failures.append("the SHA-less deletion claim was not reported at all")
+        if len(first["prose"]) != 4:
+            failures.append(
+                "expected the four prose fixtures to be examined, got %d" % len(first["prose"])
+            )
+        if len(first["unresolved"]) != 4:
+            failures.append(
+                "expected exactly 4 unresolved references, got %d (%s)"
                 % (len(first["unresolved"]), [u[2] for u in first["unresolved"]])
             )
         if first["ok"]:
@@ -342,7 +447,13 @@ def selftest():
         (kt_dir / (absent_class + ".kt")).write_text(
             "// fixture class\nclass %s\n" % absent_class, encoding="utf-8"
         )
-        second = audit(rows, root)
+        (kt_dir / (absent_prose_class + ".kt")).write_text(
+            "// fixture class named only by prose\nclass %s\n" % absent_prose_class, encoding="utf-8"
+        )
+        (kt_dir / (dead_no_commit + ".kt")).write_text(
+            "// fixture class whose SHA-less deletion claim must have been reported first\n", encoding="utf-8"
+        )
+        second = audit(rows, root, prose)
         if second["unresolved"]:
             failures.append(
                 "a witness stayed unresolved after its file was created: %s"
@@ -375,7 +486,7 @@ def main(argv):
 
     # Explicit encoding: the register is Persian and the default codec here is cp1252.
     text = register.read_text(encoding="utf-8")
-    report = audit(parse_rows(text), root)
+    report = audit(parse_rows(text), root, prose_lines(text))
 
     print(render(report))
     if report["unresolved"]:
@@ -385,7 +496,7 @@ def main(argv):
             print("  %-8s %-5s %s -- %s" % (identifier, kind, name, why))
         return 1
     print("")
-    print("every witness named by every closed row resolves")
+    print("every witness named by a closed row or a prose line resolves")
     return 0
 
 

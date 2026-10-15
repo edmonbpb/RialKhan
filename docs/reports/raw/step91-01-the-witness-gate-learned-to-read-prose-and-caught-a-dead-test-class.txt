@@ -1,0 +1,79 @@
+STEP 91 -- THE WITNESS LEARNED TO READ PROSE: A CLOSED ROW'S DEAD TEST CLASS WAS INVISIBLE TO EVERY GATE
+measured 2026-10-15 on HEAD 9b932ac, one register sentence and one tool.
+
+=====================================================================
+THE DEFECT, AND HOW IT SURVIVED TWO AUDITS
+=====================================================================
+docs/ISSUES.md line 319 is the test-gap section's prose: it lists which test classes give direct coverage to the
+T-rows, and it named FIVE classes. One of them, `InvoiceCeilingGuardTest`, has not existed since commit `3f4d0b3`
+("B-50 clause 4: the pre-invoice card is gone from the tree, code, save type, label and tests"). Measured today:
+`find app/src -name InvoiceCeilingGuardTest.kt` returns nothing; the other four (MoneyStringIntegrityTest,
+ManualInputHonestyTest, QuickAmountChipTest, ReceiptVisionScannerTest) each resolve to a file under app/src/test.
+
+Why no gate saw it:
+- `tools/witness_audit.py` walked TABLE ROWS only. Its own docstring keys closure on the first cell's U+2705, and
+  a prose bullet has no first cell, so the sentence was never one of the 109 rows it audits.
+- `tools/doc_citation_audit.py` indexes `File.kt:NNN`. This sentence carries one such pin
+  (`ReceiptVisionScannerTest.kt:215`) and that pin is correct, so the walk had nothing to complain about.
+- Step 90's census covered CLOSED TABLE ROWS. This sentence is not a row, so the census walked past it too.
+Three audits, one blind spot each, all three the same shape: a claim written outside the table.
+
+=====================================================================
+WHAT THE TOOL DOES NOW
+=====================================================================
+`tools/witness_audit.py` gains a prose branch:
+- `prose_lines(text)` returns every non-empty line that does not start with a pipe and names a report path or a
+  `*Test`/`*Probe` identifier, with its line number. Today that is 16 lines in the register.
+- Each name is resolved exactly as a row's name is: a raw path must exist, a class must have a file ending
+  `/Name.kt`. Failures are reported as `prose:<line>` and exit 1.
+- A line is allowed to name a witness that no longer exists ONLY when the same line both uses a deletion verb
+  (deleted / removed / gone / retired, or the register's own حذف شد / برداشته شد / رفته) and carries a
+  7-40-hex-digit commit token. That is the register's own convention for history, and the pair is required because
+  either half alone is what a stale claim looks like.
+Measured on the register, before and after the sentence was corrected: with the old five-class sentence the new
+branch prints `prose:319 class InvoiceCeilingGuardTest -- no file ends /InvoiceCeilingGuardTest.kt` and exits 1;
+with the corrected sentence it prints "witnesses named as deleted 1", "references pointing at nothing 0" and
+exits 0. Class names now resolved: 44 (the reviewer's run of the previous version counted 42; the two extra names
+appear only in prose).
+
+=====================================================================
+THE NEW RULE IS WATCHED, NOT WISHED
+=====================================================================
+`--selftest` gained four prose fixtures, and it was run against three mutations of the tool, each in a scratch
+copy outside the repository:
+  1. prose loop iterates nothing          -> selftest rc=1, three failures, first one reads
+     "a prose line naming a witness that does not exist was NOT reported -- the prose branch is unchecked, so
+     deleting it would leave every other assertion green"
+  2. deletion excuse always refused       -> selftest rc=1, three failures, including
+     "a prose line that names the deletion AND the commit was still blamed as unresolved ... the deletion rule does
+     not work" and "a witness stayed unresolved after its file was created: ['GhostDeletedWitnessTest']"
+  3. the SHA test forced off (dead code)  -> selftest rc=1, the same three failures
+The fixtures also cover the opposite direction on purpose: a prose line that claims a deletion WITHOUT naming a
+commit (`GhostUnprovenDeadTest`) must still be reported, and it is (state 1 prints four caught names). A guard
+that only passes when the rule is applied is not a guard; this one fails when the rule is refused as well as when
+it is granted too widely.
+
+First mutation attempt, kept because it is the mistake worth remembering: the prose loop was cut out with its
+`prose_rows = []` initialiser, and the tool died with `NameError: name 'prose_rows' is not defined` -- exit 1, but
+proving nothing about coverage. A crash is not a red test. The break was re-made surgically (loop over an empty
+list) and only then did the assertion messages appear.
+
+=====================================================================
+THE REGISTER SENTENCE AS IT NOW READS
+=====================================================================
+"four classes" instead of five, `InvoiceCeilingGuardTest` removed from the list, and a dated clause added in its
+place that names the deleted class, the commit that deleted it, and the reason no gate could see it. The
+correction is written in place: docs/ISSUES.md stays at 350 newline-terminated lines (351 including the trailing
+newline), CR 0 -> 0, sha 55eaf075 -> d16f18b6, no codepoint outside the file's own alphabet.
+
+=====================================================================
+FOUND WHILE DOING THIS, NOT FIXED HERE
+=====================================================================
+Step 90's census said "60 closed rows, 335 identifiers, 16 with no address". The row count is wrong: the census
+filtered rows by "splits into exactly 7 cells", which is the same naive split step 89 warned about, and it drops
+every row whose text contains a literal pipe. Measured with the id pattern instead: the B-table holds 90 rows,
+67 of them closed, 23 open. The census has therefore been re-run over all 67 in the next step, and the
+denominator in step 90's rows is what that re-run has to correct.
+Also from the reviewer of step 88-90, still to be re-measured and settled here or dropped with a reason: a
+WorkManager mention that lives in one test string (which makes a "zero hits" parenthesis in row 131 too broad),
+and the same for the `RECIPE_CALLS` sentence in row 104, which is true only when docs/ is excluded.
