@@ -172,12 +172,13 @@ fun ScanScreen(
      */
     var declaredUnitToman by remember(reading, selectedCandidate) { mutableStateOf<Boolean?>(null) }
 
-    val headline = remember(reading, selectedCandidate, conversionResult, showCandidates, declaredUnitToman) {
+    val headline = remember(reading, selectedCandidate, conversionResult, showCandidates, declaredUnitToman, visionResult) {
         buildScanHeadline(
             reading = reading,
             picked = if (showCandidates) selectedCandidate else null,
             pickedConversion = conversionResult,
             declaredUnitToman = declaredUnitToman,
+            visionResult = visionResult,
         )
     }
 
@@ -369,7 +370,10 @@ fun ScanScreen(
                             // T-4 — an undecided unit is not a savable reading. The stored row would
                             // carry a Rial figure the machine never earned, and history is where a
                             // ten-times error keeps being read aloud.
-                            if (amount.unitNeedsAChoice) return@Button
+                            // The same lock covers a figure that only exists because the cloud answer
+                            // was refused: it stays on screen and stays labelled, but the local
+                            // fallback's number is not a number the cloud engine stood behind.
+                            if (amount.unitNeedsAChoice || amount.cameFromARefusedReading) return@Button
                             scope.launch {
                                 // The frame the scanner just read is stored beside the row, at the same
                                 // 1200 px the vision model saw, so the picture in Drive is the picture
@@ -388,7 +392,9 @@ fun ScanScreen(
                                 snackbarHostState.showSnackbar(SavedToHistoryFa)
                             }
                         },
-                        enabled = headline != null && !headline.unitNeedsAChoice,
+                        enabled = headline != null &&
+                            !headline.unitNeedsAChoice &&
+                            !headline.cameFromARefusedReading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
@@ -1025,6 +1031,12 @@ private data class ScanHeadline(
     val notesFa: String,
     val unitIsUndecided: Boolean,
     val unitNeedsAChoice: Boolean,
+    /**
+     * True when this figure exists only because the cloud answer was REFUSED and the local fallback
+     * filled the gap. The figure stays on screen and stays labelled by the engine that produced it;
+     * what must not happen is a save, because history is where a ten-times error gets read aloud later.
+     */
+    val cameFromARefusedReading: Boolean = false,
 )
 
 private fun buildScanHeadline(
@@ -1032,6 +1044,7 @@ private fun buildScanHeadline(
     picked: OcrCandidate?,
     pickedConversion: ConversionResult?,
     declaredUnitToman: Boolean?,
+    visionResult: VisionScanResult?,
 ): ScanHeadline? = when {
     picked != null && pickedConversion != null -> {
         val reportedUnitFa = picked.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
@@ -1085,6 +1098,7 @@ private fun buildScanHeadline(
             },
             unitIsUndecided = !unitWasReported,
             unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
+            cameFromARefusedReading = visionResult?.headlineCameFromARefusal() == true,
         )
     }
 
@@ -1123,6 +1137,15 @@ private fun VisionScanResult.reportedReading(): ReceiptReading? = when (this) {
     is VisionScanResult.MalformedModelOutput -> (localFallback as? VisionScanResult.Recognised)?.reading
     is VisionScanResult.NoAmountFound -> null
 }
+
+/**
+ * True when the number on screen is not the cloud's own reading but the local fallback the scanner
+ * carried after refusing the model's figure. The figure itself stays on screen and stays labelled by
+ * its own engine; what must not happen is a save, because history is where a ten-times error gets read
+ * aloud later. Sliced on its own, this is the whole rule: no headline from a refusal is savable.
+ */
+private fun VisionScanResult.headlineCameFromARefusal(): Boolean =
+    this !is VisionScanResult.Recognised && reportedReading() != null
 
 /**
  * [ReceiptReading.amountRial] is the number the engine *reported*, deliberately un-converted. A

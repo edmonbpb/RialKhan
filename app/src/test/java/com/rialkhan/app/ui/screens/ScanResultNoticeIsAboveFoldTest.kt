@@ -122,6 +122,95 @@ class ScanResultNoticeIsAboveFoldTest {
     }
 
     // ================================================================
+    // The save gate: two reasons refuse a figure, not one.
+    // ================================================================
+
+    @Test
+    fun theSaveButtonStaysLockedWhileEitherReasonHolds() {
+        val gate = saveEnabledExpression()
+
+        assertTrue(
+            "the save button's enabled expression no longer asks whether the unit is undecided, so a " +
+                "reading whose unit nobody named became savable again; the expression reads: $gate",
+            gate.contains("unitNeedsAChoice"),
+        )
+        assertTrue(
+            "the save button's enabled expression does not ask whether the figure came from a refused " +
+                "cloud answer: that figure is the local engine's fallback, and saving it writes a " +
+                "number the cloud engine never stood behind into history, where it is read aloud " +
+                "later. The expression reads: $gate",
+            gate.contains("cameFromARefusedReading"),
+        )
+    }
+
+    @Test
+    fun theSaveClickRefusesBothReasonsAndNotOnlyTheUnit() {
+        val guard = saveClickGuard()
+
+        assertTrue(
+            "the save click's early return no longer refuses an undecided unit: $guard",
+            guard.contains("unitNeedsAChoice"),
+        )
+        assertTrue(
+            "the save click's early return no longer refuses a figure that came from a refused cloud " +
+                "answer, so the button still swallows the press while doing nothing and the user is " +
+                "left with a lit button and no row: $guard",
+            guard.contains("cameFromARefusedReading"),
+        )
+    }
+
+    @Test
+    fun theRefusalLockIsOffUntilARefusalActuallyFillsTheFigure() {
+        val declaration = scanHeadlineDeclaration()
+
+        assertTrue(
+            "ScanHeadline no longer carries a cameFromARefusedReading flag, so neither the button nor " +
+                "the click has a second reason to read; the declaration reads: $declaration",
+            declaration.contains("cameFromARefusedReading"),
+        )
+        assertTrue(
+            "the refusal lock no longer defaults to false, so a plain local reading \u2014 one the " +
+                "user typed or the on-device engine read with its unit named \u2014 would inherit the " +
+                "cloud refusal and become unsavable: $declaration",
+            Regex("""val\s+cameFromARefusedReading\s*:\s*Boolean\s*=\s*false""").containsMatchIn(declaration),
+        )
+    }
+
+    @Test
+    fun onlyAFallbackAfterARefusalRaisesTheLock() {
+        val rule = refusalRule()
+
+        assertTrue(
+            "the refusal rule no longer excludes a plain Recognised result, so an ordinary accepted " +
+                "cloud reading would be treated as a refused one and nothing would be savable: $rule",
+            rule.contains("this !is VisionScanResult.Recognised"),
+        )
+        assertTrue(
+            "the refusal rule no longer requires that something was actually read \u2014 the local " +
+                "fallback's number has to be the one on screen before the figure is a refusal: $rule",
+            rule.contains("reportedReading() != null"),
+        )
+
+        val builder = buildScanHeadlineBody()
+        val settings = Regex("""cameFromARefusedReading\s*=""")
+            .findAll(builder)
+            .map { builder.substring(it.range.last, builder.indexOf('\n', it.range.last).coerceAtLeast(0)) }
+            .toList()
+        assertEquals(
+            "the refusal lock must be raised in exactly one of the two headline branches and stay " +
+                "defaulted in the other, so a reading the user picked from the local candidates is " +
+                "still savable; found ${settings.size} assignments: $settings",
+            1,
+            settings.size,
+        )
+        assertTrue(
+            "the one branch that sets the refusal lock does not read it from the scan result, so the " +
+                "figure it builds cannot know the cloud answer was refused: $settings",
+            settings.single().contains("headlineCameFromARefusal"),
+        )
+    }
+
+    // ================================================================
     // The fold rule, by height — the register's "measure by layout height, not by one device".
     // ================================================================
 
@@ -383,6 +472,58 @@ class ScanResultNoticeIsAboveFoldTest {
         return Regex("\"([a-z_]+)\"\\s*->\\s*([A-Za-z_][A-Za-z0-9_]*)")
             .findAll(body)
             .associate { it.groupValues[1] to it.groupValues[2] }
+    }
+
+    /**
+     * The whole `enabled = ...` expression of the save button, joined across however many lines
+     * production wraps it over, so a reformat cannot make this guard pass by hiding a lock.
+     */
+    private fun saveEnabledExpression(): String {
+        val lines = trimmedLines(SCAN_SCREEN)
+        val open = lines.indexOfFirst { it.startsWith("enabled = ") && it.contains("headline") }
+        assertTrue(
+            "no save button in $SCAN_SCREEN expresses `enabled = ...` over the headline, so this " +
+                "guard would be judging nothing at all",
+            open >= 0,
+        )
+        return lines.drop(open).take(4).joinToString(" ") { it.substringBeforeLast(",") }
+    }
+
+    /** The one-line early return inside the save button's `onClick`. */
+    private fun saveClickGuard(): String {
+        val lines = trimmedLines(SCAN_SCREEN)
+        val guard = lines.firstOrNull { it.contains("return@Button") && it.contains("if (") }
+        assertTrue(
+            "the save button's onClick no longer returns early on a refused figure, so a press on the " +
+                "locked button now runs the save path anyway; no `if (...) return@Button` line is left " +
+                "in $SCAN_SCREEN",
+            guard != null,
+        )
+        return guard!!
+    }
+
+    /** The parameter list of the private headline data class. */
+    private fun scanHeadlineDeclaration(): String {
+        val code = sourceOf(SCAN_SCREEN).readText()
+        val open = code.indexOf("private data class ScanHeadline(")
+        assertTrue("no ScanHeadline declaration in $SCAN_SCREEN", open >= 0)
+        return code.substring(open).substringBefore("\n)").substringAfter('\n')
+    }
+
+    /** The private extension that decides whether a headline came from a refused cloud answer. */
+    private fun refusalRule(): String {
+        val code = sourceOf(SCAN_SCREEN).readText()
+        val open = code.indexOf("private fun VisionScanResult.headlineCameFromARefusal(): Boolean =")
+        assertTrue("no refusal rule on VisionScanResult in $SCAN_SCREEN", open >= 0)
+        return code.substring(open + 1).substringBefore("\n\n").trim()
+    }
+
+    /** The whole `buildScanHeadline` body: both branches that build a headline. */
+    private fun buildScanHeadlineBody(): String {
+        val code = sourceOf(SCAN_SCREEN).readText()
+        val open = code.indexOf("private fun buildScanHeadline(")
+        assertTrue("no buildScanHeadline in $SCAN_SCREEN", open >= 0)
+        return code.substring(open).substringBefore("\n/**").trim()
     }
 
     private fun trimmedLines(relativeUnderMain: String): List<String> =

@@ -593,11 +593,19 @@ class ReceiptVisionScanner(
                         if (run in otherFields && unit == null) continue
                         // B-75 F-02, the second half the register never shipped: a LINE that carries
                         // more than one figure is a list, not an amount line - a card number printed
-                        // in groups, a phone number with its area code - so none of its runs may
-                        // vouch for the amount. Measured red on 2026-10-15 by the two fixtures that
-                        // fed exactly those two shapes through this function. Only the amount arm:
-                        // the tenth arm is already priced by the unit word beside its run.
+                        // in groups, a phone number with its area code - so its runs do not vouch for
+                        // the amount UNLESS the line names a currency (see lineNamesUnit). Measured
+                        // red on 2026-10-15 by the fixtures that fed those two shapes through this
+                        // function. Only the amount arm: the tenth arm is already priced by the
+                        // unit word beside its own run.
                         // ... unless the line names a currency anywhere on it (see lineNamesUnit).
+                        // Line presence is the exemption, and it is deliberate: on a line that names
+                        // BOTH currencies the unit looked up beside this run is deliberately null
+                        // (B-80), which would refuse the ordinary "1,500,000 Rial (150,000 Toman)"
+                        // layout for the wrong reason. The risk this accepts is a card or phone line
+                        // that also carries a currency word, where the word itself is meant to price
+                        // the amount -- so B-71 (should such a figure be savable at all?) is the open
+                        // question, and the guard is refusing the rest.
                         if (runsOnLine.size > 1 && !lineNamesUnit) continue
                         return true
                     }
