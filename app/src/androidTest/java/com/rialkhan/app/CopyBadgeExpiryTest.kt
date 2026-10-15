@@ -59,7 +59,7 @@ import org.junit.runner.RunWith
  * **Which copy control this premise belongs to (B-69).** The app has four copy controls and this test
  * stands in front of exactly one of them. `کپی در کلیپ‌بورد` belongs to the amount card that only the
  * scan tab builds (`GlassComponents.kt`'s `PersianAmountCard`), `کپی متن رسید در کلیپ‌بورد` to the raw-text
- * panel (`CopyActionFa` at `ScanScreen.kt:1343`), `کپی مبلغ` = a row's `contentDescription` (`HistoryScreen.kt:585`), and the
+ * panel (`CopyActionFa`), `کپی مبلغ` = a row's `contentDescription` (`HistoryScreen.kt:585`), and the
  * history *header's* copy button was removed by register row B-52. This case never leaves the manual
  * tab — it types into `AMOUNT_FIELD_LABEL`, the `label` only `ManualInputScreen.kt:337` has — so the
  * control its premise belongs to is the island's own, labelled «کپی» until the confirmation expires

@@ -124,7 +124,7 @@ class PersianGroupingSeparatorTest {
                 else BentoQuickAmount(labelFa = "", tomanAmount = figure / 10L)
                     .rialCaption.removeSuffix(RIAL_UNIT)
             },
-            // The chip expression itself — `ScanScreen.kt:991`'s `toPersianAmount` — on the value the parser read.
+            // The chip expression itself — `PersianNumberUtil.toPersianAmount(candidate.amount)`'s `toPersianAmount` — on the value the parser read.
             "ScanScreen chip (toPersianAmount)" to { figure: Long ->
                 PersianNumberUtil.toPersianAmount(
                     OcrCandidate(amount = figure, formattedText = "1,485,000", confidence = 90).amount,
@@ -152,7 +152,7 @@ class PersianGroupingSeparatorTest {
     /**
      * The OCR chip prints this rule, applied to the value the parser read — not the paper's string.
      *
-     * `ScanScreen.kt:991` (was `:943`, then `:947`) builds the chip from `candidate.amount`, a `Long`.
+     * `PersianNumberUtil.toPersianAmount(candidate.amount)` (was `:943`, then `:947`) builds the chip from `candidate.amount`, a `Long`.
      * It used to print `candidate.formattedText`, which is the receipt's own grouped span handed over
      * verbatim (`ReceiptOcrProcessor.kt`'s `formattedText = candidateStr`), so the mark arrived from outside the app and no
      * display-side mapping could vouch for it — that is B-22, pinned by
@@ -216,7 +216,7 @@ class PersianGroupingSeparatorTest {
      * JVM test can open the very sentence the scan screen prints — and the name scan cannot, because
      * the digits are interpolated at runtime rather than written into a `Text(`. Each money refusal
      * must therefore carry the funnel's own spelling of its figure, and no Latin digit or comma may
-     * survive in a Persian sentence: `ScanScreen.kt:1165` prints `problemFa` into a `NoticeBanner`.
+     * survive in a Persian sentence: `messageFa = problemFa` prints `problemFa` into a `NoticeBanner`.
      */
     @Test
     fun everyVisionRefusalSpellsItsFigureThroughTheFunnel() {

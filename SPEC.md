@@ -82,14 +82,14 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 4. **مدل:** `gemini-2.5-flash` به‌عنوان پیش‌فرض پین‌شده (`GeminiClient.kt:455`). عمداً هیچ شناسهٔ دومِ ساختگی وجود ندارد: اگر گوگل همین را برای این کلید نپذیرد، برنامه از خودِ کلید می‌پرسد چه مدل‌هایی دارد (`listAvailableModels` / `listModelsForGeneration` در `GeminiClient.kt:483-488`) و تنها مدلی را جایگزین می‌کند که `generateContent` را اعلام کرده باشد (`GeminiClient.kt:221-233` و پالایش `modelIds` در `:130-140`). هر مدلی که آزموده شود در پیام خطا نام برده می‌شود.
 5. **قرارداد خروجی مدل:** یک شیء JSON با `raw_text`، `amount_rial`، `store_name`، `tracking_code`، `date_time` و کلید اختیاری `amount_unit` (`ReceiptVisionScanner.kt:194-198`). فیلد مبلغ عمداً `JsonElement` است تا `1500000` و `"۱,۵۰۰,۰۰۰ ریال"` و `"1500000.0"` پیش از اعتبارسنجی به Double تبدیل نشوند (`:489-502`).
 6. **اعتبارسنجی، نه اعتماد:** مبلغ باید در بازهٔ `1` تا `10^15` ریال باشد؛ بالاتر از آن «شماره است نه مبلغ» و رد می‌شود (`:165-166, 295-302`). اگر `raw_text` خالی باشد، مبلغ تنها پذیرفته نمی‌شود (`:304-310`). نقض قالب به `MalformedModelOutput` می‌رود با متن خام مدل، و هیچ‌گاه به صفر یا مقدار ساختگی (`:274-295, 473-478`).
-7. **واحد:** تبدیل تومان/ریال در همین لایه انجام نمی‌شود؛ `reportedUnitFa` و `amountMayBeToman` بیرون داده می‌شوند و فراخوان یک‌جا و دیدنی ضرب می‌کند (`:312-338`, `ScanScreen.kt:1069-1074`, `MainViewModel.kt:1203-1204`, `amountInRial`).
+7. **واحد:** تبدیل تومان/ریال در همین لایه انجام نمی‌شود؛ `reportedUnitFa` و `amountMayBeToman` بیرون داده می‌شوند و فراخوان یک‌جا و دیدنی ضرب می‌کند (`:312-338`, `amountAsRial`, `MainViewModel.kt:1203-1204`, `amountInRial`).
 8. **نتیجهٔ نهایی:** چهار شاخهٔ بسته — `Recognised`، `VisionUnavailable` (کلید نبود / شبکه نبود / تحریم / رد درخواست / تصویر نامعتبر)، `MalformedModelOutput`، `NoAmountFound` (`:458-486`). شکست هرگز به موفقِ خالی بدل نمی‌شود.
 
 ### ۲.۲. محدودیت ثبت‌شدهٔ موتور آفلاین (مهم‌ترین تصحیح این سند)
 `ReceiptOcrProcessor` کلاینت ML Kit را با `TextRecognizerOptions` برمی‌دارد که **خط لاتین** است (`domain/ocr/ReceiptOcrProcessor.kt:9` و `:28`). پس:
 - این موتور **متن فارسی و عربی رسید را نمی‌خواند** و نمی‌تواند «استخراج بی‌نقص متن خام فارسی» باشد؛ ادعای دقیق و کامل متنِ رسید فقط روی مسیر بینایی ماشین برقرار است.
 - حداکثر کاری که روی تصویر می‌کند برداشتن **گروه‌های رقم ASCII** است؛ یعنی مبلغی که می‌دهد ممکن است شمارهٔ پیگیری یا هر عدد دیگر باشد (`domain/ocr/ReceiptOcrProcessor.kt:46-47`, `RAW_AMOUNT_REGEX`).
-- خودِ کد همین را در داده می‌نویسد: `LOCAL_ENGINE_LIMITATIONS_FA` سه جملهٔ صریح است و `ReadingEngine.LocalMlKit` برچسب «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» را حمل می‌کند (`ReceiptVisionScanner.kt:229-234, 908-916`)؛ `ScanScreen` همان‌ها را در پنل «محدودیت‌های این خوانش» چاپ می‌کند و نه ادعای دقت (`ui/screens/ScanScreen.kt:693-695, 827-831`, `LimitationsPanel`).
+- خودِ کد همین را در داده می‌نویسد: `LOCAL_ENGINE_LIMITATIONS_FA` سه جملهٔ صریح است و `ReadingEngine.LocalMlKit` برچسب «موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)» را حمل می‌کند (`ReceiptVisionScanner.kt:229-234, 908-916`)؛ `ScanScreen` همان‌ها را در پنل «محدودیت‌های این خوانش» چاپ می‌کند و نه ادعای دقت (`LimitationsPanel`, `LimitationsPanel`).
 
 ### ۲.۳. خط‌لولهٔ محلی: فیلتر و امتیازدهی
 `processText` / `processVisionText` متن را خط‌به‌خط نرمال می‌کند (`ReceiptOcrProcessor.kt:136-170`) و سپس سه فاز اجرا می‌شود:
@@ -98,7 +98,7 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 3. **امتیازدهی:** مجاورت با کلیدواژهٔ مبلغ (تا +۵۵)، واحد پول (+۳۰)، بزرگی قلم نسبت به میانه (+۲۰)، فرمت سه‌رقمی (+۱۰)؛ سپس حذف تکراری و رتبه‌بندی (`:49-71, 326-404, 292-309`).
 
 ### ۲.۴. چه زمانی فهرست «چند عدد» دیده می‌شود
-بر خلاف نسخهٔ قدیمی، در خوانشِ قطعیِ بینایی ماشین هیچ کاندیدایی نمایش داده نمی‌شود. این فهرست فقط وقتی می‌آید که موتور محلی تصمیم را قطعی نکرده باشد: `showCandidates = reading.engine == LocalMlKit && candidates.size > 1` (`ScanScreen.kt:163-165`)، و همان‌جا هم متنش این است که «هیچ‌کدام قطعی نیست» (`:941-944`).
+بر خلاف نسخهٔ قدیمی، در خوانشِ قطعیِ بینایی ماشین هیچ کاندیدایی نمایش داده نمی‌شود. این فهرست فقط وقتی می‌آید که موتور محلی تصمیم را قطعی نکرده باشد: `showCandidates = reading.engine == LocalMlKit && candidates.size > 1` (`showCandidates`)، و همان‌جا هم متنش این است که «هیچ‌کدام قطعی نیست» (`:941-944`).
 
 ---
 
@@ -139,7 +139,7 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 ### ۴.۱. سقف‌های عرض و هدف لمسی (همگی در کد)
 - **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:367` و `:155-162`, `:118`). دروازهٔ ورود هم همین سقف را دارد (`LoginScreen.kt:123, 257`).
 - **نوار ناوبری پایین:** `private val BottomBarMaxWidth = 640.dp` با `widthIn(max = …)` روی خود `NavigationBar` و وسط‌چین در جعبهٔ تمام‌عرض (`MainActivity.kt:368`, `:201`, `:139-147`).
-- **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و در ۶۴ نقطه به کار رفته؛ نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth/minHeight = MinTouchTarget)` (`MainActivity.kt:285-288`)، دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`:338, 351`)، چیپ‌های کاندیدا (`ScanScreen.kt:969-971`, `CandidateChips`) و چیپ‌های انتخاب (`UiKit.kt:152`, `SelectChip`).
+- **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و در ۶۴ نقطه به کار رفته؛ نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth/minHeight = MinTouchTarget)` (`MainActivity.kt:285-288`)، دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`:338, 351`)، چیپ‌های کاندیدا (`CandidateChips`, `CandidateChips`) و چیپ‌های انتخاب (`UiKit.kt:152`, `SelectChip`).
 
 ### ۴.۲. ناوبری واقعی
 `AppScreen` هفت مقدار دارد: `LOGIN`، `SCAN`، `MANUAL`، `ASSISTANT`، `HISTORY`، `NETWORK`، `SETTINGS`. `LOGIN` و `NETWORK` در نوار پایین نیستند (`ui/navigation/AppScreen.kt:22-28`) و `bottomBarEntries` همان پنج مقصد را می‌دهد (`:31`). `setScreen` انتخاب `LOGIN` را رد می‌کند؛ دروازه قفل است نه تب (`MainViewModel.kt:435-436`).

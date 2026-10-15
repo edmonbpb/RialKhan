@@ -1074,6 +1074,7 @@ private fun buildScanHeadline(
                 declaredUnitNote(unitWasReported, declaredUnitToman),
             unitIsUndecided = !unitWasReported,
             unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
+            cameFromARefusedReading = visionResult?.headlineCameFromARefusal() == true,
         )
     }
 
@@ -1140,12 +1141,17 @@ private fun VisionScanResult.reportedReading(): ReceiptReading? = when (this) {
 
 /**
  * True when the number on screen is not the cloud's own reading but the local fallback the scanner
- * carried after refusing the model's figure. The figure itself stays on screen and stays labelled by
+ * carried after REFUSING the model's figure. The figure itself stays on screen and stays labelled by
  * its own engine; what must not happen is a save, because history is where a ten-times error gets read
  * aloud later. Sliced on its own, this is the whole rule: no headline from a refusal is savable.
+ *
+ * Only [VisionScanResult.MalformedModelOutput] counts as a refusal. [VisionScanResult.VisionUnavailable]
+ * does NOT: no key and no network refused nothing, there simply was no answer, and locking those would
+ * dead-end an offline scan the user can still read correctly from the local engine. Caught by the
+ * read-only review of 76ff99c, which found the first version of this rule too broad.
  */
 private fun VisionScanResult.headlineCameFromARefusal(): Boolean =
-    this !is VisionScanResult.Recognised && reportedReading() != null
+    this is VisionScanResult.MalformedModelOutput && reportedReading() != null
 
 /**
  * [ReceiptReading.amountRial] is the number the engine *reported*, deliberately un-converted. A

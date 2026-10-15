@@ -49,7 +49,7 @@ import org.junit.runner.RunWith
  *
  * The pipeline is the one the app uses, not a side door:
  *  - `ReceiptOcrProcessor.processBitmap(bitmap, rotationDegrees)` (`ReceiptOcrProcessor.kt:218`), the call
- *    the camera frame makes at `ScanScreen.kt:206` and the call the vision fallback makes inside
+ *    the camera frame makes at `viewModel.ocrProcessor.processBitmap(frame)` and the call the vision fallback makes inside
  *    `fallbackToLocal` at `ReceiptVisionScanner.kt:129`;
  *  - `ReceiptVisionScanner.localReadingFrom(ocrResult)`, the labelling step
  *    that stamps `ReadingEngine.LocalMlKit` on the result the UI shows.
