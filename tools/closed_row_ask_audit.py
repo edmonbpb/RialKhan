@@ -38,11 +38,15 @@ except (AttributeError, ValueError):
 
 ISS = os.path.join("docs", "ISSUES.md")
 
+# Measured 2026-10-15 over the ACCEPT cell of every closed row: each word below is carried by at least one
+# real row. "visual" was dropped from this list: the bytes written for it (U+0635 U+0648 U+0631 U+06CC) are
+# not a word, and the word the register really writes for an image (U+062A U+0635 U+0648 U+06CC U+0631 U+06CC,
+# six carriers) is too wide to be a handset ask -- three closed rows use it for an image column, a photo of a
+# chip, and a visual witness, none of which needs a phone. --selftest counts these carriers on every run.
 DEV = ["\u06af\u0648\u0634\u06cc",                                     # "phone"
        "\u062f\u0633\u062a\u06af\u0627\u0647",                        # "device"
        "\u0627\u062a\u0627\u0642",                                    # "quiet room"
        "1080x",
-       "\u0635\u0648\u0631\u06cc",                                    # "visual"
        "\u0644\u0645\u0633",                                          # "touch"
        "\u06af\u0648\u0634"]                                          # "ear"
 
@@ -57,7 +61,10 @@ STRONG_4 = "\u0634\u0627\u0647\u062f\u0650 \u062f\u0633\u062a\u06af\u0627\u0647\
 # the same narrow-list bug that made four rows look undisclosed on 2026-10-13.
 STRONG_5 = "\u067e\u0627\u0628\u0631\u062c\u0627\u0633\u062a"                                  # "still stands"
 STRONG_6 = "\u0628\u0633\u062a\u06af\u06cc \u0628\u0647"                                       # "depends on"
-STRONG_7 = "\u062e\u0648\u0627\u0646\u062f\u0647 \u0646\u0634\u0648\u062f\u0647"             # "has not been re-read"
+# The bytes written here on 2026-10-15 held a U+0648 between the U+0634 and the U+062F: a word that is not a
+# word, carrying nothing, added to fix a row the tool had reported silent. The correct form ends U+0646 U+0634
+# U+062F U+0647 and has exactly one carrier in the register -- and it is the row this needle was added for.
+STRONG_7 = "\u062e\u0648\u0627\u0646\u062f\u0647 \u0646\u0634\u062f\u0647"               # "has not been re-read"
 STRONG_LABELS = ["never recorded", "not done", "a device test", "a device witness", "still stands",
                  "depends on", "has not been re-read"]
 DISCLOSED_BY = {
@@ -90,8 +97,12 @@ lines = raw.split("\r\n" if "\r\n" in raw else "\n")
 # Pass three. A row may be terse and its REPORT may hold the run, so before anything is called silent the
 # files the row names are opened and searched. Dropping this pass was the regression that made four rows
 # look undisclosed on 2026-10-13; keeping it is what makes the remaining list worth reading.
+# Measured 2026-10-15 over the 243 report files under docs/reports: four commands that were listed here
+# ("pm install", "screencap", "ui dump", "view server") appear in none of them, so they could never mark a
+# run and only made the list look wider than it is. The commands that do appear are kept, and --selftest
+# counts each one's carriers on every run.
 RUN_MARKS = ["RUN 2026", "R58X", "SM-A155", "adb", "dumpsys", "logcat", "emulator", "am instrument",
-             "pm install", "install -r", "input tap", "screencap", "ui dump", "view server"]
+             "install -r", "input tap"]
 WPATH = re.compile(r"docs/reports/[A-Za-z0-9_./-]+\.(?:txt|md|log|xml|png)")
 
 
@@ -119,7 +130,11 @@ for n, row in enumerate(lines, 1):
     if not [d for d in DEV if d in accept]:
         continue
     asked += 1
-    ident = cells[1].replace(DONE, "").strip()
+    # The row's own id, not the whole first cell: measured today, row B-35 writes its status mark AFTER the
+    # id (its first cell reads "B-35 <em-dash> <check>"), so stripping only the check mark left the identity
+    # as "B-35 -", which the --loose lookup then cannot find again. Take the id, leave the punctuation out.
+    id_hit = re.search(r"([A-Z]+-[0-9]+)", cells[1])
+    ident = id_hit.group(1) if id_hit else cells[1].replace(DONE, "").strip()
     # Order matters, and getting it wrong was today's third bug: a row that CITES the run settles its own
     # ask, and saying "it disclosed" instead hides that the proof exists. So: evidence first, then the
     # report the row names, then the row's own words about what is still outstanding.
@@ -183,3 +198,100 @@ print("  used as a metaphor (\"the decision touches the shape of the sheet\"). T
 print("  the work list, NOT a verdict -- some of those rows really do ask for a handset and some are keyword")
 print("  hits like that one; only reading the printed context tells which, and the list moves every time the")
 print("  screen is repaired.")
+
+
+# ------------------------------------------------------------------- selftest --
+def carriers(needle, corpus):
+    """How many times this exact byte string is written in the given text."""
+    return sum(body.count(needle) for body in corpus)
+
+
+def report_bodies():
+    out = []
+    for base, _sub, names in os.walk(os.path.join("docs", "reports")):
+        for nm in names:
+            if nm.lower().endswith((".txt", ".md", ".log")):
+                p = os.path.join(base, nm)
+                try:
+                    if os.path.getsize(p) < 4 * 1024 * 1024:
+                        out.append(io.open(p, encoding="utf-8", errors="replace").read())
+                except OSError:
+                    continue
+    return out
+
+
+def accept_cells():
+    cells = []
+    for row in lines:
+        c = row.split("|")
+        if row.startswith("| ") and len(c) >= 6 and DONE in c[1]:
+            cells.append(c[5])
+    return cells
+
+
+def run_selftest():
+    """Every needle must be carried by text that really exists, and the pass must add up.
+
+    Written 2026-10-15, the day this tool was found to have no selftest at all while its four word lists
+    were hand-typed. The census it now runs had already gone wrong twice: one "visual" ask-word and one
+    "has not been re-read" disclosure word both carried an extra letter, so each matched nothing and the
+    rows they were written for stayed reported as silent; four adb commands were listed that no report in
+    this tree had ever written. A needle that matches nothing is not coverage -- and here it silently
+    changed a verdict. The register text, the accept cells and the report files are the three corpora the
+    pass itself reads, so the guard tests the same ground the report walks.
+    """
+    results = []
+
+    def that(name, ok, detail=""):
+        results.append((name, bool(ok), detail))
+
+    body = [raw]
+    acc = accept_cells()
+    rep = report_bodies()
+    that("the register is readable (%d lines)" % len(lines), len(lines) > 300, len(lines))
+    that("closed rows were found at all", asked + disclosed + evidenced + len(silent) > 0, asked)
+    for nd in DEV:
+        that("DEV needle %r is carried by an accept cell" % nd, carriers(nd, acc) >= 1,
+             carriers(nd, acc))
+    for nd in DISC:
+        that("DISC needle %r is carried by the register" % nd, carriers(nd, body) >= 1,
+             carriers(nd, body))
+    for nd in EVID:
+        that("EVID needle %r is carried by the register" % nd, carriers(nd, body) >= 1,
+             carriers(nd, body))
+    for nd in RUN_MARKS:
+        that("RUN mark %r is written in a report" % nd, carriers(nd, rep) >= 1, carriers(nd, rep))
+
+    # the two directions the guard needs: a live needle passes, and a mis-typed copy of the same word
+    # (one extra letter inside a real word, which no encoding check can see) is reported dead.
+    sample = DEV[0]
+    mished = sample[:2] + chr(0x0648) + sample[2:]
+    that("a needle with an inserted letter is reported dead (the rule fires)",
+         carriers(mished, acc) == 0, carriers(mished, acc))
+    that("the untouched needle from the same list is alive (the rule stays quiet)",
+         carriers(sample, acc) >= 1, carriers(sample, acc))
+
+    that("the pass adds up: asked = disclosed + evidenced + silent",
+         asked == disclosed + evidenced + len(silent),
+         "%d vs %d + %d + %d" % (asked, disclosed, evidenced, len(silent)))
+    named = ([i for i, _x in silent] + [i for i, _f in loose_only] + list(cited) +
+             [i for i, _p, _m in by_report])
+    bad = [i for i in named if not re.match(r"^[A-Z]+-[0-9]+$", i)]
+    that("every identity this tool prints is a bare row id, no punctuation carried along",
+         not bad, ", ".join(bad) or "-")
+    that("the strong labels line up with the strong needles",
+         len(STRONG_LABELS) == len(DISCLOSED_BY["strong"]),
+         "%d vs %d" % (len(STRONG_LABELS), len(DISCLOSED_BY["strong"])))
+
+    failed = [r for r in results if not r[1]]
+    for name, ok, detail in results:
+        if not ok:
+            print("FAIL  %s  -- %s" % (name, str(detail)[:160]))
+    print("selftest: %d assertion(s), %d failed" % (len(results), len(failed)))
+    print("needle counts: DEV %d, DISC %d, EVID %d, RUN %d; reports read %d"
+          % (len(DEV), len(DISC), len(EVID), len(RUN_MARKS), len(rep)))
+    return 1 if failed else 0
+
+
+if "--selftest" in sys.argv:
+    sys.exit(run_selftest())
