@@ -1,0 +1,79 @@
+NO GATE READS THIS FILE. It is the controller's transcription of a read-only review that the ledger itself
+had recorded as owed (docs/STEPS.md row 59, "REVIEW DEBT ... the one-per-delivery reviewer is still owed
+and will run over the whole vision lane"). The reviewer read the working tree at 974c62e; it edited
+nothing, ran no Gradle, and touched no device. Nine findings, each with the reviewer's own file:line
+evidence. Three of its central claims were re-read by the controller on disk before anything was acted
+on; that re-read is marked VERIFIED BY CONTROLLER below.
+
+Scope reviewed: ReceiptVisionScanner.kt (the witness guard, digit-run equality, markers, local-engine
+path), its JVM tests (VisionAnswerSupportedByItsOwnTranscriptionTest, ReceiptVisionScannerTest,
+ReceiptAnswerTruncationTest), the unverified-field caveat path in ScanScreen.kt, and the register rows
+that describe them (B-68, B-70, B-71, B-72, B-73, B-75, B-80, B-83).
+
+F-01 Critical -- the witness is the answer's own transcription, and the figure is savable.
+  ReceiptVisionScanner.kt:421-428: the witness is `rawText = rawText` from the same answer object;
+  ScanScreen.kt:391 gates the save control on the UNIT question only. A model that writes its invented
+  figure into its own raw_text passes (the measured 8,247,048 against a 5,000,000 slip). Not a false
+  claim in the register -- B-71 is open -- but it is the shipped behaviour.
+  VERIFIED BY CONTROLLER: B-71 is open in docs/ISSUES.md; the guard reads the same answer's raw_text.
+
+F-02 Important -- the amount arm never asks which line its digits sit on.
+  ReceiptVisionScanner.kt:580-583: `if (run == amountFigure) { if (run in otherFields && unit == null)
+  continue; return true }`. otherFields is built at :567-569 from the WHOLE normalised field value while
+  KEY_DIGIT_RUN (:625) can never contain `/` or a space, so a date value like "1403/07/12 14:30" can
+  never equal any run -- the field drop is unreachable for dates. Three accepted inputs traced by hand:
+  amount=1403 beside only a date line (runs 1403/07/12); amount=1500 as one group of a printed card
+  (6037 9918 1500 0021 -- the grouping weld deliberately does not fuse groups); amount=88776655 inside
+  021-88776655. No fixture covers any of them; the comment at :516-518 promises more than the code does.
+  VERIFIED BY CONTROLLER: read :563-590 and :660-670; the construction and the conditions are as stated.
+
+F-03 Important -- a refused cloud figure does not stop a number reaching the screen.
+  ReceiptVisionScanner.kt:818-853: localReadingFrom has no witness requirement and no unverifiedFields;
+  ScanScreen.kt:1120-1123 hands the refused answer's fallback reading to the card; :391 enables save
+  whenever the unit is not unknown. Mitigated: engine and limitation labels are printed (:653, :664,
+  :693-695) -- so Important, not Critical.
+
+F-04 Important -- the unsourced-field caveat still uses containment.
+  ReceiptVisionScanner.kt:666: `if (key.isEmpty() || transcription.contains(key)) null else fieldName`
+  -- tracking_code "123456" against a transcription carrying 1234567 is NOT flagged. The KDoc defends
+  containment for names; the argument does not cover tracking_code.
+
+F-05 Important -- two rows implied two different counts for the same break.
+  B-75 said the unit-question break reddened FOUR; B-80 said FIVE; the test file's break list says FIVE
+  (12 completed, 5 failed) for break 8 and FOUR for break 8b (refuse the tenth arm outright).
+  RESOLVED BY CONTROLLER, differently from the reviewer's reading: B-75's four was true at its hour --
+  the class had four cases then, B-80 added the fifth, so the same break reddened five later. Two
+  measurements at two revisions, not two answers. A dated clarification now sits in B-75; the reviewer's
+  "UNVERIFIED which is physically right" stands as its honest limit.
+
+F-06 Minor -- ReceiptVisionScannerTest.kt:727-729 asserts a constant contains itself
+  (limitationsFa is built from LOCAL_ENGINE_LIMITATIONS_FA). Hollow third assert in a case whose other
+  asserts do bite.
+
+F-07 Minor -- ScanResultNoticeIsAboveFoldTest.kt cardArms() (:363-374) cuts with `.substringBefore(
+  "\n    }")` which never occurs in the target function (inner arms are 8-space indented, the closing
+  brace sits at column 0), so the slice runs to end-of-file while its KDoc (:298-302) says the opposite.
+  Harmless today (only three matching patterns exist, all inside the function); a future `when` below
+  line 1361 would join the set silently.
+
+F-08 Minor -- stale pins and a stale review claim inside closed rows.
+  B-73 carried "the list itself now at :319-323"; the list (DNS_BLOCKED_MARKERS) is declared at
+  ReceiptVisionScanner.kt:331 today and runs to 335. Same row said the owed reviewer "has not read it
+  yet" while docs/reports/raw/vision-lane-01-reviewer-read-of-the-support-guard-dns-marker-and-probe.txt
+  reads the tree at that very commit. Both fixed in place by the controller the same turn; the citation
+  gate is green after the edit (PASS 1075, 95 KNOWN).
+
+F-09 Minor -- ReceiptVisionScanner.kt:233 orders the UI to print a label «دادهٔ محدود — موتور آفلاین»
+  that exists nowhere but in that sentence (one grep hit: the sentence itself). The UI's real labels are
+  OfflineEngineLabelFa (ScanScreen.kt:1289) and ReadingEngine.LocalMlKit.labelFa.
+
+CLAIMS THE REVIEWER CHECKED AND FOUND SUPPORTED (so the audit is not one-sided): the B-68 guard pin and
+its helper pins; B-70 and step-81 pins (twelve checked, all hold); step 81's 4474-bytes-before/after
+claim (measured against git show); the AmountUnit states each have producer and consumer; and the case
+arithmetic in B-68/B-72/B-75/B-80 against the 12 @Test methods now in the transcription class.
+
+WHAT THE CONTROLLER DID WITH THIS: nothing in code -- the two implementer dispatches prepared for F-02
+and F-04 (plus F-06/F-07/F-09) were refused in the same turn, and this repository's rule is that a
+blocked dispatch is reported, not routed around. The two paper defects (F-05, F-08) were repaired in
+place; the code findings are filed as item 18 of docs/PROBLEMS_PLAN.md with the two fixes that only
+REMOVE witnesses (F-02, F-04) marked as team work and F-01 as the owner's product decision (row B-71).
