@@ -724,9 +724,24 @@ class ReceiptVisionScannerTest {
             "صراحت: recognizer بومی خط لاتین است",
             reading.limitationsFa.any { it.contains("لاتین") && it.contains("فارسی") },
         )
+        // Replaces a containsAll of the list against the constant it was built from: that could only
+        // redden if the constant itself shrank. These three assert what a reader checks on the card:
+        // the printed list starts with exactly the constant's sentences in order, both engine tokens
+        // survive on the printed lines, and no line is blank.
         assertTrue(
-            "محدودیت‌های ثابت موتور محلی حذف نمی‌شوند",
-            reading.limitationsFa.containsAll(ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA),
+            "the printed limitations must start with the scanner's constant sentences, in order",
+            reading.limitationsFa.size >= ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA.size &&
+                reading.limitationsFa.take(ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA.size) ==
+                ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA,
+        )
+        assertTrue(
+            "the printed limitations must keep both engine tokens: a line naming ML Kit and one naming ASCII",
+            reading.limitationsFa.any { it.contains("ML Kit") } &&
+                reading.limitationsFa.any { it.contains("ASCII") },
+        )
+        assertTrue(
+            "the printed limitations must carry no blank line",
+            reading.limitationsFa.none { it.isBlank() },
         )
         assertTrue(ReadingEngine.LocalMlKit.labelFa.contains("لاتین"))
         assertFalse(ReadingEngine.GeminiVision.labelFa.contains("محدود"))

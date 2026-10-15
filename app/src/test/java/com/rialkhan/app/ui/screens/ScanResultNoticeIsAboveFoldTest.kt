@@ -367,7 +367,13 @@ class ScanResultNoticeIsAboveFoldTest {
             "no unverifiedFieldCaveatsFa in $SCAN_SCREEN -- this guard would be judging nothing at all",
             open >= 0,
         )
-        val body = code.substring(open).substringBefore("\n    }")
+        val boundary = code.indexOf("\n    }", open)
+        assertTrue(
+            "the slice for unverifiedFieldCaveatsFa found no closing boundary after it -- without this " +
+                "assert a re-indent would silently widen the slice to the rest of the file",
+            boundary > open,
+        )
+        val body = code.substring(open, boundary)
         return Regex("\"([a-z_]+)\"\\s*->\\s*([A-Za-z_][A-Za-z0-9_]*)")
             .findAll(body)
             .associate { it.groupValues[1] to it.groupValues[2] }
