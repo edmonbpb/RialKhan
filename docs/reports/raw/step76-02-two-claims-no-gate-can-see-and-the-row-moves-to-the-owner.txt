@@ -1,0 +1,61 @@
+Step 76 desk halves closed -- a register bullet promising a verifier class, and a test comment naming a method that no file has
+================================================================================================================================
+Date: 2026-10-15 (00:52 local). Controller: Qoder session. Baseline commit: d54b61d.
+No line was inserted in either ledger, so no archived line-pin moved.
+
+DEFECT 1 -- docs/ISSUES.md line 63 (the A-2 plan bullet)
+  It listed five Credential Manager steps and the fifth was "verify the id-token with
+  `GoogleIdTokenVerifier`". Measured today: that class name appears in NO file under app/src, and
+  SPEC.md clause 5 says out loud that no local token verification happens -- Firebase accepting the
+  token is the check. So the bullet promised a verifier the product does not have, and it contradicted
+  a document the same sweep keeps green. Repaired in place: the clause now names Firebase's acceptance
+  as the check and cites the contradiction as measured 2026-10-15.
+  Why no gate saw it: the bullet carries no `File.kt:NNN` pin at all. The citation gate can only judge
+  a number; a symbol named in prose is invisible to it.
+
+DEFECT 2 -- app/src/androidTest/java/com/rialkhan/app/AccessGateTest.kt:201
+  The comment read: "so `MainViewModel.googleSignInIntent()` hands back a live picker Intent and
+  tapping it would start an Activity outside the app under test". Measured in MainViewModel.kt:
+  `googleSignInIntent` absent, `requestIdentity` absent, `googleIdentityLauncher` present. The real
+  path is LoginScreen asking the launcher's `requestIdentity`, which opens Google's account window
+  through Credential Manager. Rewritten across the same two comment lines, no line added:
+  "so `requestIdentity` on the launcher really / opens Google's account window, and tapping it would
+  leave the app under test."
+  Same blind spot: a comment that names no line number is not a citation, so the sweep judged 131
+  comment citations and passed this one without reading it.
+
+STILL OPEN IN STEP 76, AND IT IS NOT MINE
+  The third item of the step is the question "should these checks run at commit time" -- .git/hooks
+  still holds only .sample files, and installing a hook changes what every other session's commit
+  does. The step row therefore moved from my column to the owner's, sliced from the file's own house
+  wording ('منتظرِ مالک', matched against row 10 of the same table before use) rather than retyped.
+  The token counts of the head sentence moved with it: 34 remaining, now 8 mine and 22 waiting on the
+  owner; 8 + 22 + 3 + 1 = 34, re-derived by the convergence script.
+
+MEASURED AFTER BOTH EDITS
+  python tools/doc_citation_audit.py -> PASS 497 citations (was 496: the new sentence in the step row
+  carries one live pin onto AccessGateTest.kt:201, and it passes on the whole word `requestIdentity`)
+  python tools/doc_citation_audit.py --comments -> PASS 628 citations, 103 adjudicated as KNOWN,
+  NO_COMMON_IDENTIFIER=0
+  python tools/doc_citation_audit.py --root-docs -> PASS 837
+  python tools/rtl_integrity.py -> --- 0 finding(s) in 720 file(s) (re-run after this report was
+  written, so the report itself is counted in that 720; the earlier run over the same tree said 719)
+  python tools/witness_audit.py -> every witness named by every closed row resolves
+  converge3.py -> FIXED POINT after 2 rounds, 0 problems (it restamped two asserted counts that moved:
+  the OK count 393 -> 394 and the indexed count 496 -> 497 -- it refuses to stamp when a fact it
+  cannot explain has moved, which is why it caught them rather than me)
+  line counts held: docs/STEPS.md 164, docs/ISSUES.md 351, AccessGateTest.kt 261; non-ASCII byte
+  counts accounted for by the added Persian and the re-owned cell only.
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --offline -> BUILD SUCCESSFUL in 28s, 31 tasks:
+  2 executed, 29 up-to-date.
+
+THREE HARNESS BUGS CAUGHT BEFORE THEY TOUCHED A FILE (worth keeping, because each would have been a
+silent corruption of a table row)
+  1. A shell heredoc ate a backslash in a Python string and the file never parsed -- so NOTHING was
+     written. Moving the script into a file with Write fixed it, which is the standing rule.
+  2. `found = cs[0]` after splitting a markdown row: cs[0] is the empty field before the first pipe,
+     so a successful match looked like a failure. The proof that the sliced owner phrase matches the
+     house wording then worked, on row 10.
+  3. `cells[6]` is not the last cell of a row, it is the empty tail after the last pipe; the witness
+     column is cells[5]. Asserting `cells[6] == ""` is what kept a five-column row from being
+     rewritten into six.

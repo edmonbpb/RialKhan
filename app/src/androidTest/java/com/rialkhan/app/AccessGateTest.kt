@@ -198,8 +198,8 @@ class AccessGateTest {
         rule.onNodeWithText(GOOGLE_DOOR).assertIsDisplayed().assertIsEnabled()
 
         // Deliberately *not* tapped. This build really does carry a web client id for
-        // `com.rialkhan.app.rkdev` (app/google-services.json), so `MainViewModel.googleSignInIntent()`
-        // hands back a live picker Intent and tapping it would start an Activity outside the app under
+        // `com.rialkhan.app.rkdev` (app/google-services.json), so `requestIdentity` on the launcher really
+        // opens Google's account window, and tapping it would leave the app under
         // test. What is checkable without leaving the process is the promise itself: the gate holds
         // no editable node any more, so no typed address can unlock it, and nothing has written a
         // session while the Google door was left standing there.
