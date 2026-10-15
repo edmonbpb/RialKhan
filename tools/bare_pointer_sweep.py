@@ -20,6 +20,14 @@ the end of their file, or a file that is gone. Written because register row B-63
 be re-measured rather than remembered -- which is what the walk does on every run, and the walk is only
 believed because a planted probe (a bare number on a line with a file, and one without) came back
 reported. Read-only: this prints, it never edits a document.
+
+WHAT THIS IS NOT: a gate. main() returns 0 whatever it finds -- measured 2026-10-15, exit 0 with two
+UNBOUND still on the screen -- so no commit, no run and no session can ever be stopped by it. That is a
+deliberate shape, not an oversight: the pointers left in this register are the ones a person wrote ON
+PURPOSE about a line that cannot be cited (a break-experiment number on a file of 73 lines), and forcing
+an adjudication onto a sentence that already says it is unprovable would teach the next reader to invent
+a number. If the day comes when this list is about live claims rather than about honest gaps, the fix is
+an explicit allow-list plus a non-zero exit -- not a widened rule here.
 """
 
 import io
@@ -142,6 +150,9 @@ def main():
         print("\n== %s" % rel)
         for rn, cls, base, ln, line in rows_out[rel]:
             print("   row %-4d %-20s %s:%-6d line=%r" % (rn, cls, base, ln, line))
+    print("\nnote: this sweep reports and never decides -- it exits 0 whatever it finds, because the "
+          "pointers still on the screen are numbers a person wrote about lines that cannot be cited. "
+          "The header says which ones and why.")
     return 0
 
 
