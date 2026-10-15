@@ -1,0 +1,119 @@
+NO GATE READS THIS FILE. It is raw evidence for a desk turn; every number below was printed by a
+command run on this tree, and the commands are written out so the next session can re-run them
+instead of trusting this page. Nothing here is a step: docs/STEPS.md holds 93 rows, 58 closed,
+35 open before and after this turn (re-counted with the rule below, not from memory).
+
+WHY THIS EXISTS. The ledger's own run-recipe quotes digits that the document checks PRINT. When a
+check's verdict moves, the quoted sentence does not, and nothing goes red. Two such sentences were
+found and repaired; one claim that looked broken turned out to be my own measurement error, and the
+shape of that error is the more useful half of this record.
+
+
+1. THE COUNT-OF-RECORD BULLET CLAIMED AN AGREEMENT THAT THE TWO NUMBERS COULD NOT HAVE
+
+  command run                       output before this turn
+  --------------------------------- ---------------------------------
+  python tools/witness_audit.py     closed rows 109 / open rows 25   (measured today)
+  manual count over docs/ISSUES.md  134 id rows, 109 closed, 25 open (measured today, same rule)
+
+  The recipe sentence said the tool prints "97/20" while the SAME LINE counted 109 closed rows by
+  hand. Those cannot both be current: 97 + 20 = 117 id rows against 134. The digits were retired in
+  place, with the reason written beside them, rather than quietly re-stamped to today's numbers.
+
+  Split measured today, from the file itself (first cell holds an id of the form <letter>-<digits>):
+    id rows    B-table 90 + T-table 40 + C-table  4 = 134
+    closed     B-table 67 + T-table 39 + C-table  3 = 109
+    open                                                25
+  So the tool and the manual count do agree today; the disagreement was inside the sentence.
+
+  The second stale pair was the bullet that introduces the same tool: it printed "closed rows 90,
+  open rows 14" as the tool's output. That is the 2026-10-11 snapshot; it now says which digits the
+  tool prints today and keeps the old pair labelled as that date's snapshot.
+
+  Repair shape: three lines changed, file still 189 newline-terminated lines, CR count 0 before and
+  after, no line inserted (archived reports pin line numbers in this file).
+
+
+2. A CLAIM ABOUT AN EXIT CODE THAT I MEASURED WRONG
+
+  Claim under test (docs/STEPS.md, name-check bullet): "Exits 1 on any finding."
+  My measurement this morning: ran `python tools/doc_name_audit.py` with NO --known flag, got exit
+  0, and wrote in the plan that the claim was false.
+
+  That conclusion was wrong, and the reason is the trap:
+
+    tools/doc_name_audit.py     line ~846  known_path defaults to tools/doc_name_known.txt when the
+                                          flag is omitted -> a bare run applies 219 adjudications
+                                          -> 0 unadjudicated -> exit 0.
+    tools/doc_citation_audit.py line ~2600 known_path = None unless --known is given -> a bare run
+                                          judges nothing -> 95 unadjudicated -> exit 1.
+
+  Same flag name, opposite behaviour, so "green on a bare run" means two different things for the
+  two document checks.
+
+  Both directions measured, not remembered:
+    python tools/doc_name_audit.py --known <empty file>  -> FAIL 219 unadjudicated name occurrence(s)
+                                                          (143 distinct names), exit 1
+    python tools/doc_name_audit.py                       -> PASS 3682 occurrences, 3463 PRESENT,
+                                                          219 KNOWN, exit 0
+    python tools/doc_citation_audit.py                   -> FAIL 95 unadjudicated, exit 1
+    python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --root-docs --comments
+                                                         -> PASS 1074 citations, 95 KNOWN, exit 0
+
+  So the recipe's sentence stands as written. What was wrong was the measurement, and it is recorded
+  here because "I ran it and it exited 0" is not evidence about a tool until you have read what the
+  omitted flags default to. The plan file carries the rule.
+
+
+3. GATE STATE AFTER THE EDITS (every run below was executed, rc is the real exit status, not a pipe)
+
+  python tools/rtl_integrity.py                              rc 0   0 finding(s) in 743 file(s)
+  python tools/doc_name_audit.py --selftest                  rc 0   selftest PASS (102 assertions)
+  python tools/doc_name_audit.py                             rc 0   PASS 3682 / 3463 / 219
+  python tools/doc_citation_audit.py --selftest              rc 0   SELFTEST 0 failed / 126 passed
+  python tools/doc_citation_audit.py --known ... --root-docs --comments
+                                                             rc 0   PASS 1074 citations, 95 KNOWN
+  python tools/witness_audit.py                              rc 0   references pointing at nothing 0
+  python tools/closed_row_ask_audit.py --selftest            rc 0   52 assertions, 0 failed
+  python tools/closed_row_ask_audit.py                       rc 0   30 asked / 13 disclosed /
+                                                                    16 citing a run / 1 by eye (B-60)
+  python tools/vocabulary_census.py --selftest               rc 0   36 assertions, 0 failed
+  python tools/vocabulary_census.py                          rc 0   77 needles, 0 without a carrier
+  python tools/bare_pointer_sweep.py                         rc 0   2 UNBOUND (reports, never decides)
+
+  Ledger recount rule used above (so it can be re-run, not re-membered): a row counts when it starts
+  with a pipe and its first cell holds two Persian digits (U+06F0-U+06F9); the row is closed when
+  that same first cell also holds U+2705.
+
+4. THE CITATION SCOPES, MEASURED FOUR WAYS (I first wrote three, and labelled one wrong)
+
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt                     rc 0  PASS  594
+  ... --known ... --root-docs                                                                  rc 0  PASS  943
+  ... --known ... --comments                                                                   rc 0  PASS  725
+  ... --known ... --root-docs --comments                                                       rc 0  PASS 1074
+  All four print "95 adjudicated as KNOWN". So 1074 is the BOTH-FLAGS walk, not the --comments walk;
+  the plan file had written "1074 (--comments)" and that is corrected there (item 6).
+
+
+5. THE READ-ONLY REVIEWER RE-MEASURED THIS TURN AND FOUND THREE DEFECTS IN MY OWN CORRECTION
+
+  (a) The rtl file count I wrote in section 3 was 742 -- the live run is 743, because the file holding
+      this record is itself one of the files that run opens. The count moved by filing the count.
+  (b) The scope labels above (1074 mislabelled as --comments).
+  (c) Two sentences in docs/PROBLEMS_PLAN.md said the name count "did not move" at 3677. It had moved
+      to 3682 -- from the recipe bullets written earlier the same day (item 13 of that file) -- and one
+      of those sentences also claimed this plan file is part of the name check's corpus, which item 4 of
+      the same file says is not true. Both corrected in place.
+  Also worth keeping: `--known /dev/null` on this host works only because Git Bash rewrites the argument
+  to the Windows NUL device. Do not carry that form into a script meant to run elsewhere.
+
+  Rule the three share: a number about a tool's output has to be re-taken with the same flags, on the
+  finished tree, AFTER the edit that quotes it -- looking right is not a witness.
+
+6. WHAT WAS DELIBERATELY NOT DONE
+
+  The two checks were NOT given matching flag behaviour, and no exit
+code was changed: both current behaviours are honest, and a bare run of the citation check failing on
+95 adjudicated findings is the more useful of the two defaults. Writing one sentence into the two
+recipe bullets is the fix; it is left for the owner's decision because it changes the interface the
+next session types, not a claim about the tree. See docs/PROBLEMS_PLAN.md, item 15.
