@@ -18,7 +18,7 @@ import org.junit.Test
  *
  * A WIRING guard, not a behaviour proof, and it says so: nothing on a plain JVM paints a Column.
  * Robolectric is declared in app/build.gradle.kts:229 but resolves no android-all jar on this host
- * (ScrollAnchorTest.kt:13, ReceiptMediaStoreTest.kt:26), so the established pattern for "this wiring
+ * (ScrollAnchorTest.kt:13; ReceiptMediaStoreTest.kt:26), so the established pattern for "this wiring
  * must not silently move" is to read the production text, as CameraWindowAndSupportFlagsTest and
  * ManualScreenOrderTest do. Whether one press shows the answer without scrolling is still the device
  * question the row's own acceptance cell names, and the height rule it asks for is not measurable here.
