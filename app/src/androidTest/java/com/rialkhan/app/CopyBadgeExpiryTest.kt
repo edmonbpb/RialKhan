@@ -157,7 +157,7 @@ class CopyBadgeExpiryTest {
         val copyNodes = rule.onAllNodes(copyButton).fetchSemanticsNodes().size
         assertTrue(
             "the manual tab has no copy control to press: $copyNodes nodes carry the island icon's " +
-                "description «$COPY_IDLE» (the button FloatingFinancialIsland.kt:172-179 builds, icon " +
+                "description «$COPY_IDLE» (the button FloatingFinancialIsland's IslandAction builds, icon " +
                 "description at :218). " + whereIsIt(copyButton) + " — the badge expiry below cannot be " +
                 "earned without a press, so this case fails here rather than passing on a confirmation " +
                 "it never reached.",
@@ -188,7 +188,7 @@ class CopyBadgeExpiryTest {
         }
         assertTrue(
             "«$COPY_CONFIRMED» never appeared after the press on the island's own copy control " +
-                "(«$COPY_IDLE» icon, FloatingFinancialIsland.kt:174): $appearedAfterFrames frames were " +
+                "(«$COPY_IDLE» icon, IslandAction's own label): $appearedAfterFrames frames were " +
                 "pumped, which is ${appearedAfterFrames * 16}ms of virtual time and so less than the " +
                 "${BADGE_LIFETIME_MS}ms the confirmation lasts — the tap never reached the copy button, " +
                 "and the expiry below would have been vacuous",
