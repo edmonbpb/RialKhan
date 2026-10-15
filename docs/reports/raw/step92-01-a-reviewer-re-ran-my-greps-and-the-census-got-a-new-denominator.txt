@@ -1,0 +1,114 @@
+STEP 92 -- A REVIEWER RE-RAN MY GREPS AND FOUND THEM OVER-BROAD; THE CLOSED-ROW CENSUS RE-TAKEN WITH THE RIGHT DENOMINATOR
+measured 2026-10-15 on HEAD 69bd2f7. Three register cells corrected, one ledger row amended, one census re-taken.
+This file lives in docs/reports/raw/, which the citation walk excludes on purpose, so no gate reads the pointers
+below; they were each read from disk before being written.
+
+=====================================================================
+WHAT THE REVIEWER OF STEPS 88-90 CAUGHT, AND WHAT I MEASURED MYSELF
+=====================================================================
+1. docs/ISSUES.md row 131 (B-53) said, in the clause step 90 added: `WorkManager` / `AlarmManager` /
+   `PeriodicWorkRequest` -- "all re-grepped today against tracked files: zero hits". Measured with
+   `git grep -n -F WorkManager -- app/src tools`:
+       app/src/test/java/com/rialkhan/app/auth/AutoBackupChangedOnlyGuardTest.kt:260:
+           "in ASCII digits -- a tick slowed to 15 minutes is what WorkManager would have given"
+   one hit, inside the message string of the guard that proves nothing is scheduled. `AlarmManager` and
+   `PeriodicWorkRequest`: zero hits anywhere, confirmed. So the sentence is rewritten as the claim that survives --
+   nothing in `app/src/main` sends in the background -- with the one occurrence named where it lives. The
+   substantive finding of that clause (the TTS-settings jump added by `b0b190f`) is untouched and still true.
+2. Row 104 (B-23) said `RECIPE_CALLS` "has zero hits in tracked files". Measured: `git grep -l -F RECIPE_CALLS`
+   returns docs/ISSUES.md, docs/STEPS.md and the two step-90/91 witnesses -- i.e. only the records that describe
+   the rename. Rewritten as "zero hits outside `docs/`", which is both true and the reason the rename had to be
+   written down: the code has no trace of it.
+3. The step-90 witness carried the same "Re-grepped today: still zero" sentence, so an auditor re-running the
+   published grep would have been contradicted by the tree. A dated CORRECTION section is appended to that file;
+   the original line is left standing, because the file is the record of what was measured that hour.
+4. Reviewer finding 6 proposed also retiring `MainViewModel.kt:1244-1245` from colon form in B-35. Not done, with
+   a reason: that address survives only inside a clause that says it is empty, which is the register's admitted
+   class-(b) shape, the waiver carries the reason, and the pointer is checked -- line 1244 holds `}` and 1245 is
+   blank, exactly as the clause states. Retiring it would delete the evidence that the row went and looked.
+5. Reviewer finding 5 read "86 rows / 51 closed / 35 open" as a claim about docs/ISSUES.md and reported it
+   irreproducible (its own count: 90 rows, 65 closed). Those are two different tables: the stamped line counts ROWS
+   OF THE STEP LEDGER, which today is 87 rows / 52 closed / 35 open after steps 90 and 91 added theirs. Measured
+   here so the disagreement is settled rather than argued: the register's B-table holds 90 rows, 67 closed and 23
+   open when read by row id instead of by cell count.
+6. Reviewer finding 8 said step 89's "`LoginScreen.kt:379` is the tail of a string constant" is loose because
+   line 380 might continue it. Read 380: blank. 379 is the last line of the value declared at 377, as written.
+7. Reviewer finding 7: four archived reports under docs/reports/raw/ still address docs/STEPS.md by line number
+   (105, 53, 62, 63, 78) and steps 88-92 shifted those lines. Archived reports are outside every walk by design
+   and are the record of a moment; the ledger's own recipe bullet says so. No edit, recorded here.
+
+=====================================================================
+THE CENSUS RE-TAKEN WITH THE DENOMINATOR STEP 90 GOT WRONG
+=====================================================================
+Step 90 counted "60 closed rows, 335 identifiers, 16 with no address". Its row filter required a row to split into
+exactly seven cells, which is the naive pipe split step 89 had just warned about: a row whose text escapes a
+pipeline (B-21 at line 102) has nine cells and silently left the sample. Re-taken from the row-id pattern:
+    closed B-rows scanned          67        (not 60)
+    distinct identifiers             334
+    with zero hits in app/, tools/, *.kts, *.gradle    18
+Triage of all eighteen, one grep and one sentence each: `apksigner`, `__lintRuleJars__`,
+`APM_AudioPolicyManager`, `compileDebugKotlin`, `connectedDebugAndroidTest` are tool, logcat and gradle-task names
+quoted in measurements; `AlarmManager`, `PeriodicWorkRequest`, `isLanguageAvailable`, `LanguageInstaller`,
+`TextToSpeech.Contract`(hit), `ModelInstallationStatus`, `ModelInstallStatus`, `OfflineSpeech`,
+`RequestSpeechLanguagesInstall`, `speechservices`, `voiceinteraction`, `EXTRA_PREFERRED_OFFLINE` are the names rows
+131 and 141 assert are ABSENT or propose for a future fix; `InvoiceExpense` is a search needle whose zero-hit
+result IS row 156's finding; `RECIPE_CALLS` is the one real case, corrected in step 90 and now scoped in step 92.
+Result worth stating: widening the sample by seven rows found no new vanished symbol. The precision of this census
+is 2 real findings in 18 candidates across two passes, and it stays that way only because every absence claim is
+read before it is counted.
+
+=====================================================================
+ROW 91 (B-9): A CLOSED ROW'S INVENTORY, RESTATED
+=====================================================================
+"three classes and eight methods (`AccessGateTest` 3, `MoneyConversionTest` 3, `HistoryPersistenceTest` 2)" was the
+instrumented lane on 2026-10-07 and is still written in the present tense. Counted today with
+`grep -c '@Test'` over `git ls-files app/src/androidTest`: 7 classes, 17 methods -- AccessGateTest 3,
+MoneyConversionTest 3, HistoryPersistenceTest 3, LocalOcrAgainstTheOwnerReceipts 5, CopyBadgeExpiryTest 1,
+auth/DriveSendResultTest 1, util/ChimeTrackInitProbeTest 1. The row now carries both numbers, dated. Two of those
+classes are the ones the ledger's step 60 still has to run on a device.
+
+=====================================================================
+COST AND GATES
+=====================================================================
+All three register cells edited in place (`git diff --stat` on docs/ISSUES.md: 3 insertions, 3 deletions; the
+"four" this file first stated was written from memory and was wrong, as the last section records): docs/ISSUES.md
+351 split-elements / 350 newline-terminated lines before
+and after, sha d16f18b6 -> 4fb842f3, bytes 519493 -> 520620, CR 0 -> 0, no codepoint outside the file's own
+alphabet, ZWNJ unchanged. Gates on the finished tree are printed in the ledger row, which is where a number that
+other tools re-measure belongs.
+
+=====================================================================
+THE STEP TURNED ITS OWN TWO GATES RED, AND BOTH WERE FINDINGS ABOUT THIS SESSION'S WRITING
+=====================================================================
+1. docs/STEPS.md:108 (the row step 92 just added) went NO_COMMON_IDENTIFIER on
+   `MainViewModel.kt:1244-1245` -- the very address this step refused to retire in the register, quoted here
+   to explain that it is empty. The citation walk cannot tell a sentence ABOUT a dead pointer from a live
+   claim; both are `File.kt:NNN` and both are judged against the tree. Line 1244 holds `}` and 1245 is blank,
+   so the verdict was correct and the sentence was the problem. Fixed by writing the two numbers out of the
+   colon shape and saying why in the same cell. NOT fixed with a `--known` key: a waiver here would have
+   excused a pointer this step had just invented, which is the opposite of what the file is for.
+2. tools/bare_pointer_sweep.py reported EMPTY_LINE at `MainViewModel.kt:351` in docs/STEPS.md:105, the row step
+   89 wrote. There is no such pointer there: the row carries `MainViewModel.kt:1512` for one claim and two BARE
+   numbers, `:351` and `:373`, for the two `guestScopeNoteFa` lines, which live in LoginScreen.kt. The sweep
+   binds a bare number to the last file named before it in the row, so it read a plausible number against the
+   wrong file and found a blank line -- measured: `LoginScreen.kt` line 351 is
+   `text = guestScopeNoteFa(currentRecogniserRoute(context)),` and line 373 is
+   `internal fun guestScopeNoteFa(route: RecogniserRoute): String =`, and `grep -n guestScopeNoteFa` over that
+   file returns exactly those two lines. Fixed by naming the file beside both numbers. This is the mirror of
+   the B-50 case the gate's memory records: a silent pointer can read plausible against the wrong file, and no
+   binding rule can know which file a sentence means. After the fix: silent pointers 53 -> 51, reported 3 -> 2
+   (both UNBOUND, both inside the gate's own recipe bullet, where they are quotations).
+3. This file stated "four register cells" twice before `git diff --stat` was run; the diff says three insertions
+   and three deletions, plus the step-89 ledger row edited afterwards. The number was written from memory, then
+   copied into the row, then caught by measurement -- the same failure mode this whole step is about.
+
+FINAL GATE PRINT on the finished tree (each run redirected to a file, exit code read separately):
+  doc_citation_audit.py --known            rc=0  PASS 579 citations, 95 adjudicated as KNOWN
+  doc_citation_audit.py --root-docs --known rc=0  PASS 920 citations
+  doc_citation_audit.py --root-docs --comments --known rc=0  PASS 1051 citations
+  doc_citation_audit.py --selftest          rc=0  SELFTEST 0 failed / 126 passed
+  witness_audit.py                          rc=0  every witness named by a closed row or a prose line resolves
+  rtl_integrity.py on the three touched files rc=0  0 finding(s)
+  bare_pointer_sweep.py                     rc=0 (it surveys; the citation walk is the red/green authority)
+  converge3.py -- restamped the index figures 577 -> 579 and reached a fixed point in 2 rounds; the ledger
+  tally it stamps is 88 rows / 53 closed / 35 open, and the foot sentence's date now names the last stamping.

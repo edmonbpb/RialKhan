@@ -90,3 +90,13 @@ The T-table (docs/ISSUES.md lines 268-316, 38 closed rows) and the risk table (1
 The C-4 row is marked half-closed and is an owner-hearing item, not a desk item. And the scan above judged
 identifiers, not sentences: a closed row can name a symbol that exists and still describe what it used to do.
 The row that proved that is B-35, found in step 89 by a reader, not by this census.
+
+=====================================================================
+CORRECTION TO THIS FILE, 2026-10-15
+=====================================================================
+The triage list above says of the row-131 group: "Re-grepped today: still zero". True of `AlarmManager` and
+`PeriodicWorkRequest`; false of `WorkManager`, which occurs once in the tree -- a message string at
+`AutoBackupChangedOnlyGuardTest.kt:260`, inside the guard whose whole point is that nothing is scheduled. The
+claim that survives measurement is "nothing in app/src/main sends in the background", not "the name is absent
+from the tree", and row 131 now reads that way. A reviewer who re-runs the grep this file publishes is what
+caught it -- which is the reason to write the command down at all.
