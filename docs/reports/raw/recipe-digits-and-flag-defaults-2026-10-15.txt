@@ -147,3 +147,38 @@ next session types, not a claim about the tree. See docs/PROBLEMS_PLAN.md, item 
   measured. The same run moved the name total again, 3682 -> 3684, because the recipe bullet that
   documents this tool adds two resolvable names -- which is why that bullet refuses to carry the totals
   and points at the command instead.
+
+
+8. THE READ-ONLY REVIEWER AUDITED tools/live_counts.py ITSELF, AND FOUND TWO WAYS IT COULD LIE
+
+  Asked one question: can this command print a green verdict from a measurement that did not happen?
+  Two answers came back YES, both critical, both now closed:
+
+  (a) A denominator of zero was accepted. `rtl_integrity.py` run inside an empty directory prints
+      `--- 0 finding(s) in 0 file(s)` and exits 0 -- the exact shape this repository has been burned by
+      twice. Fed through the tool it printed `rtl findings=0 files=0 rc=0` and a clean verdict. Now any
+      field that counts what a gate WALKED (files walked, occurrences indexed, citations per mode, rows
+      parsed, needles counted, report files, pointers examined) reading zero prints `EMPTY <key> <f>=0`
+      and exits 1.
+  (b) Only rc==2 was escalated. A gate exiting 1 -- a genuine red, or a crash after printing its
+      counts -- kept all its numbers and the verdict stayed green. Now rc==1 prints `RED <key> ... rc=1`
+      and refuses the verdict; rc==2 still prints DIED.
+  (c) Also closed on the reviewer's nit: the name gate's and the citation gate's count lines are
+      byte-identical (`^counts:.*\bKNOWN=(\d+)\b`), so a mis-wired table row could have read one as the
+      other. Those two keys (and the witness key) must now match their own banner line before any of
+      their numbers is trusted.
+
+  Falsification against REAL gate output, not fixtures:
+    citation gate wired WITHOUT its adjudication file -> `RED citation tools/doc_citation_audit.py rc=1`,
+      exit 1 (its numbers, 594 citations and KNOWN=0, were still printed for diagnosis).
+    text gate run with cwd = an empty temp directory  -> `rtl findings=0 files=0 rc=0` line plus
+      `EMPTY rtl files=0 (nothing was walked, so nothing was measured)`, exit 1.
+  The scratch copy used for both was deleted; `git status --porcelain` afterwards listed only the
+  deliverable itself.
+
+  THE FIX CARRIED ITS OWN DEFECT, caught by the first live run: the denominator rule matched by field
+  NAME SUFFIX, so the census tool's `zero_carrier_needles=0` -- legitimately zero -- was refused and a
+  healthy tree failed. Matching is now on the declared field name, and two assertions were added that
+  refuse the suffix form. Selftest after all of it: 44 assertions, 0 failed (was 35); live verdict on
+  this tree: every label read, no gate red, exit 0. Second time today that a repair needed its own
+  deliberate break rather than a re-read of the code.

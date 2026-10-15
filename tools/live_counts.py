@@ -18,6 +18,17 @@ Usage
   python tools/live_counts.py [--selftest]
 
 Read-only: runs the gates as subprocesses, prints one line per check, writes nothing.
+
+What turns this command red, not merely printed
+-----------------------------------------------
+Four refusals, each exercised in both directions by --selftest. A label that is absent, renamed,
+matched twice, or whose digits came back empty prints UNREADABLE and exits 1. A DENOMINATOR -- a
+field counting what a gate WALKED rather than what it found -- reading zero prints EMPTY and exits
+1, because "0 finding(s) in 0 file(s)" once returned a green from a walk that opened nothing. A gate
+exiting 1 prints RED and exits 1: quoting a red gate's numbers as today's measurement is the same
+silence wearing a new shape. And three gates must print their own banner line before any number from
+that run is trusted, because the name gate's and the citation gate's count lines are otherwise
+byte-identical, and a mis-wired table would have read one as the other.
 """
 
 from __future__ import print_function
@@ -86,6 +97,7 @@ ASK_LABELS = (
 SWEEP_LABELS = (
     ("UNBOUND count", "unbound",
      r"^\{\}$|^\{'[A-Z_]+': \d+(?:, '[A-Z_]+': \d+)*\}$", 0, r"'UNBOUND': (\d+)", "0"),
+    ("pointers examined", "examined", r"^silent pointers examined:\s+(\d+)", 1, None, None),
 )
 
 CENSUS_LABELS = (
@@ -97,6 +109,33 @@ CENSUS_LABELS = (
 )
 
 SWEEP_STATIC = (("always_exits_0", "yes"),)
+
+# A DENOMINATOR counts what a tool WALKED, not what it found, so it cannot honestly read zero. The
+# text-integrity gate used to print "0 finding(s) in 0 file(s)" and exit 0 when given a path that
+# matched nothing -- a green made of no measurement -- and a needle list holding the empty string
+# once called all 25 rows disclosed, because "" is inside every string. Zero in one of these fields
+# is that same shape returning through the back door, so it is refused, not reported.
+DENOMINATORS = (
+    ("rtl", "files"),
+    ("name", "occurrences"),
+    ("citation", "citations"),
+    ("witness", "closed_rows"),
+    ("ask", "asked"),
+    ("sweep", "examined"),
+    ("census", "needles"),
+    ("census", "report_files"),
+)
+
+# Each of these three tools prints its own name on a banner line. Requiring that banner before any
+# number from the run is trusted means a mis-wired table cannot silently read the name gate's KNOWN
+# count and print it as the citation gate's -- the two count lines are otherwise identical, which a
+# reviewer proved by feeding one tool's text to the other tool's label.
+IDENTITY = (
+    ("name", r"^doc_name_audit\b"),
+    ("citation", r"^doc_citation_audit\b"),
+    ("witness", r"^witness_audit\b"),
+)
+_IDENTITY = dict(IDENTITY)
 
 # (key, (run, ...)) -- one line per key. A run is (prefix, argv, labels, statics); the prefix
 # is what keeps the four citation modes from overwriting each other on the shared line.
@@ -166,16 +205,23 @@ def grab(text, regex, group, inner, default):
 
 
 def render(key, runs, runner=run_tool):
-    """One printed line for one check, plus every label that could not be read.
+    """One printed line for one check, plus every reason that line cannot be trusted.
 
-    Returns (line, unreadable_messages, died_messages). A caller that ignores the two lists
-    has no verdict to give -- rc is not derived from the printed values here.
+    Returns (line, unreadable_messages, not_green_messages). A caller that ignores the two lists
+    has no verdict to give -- rc is not derived from the printed values here. not_green carries a
+    run that exited 1 (a gate reporting a finding) or 2 (a gate that could not run at all). Both
+    are refused: printing the numbers a red run produced and then calling the tree clean is the
+    same false green this tool exists to prevent.
     """
     fields = []
+    by_field = {}
     unreadable = []
-    died = []
+    not_green = []
     for prefix, argv, labels, statics in runs:
         rc, text = runner(list(argv))
+        ident = _IDENTITY.get(key)
+        if ident is not None and not re.search(ident, text, re.MULTILINE):
+            unreadable.append("UNREADABLE %s tool banner (no line matching %s)" % (key, ident))
         for display, field, regex, group, inner, default in labels:
             value = grab(text, regex, group, inner, default)
             if value is None:
@@ -183,34 +229,49 @@ def render(key, runs, runner=run_tool):
                 continue
             name = "%s_%s" % (prefix, field) if prefix else field
             fields.append("%s=%s" % (name, value))
+            by_field.setdefault(field, []).append(value)
         for name, value in statics:
             fields.append("%s=%s" % (name, value))
         rc_name = "%s_rc" % prefix if prefix else "rc"
         fields.append("%s=%d" % (rc_name, rc))
         if rc == 2:
-            died.append("DIED %s %s rc=2 (%s)"
-                        % (key, " ".join(argv[:2]), "the tool itself failed to run"))
-    return key + "  " + "  ".join(fields), unreadable, died
+            not_green.append("DIED %s %s rc=2 (the tool itself failed to run)"
+                             % (key, " ".join(argv[:2])))
+        elif rc == 1:
+            not_green.append("RED %s %s rc=1 (the gate reported a finding -- its numbers are a "
+                             "symptom, not a clean measurement)" % (key, " ".join(argv[:2])))
+    # Matched on the DECLARED field name, never on a suffix of the printed one: the first version
+    # of this guard looked for "needles" at the end of any field and seized the census tool's
+    # zero_carrier_needles=0, a number that is legitimately zero, refusing a tree that was fine.
+    for k, field in DENOMINATORS:
+        if k != key:
+            continue
+        for value in by_field.get(field, []):
+            if int(value) == 0:
+                unreadable.append("EMPTY %s %s=0 (nothing was walked, so nothing was measured)"
+                                  % (key, field))
+    return key + "  " + "  ".join(fields), unreadable, not_green
 
 
 def report(runner=run_tool):
     """Run every check, print one line per key in order, and return the exit code."""
     unreadable = []
-    died = []
+    not_green = []
     for key, runs in CHECKS:
-        line, missing, dead = render(key, runs, runner)
+        line, missing, red = render(key, runs, runner)
         emit(line)
         unreadable.extend(missing)
-        died.extend(dead)
+        not_green.extend(red)
     for message in unreadable:
         emit(message)
-    for message in died:
+    for message in not_green:
         emit(message)
-    if unreadable or died:
-        emit("verdict: %d label(s) unread, %d run(s) exited 2 -- a number read from nothing "
-             "is not a number" % (len(unreadable), len(died)))
+    if unreadable or not_green:
+        emit("verdict: %d label(s) unread or refused, %d run(s) not green -- a number read from "
+             "nothing, or from a red gate, is not a measurement"
+             % (len(unreadable), len(not_green)))
         return 1
-    emit("verdict: every label was read on every tool")
+    emit("verdict: every label was read on every tool, and no gate reported a finding")
     return 0
 
 
@@ -441,6 +502,42 @@ def run_selftest():
     finally:
         os.remove(temp_path)
         os.rmdir(temp_dir)
+
+    # The three guards a read-only reviewer proved were missing, each exercised both ways.
+    empty_walk = "--- 0 finding(s) in 0 file(s)\n"
+    rtl_run = (("", ("tools/rtl_integrity.py",), RTL_LABELS, ()),)
+    _, missing_zero, _ = render("rtl", rtl_run, runner=lambda argv: (0, empty_walk))
+    that("a text gate that walked no file is refused, not printed as clean",
+         any(m.startswith("EMPTY rtl files=0") for m in missing_zero), str(missing_zero))
+    that("the same shape with a real file count passes the denominator guard",
+         not any(m.startswith("EMPTY") for m in render("rtl", rtl_run,
+                                                       runner=lambda argv: (0, RTL_FIXTURE))[1]))
+
+    wit_run = (("", ("tools/witness_audit.py",), WITNESS_LABELS, ()),)
+    _, _, red1 = render("witness", wit_run, runner=lambda argv: (1, WITNESS_FIXTURE))
+    that("a gate exiting 1 is reported as a red run, not as a measurement",
+         len(red1) == 1 and red1[0].startswith("RED witness"), str(red1))
+    that("the identical numbers from a gate exiting 0 are not called red",
+         not render("witness", wit_run, runner=lambda argv: (0, WITNESS_FIXTURE))[2])
+
+    wrong_banner = WITNESS_FIXTURE.replace("witness_audit:", "doc_name_audit:")
+    _, missing_id, _ = render("witness", wit_run, runner=lambda argv: (0, wrong_banner))
+    that("a run whose banner names another tool is refused before its numbers are trusted",
+         any("tool banner" in m for m in missing_id), str(missing_id))
+    that("the same fixture under its own banner passes the identity guard",
+         not any("tool banner" in m for m in render("witness", wit_run,
+                                                    runner=lambda argv: (0, WITNESS_FIXTURE))[1]))
+    _, missing_swap, _ = render("name", (("", ("tools/doc_name_audit.py",), NAME_LABELS, ()),),
+                                runner=lambda argv: (0, CITATION_FIXTURE))
+    that("the citation gate's KNOWN count cannot be read out as the name gate's",
+         any("tool banner" in m for m in missing_swap), str(missing_swap))
+
+    census_run = (("", ("tools/vocabulary_census.py",), CENSUS_LABELS, ()),)
+    _, census_missing, _ = render("census", census_run, runner=lambda argv: (0, CENSUS_FIXTURE))
+    that("a legitimately zero field that merely ENDS in a denominator word is not refused",
+         not any("zero_carrier_needles" in m for m in census_missing), str(census_missing))
+    that("the census needles and report-file denominators are read on the same fixture",
+         not any(m.startswith("EMPTY") for m in census_missing), str(census_missing))
 
     above, total = source_purity(os.path.abspath(__file__))
     that("this file is pure ASCII (%d bytes, %d above 127)" % (total, above), above == 0,
