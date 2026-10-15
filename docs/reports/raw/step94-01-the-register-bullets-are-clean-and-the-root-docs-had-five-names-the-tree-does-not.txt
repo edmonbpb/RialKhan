@@ -1,0 +1,96 @@
+STEP 94 -- THE REGISTER'S PROSE BULLETS AND THE EIGHT ROOT DOCUMENTS WERE ASKED THE SAME QUESTION: DOES EVERY NAME YOU VOUCH FOR STILL LIVE IN THE TREE
+measured 2026-10-15 on HEAD e7f7d0b. One negative result worth having, five real doc-vs-code naming drifts fixed,
+and two false-positive classes that a name census produces and only reading removes.
+
+=====================================================================
+PART 1 -- docs/ISSUES.md PROSE BULLETS: 18 CANDIDATES, NO DEFECT
+=====================================================================
+Scope: the 112 lines between the tables that begin with a bullet marker (the dated closure notes and the
+"closed-rows of this list" section). 188 distinct identifiers named, 18 with no home in the 373 tracked code
+files. Every one read in its own sentence:
+  Gradle task names  compileDebugKotlin (197), connectedDebugAndroidTest (233) -- both are real task names, and
+                     the second appears in a sentence whose whole point is never to invoke it.
+  CLI                pidof (205), keytool (71,217), apksigner (217), chmod (71) -- commands run over adb/shell.
+  git object         fc75741 (218) -- `git cat-file -t` answers "commit"; the bullet quotes that build.
+  SQLite             user_version (219) -- a PRAGMA column measured on the handset, not a Kotlin symbol.
+  device artifact    receipt_6 (238) -- the file `receipt_6.jpg` on the phone.
+  declared absent    InvoiceCeilingGuardTest (319) -- the bullet says it was deleted with the pre-invoice card;
+                     runOnIdle (225) -- inside the past-tense account of the first device run;
+                     GoogleIdTokenVerifier / GOOGLE_ANDROID_CLIENT_ID (63) -- the first is named as the check the
+                     repo does NOT do (corrected earlier today), the second is an `.env` key a future step must
+                     add.
+So: no claim in the register's prose asserts a name the tree no longer has. This is the second half of the
+sweep started in step 90 (closed table rows) and step 93 (the T-table), and it is the first time the number
+"zero" has been measured here rather than assumed.
+
+=====================================================================
+PART 2 -- THE EIGHT ROOT DOCUMENTS: 41 CANDIDATES, FIVE REAL DRIFTS, TWO FALSE-POSITIVE CLASSES
+=====================================================================
+The eight documents at the repository root are outside `docs/`, which is why the citation gate needs an explicit
+`--root-docs` flag to read them at all, and why NO tool has ever read their names. Zero-hit counts per document,
+distinct names: TASKS.md 10, DESIGN_SYSTEM.md 6, SPEC.md 4, TEST_PLAN.md 3, PROJECT.md 2, PRD.md 2,
+TEST_INFRA.md 2, README.md 0.
+
+Two classes among them are artefacts of the census, not of the documents:
+  - a name that is a FILE, not a symbol: `ThemeMode` (PRD.md 79, DESIGN_SYSTEM.md 81) resolves to
+    `app/src/main/java/com/rialkhan/app/ui/theme/ThemeMode.kt`, whose contents never contain the word
+    `ThemeMode` -- a file's own name does not appear inside it. Any name gate must resolve candidates against
+    tracked file basenames as well as file contents, or it manufactures findings.
+  - a name whose carrier is not code: `ORIGINAL_REQUEST` (TEST_INFRA.md 4) is `ORIGINAL_REQUEST.md`, which IS
+    tracked, at `.agents/teamwork/ORIGINAL_REQUEST.md` -- so the reference is not dangling, it is a path the
+    sentence does not give. The doc now says where the file actually is.
+
+Five real drifts, each fixed in the document that made it, with the shipped name beside it:
+1. PROJECT.md:10 -- the anti-sanction resolver is offered to the reader as `CustomServerDns`. Zero hits in the
+   tree; what ships is `open class AntiSanctionDns` at `AntiSanctionDns.kt:17`, with `DnsConfig` beside it.
+2. PROJECT.md:11 -- the AI lane is offered as `GeminiChatService`. What ships is `class GeminiClient` at
+   `GeminiClient.kt:445`.
+3. TEST_INFRA.md:45-46 -- the probe section states two statuses, `SANCTION_BLOCKED` and `SUCCESS_UNBLOCKED`.
+   Neither is an identifier the app carries: the answer is the sealed `GeminiResult` (`GeminiClient.kt:13`)
+   split into `Success`/`Error`, and the sanction half is the flag `isSanctionBlocked` (`GeminiClient.kt:30`).
+   The literal `SANCTION_BLOCKED` exists once, as a test constant holding the engine's own message string.
+4. DESIGN_SYSTEM.md:153 -- the island section says the counter "runs with `Animatable(0f)`". The animation was
+   removed and register row T-25 was closed on that measurement; `Animatable`, `animateFloat` and `tween(` have
+   no hit in `FloatingFinancialIsland.kt` or anywhere under `app/src/main/java`, and the island prints
+   `persianAmount(counted)` at `FloatingFinancialIsland.kt:137` as a plain read.
+5. DESIGN_SYSTEM.md:153, second half of the same sentence -- the quick-add chips' 48dp floor is pinned to the
+   lines that hold the action row's `IconButton` (`Modifier.size(MinTouchTarget)` is `:215`), while the chips
+   enforce it at `:327` and `:336` with `heightIn(min = MinTouchTarget)`. The range the sentence carried was
+   quoted as a bare pair of numbers with no file beside them, which is the one shape no gate can judge --
+   the citation gate needs `File.ext:NNN` and the bare-pointer sweep only walks the register and the ledger.
+
+=====================================================================
+PART 3 -- A DEVICE-FREE WITNESS FOR THE INSTRUMENTED SUITE (the B-69 class)
+=====================================================================
+Row B-69's four failures were instrumented tests waiting on a node the app stopped building. That class can be
+partly measured without a handset: if the text a test waits for does not exist in any string the shipped UI
+carries, the test cannot pass on any device. Measured over the 9 androidTest files: 46 Persian/Arabic string
+constants, 45 found in a shipped literal (including the island's residue sentence, rebuilt from the placeholder
+fragments of `"باقی‌مانده: ${...} ریال (نیم‌تومان‌ها)"`), 1 not found -- and that one,
+`HistoryPersistenceTest.REMOVED_COPY_DESC`, is the string the test asserts is ABSENT (`assertCountEquals(0)` at
+line 297) and its name says so. The miss is the positive control that proves the matcher discriminates: it is not
+matching everything.
+This does NOT close B-69. A string can exist and still not be on screen -- that is the half only a handset can
+answer, and the lane has been down since 2026-10-13 21:12.
+
+Also checked while here, because step 81's wiring is claimed in row B-70: `unverifiedTranscriptionFields` is
+still written at `ReceiptVisionScanner.kt:465`, the field with the `emptyList()` default is at `:1009`, and
+`unverifiedFieldCaveatsFa` reaches the panel at `ScanScreen.kt:1361` and `:694`. One reading I nearly filed as a
+finding and then measured: the row says the list is "declared at `ReceiptVisionScanner.kt:1009` with the default
+`emptyList()`", which looks like a rotted function pointer (the function is at `:657` today) -- but the sentence
+names the FIELD declaration, and `:1009` is exactly that. Not a defect; the check is what saved a wrong edit.
+
+=====================================================================
+COST AND GATES
+=====================================================================
+Five cells edited, in three files: PROJECT.md 10498 -> 10992 bytes (2 edits), TEST_INFRA.md 3667 -> 4385 (2),
+DESIGN_SYSTEM.md 21500 -> 22496 (1, and its CRLF endings preserved -- 223 CR before and after, which is why every
+insertion here was made at byte level with ASCII-only text: DESIGN_SYSTEM.md is the one root doc that is not LF).
+No new codepoint entered any file. Gates: doc_citation_audit 583 default / 932 --root-docs / 1063 --comments, all
+rc=0 with 95 KNOWN and 0 unadjudicated; selftest 126; witness gate rc=0; rtl_integrity 0 findings over the three
+root docs.
+The name census itself is not yet a gate: an implementer is building `tools/doc_name_audit.py` from a written
+contract, with the two false-positive classes above named in the contract so it does not repeat them.
+
+This file lives in docs/reports/raw/, which the citation walk excludes on purpose, so no gate reads the pointers
+above; each was read from disk before being written.

@@ -1,7 +1,7 @@
 # E2E & Unit Test Infrastructure: RialKhan (ریال‌خوان)
 
 ## Test Philosophy
-- **Requirement-Driven**: Tests are derived strictly from `ORIGINAL_REQUEST.md`, `TEST_PLAN.md`, `PRD.md`, and `SPEC.md`.
+- **Requirement-Driven**: Tests are derived strictly from `ORIGINAL_REQUEST.md` -- **measured 2026-10-15:** that file is tracked at `.agents/teamwork/ORIGINAL_REQUEST.md`, not at the repository root this sentence reads as, `TEST_PLAN.md`, `PRD.md`, and `SPEC.md`.
 - **Methodology**: Systematic 4-tier approach (Category-Partition, Boundary Value Analysis, Pairwise Combinatorial, and Real-World Workload Testing).
 - **Execution**: Local JVM unit tests executed via `./gradlew :app:testDebugUnitTest`. Zero fake mocks for mathematical precision, transparent 403 status reporting for anti-sanction ping probes.
 
@@ -43,4 +43,4 @@
 
 ### Anti-Sanction Live Ping Probe Scenarios
 - HTTP 403 Response from Gemini -> Transparently status `SANCTION_BLOCKED` (Never fake green).
-- HTTP 200 or 400 (Bad Request from missing key without geo-block) -> Transparently status `SUCCESS_UNBLOCKED` with measured real latency.
+- HTTP 200 or 400 (Bad Request from missing key without geo-block) -> Transparently status `SUCCESS_UNBLOCKED` with measured real latency. -- **measured 2026-10-15:** the two status spellings in this section (`SANCTION_BLOCKED` above, `SUCCESS_UNBLOCKED` here) are this document's vocabulary, not identifiers the app carries: the answer the code returns is `GeminiResult` (`app/src/main/java/com/rialkhan/app/data/network/GeminiClient.kt:13` `sealed class GeminiResult`) split into `Success` and `Error`, and the sanction half is the flag `isSanctionBlocked` at `GeminiClient.kt:30`, not a status enum. The only place the literal string SANCTION_BLOCKED appears is a test constant holding the engine's own message.

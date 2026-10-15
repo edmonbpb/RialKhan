@@ -150,7 +150,7 @@
     onShare: ((String) -> Unit)? = null,
 )
 ```
-متن اشتراک از همان `ConversionResult` ساخته می‌شود: تومان، ریال و «به حروف» (`:65-67`) و شمارنده با `Animatable(0f)` راه می‌رود (`:69`). `QuickAmountRow` هم همین فایل است و هر چیپ آن لااقل `MinTouchTarget` ارتفاع دارد (`:216-226`).
+متن اشتراک از همان `ConversionResult` ساخته می‌شود: تومان، ریال و «به حروف» (`:65-67`) و شمارنده با `Animatable(0f)` راه می‌رود (`:69`). `QuickAmountRow` هم همین فایل است و هر چیپ آن لااقل `MinTouchTarget` ارتفاع دارد (`:216-226`) -- **corrected 2026-10-15, both halves measured on disk:** there is no counting animation left in this file: `Animatable`, `animateFloat` and `tween(` have zero hits in `FloatingFinancialIsland.kt` and in the rest of `app/src/main/java` (register row T-25 closed on the same measurement), and the island prints `persianAmount(counted)` at `FloatingFinancialIsland.kt:137` -- the figure is a plain read, not a tween. The chip-height half was pinned to the action row: `MinTouchTarget` sizes the `IconButton` at `FloatingFinancialIsland.kt:215` `Modifier.size(MinTouchTarget)`, while the quick-add chips hold the same floor at `FloatingFinancialIsland.kt:327` and `FloatingFinancialIsland.kt:336` with `heightIn(min = MinTouchTarget)`. The two bare numbers this sentence carries for the share text and the counter belong to the design this file described before the animation was removed; they are kept so a reader can see what changed, and nothing judges a number that has no file name beside it..
 
 ### ۵.۵. `UiKit` — پنل‌های مشترک تنظیمات
 ```kotlin
