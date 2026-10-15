@@ -43,8 +43,8 @@ import org.junit.runner.RunWith
  * in the engine's own JVM tests.
  *
  * Nothing here touches the network, a Gemini key or Drive: the manual converter answers from the
- * digits on the keypad alone (`ManualInputScreen.kt:146` reads the field, `MainViewModel.kt:480`
- * decides what to do with it).
+ * digits on the keypad alone (`ManualInputScreen.kt`'s `echoText` reads the field, and
+ * `MainViewModel.kt:480`'s `onManualInputChanged` decides what to do with it).
  *
  * **Where the expected figure comes from (B-67, and the same fix row B-69 asks for here).** Every
  * needle below is built with [persianAmount] — the function the manual tab itself calls to print a
@@ -69,22 +69,22 @@ class MoneyConversionTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** LoginScreen.kt:234 — the only door this class needs. */
+        /** LoginScreen.kt:234 — the guest door's own `text`; the only door this class needs. */
         const val GUEST_DOOR = "ورود به عنوان مهمان"
 
-        /** ManualInputScreen.kt:234 — proves the manual converter, and only it, is on screen. */
+        /** ManualInputScreen.kt:233 — the text proving the manual converter, and only it, is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
-        /** ManualInputScreen.kt:412 — what stands where the equivalent appears while the field is empty. */
+        /** ManualInputScreen.kt:411 — the text standing where the equivalent appears while the field is empty. */
         const val NO_AMOUNT_PLACEHOLDER = "برای مشاهده معادل، ابتدا مبلغی وارد کنید"
 
-        /** ManualInputScreen.kt:338 — the type/paste field, the one input path that does not clamp. */
+        /** ManualInputScreen.kt:337 — the type/paste field's `label`, the one input path that does not clamp. */
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
-        /** FloatingFinancialIsland.kt:159 — the residue line, split around the figure it prints. */
+        /** FloatingFinancialIsland.kt:159 — the residue `text`, split around the figure it prints. */
         const val RESIDUE_PREFIX = "باقی‌مانده: "
 
-        /** FloatingFinancialIsland.kt:159 — the unit and half-Toman caption of that same line. */
+        /** FloatingFinancialIsland.kt:159 — the unit and half-Toman caption of that same `text` line. */
         const val RESIDUE_SUFFIX = " ریال (نیم‌تومان‌ها)"
 
         const val AUTH_PREFS = "rialkhan_auth_prefs"
@@ -149,13 +149,13 @@ class MoneyConversionTest {
 
         // The echo of the field is in the unit the field is in — Rial — and it is built from the same
         // parsed number the converter was handed (`ManualInputScreen.kt:149`, printed by the
-        // `AmountFigure` at `ManualInputScreen.kt:255`), so it is the Rial side of the relation rather
+        // `AmountFigure` at `ManualInputScreen.kt:254`), so it is the Rial side of the relation rather
         // than a second copy of this class's own arithmetic.
         val rialFigure = persianAmount(rial)
         val typedRial = figureOnScreen(rialFigure, "the Rial the keypad typed")
 
         // B-50 — where the Toman lives now. The result card that used to sit under the input card is
-        // gone (`ManualInputScreen.kt:400` records the removal) and the floating island stands in the
+        // gone (`ManualInputScreen.kt:390` records the swap) and the floating island stands in the
         // result cluster instead (`ManualInputScreen.kt:392`). The island prints the WHOLE Toman in its
         // headline (`FloatingFinancialIsland.kt:137`, `persianAmount(counted)`) and the sub-Toman
         // residue as a sentence of its own (`FloatingFinancialIsland.kt:159`), so 1_250_005 Rial reaches
@@ -189,16 +189,16 @@ class MoneyConversionTest {
     }
 
     /**
-     * T-1 / T-9 — an eighteen-digit amount keeps every digit. The keypad clamps at fifteen
-     * (`ManualInputScreen.kt:92`), so the long figure arrives through the field, which is documented
-     * not to truncate a paste (`ManualInputScreen.kt:332`) — the same road a figure copied out of an
-     * SMS takes.
+     * T-1 / T-9 — an eighteen-digit amount keeps every digit. The keypad clamps at the
+     * `MAX_DIGITS` of `ManualInputScreen.kt:92`, so the long figure arrives through the field,
+     * which is documented not to truncate a paste (`ManualInputScreen.kt:328`) — the same road a
+     * figure copied out of an SMS takes.
      */
     @Test
     fun eighteenDigitAmountKeepsEveryDigitOnTheFigure() {
         val rial = 123_456_789_012_345_678L
         // The field echo, built with the very formatter the input card calls
-        // (`ManualInputScreen.kt:149`, printed by its `AmountFigure` at `:255`).
+        // (`ManualInputScreen.kt:148`'s `persianAmount`), printed by its `AmountFigure`.
         val figure = persianAmount(rial)
         assertEquals("the witness carries 18 digits", 18, figure.count { it in PERSIAN_DIGITS })
 
@@ -216,10 +216,10 @@ class MoneyConversionTest {
         }
 
         // B-50 — the Toman side of the same eighteen digits, split the way the island splits it: the
-        // whole Toman in the headline (`FloatingFinancialIsland.kt:137`) and the eight-Rial residue on
-        // its own line (`FloatingFinancialIsland.kt:159`). This case used to look for the combined
-        // whole-and-residue figure the removed result card printed, and timed out on a node the manual
-        // tab stopped building; that stale figure is what row B-69 records here.
+        // whole Toman in the headline `text` (`FloatingFinancialIsland.kt:137`) and the eight-Rial
+        // residue on its own `text` line (`FloatingFinancialIsland.kt:159`). This case used to look
+        // for the combined whole-and-residue figure the removed result card printed, and timed out on
+        // a node the manual tab stopped building; that stale figure is what row B-69 records here.
         val wholeTomanFigure = persianAmount(rial / 10L)
         val shownWholeToman = figureOnScreen(wholeTomanFigure, "the whole Toman the island headlines")
         val residueLine = RESIDUE_PREFIX + persianAmount(rial % 10L) + RESIDUE_SUFFIX
@@ -250,9 +250,9 @@ class MoneyConversionTest {
         scrollToTop()
 
         // B-50 — the three money figures this manual tab actually prints, each taken from the same
-        // formatter the screen calls: the field echo (ManualInputScreen.kt:149), the island's whole
-        // Toman headline (FloatingFinancialIsland.kt:137) and the island's residue line
-        // (FloatingFinancialIsland.kt:159). The combined whole-and-residue figure the removed result
+        // formatter the screen calls: the field echo's `persianAmount` (ManualInputScreen.kt), the
+        // island's whole Toman `counted` headline and its `remainderRial` residue line
+        // (FloatingFinancialIsland.kt). The combined whole-and-residue figure the removed result
         // card printed is gone, which is what made this case time out at `ensureVisible` under row B-69.
         val figures = listOf(
             persianAmount(rial) to "the Rial figure the field echoes",
