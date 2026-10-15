@@ -1,0 +1,45 @@
+Step 75 part 3, wave D -- the Drive-send lane (30 pointers in the largest file), adopted from a lane that was still writing its report
+=====================================================================================================================================
+Date: 2026-10-15 (00:12 local). Controller: Qoder session. Baseline commit: 6be3b05.
+Lane: worktree agent-general-purpose-df022090, one file,
+app/src/androidTest/java/com/rialkhan/app/auth/DriveSendResultTest.kt (600 lines).
+
+WHY THE CONTROLLER ADOPTED BEFORE THE REPORT ARRIVED
+  The file was verified on disk, not on a claim. Measured at the lane's own root first:
+  repo comment findings 113 -> 83, i.e. exactly this file's whole share of 30, and the sweep
+  said the file itself was at zero. A lane that has reached its target is not "half finished";
+  the report only adds narrative. If the agent later edits again, the next measurement catches
+  it -- the sweep is the same instrument either way.
+
+THE FIVE WITNESSES ON THE COPY ($TEMP/s75p3_verify_one.py read-only, then the writer's asserts)
+  1. 600 lines before, 600 after.
+  2. non-ASCII bytes 1311 before, 1311 after -- this file holds Persian inside its comments and
+     none of it moved.
+  3. all 31 changed lines start with a comment marker; zero non-comment line changed.
+  4. per changed line, the non-ASCII codepoint sequence equals HEAD (no retype).
+  5. CRLF -> LF on the way in; no stray CR survives; `git diff --numstat` = 31 added / 31 removed.
+  Changed lines: 86, 101, 102, 107, 108, 112, 116, 118, 123, 135, 139, 141, 143, 147, 149, 151,
+  153, 155, 157, 159, 161, 163, 165, 171, 173, 175, 177, 179, 181, 183, 184.
+
+THE SWEEP AFTER ADOPTION (main checkout)
+  comments: 135 source file(s), 135 citation(s) judged, 26 on a non-comment line NOT judged
+  NO_COMMON_IDENTIFIER=12 (was 42), KNOWN=103, OK=516 (was 486) -> +30
+  truncated pointer 4 -> 1, nonconforming pin=0, weak-camel OK=230 (was 215: fifteen of this
+  lane's repairs name a symbol and pass on a hump rather than pinning a number)
+  Unlike the earlier waves, judged citations did not shrink: this lane re-pinned instead of
+  symbol-ising, so the numbers stay and each one now lands on the line it describes. That is a
+  deliberate difference in method and it is the first thing a reviewer should sample.
+  python tools/rtl_integrity.py -> --- 0 finding(s) in 715 file(s)
+
+BUILD (controller only)
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --offline -> BUILD SUCCESSFUL in 37s,
+  kspDebugAndroidTestKotlin and compileDebugAndroidTestKotlin both executed.
+
+REMAINING AT THIS COMMIT -- and where it came from
+  12 findings in exactly two files: PersianGroupingSeparatorTest.kt (7) and
+  LocalOcrAgainstTheOwnerReceipts.kt (5). Those are the other lane of the same dispatch
+  (worktree 083c26da), which as of this commit had written nothing to disk.
+
+ACCOUNTING, WHOLE PART
+  113 = 15 wave A (5fe8fe8) + 38 wave B (32d49a5) + 18 wave C (6be3b05) + 30 wave D (this)
+        + 12 still running.  101 of 113 repaired, all comment-only, none of it waived.

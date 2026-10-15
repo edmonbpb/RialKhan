@@ -83,7 +83,7 @@ import org.junit.runner.RunWith
  * the miss is that the semantics press never reached the click handler: the node this class finds reports
  * `Rect(0,0,0,0)` for its bounds, so `performAction(Click)` is accepted and does nothing. A claim of mine
  * that blamed the marker list was wrong -- MARKERS below does carry the success phrase
- * ("به Drive فرستاده شد", SettingsScreen.kt:891), so `marker=none` was a true observation about a press
+ * ("به Drive فرستاده شد", SettingsScreen.kt:927), so `marker=none` was a true observation about a press
  * that never happened. So the press below is aimed at the centre of a node that reports a real
  * rectangle, a run whose press was never confirmed is logged as inconclusive rather than as a missing
  * banner, and the dismiss button the screen draws only with a result is the primary marker with the
@@ -98,29 +98,29 @@ class DriveSendResultTest {
         const val TAG = "DriveSend"
 
         /**
-         * AppScreen.kt:28 — the bottom-bar destination, matched as exact text plus a click action because
-         * the settings screen prints the same word as its own header (SettingsScreen.kt:108).
+         * AppScreen.kt's `SETTINGS` entry — the bottom-bar destination, matched as exact text plus a click action because
+         * the settings screen prints the same word as its own header `Text` (SettingsScreen.kt:109).
          */
         const val TAB_SETTINGS = "تنظیمات"
 
         /**
-         * SettingsScreen.kt's SettingsTabs — the fourth settings tab, `SettingsTabs[3]`. The only `testTag` in the app
-         * is a keypad key (ManualInputScreen.kt:807), so every selector this class has is a label.
+         * SettingsScreen.kt's SettingsTabs — the fourth settings tab, `SettingsTabs[3]`. The only app
+         * `testTag` is a keypad key (ManualInputScreen.kt:781), so every selector this class has is a label.
          */
         const val TAB_BACKUP = "پشتیبان‌گیری"
 
-        /** SettingsScreen.kt:731 — the button under test, the `label` argument of `BackupButton`. */
+        /** SettingsScreen.kt:773 — the button under test, the `label` argument of `BackupButton`. */
         const val DRIVE_SEND = "ارسال به Drive"
 
         /**
-         * SettingsScreen.kt:798 — the dismiss button, composed only inside `outcome?.let { } `, so its
+         * SettingsScreen.kt:725 — the dismiss TextButton, composed only inside `outcome?.let { } `, so its
          * presence is the structural proof that a `SyncOutcome` reached the screen whatever its wording.
-         * LoginScreen.kt:201 carries the same words on a different screen, which the precondition below
+         * LoginScreen.kt:204's dismiss Text carries the same words on a different screen, which the precondition below
          * rules out; the count is of nodes whose text is exactly this label, not of a substring.
          */
         const val BANNER_DISMISS = "بستن پیام"
 
-        /** SettingsScreen.kt:699 — the local card, logged as the landmark that the backup section is really on screen. */
+        /** SettingsScreen.kt:706 — the local card, logged as the landmark that the backup section is really on screen. */
         const val SECTION_LOCAL = "پشتیبان‌گیری محلی"
 
         /**
@@ -132,56 +132,56 @@ class DriveSendResultTest {
         /**
          * The strings a send can put on screen, as the literal substring each one carries plus the
          * `file:line` that spells it. Every phrase is copied from the source, never paraphrased. The
-         * restore-path strings (CloudBackupEngine.kt:446, :451, :454) are deliberately absent: this probe
+         * restore-path strings (`CloudBackupEngine.kt`'s `readCloudPayload` throws) are deliberately absent: this probe
          * only ever presses send.
          */
         val MARKERS: List<Pair<String, String>> = listOf(
-            // SettingsScreen.kt:891 — the success line of SyncOutcome.CloudPushed.
+            // SettingsScreen.kt:926 — the success line of SyncOutcome.CloudPushed.
             "SettingsScreen.kt:891.CloudPushed" to "به Drive فرستاده شد",
-            // SettingsScreen.kt:893 — the same banner with pictures the account does not hold.
+            // SettingsScreen.kt:929 — the same banner's `imagesFailed` arm: pictures the account does not hold.
             "SettingsScreen.kt:893.CloudPushed.partial" to "این ارسال کامل نبود",
-            // SettingsScreen.kt:885 — the older Uploaded line, kept in case the push routes through it.
+            // SettingsScreen.kt:921 — the older Uploaded line, kept in case the push routes through it.
             "SettingsScreen.kt:885.Uploaded" to "در Drive بارگذاری شد",
             // MainViewModel.kt's twice-then-stop consent branch — Skipped, Google asked for the folder consent again.
             "MainViewModel.kt:1270.consent.asked" to "یک بارِ دیگر اجازه می‌خواهد",
-            // MainViewModel.kt:1275 — Skipped, the consent page was closed twice.
+            // MainViewModel.kt:1638 — Skipped, the consent page was closed twice.
             "MainViewModel.kt:1275.consent.declined" to "پنجرهٔ اجازهٔ گوگل بسته شد",
-            // MainViewModel.kt:1279 — Skipped, no session to send to.
+            // MainViewModel.kt:1642 — Skipped, no session to send to.
             "MainViewModel.kt:1279.no.session" to "نشست گوگل بسته نیست",
-            // GoogleDriveSyncManager.kt:325 — Skipped via noTokenOutcome() (:260), the engine had no token.
+            // GoogleDriveSyncManager.kt:417 — Skipped through noTokenOutcome(), which CloudBackupEngine.kt:56 calls with no token.
             "GoogleDriveSyncManager.kt:325.no.token" to "توکن دسترسی Drive برای این حساب صادر نشد",
-            // GoogleDriveTokenSource.kt:175 — Refused before a request was even built.
+            // GoogleDriveTokenSource.kt:173 — Refused before a request was even built.
             "GoogleDriveTokenSource.kt:175.scope.refused" to "درخواستِ دامنهٔ دیگری رد شده است",
-            // GoogleDriveTokenSource.kt:179 — Refused, Google answered with a blank token.
+            // GoogleDriveTokenSource.kt:178 — Refused, Google answered with a blank token.
             "GoogleDriveTokenSource.kt:179.no.issued.token" to "گوگل توکنی برنگرداند",
-            // GoogleDriveTokenSource.kt:183 — Refused, a resolution with no page to show.
+            // NO_CONSENT_FA at GoogleDriveTokenSource.kt:182 — Refused, a resolution with no page to show.
             "GoogleDriveTokenSource.kt:183.no.consent.page" to "صفحهٔ اجازهٔ گوگل در دسترس نبود",
-            // GoogleDriveTokenSource.kt:187 — Refused, authorize() threw.
+            // GoogleDriveTokenSource.kt:193 — Refused, authorize() threw.
             "GoogleDriveTokenSource.kt:187.authorize.failed" to "توکن Drive از گوگل گرفته نشد",
-            // GoogleDriveTokenSource.kt:191 — Refused at AUTHORIZE_WAIT_MS = 25_000 (:136).
+            // GoogleDriveTokenSource.kt:197 — Refused once Google passed the AUTHORIZE_WAIT_MS of GoogleDriveTokenSource.kt:136.
             "GoogleDriveTokenSource.kt:191.authorize.timeout" to "توکن Drive را نداد",
-            // CloudBackupEngine.kt:442 — Failed, the account has no data key yet.
+            // NO_KEY_YET_FA at CloudBackupEngine.kt:482 — Failed, the account has no data key yet.
             "CloudBackupEngine.kt:442.no.key.yet" to "هنوز کلیدِ پشتیبان ندارد",
-            // CloudDataKey.kt:120 — Failed, a key document that does not parse; nothing is re-minted.
+            // CloudDataKey.kt:119 — Failed, a key document that does not parse; nothing is re-minted.
             "CloudDataKey.kt:120.corrupt.key" to "فایل کلید این حساب در گوگل درایو خوانده نشد",
             // CloudBackupEngine.kt's BackupEnvelopeCodec.seal call site — Failed, the envelope could not be sealed.
             "CloudBackupEngine.kt:65.seal.failed" to "پوششِ پشتیبان بسته نشد",
             // GoogleDriveSyncManager.kt's listRefusedFa — Failed, Drive refused the listing.
             "GoogleDriveSyncManager.kt:317.list.refused" to "دریافت فهرست فایل‌ها با کد",
-            // CloudBackupEngine.kt:259 — Failed, the listing never reached Drive at all.
+            // CloudBackupEngine.kt:300 — Failed, the listing never reached Drive at all.
             "CloudBackupEngine.kt:259.list.io" to "ارتباط با Drive برقرار نشد",
-            // GoogleDriveSyncManager.kt:292 — Failed, 401/403 against the bearer token.
+            // uploadRefusedFa at GoogleDriveSyncManager.kt:443 — Failed, 401/403 against the bearer token.
             "GoogleDriveSyncManager.kt:292.upload.401.403" to "توکن دسترسی Drive این درخواست را نپذیرفت",
-            // GoogleDriveSyncManager.kt:295 — Failed, any other upload code.
+            // GoogleDriveSyncManager.kt:452 — Failed, any other upload code.
             "GoogleDriveSyncManager.kt:295.upload.refused" to "آپلود در Drive با کد",
-            // GoogleDriveSyncManager.kt:322 — Failed, a 2xx that named no file id.
+            // GoogleDriveSyncManager.kt:478 — Failed, a 2xx that named no file id.
             "GoogleDriveSyncManager.kt:322.no.file.id" to "شناسهٔ فایل را برنگرداند",
-            // CloudBackupEngine.kt:304 — Failed, the upload threw an IOException.
+            // CloudBackupEngine.kt:344 — Failed, the upload threw an IOException.
             "CloudBackupEngine.kt:304.send.io" to "ارسال «",
-            // CloudBackupEngine.kt:327 — Failed, the key document could not be fetched.
+            // CloudBackupEngine.kt:368 — Failed, the key document could not be fetched.
             "CloudBackupEngine.kt:327.fetch.io" to "دریافت فایل انجام نشد",
-            // GoogleDriveSyncManager.kt:293, MainViewModel.kt:1275, GoogleDriveTokenSource.kt:188 all end
-            // with this clause, so it names the refusal family rather than one site.
+            // uploadRefusedFa (GoogleDriveSyncManager.kt:443), DRIVE_CONSENT_DECLINED_FA (MainViewModel.kt:1638) and
+            // authorizeFailedFa (GoogleDriveTokenSource.kt:193) all end with this clause, so it names the refusal family rather than one site.
             "refusal.family.nothing.changed" to "هیچ فایلی در ابر ساخته یا عوض نشد",
         )
 
