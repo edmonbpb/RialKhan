@@ -1192,7 +1192,11 @@ CLASS_C_MARKERS = (
                              0x0631, 0x0641, 0x062A)),
     "pre-correction", "before the correction", "before the fix", "before it was fixed",
     "closed by removal", "superseded", "retracted", "was rotted",
-    "had pinned", "then-current", "at that revision",
+    # Counted against the audited documents on 2026-10-15: "had pinned" appears in no sentence
+    # anywhere in them (0 carriers), while the shape this register does write is "was pinned" (1:
+    # "the chip-height half was pinned to the action row"). A premise phrase nobody uses can never be
+    # satisfied, so it is not a premise check -- it is decoration on the list both gates read.
+    "was pinned", "then-current", "at that revision",
 )
 # Deliberately absent: the bare Persian for "was deleted", and English "no longer". Both occur in
 # cells for unrelated reasons, and a premise met by accident is not a premise check -- measured here,
