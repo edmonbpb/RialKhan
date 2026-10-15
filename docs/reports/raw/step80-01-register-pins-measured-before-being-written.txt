@@ -1,0 +1,130 @@
+STEP 80 -- REGISTER PINS AUDITED AND MEASURED BEFORE ANY OF THEM WAS WRITTEN DOWN
+repo C:\Users\edmon\Desktop\rial kahn repo-qoder, branch master, 2026-10-15
+input: a read-only subagent audit of 32 pointers in docs/ISSUES.md that returned
+       "22 hold / 6 drifted / 3 vague / 1 unresolvable". Every one of those was re-measured
+       here against the file it names, on disk, before anything was edited. Two of the
+       findings did not survive measurement.
+
+=====================================================================
+WHAT THE GATES COULD NOT SEE
+=====================================================================
+A pointer inside a register row is judged only when the row also names a symbol on the
+target line. All four rows below carried a live-looking number whose target line said
+something else. doc_citation_audit --comments reads code comments; --root-docs reads the
+eight root documents; neither walks the middle of an ISSUES.md cell looking for a claim
+that has rotted. So this class is invisible to every existing mode, and it is the class
+that lies the most: the number is formatted correctly, the file exists, only the sentence
+is false.
+
+=====================================================================
+1) B-71 (docs/ISSUES.md line 153) -- the instrument described its own size in past tense
+=====================================================================
+Row said: `LocalOcrAgainstTheOwnerReceipts.kt` "(577 lines, pure ASCII, 0 non-ASCII bytes)".
+Measured on disk: 628 lines, 0 non-ASCII bytes.
+The 577 was true when the row wrote it; row B-76 in the same file keeps the transition
+("the file went 577 -> 602") and that is legitimate history. B-71's phrase is present tense
+and describes the file as it stands, so it is a live claim and it was wrong. Rewritten:
+"(628 lines measured 2026-10-15; 577 when this row wrote it, pure ASCII, 0 non-ASCII bytes)".
+Only the ASCII was retyped; the Persian around it was not touched.
+
+=====================================================================
+2) B-72 (line 154) -- the row's evidence had moved out from under its own sentence
+=====================================================================
+Row said: "the check at `ReceiptVisionScanner.kt:406` asks whether a support figure is a
+SUBSTRING of the transcription".
+Measured: line 406 is the last line of an explanatory comment block ("has nothing to check
+the number against, so it says so instead of presenting it as fact"). The live rule is
+:578/:580 -- `for (run in transcriptionDigitRuns(line))` then `if (run == amountFigure)` --
+which compares WHOLE digit runs, i.e. exactly what this row asked for and what step 62
+shipped. The comment block beside it even cites "B-72 -- the witness must be a WHOLE digit
+run ... not a substring" at :407-412.
+So the row was not merely mis-pinned: its prose asserted a rule the tree no longer holds.
+Rewritten so the sentence says which measurement belongs to 2026-10-13 and which line is
+the guard today, pinned to `ReceiptVisionScanner.kt:580` beside `run == amountFigure`.
+
+=====================================================================
+3) B-83 (line 165) -- right numbers, wrong file, and the reader inherits the wrong one
+=====================================================================
+Row said, in one parenthesis: "the processBitmap call in the camera frame is at line 206 of
+`ScanScreen.kt`, `fallbackToLocal` at line 127 with the same call at line 129, and the
+`LOCAL_ENGINE_LIMITATIONS_FA` list at line 230". The row writes them as "line N" on purpose
+and says so, because no gate watches a bare number inside a Persian sentence.
+Measured where each symbol actually lives:
+  processBitmap           ScanScreen.kt:206                      <- the only one of the four
+  fallbackToLocal         ReceiptVisionScanner.kt:127            (declared)
+  the same call           ReceiptVisionScanner.kt:129            `localReadingFrom(ocrProcessor.processBitmap(...))`
+  LOCAL_ENGINE_LIMITATIONS_FA  ReceiptVisionScanner.kt:230       (declared)
+Every number is correct. Three of them belong to a file the sentence never names, and the
+only file it names is the one that owns just the first. A reader -- and the auditing agent
+-- attributes all four to ScanScreen.kt and reports three "drifted" pointers. The audit's
+headline is the correct rule: a pointer without a file name is a wrong pointer even when
+the number is right. Fix: `ReceiptVisionScanner.kt` named beside 127, and "from the same
+file" beside 230. No number moved, because no number was wrong.
+
+=====================================================================
+4) T-29 (line 304) -- the row credited the wrong lines with delivering the failure detail
+=====================================================================
+Row said: "`ScanScreen.kt:581` (before the fix) and `ScanScreen.kt:1103` (`RialChosenNoticeFa`)
+really do deliver `detailFa`".
+Measured: :581 today is `imageVector = Icons.Rounded.CameraAlt,` -- an icon argument. :1103
+is `false -> RialChosenNoticeFa`, a branch of `chosenUnitNotice(declaredUnitToman: Boolean?)`
+at :1101, which returns a canned sentence about the UNIT and never reads a failure object.
+The line that really puts detailFa on screen is :627, `failure.detailFa?.let { NoticeBanner(text
+= it, tone = NoticeTone.Warn) }`, reached from `result.failureFa()` at :624.
+Two corrections, not one re-pin: the claim moved onto :627, and :1103 is now described as
+what it is. The number 581 was dropped rather than re-pointed -- "before the fix" is a
+statement about a layout nothing on disk holds, and inventing a line for it would have made
+the register look verified when it is not.
+Consequence the gate caught by itself: the waiver key for the T-29 `ScanScreen.kt:581`
+citation became an adjudication that excuses nothing, and the walk printed a new complaint
+class for exactly that. The key was removed and its retirement written into
+tools/doc_citation_known.txt (KNOWN 103 -> 102), because a waiver whose pointer is gone
+would silently excuse a NEW finding tomorrow.
+
+=====================================================================
+TWO AUDIT FINDINGS THAT MEASUREMENT REFUSED
+=====================================================================
+- "B-76 has two unresolvable pointers (626 to 667, 632 to 673)." Not pointers. The row
+  writes "both wrong citations were re-pointed (626 to 667, and 632 to 673 ... written as
+  words because a bare number ...)" -- the numbers are the SUBJECT of the sentence, not
+  addresses. The row itself says why they are not written in the pin form. Nothing to fix.
+- "B-71/B-76 say 577/602 lines while the file is 628." Half of it is real (B-71, fixed
+  above); B-76's "went 577 -> 602" is a transition tied to that day's build and is history
+  in the form the register uses for history.
+
+=====================================================================
+THE INSERTION COST, MEASURED RATHER THAN PROMISED
+=====================================================================
+Adding this row to the table shifts every line number below 95 by one, so it was checked
+first: an archived report (b63-02, its line 68) cites STEPS.md:105, and line 105 of this
+ledger read as a BLANK line before the insertion -- that pin was already dead, and not by
+this step. Row 7 of this same file already refuses to cite ISSUES.md by line number for
+this reason; the note is kept in the ledger row so the next session does not relearn it.
+
+Two other classes this step met on the way and how they were settled:
+- A citation written even in a sentence ABOUT a removed citation is still a citation: the
+  first draft of this row named the dead `ReceiptVisionScanner.kt:406` and `ScanScreen.kt:581`
+  and the walk went red on both. They are written as numbers-in-words now.
+- Naming a file and a line is not enough; the claim must share a word with the line.
+  `ScanScreen.kt:1103` stayed NO_COMMON_IDENTIFIER until the sentence named
+  `RialChosenNoticeFa`, which is what :1103 contains.
+
+VERIFICATION AFTER STEP 80 (this tree):
+  doc_citation_audit --selftest            0 failed / 126 passed
+  doc_citation_audit default               PASS 505 citations, 102 KNOWN
+  doc_citation_audit --root-docs           PASS 846 citations, 102 KNOWN
+  doc_citation_audit --comments            PASS 636 citations, 102 KNOWN
+  without --known (the same 505)           102 unadjudicated = 11 MISSING_FILE + 9
+                                           OUT_OF_RANGE + 8 EMPTY_LINE + 74 NO_COMMON_IDENTIFIER,
+                                           and 0 with the file -- the arithmetic is printed by the tool
+  rtl_integrity.py                         0 finding(s) in 724 file(s) (723 before this artifact)
+  witness_audit.py                         every witness named by every closed row resolves
+  converge3 (ledger stamp)                 FIXED POINT after 2 rounds, problems=0; it
+                                           re-stamped KNOWN/OK and the row tally, then confirmed
+  table counted by hand twice              76 two-digit rows, 42 closed, 34 open; the 34 open
+                                           split 8 mine / 22 waiting on the owner / 3 outside this
+                                           system / 1 unknown, which is what the top sentence says
+NOT DONE, and why: the register rows this step touched stay open for their DEVICE halves
+(B-71 needs the owner's receipts against a second engine on a handset, B-72 needs the
+handset re-read, T-29 is kept as a methods record). Correcting a pointer is not closing a
+row, and the device lane has been down on emulator-5554 since 2026-10-13.
