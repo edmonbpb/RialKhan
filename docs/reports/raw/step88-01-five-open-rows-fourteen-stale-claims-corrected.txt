@@ -1,0 +1,145 @@
+STEP 88 -- FIVE OPEN REGISTER ROWS READ AGAINST THE TREE, FOURTEEN STALE CLAIMS CORRECTED
+measured 2026-10-15 on the tree at HEAD d249f83 (docs/ISSUES.md rows 112, 116, 117, 119, 132).
+This is the writing half of the sweep that step 87 opened; the findings came from two read-only
+auditors (regaudit-A1, regaudit-A2) and EVERY number below was re-taken by the controller from the
+tracked source before it entered the register, because an agent's report is intent, not evidence.
+
+=====================================================================
+WHAT WAS MEASURED, AND WHAT THE ROW SAID
+=====================================================================
+row 112 (B-31, Drive-send silence)
+  claim "the phase->state table is read by DriveSendBusyStateTest (9 cases)"
+        -> app/src/test/.../ui/viewmodel/DriveSendBusyStateTest.kt has 10 "@Test" lines on 282 lines.
+           The 9 is not invented: docs/reports/raw/b31-06-busy-state-attack-and-green.txt line 43
+           records tests="9" failures="3" for the deliberate break, so the break record stays 3-of-9
+           and only the present-tense count moved.
+  claim "the button is enabled because ':886' says the account address is filled"
+        -> SettingsScreen.kt:880 is the whole body of driveBackupEnabled (!accountEmail.isNullOrBlank());
+           :886 is "private const val DriveNoSessionFa =" -- the NOT-signed-in sentence -- and the address
+           appears only in the yes-branch at :875, one line under the declaration at :873.
+           The wrong pin was deleted; the note now pins :886 for what it really is and :873 for the label.
+  claim "MainViewModel.kt:997 sets no status until the token returns and _isBackupBusy is only lit
+         inside runBackup" -- true before the fix, false today:
+        -> :997 "fun pushBackupToDrive(activity: Activity? = null) {", :1004 "publishDriveSend(DriveSendPhase.Pressed)",
+           :1054 "_isBackupBusy.value = state.busy". The clause is now marked as the measured pre-fix baseline.
+  still true and left alone: :1688 "DriveSendState(busy = true, outcome = null)" inside the table at 1686-1696,
+        GoogleDriveTokenSource.kt:136 "const val AUTHORIZE_WAIT_MS = 25_000L", MainViewModel.kt:1402 written as
+        a word (dead address of the tampered line, kept as history).
+
+row 116 (B-38, backup banner below the fold)
+  claim "its guard is ScanResultNoticeIsAboveFoldTest with seven cases"
+        -> 9 "@Test" lines on 454 lines. Seven was right before step 81 added two cases.
+  still true: ScanScreen.kt:341 "visionResult?.let { result ->" and :417 "ReceiptCameraPreview(".
+
+row 117 (B-39, guest promise vs online recogniser)
+  claim "HonestLoginCopyTest.kt:175" for the guard -- :175 is an assertTrue INSIDE the case; the case
+        "theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown" is declared at :166 (14 cases).
+  claim "MicRouteDisclosureHonestyTest.kt:239" -- same mistake: :227 declares
+        "everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine", :239 is an assertion in it (14 cases).
+  claim "LoginScreen.kt:379 and :383 now hold nothing" -- FALSE: the file is 387 lines and
+        :379 is the last line of the GUEST_DRIVE_NEEDS_SESSION_FA value (declared at :377) while :383 is
+        "GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle" inside toneFa. What is really gone is the boolean
+        overload, so the false clause was deleted and the note names what those lines hold today.
+  ask column "correct the promise at LoginScreen.kt:334" -- :334 is a line of the KDoc above GuestScopeNote.
+        The sentence a person reads is produced at :373 (guestScopeNoteFa) and shown at :351, so the ask now
+        pins :373 and names it.
+  still true: GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED greps to zero in app/src; the only production call of
+        guestScopeNoteFa is at :351; :345 is "private fun GuestScopeNote() {".
+
+row 119 (B-41, refusing the key question wipes the probe result)
+  claim "Idle's text is at SettingsScreen.kt:437" -- :437 is the Checking arm, :438 is
+        "GeminiHealthStatus.Idle -> \"...\"". One line off.
+  claim "geminiProbeOrSkipWhenNoKey returns Idle for a refused ask" -- FALSE today:
+        :1607 declares the helper, :1612 "if (requireKey && apiKey.isBlank()) GeminiHealthStatus.NoKeyToTest() else probe()".
+  claim "clearGeminiApiKey() clears the key but never touches _geminiHealth" -- FALSE today:
+        :808 declares it, :814 "_geminiHealth.value = geminiHealthAfterKeyRemoval(_geminiHealth.value, removedKey)".
+        Both clauses are now marked as the 2026-10-09 pre-fix baseline the read-only review recorded.
+  still true: :763 "_geminiHealth.value = GeminiHealthStatus.Checking", NetworkSettingsScreen.kt:311 (the when),
+        :320 (its Idle line), SettingsScreen.kt:430 (HealthSummary), GeminiProbeHonestyTest.kt:492 (verdictOf's when).
+
+row 132 (B-32, AccessGateTest swallows the owner session)
+  claim "this register has no run-method section at all - only the baseline paragraph at docs/ISSUES.md:31"
+        -- FALSE: :2 is "## <run-method heading>" and its rules run to :25; rule 11 states this row's ask in
+        full (single-class run with -e class, session restored first, missing session is an assume) and names
+        DriveSendResultTest.kt. :31 is in the NEXT section (## ... under :26). :7 is indeed blank.
+        So the desk half of this row is closed by that rule; the row stays open for the device run.
+  still true: AppStateReset.kt:18-27 (resetSignedInState: signOut + firebase store wipe),
+        DriveSendResultTest.kt:276 "baseline.sendEnabledCount == baseline.sendCount && baseline.sendCount > 0".
+
+=====================================================================
+HOW THE TEXT WAS WRITTEN (the lane that can silently corrupt Persian)
+=====================================================================
+Script: C:/Users/edmon/AppData/Local/Temp/s88_patch.py -- it builds the whole result in memory and
+asserts BEFORE writing: every anchor unique, exactly one table cell holds it, 7 cells per row, the line
+count identical (351), no codepoint outside the file's own alphabet, ZWNJ count not fallen, no
+U+06C1/U+06D5 drift. Every Persian fragment was SLICED from the register itself -- the test-word
+"azmun" and both digits came from row 112's own bytes, never retyped; the deleted clause was printed to
+the log so its removal is auditable.
+Proof on disk: sha e010fa6c54603e71... -> 373df73d05b9f0b2...; bytes 513908 -> 515675; CR 0 -> 0
+(the file is LF-only and stayed LF-only); non-ASCII 299696 -> 299662; ZWNJ 3421 -> 3421; lines 351 -> 351.
+Five lines changed, nothing inserted: docs/ISSUES.md 112 (+560), 116 (-1), 117 (+358), 119 (+464), 132 (+403)
+so no line number in any other document rotted by this edit.
+tools/doc_citation_known.txt: the entry that excuses the surviving LoginScreen.kt:334 occurrence now records
+that the ASK column was re-pinned to :373 today, so the waiver states today's truth, not last week's.
+
+=====================================================================
+GATES RUN ON THE EDITED TREE
+=====================================================================
+tools/doc_citation_audit.py --selftest                      0 failed / 126 passed
+tools/doc_citation_audit.py (default)                       PASS 531 citations, 99 KNOWN, exit 0
+tools/doc_citation_audit.py --root-docs                     PASS 872 citations, 99 KNOWN, exit 0
+tools/doc_citation_audit.py --comments                      PASS 662 citations, 99 KNOWN, exit 0
+tools/rtl_integrity.py                                      0 finding(s) in 729 file(s), then 730 with this artifact added
+tools/witness_audit.py                                      0 references pointing at nothing
+tools/bare_pointer_sweep.py                                 exit 0 (two UNBOUND items quoted in STEPS.md row 136)
+converge3.py (fixed-point restamper)                        FIXED POINT after 2 rounds; it restamped five
+                                                            counts that this session's work had moved --
+                                                            520 -> 531 citations, 100 -> 99 unadjudicated --
+                                                            and refused nothing, because no asserted fact of
+                                                            mine moved: no row was closed or reopened here.
+
+=====================================================================
+NOT DONE IN THIS STEP
+=====================================================================
+- No row was closed. row 132's desk half is now recorded as satisfied by rule 11, but its acceptance needs a
+  device run with a real owner session, and the device lane has been down since 2026-10-13 21:12.
+- Rows 93-101 of docs/ISSUES.md were NOT audited here; the sweep covered 112, 116, 117, 119, 132. The other
+  open rows in 93-133 that step 87 already cleaned stay cleaned.
+- The claim in row 117 that ":379 is nowhere" is about the removed CONSTANT, and grepping confirms zero
+  occurrences of the name; the line number itself of course still exists. The new note says both things in
+  those exact terms rather than leaving the sentence to be misread.
+
+=====================================================================
+FOURTEEN, NOT THIRTEEN -- the count this file first printed was wrong
+=====================================================================
+The heading above said thirteen while the list below it holds fourteen numbered claims: 1 case-count and
+1 wrong-paraphrase pin and 2 pre-fix baselines on row 112, 1 case-count on row 116, 2 assertion-instead-of-
+declaration pins and 1 false emptiness claim and 1 ask-column pin on row 117, 1 off-by-one text pin and 2
+pre-fix baselines on row 119, and 2 section claims on row 132. The count is asserted here because the ledger
+row and this file have to agree; the first version of this sentence was caught by reading the row back, not
+by a gate.
+
+=====================================================================
+THE LEDGER'S OWN DEFECT, FOUND BY READING MY PREVIOUS ROW BACK
+=====================================================================
+docs/STEPS.md row 103 (step 87) opened with the word آزرش -- four letters where «گزارش» has five: the leading «گ»
+came back as «آ» and the «ا» after «ز» was lost. No gate can see that (both spellings are inside the Persian block, the
+ZWNJ count is unchanged, every codepoint is legitimate) and an eye skimming for the intended word does not
+see it either. It is now «گزارشِ سطرهای بازِ دفتر», and the stray hamza on «بازٔ» became the file's own
+«بازِ». The invented compound "zero-sprinkling" that followed it was dropped from the title with it.
+Lesson taken: after writing Persian, print the SENTENCE and read it for meaning. Counting codepoints proves
+the channel worked, not that the word is a word.
+
+=====================================================================
+THE GATE DID ITS JOB ON THE NEW ROW (four complaints, all mine)
+=====================================================================
+The step-88 row went in with four NO_COMMON_IDENTIFIER findings -- `HonestLoginCopyTest.kt:166`,
+`MicRouteDisclosureHonestyTest.kt:227`, `LoginScreen.kt:334`, `LoginScreen.kt:379` -- because a pointer that
+names only the file is a pointer that nobody can re-check. Fixed the same way the register fixes every pin:
+the test's own name beside the two guard pins, `NetworkSpeechRecognizer` beside the KDoc pin, and the 379
+address turned back into a plain number ("line 379") because its line holds only Persian string text and
+therefore can never share an identifier -- `LoginScreen.kt:377` (the constant's declaration) carries that pin
+instead. The restamper REFUSED to stamp while those four were open ("an asserted fact moved. The prose needs a
+human re-read"), which is the refusal this tool was built for: it cannot be walked past by a green count.
+Final tree: 548 / 889 / 679 citations with 0 unadjudicated and 99 KNOWN, selftest 126, fixed point after 1
+round, and the tally line now reads 84 rows, 49 closed, 35 open.
