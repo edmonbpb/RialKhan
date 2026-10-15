@@ -1,0 +1,17 @@
+JVM unit-test base recount on the current tree -- evidence for docs/PROBLEMS_PLAN.md item 5
+date 2026-10-15, HEAD fdcd64d (step 97 commit)
+command: ./gradlew.bat :app:testDebugUnitTest --rerun --offline   (Git Bash, PYTHONIOENCODING=utf-8)
+gradle exit code: 0
+  > Task :app:testDebugUnitTest
+  BUILD SUCCESSFUL in 1m 35s
+  33 actionable tasks: 1 executed, 32 up-to-date
+
+counted from the result XMLs themselves, not from the console:
+  files=66 tests=825 failures=0 errors=0 skipped=0
+  oldest result file written 17:50:09, newest 17:50:09 (all within 0 s of each other)
+
+what this does NOT prove: that every one of the 825 cases is a good test. It proves the
+count and that the suite is green on this tree at this commit. The register line that calls
+the base 66/821 was written earlier the same day by a different pass; nobody restamped it.
+
+no gate reads this file
