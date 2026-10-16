@@ -85,7 +85,9 @@ class ReceiptOcrProcessorTest {
         assertEquals(750000L, result.primaryCandidate!!.amount)
         assertEquals(1, result.filteredDates.size)
         assertTrue("تاریخ ۱۴۰۳/۰۷/۱۲ باید فیلتر شده باشد", result.filteredDates.first().contains("1403"))
-        assertFalse("تاریخ نباید در لیست مبالغ کاندیدا باشد", result.allCandidates.any { it.amount == 14030712L })
+        // رقم 14030712 هرگز کاندیدا نمی‌شود; مبلغ رقم را با فاصله می‌گیرد و اسلش را نمی‌گیرد.
+        // پس در این تست رقم 1403 کاندیدا نمی‌شود; این رقم پیش از اسلش است و فیلترٔ تاریخ را می‌گیرد.
+        assertFalse("تاریخ نباید در لیست مبالغ کاندیدا باشد", result.allCandidates.any { it.amount == 1403L })
     }
 
     /**
@@ -371,7 +373,9 @@ class ReceiptOcrProcessorTest {
         assertNotNull(result.primaryCandidate)
         assertEquals(450000L, result.primaryCandidate!!.amount)
         assertEquals(1, result.filteredDates.size)
-        assertFalse(result.allCandidates.any { it.amount == 14030712L })
+        // رقم 14030712 هرگز کاندیدا نمی‌شود; مبلغ رقم را با فاصله می‌گیرد و اسلش را نمی‌گیرد.
+        // پس در این تست رقم 1403 کاندیدا نمی‌شود; این رقم پیش از اسلش است و فیلترٔ تاریخ را می‌گیرد.
+        assertFalse("تاریخ نباید در لیست مبالغ کاندیدا باشد", result.allCandidates.any { it.amount == 1403L })
     }
 
     /**

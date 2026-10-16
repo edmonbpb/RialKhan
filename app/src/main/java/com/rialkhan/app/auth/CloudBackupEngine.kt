@@ -239,6 +239,13 @@ class CloudBackupEngine(
                     // claimed the picture had never been sent, while Drive held it all along.
                     mediaStore.recordRemoteId(media.historyId, driveId)
                     images += 1
+                } else {
+                    // A picture this device would not store is a *missing* picture, not a picture
+                    // that was restored: `attach` answers null when the bytes never reached the disk
+                    // or when the row was refused, and the table it belonged to was already cleared
+                    // above. Counting it here is what keeps the failure tone and the missing line
+                    // on the settings screen true instead of printing a success over a lost picture.
+                    missing += 1
                 }
             }
             SyncOutcome.CloudRestored(

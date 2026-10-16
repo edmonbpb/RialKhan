@@ -44,7 +44,7 @@ import org.junit.runner.RunWith
  *
  * Nothing here touches the network, a Gemini key or Drive: the manual converter answers from the
  * digits on the keypad alone (`ManualInputScreen.kt`'s `echoText` reads the field, and
- * `MainViewModel.kt:480`'s `onManualInputChanged` decides what to do with it).
+ * `MainViewModel.kt`'s `onManualInputChanged` decides what to do with it).
  *
  * **Where the expected figure comes from (B-67, and the same fix row B-69 asks for here).** Every
  * needle below is built with [persianAmount] — the function the manual tab itself calls to print a

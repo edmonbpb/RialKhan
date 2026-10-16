@@ -1,0 +1,116 @@
+THE REVIEW WAVE OF 2026-10-16 -- 20 findings, what was fixed, and the three breaks that prove it
+
+An independent read-only reviewer read the uncommitted delivery and returned 20 findings across five
+categories. This file records which were acted on, which were refused, and the three deliberate
+breaks that show the new guards can actually fail. Nothing here is a claim about a tool's output
+unless the command that produced it is named.
+
+-------------------------------------------------------------------------------
+1. THE FINDINGS THAT WERE FIXED IN CODE (all three proven red below)
+
+(a) `isGeminiCredentialRefusal` claimed in its own KDoc that "quota" can never earn the
+    refused-key verdict, while its last return accepted any body carrying
+    `"status":"PERMISSION_DENIED"` beside any message -- including a quota sentence. Only the
+    ORDER the two readings are asked in saved it. It now refuses a quota body on its own, beside
+    the region guard, so the KDoc is true of the function rather than of the caller. The test that
+    proved the ambiguity (a body both readings match) was rewritten to assert the opposite, and
+    renamed to what it now proves.
+
+(b) A needle in `AntiSanctionDnsTest.kt` was defined BY REFERENCE to the production constant, so
+    four assertions compared the sentence with itself and could not fail when the wording drifted
+    -- a checklist that encodes the bug as correct. The needle is now written out as escapes and
+    held against the constant's own required content, in both directions: the port digits are
+    present in the order production writes them (U+06F5 then U+06F3 -- the reverse of what the
+    brief guessed, which is why the guard reads the file), and the Persian word for "the internet"
+    is absent.
+
+(c) The two restore tests asserted on a bare substring, so a comment line starting with the
+    increment would have satisfied them. The helper now drops comment lines BEFORE matching
+    braces, reads the loop's two branches apart, and both cases assert that the increment is a
+    statement INSIDE the refused branch and that the whole loop counts it exactly once. The second
+    case was renamed to what it can actually check -- it cannot run the restore, because that
+    wants a Context, a Room database and a socket.
+
+-------------------------------------------------------------------------------
+2. THE THREE DELIBERATE BREAKS, AND WHAT EACH ONE TURNED RED
+
+Break 1 -- the `else` branch of the restore's picture loop was deleted from `CloudBackupEngine.kt`.
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline --tests "com.rialkhan.app.auth.PreRestoreSnapshotPruningTest"
+  14 tests, 2 failures. Both new cases:
+    "the loop must keep an else branch for a refused attach, or the refusal is dropped"
+    expected 2 branches, was 1
+  File restored byte for byte from a copy taken seconds earlier.
+
+Break 2 -- the quota guard was deleted from `isGeminiCredentialRefusal`.
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline --tests "com.rialkhan.app.data.network.GeminiProbeHonestyTest"
+  35 tests, 1 failure:
+    aQuotaSentenceBesidePermissionDeniedIsRefusedByTheCredentialReadingOnItsOwn
+    "the credential reading must refuse a spent limit by itself, or the verdict below is only true
+     because of the order the two are asked in"
+
+Break 3 -- the two Persian digits of the port inside the production sentence were swapped, so the
+  sentence reads 35 where it must read 53. The digits were found by codepoint and swapped as
+  bytes; no Persian was typed and the string stayed valid.
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline --tests "com.rialkhan.app.data.network.AntiSanctionDnsTest"
+  17 tests, 6 failures, including:
+    thePort53SilenceClaimNamesPort53AndDoesNotAccuseTheInternet
+      "the claim must name the port that stayed silent" -- the message it printed carries the two
+      Persian digits in the order the break swapped them. The digits are not quoted here on
+      purpose: this file stays ASCII, and a hand-typed Persian digit in a witness is exactly the
+      kind of needle that certifies its own defect.
+    thePort53SilenceClaimIsTheStringTheFactoryReturns
+      "and the needle this file asserts against has to be that very sentence, not a shape
+       remembered from a screen" -- expected and actual differ only in those two digits, which is
+      what proves the needle is no longer a reference to whatever production happens to say.
+
+-------------------------------------------------------------------------------
+3. THE TWO MISTAKES THIS MEASUREMENT CAUGHT IN THE MEASUREMENT ITSELF
+
+(a) The first attempt at break 3 truncated `AntiSanctionDns.kt` from 336 lines to 160 and the only
+    sign of it was a wall of compile errors about unresolved references further down the file.
+    The file was restored byte for byte from a copy taken seconds earlier. The lesson is not "be
+    careful" but "state the expected byte and line delta before the file is opened, and re-read the
+    landed bytes afterwards" -- which is what the second attempt did.
+
+(b) The guard on that second attempt compared a character count against a byte count. A Persian
+    file is longer in UTF-8 than in characters, so the assert fired on an edit that was in fact
+    correct, and would have refused a correct write. Comparing bytes to bytes fixed it. This is
+    the same shape as the reviewer finding it was applied to: a check that cannot distinguish the
+    thing it names.
+
+-------------------------------------------------------------------------------
+4. THE FINDINGS THAT WERE ACTED ON IN THE DOCUMENTS, NOT IN CODE
+
+The plan contradicted itself in five places an hour earlier and said 842 where the same file said
+845, and one bullet still listed four items as open that this same delivery had closed. All
+corrected in place with the measured numbers. One row of the register (T-35) claimed the
+pre-restore snapshot writes "the current copy"; read from the source it seals the tables' rows and
+the picture files are deleted right after, so the claim was narrowed and the limit written beside
+it.
+
+-------------------------------------------------------------------------------
+5. THE FINDINGS REFUSED, WITH THE REASON
+
+One reviewer finding was declined. It reported the ZWNJ-plus-space in a row title's Persian as a
+typographic defect; in Persian that is the ordinary spelling of a prefix followed by a space, and
+"fixing" it would edit correct prose on the strength of a tool that cannot read the script.
+
+One finding was counted against the reviewer's own wording rather than its substance: the witness
+said two waiver keys were retired, and three had stopped matching anything -- two retired by hand,
+the third made inert by this same sweep. The count is now stated as three, because that is what
+happened.
+
+-------------------------------------------------------------------------------
+6. THE TREE AFTER ALL OF IT
+
+  python tools/live_counts.py
+  rtl 0 findings over 750 files; name 3693 occurrences, 0 unadjudicated;
+  citation 843 in the both-flags scope with 88 adjudicated, every scope rc=0;
+  witness 109 closed rows / 25 open, 0 references pointing at nothing;
+  ask 30; sweep 2 unbound of 47 examined; census 77 needles
+
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline        BUILD SUCCESSFUL
+  66 result files, 847 tests, 0 failures, 0 errors, 0 skipped, mtime spread 0.2s (one run)
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --offline   BUILD SUCCESSFUL
+  compiled only -- no device is attached, so no instrumented case was run, and one of them
+  (`aSpacedPhoneNumberLeavesNoCandidateThatIsOnlyAPieceOfIt`) is red by design.

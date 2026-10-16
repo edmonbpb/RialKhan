@@ -223,10 +223,17 @@ class GoogleSignInLauncher(
         // The address is Firebase's, never the caller's guess: Credential Manager's payload carries no
         // e-mail field at all (the class comment cites the measured getter list), so on the picker route
         // `googleEmail` is null and this is the only source. A session that names no address cannot be
-        // stored as an account, so it is refused rather than recorded under a blank one.
-        val address = user.email?.takeIf { it.isNotBlank() } ?: googleEmail?.takeIf { it.isNotBlank() }
-            ?: return GoogleIdentityOutcome.Failed(NO_EMAIL_FROM_GOOGLE_FA)
-        return GoogleIdentityOutcome.SignedIn(address)
+        // stored as an account, so it is refused rather than recorded under a blank one — and that refusal
+        // is now [mapSignInResult]'s own branch, pinned by the same JVM test that reads it, instead of a
+        // rule written a second time here. Firebase's answer first and the caller's guess only when
+        // Firebase named none, the order this file read them in before; what counts as blank is the
+        // mapping's decision now, and it refuses with the very same sentence this line used.
+        return mapSignInResult(
+            email = user.email ?: googleEmail,
+            idToken = token,
+            isCancellation = false,
+            errorMessage = null,
+        )
     }
 
     @Suppress("DEPRECATION") // legacy path kept on purpose; see the class comment
@@ -262,6 +269,14 @@ internal fun isIdentityConfigured(webClientId: String?): Boolean = !webClientId.
 /**
  * The one mapping from a picker result to an outcome, with no Android in it.
  *
+ * This is the rule the app runs, not a copy of it: [GoogleSignInLauncher.withFirebaseSession] ends by
+ * calling this on the session Firebase just accepted, so [GoogleIdentityOutcome.SignedIn] is built
+ * here and nowhere else in the app — the address rule and the token rule a person can be shown are the
+ * ones a JVM test can read. The two branches that decide *before* a socket is opened — a cancellation
+ * and the provider's own text — belong to [payloadFromCredential], which the app runs first and which
+ * CredentialPayloadOutcomeTest pins; they cannot arrive here, because by the time this runs the
+ * person has already chosen and the provider has already been given its sentence.
+ *
  * The order is the honest one: a cancellation is the person's own choice and outranks every other
  * reading of the same data; Google's own text is kept inside [GoogleIdentityOutcome.Failed] rather
  * than rephrased, because a reason the app invented is not a reason — with the one B-43 exception that
@@ -269,7 +284,9 @@ internal fun isIdentityConfigured(webClientId: String?): Boolean = !webClientId.
  * never becomes banner prose. An address becomes
  * [GoogleIdentityOutcome.SignedIn] only together with an id token — without one Firebase cannot be
  * reached at all, and nothing may unlock. The token rule itself is [idTokenExchange]'s, not this
- * function's, because the socket boundary has to run the same one.
+ * function's, because the socket boundary has to run the same one: that boundary answers with the
+ * very same [NO_ID_TOKEN_FA] sentence before this call is reached, so the branch below is the second
+ * reading of one refusal rather than a second wording of it.
  */
 internal fun mapSignInResult(
     email: String?,
@@ -299,7 +316,10 @@ internal sealed class CredentialPayload {
  *
  * It is [mapSignInResult] minus the address rule, and the address rule is the part that genuinely moved:
  * `GoogleIdTokenCredential` carries no e-mail field, so no payload can be asked for one and an outcome
- * naming one would be invented here. The order otherwise matches it exactly — the person backing out
+ * naming one would be invented here. The address rule did not go away with it — [mapSignInResult] runs
+ * at the far end of the same path, on the session Firebase just accepted, so the two functions are the
+ * two halves of the live route rather than one of them being a leftover. The order otherwise matches it
+ * exactly — the person backing out
  * outranks every other reading of the same answer (Credential Manager reports a dismissed page as a
  * cancellation *with* a message, so checking the message first would turn a choice into a fault), Google's
  * own text is kept rather than rephrased, and a token with no bytes in it is treated as absent because

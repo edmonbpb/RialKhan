@@ -45,7 +45,10 @@ import org.junit.runner.RunWith
  * and a check written to be red today would only tell the controller that the run happened. What it does
  * assert is the structural floor (requirement 5) plus one wiring claim -- the candidate numbers recorded
  * for an image are exactly the ones production's own extractor derives from the transcription the engine
- * returned, so this probe really did drive the shipped pipeline.
+ * returned, so this probe really did drive the shipped pipeline -- and, on a text fixture instead of a
+ * receipt, one claim about the extractor itself: a phone number typed with spaces must leave no piece of
+ * itself behind as an amount. That last one is red today on purpose, and what it is about is production,
+ * not what the engine read.
  *
  * The pipeline is the one the app uses, not a side door:
  *  - `ReceiptOcrProcessor.processBitmap(bitmap, rotationDegrees)` (`ReceiptOcrProcessor.kt:218`), the call
@@ -109,13 +112,18 @@ class LocalOcrAgainstTheOwnerReceipts {
         /**
          * Digit tokens, with the grouping marks that sit *inside* one token.
          *
-         * Re-read 2026-10-14. The difference first claimed for this class -- that production's
-         * `ReceiptOcrProcessor.AMOUNT_DIGIT_RUN` admits whitespace inside a token -- it does not,
-         * its separator class is dots and commas -- and no tool reads a line number written
-         * inside a code comment, so this step names symbols and carries no number.
-         * false, and was checked against that line: its separator set is `.`, `,`, U+060C, U+066B,
-         * U+066C. No space, no hyphen. The two classes hold the SAME separators, so keeping spaces
-         * apart here is not a deviation from production; it is the same rule.
+         * Re-read 2026-10-14, corrected again 2026-10-16. "Production" is two classes here, not one,
+         * and the two disagree about the space -- and no tool reads a line number written inside a
+         * code comment, so this step names symbols and carries no number.
+         * `ReceiptOcrProcessor.AMOUNT_DIGIT_RUN` does not exist: the digit run of that name belongs to
+         * the vision scanner, `ReceiptVisionScanner.AMOUNT_DIGIT_RUN`, and its separator set is `.`, `,`,
+         * U+060C, U+066B, U+066C -- no space, no hyphen -- so THAT class agrees with this token for
+         * token. The local pipeline's own extractor is the one that admits a space:
+         * `ReceiptOcrProcessor.FORMATTED_AMOUNT_REGEX` groups with `[,`, U+060C and `\s`. So keeping
+         * spaces apart here is NOT "the same rule" as production's extractor; it is the same rule as
+         * the vision scanner's, and a spaced phone shows the gap between them: `0912 345 6789` is
+         * three tokens here, and the local extractor builds no amount out of the spaces at all -- it
+         * hands back the bare pieces `0912` and `6789`.
          *
          * What DOES differ is one line further down in production: the guard's `KEY_DIGIT_RUN`
          * (`ReceiptVisionScanner.KEY_DIGIT_RUN`) allows at most one decimal tail, so a dot-grouped figure
@@ -159,7 +167,7 @@ class LocalOcrAgainstTheOwnerReceipts {
         val outcomesByPath = LinkedHashMap<String, ProbeOutcome>()
     }
 
-    // ---- the four tests --------------------------------------------------------------------
+    // ---- the five tests --------------------------------------------------------------------
 
     /** The paper POS slip printed at 5,000,000 Rial -- the photo B-71 was filed over. */
     @Test
@@ -177,6 +185,42 @@ class LocalOcrAgainstTheOwnerReceipts {
     @Test
     fun theSyntheticInvoiceIsRunThroughTheLocalEngineAndMeasuredNotJudged() {
         probeAndHoldToTheFloor(IMAGES[2])
+    }
+
+    /**
+     * The one case here that is a text fixture rather than a photo of a receipt, and it goes through
+     * the same production entry point the wiring claim above re-reads with,
+     * `ReceiptOcrProcessor.extractCandidatesFromText`, so nothing in it depends on a device, a file,
+     * a permission or the recogniser -- which is also why it can answer today while the probe cases
+     * wait for an engine.
+     *
+     * The question is the extractor's, not the engine's: a mobile number typed with spaces, `0912 345
+     * 6789`, must not leave the extractor as an amount, and above all not as one of its pieces. The
+     * shipped guard inside `ReceiptOcrProcessor.processText` asks whether the candidate is an
+     * eleven-digit run that starts with 09,
+     * which a spaced number never is -- the guard reads the digits, the spaced number arrives in
+     * pieces, so the pieces are what the receipt would be shown. Whether this is red is a question
+     * about `ReceiptOcrProcessor`, and it is deliberately left unanswered by any softening here.
+     */
+    @Test
+    fun aSpacedPhoneNumberLeavesNoCandidateThatIsOnlyAPieceOfIt() {
+        val spaced = "0912 345 6789"
+        // The same number with its spaces taken out, held only inside this case and never logged, so
+        // no report can carry a run of digits long enough for the leak mask to be about.
+        val digits = spaced.replace(" ", "")
+        val amounts = ReceiptOcrProcessor.extractCandidatesFromText(spaced).map { it.amount.toString() }
+        Log.i(
+            TAG,
+            "spaced phone fixture '$spaced' -> candidate amounts "
+                + (if (amounts.isEmpty()) "none" else amounts.joinToString("; ")),
+        )
+        assertTrue(
+            "the extractor turned the spaced phone number $spaced into candidate amount(s) "
+                + (if (amounts.isEmpty()) "none" else amounts.joinToString("; "))
+                + ", and each of those is only a piece of that number; a mobile number must never "
+                + "surface as a receipt figure, spaced or not",
+            amounts.none { it.isNotEmpty() && digits.contains(it) },
+        )
     }
 
     /**
@@ -428,6 +472,17 @@ class LocalOcrAgainstTheOwnerReceipts {
             "the engine answered ${spec.label} with no text at all, so the amount comparison below "
                 + "would hold two empty sets and prove nothing",
             outcome.engineText.isNotBlank(),
+        )
+        // The blank-transcript case above is closed, but a transcript that is full of words and holds
+        // no digits is still open here: `reread` is built from `outcome.engineText`, the very text the
+        // first pass already read, so "no numbers anywhere" makes both sides of the comparison below
+        // the empty set. The floor test's non-empty check is global over the run, so it lets exactly
+        // this image through. Hence the first pass must have produced a candidate of its own.
+        assertTrue(
+            "the first pass derived no numeric candidate at all from ${spec.label}, so the amount "
+                + "comparison below compares two empty sets and proves nothing; see the $TAG lines in "
+                + "logcat for the transcription it was reading",
+            outcome.candidateAmounts.isNotEmpty(),
         )
         val reread = ReceiptOcrProcessor.extractCandidatesFromText(outcome.engineText)
         assertEquals(

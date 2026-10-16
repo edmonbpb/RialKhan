@@ -171,9 +171,15 @@ open class AntiSanctionDns(
         const val ROUTE_CHANGE_ACTION_FA = "روش عبور را عوض کن"
 
         /**
-         * B-45 — the outage sentence this class used to cause by accident. Reachable only when the
-         * caller measured HTTPS as closed too; reused word for word from the banner in
-         * `ReceiptVisionScanner` so both files accuse the same thing, or nothing.
+         * B-45 — the outage sentence this class used to cause by accident. Reused word for word from
+         * the banner in `ReceiptVisionScanner` so both files accuse the same thing, or nothing.
+         *
+         * Measured truth about who can reach it: **no production caller passes `port443Reachable`
+         * today**, so this sentence is currently produced only from tests. The single production call
+         * is `AntiSanctionDns.lookup`'s `throw IOException(dnsFailureMessage(dnsIps))` — the one-line
+         * form, which takes the `null` default and therefore cannot land in the outage branch. If some
+         * caller ever does measure 443 closed, that call site is the place to change; until then treat
+         * this constant as reachable from tests only, not as a sentence the app can show.
          */
         const val INTERNET_OUTAGE_CLAIM_FA = "اینترنت یا مسیر اتصال به گوگل در دسترس نیست"
 
@@ -185,6 +191,10 @@ open class AntiSanctionDns(
          * probed) both stop at the port-53 fact: a resolver that did not answer is not proof that the
          * route or Google is gone. The action names the resolver the user can switch to through
          * [DnsMode.SYSTEM] itself, so the sentence and the settings list can never drift apart.
+         *
+         * As written in this file the default is the only shape production reaches: `lookup` calls this
+         * with the one-line form, so the outage branch is currently exercised by tests alone (see
+         * [INTERNET_OUTAGE_CLAIM_FA]).
          */
         fun dnsFailureMessage(
             unansweredServerIps: List<String>,

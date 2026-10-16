@@ -35,6 +35,22 @@ class GeminiProbeHonestyTest {
         """{"error":{"code":403,"message":"User location is not supported for the API use.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"PERMISSION_DENIED","domain":"googleapis.com"}]}}"""
 
     /**
+     * Google's own quota answer, word for word. The key is named in it only to blame it for having
+     * spent too much, so this body refuses the REQUEST and says nothing at all about the key.
+     */
+    private val quotaBody =
+        """{"error":{"code":403,"message":"Quota exceeded for this API key"}}"""
+
+    /**
+     * The same quota sentence under `PERMISSION_DENIED` — the shape that used to be genuinely
+     * ambiguous: it names the key AND it carries the status the credential arm reads, so both
+     * readings matched it and only the order the two were asked in decided the verdict. The
+     * credential arm now refuses a spent limit on its own, so this body is not ambiguous any more.
+     */
+    private val quotaBesidePermissionDeniedBody =
+        """{"error":{"code":403,"message":"Quota exceeded for this API key.","status":"PERMISSION_DENIED"}}"""
+
+    /**
      * The body actually measured on a Samsung SM-A155F in Iran with Shecan selected: 403 answered by
      * `Content-Type: text/html; charset=UTF-8` with Google's edge refusal page. The Gemini API layer
      * never wrote this, so it carries no credential information at all.
@@ -84,6 +100,18 @@ class GeminiProbeHonestyTest {
 
     /** Connectivity is not proven. */
     private val connectivityNotProvenFa = "\u0627\u062b\u0628\u0627\u062a \u0646\u0634\u062f\u0647"
+
+    /** The one clause the shared "the request itself was refused" sentence is built from. */
+    private val requestRejectedClaimFa =
+        "\u06af\u0648\u06af\u0644 \u062f\u0631\u062e\u0648\u0627\u0633\u062a \u0631\u0627 \u0631\u062f \u06a9\u0631\u062f " +
+            "\u0648 \u0627\u06cc\u0646 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u0627\u0632 \u06a9\u062f\u0647\u0627\u06cc " +
+            "\u0645\u062f\u0631\u06a9\u0650 \u0645\u0633\u06cc\u0631 \u0628\u0627\u0632 \u0646\u06cc\u0633\u062a"
+
+    /**
+     * The one word the shared sentence opens with, before the code it measured, so that token is the
+     * only thing allowed to differ between the same refusal arriving as a 403 and as a 429.
+     */
+    private val measuredCodeWordFa = "\u06a9\u062f "
 
     // ---- the four statuses the spec allows to be green ------------------------------------
 
@@ -217,6 +245,92 @@ class GeminiProbeHonestyTest {
         assertTrue("a region named by the API is still a block", status is GeminiHealthStatus.SanctionBlocked)
         assertEquals(GeminiProbeVerdict.GeoSanctioned, (status as GeminiHealthStatus.SanctionBlocked).verdict)
         assertFalse(isGeminiCredentialRefusal(geoJsonWithReasonBody))
+    }
+
+    // ---- a spent limit refuses the request, not the user's key --------------------------------
+
+    /**
+     * `Quota exceeded for this API key` names the key and nothing else, so a classifier that reads
+     * "the key" without reading "why" paints a valid, merely exhausted key red as a rejected
+     * credential — and says so in the green "the route is open, only the key was refused" wording.
+     * The sentence it must print instead is the one a 429 already prints, with only the code changed.
+     */
+    @Test
+    fun aQuotaFourOhThreeIsARejectedRequestAndNotAConnectedRoute() {
+        val quota = classifyGeminiProbe(403, quotaBody, measured)
+
+        assertTrue("a spent limit is not a working connection", quota !is GeminiHealthStatus.Connected)
+        assertEquals(GeminiProbeVerdict.RequestRejected, verdictOf(quota))
+
+        val error = quota as GeminiHealthStatus.Error
+        assertEquals(measured, error.latencyMs)
+        assertFalse(
+            "the sentence must not blame the key the user owns, got: ${error.message}",
+            error.message.contains(keyRefusedClaimFa),
+        )
+        assertTrue(
+            "the sentence must say the request itself was rejected, got: ${error.message}",
+            error.message.contains(requestRejectedClaimFa),
+        )
+        assertTrue(
+            "and it must keep the connectivity disclaimer, got: ${error.message}",
+            error.message.contains(connectivityNotProvenFa),
+        )
+
+        val tooManyRequests = classifyGeminiProbe(429, "", measured) as GeminiHealthStatus.Error
+        assertTrue(
+            "the quota sentence must open with the code it measured, got: ${quota.message}",
+            quota.message.startsWith(measuredCodeWordFa + "403: "),
+        )
+        assertTrue(
+            "the 429 sentence must open with the code it measured, got: ${tooManyRequests.message}",
+            tooManyRequests.message.startsWith(measuredCodeWordFa + "429: "),
+        )
+        assertEquals(
+            "the quota 403 must print the very sentence a 429 prints, with only the code changed",
+            tooManyRequests.message.substringAfter(measuredCodeWordFa + "429: "),
+            quota.message.substringAfter(measuredCodeWordFa + "403: "),
+        )
+    }
+
+    /**
+     * The quota wording may not earn the refused-key verdict on its own. The key quoted in this
+     * sentence is the valid one; the request is what was refused.
+     */
+    @Test
+    fun aQuotaBodyIsNeverReadAsACredentialRefusal() {
+        assertTrue(isGeminiApiJsonErrorBody(quotaBody))
+        assertTrue(isGeminiQuotaRefusal(quotaBody))
+        assertFalse(
+            "a spent limit does not prove the key was refused",
+            isGeminiCredentialRefusal(quotaBody),
+        )
+    }
+
+    /**
+     * The body that used to slip through, because Google's own wording carries `PERMISSION_DENIED`
+     * beside the quota message and both readings matched it, leaving only the call order to decide.
+     * [isGeminiCredentialRefusal] now refuses a spent limit on its own, so this case proves both
+     * halves: asked on its own, the credential reading still says no, and the verdict below is
+     * therefore the same whichever order the two are asked in.
+     */
+    @Test
+    fun aQuotaSentenceBesidePermissionDeniedIsRefusedByTheCredentialReadingOnItsOwn() {
+        assertTrue(isGeminiQuotaRefusal(quotaBesidePermissionDeniedBody))
+        assertFalse(
+            "the credential reading must refuse a spent limit by itself, or the verdict below is only " +
+                "true because of the order the two are asked in",
+            isGeminiCredentialRefusal(quotaBesidePermissionDeniedBody),
+        )
+
+        val status = classifyGeminiProbe(403, quotaBesidePermissionDeniedBody, measured)
+
+        assertTrue("a spent limit is not a working connection", status !is GeminiHealthStatus.Connected)
+        assertEquals(GeminiProbeVerdict.RequestRejected, verdictOf(status))
+        assertFalse(
+            "the sentence must not blame the key the user owns, got: ${(status as GeminiHealthStatus.Error).message}",
+            status.message.contains(keyRefusedClaimFa),
+        )
     }
 
     /** Only a body the API layer wrote can be read as a credential refusal — shape, not vocabulary. */

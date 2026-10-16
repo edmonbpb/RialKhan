@@ -339,7 +339,10 @@ class ReceiptOcrProcessor(
                     .replace("٫", "")
 
                 val amount = cleanDigits.toLongOrNull()
-                if (amount != null && amount > 0L) {
+                // جداکنندهٔ این شاخه فاصله را هم می‌پذیرد، پس شماره تلفنِ فاصله‌دار هم به این در می‌خورد
+                // و باید همان‌جا رد شود، وگرنه «0912 345 6789» دو عددِ بی‌ربط به کاندیدا می‌دهد.
+                val isPhone = cleanDigits.startsWith("09") && cleanDigits.length == 11
+                if (amount != null && amount > 0L && !isPhone) {
                     val candidate = scoreCandidate(
                         amount = amount,
                         formattedText = candidateStr,
@@ -389,6 +392,11 @@ class ReceiptOcrProcessor(
                 )!!
             }
 
+        // رتبه‌بندی: اول اطمینان، بعد برچسب «قابل پرداخت»، و در آخر — اگر هر دو برابر بودند —
+        // صرفاً بزرگ‌ترین عدد. یعنی در تساوی، کاغذِ رسید چیزی نمی‌گوید و اندازه تصمیم می‌گیرد؛
+        // پس رسیدی که مبلغِ کل را کنار رقمی شبیه شمارهٔ کارت یا تاریخ چاپ کرده باشد، ممکن است
+        // همان رقمِ نادرست را به عنوان مبلغِ اصلی نشان دهد. این همان رفتارِ فعلی است و عمداً عوض
+        // نشده؛ انتخابِ درست در این حالت یک تصمیمِ محصولی است، نه چیزی که این تابع بتواند حدس بزند.
         val sortedCandidates = deduplicatedCandidates.sortedWith(
             compareByDescending<OcrCandidate> { it.confidence }
                 .thenByDescending { if (it.label?.contains("قابل پرداخت") == true) 1 else 0 }
@@ -478,7 +486,10 @@ class ReceiptOcrProcessor(
             }
         }
 
-        // ۴. فرمت سه‌رقمی استاندارد با کاما (+۱۰ امتیاز)
+        // ۴. فرمت سه‌رقمی استاندارد با جداکننده (+۱۰ امتیاز)
+        // جداکنندهٔ این شاخه «,»، «،» و فاصله را هم می‌پذیرد؛ پس «با کاما» نامٔ همهٔ حالت‌ها نیست
+        // امتیاز یک نشانٔ واحد است، یعنی از جداکننده چیزی نمی‌گوید و هر سه یک امتیاز می‌گیرد.
+        // در نرمال‌سازی «٫» (U+066B) هم حذف می‌شود، ولی الگو آن را هرگز نمی‌پذیرد؛ پس آن حذف بی‌اثر است.
         if (isFormatted) {
             confidence += 10
         }

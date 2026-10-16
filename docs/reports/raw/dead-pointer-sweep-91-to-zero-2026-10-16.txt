@@ -1,0 +1,104 @@
+THE DEAD-POINTER SWEEP OF 2026-10-16 -- 91 unadjudicated citations, 0 left, and what it cost
+
+Why this file exists: the claim "the documents' code pointers are all adjudicated now" is a claim
+about a tool's output, and a claim about a tool's output rots the same way a pointer does. The
+numbers below are what the tools printed on this tree at the end of the pass, with the commands
+that produced them. Re-take them with `python tools/live_counts.py`; do not quote this file.
+
+-------------------------------------------------------------------------------
+1. THE STARTING MEASUREMENT
+
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --root-docs --comments
+  FAIL 91 unadjudicated citation(s) + 0 mis-shaped table row(s)
+       (MISSING_FILE=0 BAD_LINE=0 OUT_OF_RANGE=0 EMPTY_LINE=13 NO_COMMON_IDENTIFIER=78)
+  FAIL 3 adjudication entry that excuses nothing: docs/issues.md appnetworkmanager.kt t-30;
+       docs/issues.md receiptocrprocessor.kt t-3; docs/issues.md speechhelper.kt b-39
+
+Every one of the 91 was the same defect wearing two costumes: a row names its subject by symbol in
+backticks, and beside it stands a line number that a later edit moved. The gate can only judge a
+`File.kt:NNN` pointer by the line that number lands on today, so a moved number reads
+NO_COMMON_IDENTIFIER forever, and re-pinning it to the new line only restarts the clock. Thirteen of
+the 91 were worse than moved: their line is blank or past the end of the file now.
+
+61 distinct pointers were behind those 91 findings, held by ten documents:
+
+  by document holding the claim        by file the pointer names
+  56  docs/ISSUES.md                    38  MainViewModel.kt      7  SpeechHelper.kt
+   8  docs/STEPS.md                      5  GoogleSignInLauncher.kt  4 CloudBackupEngine.kt
+   7  an androidTest file                 3  AppNetworkManager.kt     1 GeminiProbeHonestyTest.kt
+   6  TASKS.md                          41 occurrences in total
+   4  PRD.md
+   4  SPEC.md
+   2  TEST_PLAN.md
+   1  a production source file's own comment
+   1  two further androidTest files
+
+-------------------------------------------------------------------------------
+2. WHAT WAS DONE, IN TWO PASSES, BOTH SCRIPTED
+
+Pass one: 39 document lines resolved exactly, one edit each, every edit asserted against the line
+read in the same run and asserted to shrink. Pass two: the remaining eight lines of
+docs/ISSUES.md, where a line carried the same dead string twice -- once where a symbol sat close
+enough for the gate to pass it and once where it did not -- so both copies went and the symbols each
+of them sat beside stayed.
+
+  after pass one: FAIL 36 unadjudicated (EMPTY_LINE=6 NO_COMMON_IDENTIFIER=30), all of them on
+                  the eight lines that carried a dead string twice
+  after pass two: PASS 843 citations, 88 adjudicated as KNOWN, 0 unadjudicated
+
+Three stale waiver keys were named by the gate in that same first run, and all three stopped
+excusing anything: two were retired by hand with a RETIRED note beside each, because the gate's own
+rule is that an entry which excuses nothing is a verdict waiting to be reused by the next line that
+happens to share its citation; the third had been excusing nothing only because this sweep had just
+removed the citation it pointed at. An independent reviewer later counted three and called the file
+wrong for saying two -- the reviewer's count is the right one and the sentence here is corrected.
+
+-------------------------------------------------------------------------------
+3. THE DEFECTS IN MY OWN PASS, MEASURED RATHER THAN EXPLAINED
+
+(a) The strip script aborted a whole line when the same flagged string appeared twice on it: the
+    first occurrence was replaced, the second found nothing, and the line was reported as a skip.
+    36 findings sat behind that bug while the script reported "0 lines". It was found by counting
+    the findings before and after, not by reading the output, which had looked fine.
+(b) An anchor assertion was wrong on first run -- I had counted a six-codepoint Persian word as
+    four -- and the assert refused the write instead of letting a wrong word into a Persian
+    document. The length came from `unicodedata.name` on the bytes already on disk.
+(c) A pointer agent that never reported left one half-converted line in DESIGN_SYSTEM.md: the symbol
+    had been appended to a sentence that already named it, so the line read the symbol twice and the
+    file name nowhere. Found by grepping for the qualified name, repaired by a pure deletion.
+(d) The register's row T-35 said the pre-restore snapshot writes "the current copy". Read from the
+    source: `snapshotLocalFile` seals `readPayload()` -- history rows, chat rows, media manifest --
+    and `mediaStore.clearAll()` then deletes the picture files, so a picture this device held and
+    the cloud never received is not in that copy. The row's Persian claim was narrowed to the rows
+    it really keeps, with the row word spliced out of another line of the same file, and the limit
+    written beside it in English rather than in a second Persian sentence nobody has vetted.
+
+-------------------------------------------------------------------------------
+4. WHAT THE PASS DOES NOT CLAIM
+
+The 843 citations still passing are not thereby safe. They pass because their line has not moved
+yet. Three of them were re-measured by reading the file on this day and are recorded in the plan with
+their live lines -- `MainViewModel.kt` `sendChatMessage`, `logoutUser` and `continueAsGuest` -- so the
+class is real and those three are only not yet wrong. The same script over a fresh report converts
+the rest; nothing about them is stable, only their number.
+
+-------------------------------------------------------------------------------
+5. THE TREE AS IT STANDS AFTER THE PASS
+
+  python tools/live_counts.py
+  rtl  findings=0  files=749  rc=0
+  name  occurrences=3693  PRESENT=3474  KNOWN=219  unadjudicated=0  rc=0
+  citation  bare=452  root=727  comments=568  both=843  known=88  every scope rc=0
+  witness  closed_rows=109  open_rows=25  refs_pointing_at_nothing=0  rc=0
+  ask  asked=30  disclosed=13  citing_a_run=16  by_eye=1  rc=0
+  sweep  unbound=2  examined=47  always_exits_0=yes  rc=0
+  census  needles=77  lists=7  zero_carrier_needles=0  report_files=509  rc=0
+
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline     BUILD SUCCESSFUL in 7m 48s
+  result XML: 66 files, 847 tests, 0 failures, 0 errors, 0 skipped,
+              mtime spread across those 66 files 0.2s (one run, not a leftover)
+  ./gradlew.bat :app:compileDebugAndroidTestKotlin --offline  BUILD SUCCESSFUL in 59s
+              (compiled only: no device is attached, so no instrumented case was run)
+
+The two unbound numbers the sweep reports are the pair this register quotes on purpose inside the
+tool's own recipe bullet, on a line with no id cell; they are left as they are.

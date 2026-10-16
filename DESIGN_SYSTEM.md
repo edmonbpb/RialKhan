@@ -202,7 +202,7 @@
 ```
 
 ### ۵.۱۰. `StatusBadge` — تعریف‌شده، ولی به‌کارنرفته
-`GlassComponents.kt:411-417` یک `StatusBadge(title, isActive, activeColor, inactiveColor, modifier)` دارد. در کل منبع دقیقاً **یک** بار فراخوانی می‌شود: بج نمایش تأخیر DNS با شرط `ms < 900` (`NetworkSettingsScreen.kt:204`). **این کامپوننت هیچ «ضدتحریم / فعال» ثابتی را نشان نمی‌دهد** و هیچ مسیر کد، وضعیت تحریم را از آن نمی‌سازد؛ وضعیت اتصال از چاهارده داوری `AppNetworkManager.kt:158-175` `GeminiProbeVerdict` می‌آید.
+`GlassComponents.kt:411-417` یک `StatusBadge(title, isActive, activeColor, inactiveColor, modifier)` دارد. در کل منبع دقیقاً **یک** بار فراخوانی می‌شود: بج نمایش تأخیر DNS با شرط `ms < 900` (`NetworkSettingsScreen.kt:204`). **این کامپوننت هیچ «ضدتحریم / فعال» ثابتی را نشان نمی‌دهد** و هیچ مسیر کد، وضعیت تحریم را از آن نمی‌سازد؛ وضعیت اتصال از چاهارده داوری `AppNetworkManager.kt` `GeminiProbeVerdict` می‌آید.
 
 ---
 

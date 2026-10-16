@@ -8,6 +8,7 @@ import org.junit.Assert.fail
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import com.rialkhan.app.domain.vision.VisionUnavailableReason
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -196,16 +197,48 @@ class AntiSanctionDnsTest {
     }
 
     /**
+     * The settings screen and the app have to measure the same network, and the resolver answers on
+     * UDP first and TCP second on the very same server. A latency probe that asked UDP alone called
+     * a working resolver failed on exactly the carrier network this resolver is written for — a
+     * firewall that drops UDP 53 while letting TCP 53 through — so the screen and the app disagreed
+     * about one network. The same `FakeTransportDns` the lookup cases above use is injected into
+     * `AppNetworkManager`, so this opens no socket and proves both the success verdict and the order.
+     */
+    @Test
+    fun theLatencyMeasurementFallsBackToTcpOnTheSameServerWhenUdpIsBlocked() = runBlocking {
+        val answer = listOf(
+            InetAddress.getByAddress("google.com", byteArrayOf(142.toByte(), 251.toByte(), 171.toByte(), 110.toByte()))
+        )
+        val dns = FakeTransportDns(
+            config = DnsConfig(mode = DnsMode.SHECAN),
+            udp = { throw SocketTimeoutException("udp 53 dropped by the carrier") },
+            tcp = { answer }
+        )
+        val manager = AppNetworkManager(DnsConfig(mode = DnsMode.SHECAN), antiSanctionDns = dns)
+
+        val result = manager.testDnsLatency(DnsMode.SHECAN)
+
+        assertTrue("a resolver that answers on TCP 53 works, so the screen must say so", result.isSuccess)
+        assertEquals(DnsMode.SHECAN, result.mode)
+        assertEquals("142.251.171.110", result.resolvedIp)
+        assertEquals(
+            "UDP first, then TCP on the very same server, exactly as lookup takes them",
+            listOf("UDP:178.22.122.100", "TCP:178.22.122.100"),
+            dns.attempts,
+        )
+    }
+
+    /**
      * B-45 — the measured network of 2026-10-09, inside the LDPlayer Android 14 image: UDP and TCP on
      * port 53 both timed out for the two Shecan resolvers, while ICMP to those same resolvers answered
      * in 428 ms and 443 ms, TCP 443 to 172.217.116.4 (generativelanguage.googleapis.com) opened, and
      * the live probe answered in 59 ms once the setting moved to the system default. The banner the
      * user got accused the internet and Google, neither of which the measurement had touched.
      *
-     * Every Persian literal below is a codepoint escape, so this file stays pure ASCII and an
-     * assertion states codepoints rather than a shape on screen (Write/Edit corrupt Persian silently;
-     * tools/rtl_integrity.py gates the result). Both directions are asserted: what must appear, and
-     * the known-bad claim that must not.
+     * Every Persian literal below is either a codepoint escape or read from the production constant it
+     * pins, so this file stays pure ASCII and an assertion states the words themselves rather than a shape
+     * on screen (Write/Edit corrupt Persian silently; tools/rtl_integrity.py gates the result). Both
+     * directions are asserted: what must appear, and the known-bad claim that must not.
      */
     @Test
     fun aPort53TimeoutWithPort443OpenNamesThePortAndNotTheInternet() {
@@ -216,7 +249,7 @@ class AntiSanctionDnsTest {
 
         assertTrue(
             "the sentence must name the transport that actually failed, got: $message",
-            message.contains(PORT_53_TIMED_OUT_FA)
+            message.contains(PORT_53_SILENCE_CLAIM_FA)
         )
         assertTrue(
             "the sentence must say the anti-sanction resolvers are what stayed silent, got: $message",
@@ -250,7 +283,7 @@ class AntiSanctionDnsTest {
         )
         assertTrue(
             "the port-53 fact is the only thing this class ever saw: $message",
-            message.contains(PORT_53_TIMED_OUT_FA)
+            message.contains(PORT_53_SILENCE_CLAIM_FA)
         )
     }
 
@@ -271,7 +304,7 @@ class AntiSanctionDnsTest {
         )
         assertTrue(
             "and it must still carry the port-53 evidence it is concluding from: $message",
-            message.contains(PORT_53_TIMED_OUT_FA)
+            message.contains(PORT_53_SILENCE_CLAIM_FA)
         )
     }
 
@@ -321,7 +354,7 @@ class AntiSanctionDnsTest {
             expected.message ?: ""
         }
 
-        assertTrue("the thrown sentence names port 53: $message", message.contains(PORT_53_TIMED_OUT_FA))
+        assertTrue("the thrown sentence names port 53: $message", message.contains(PORT_53_SILENCE_CLAIM_FA))
         assertTrue(
             "the thrown sentence keeps the anti-sanction framing, not a blame game: $message",
             message.contains(RESOLVERS_SILENT_HEADLINE_FA)
@@ -337,9 +370,67 @@ class AntiSanctionDnsTest {
         )
     }
 
+    /**
+     * B-45 — the port-53 sentence is the only fact this class is allowed to assert, so it has to
+     * name the port that stayed silent and must not accuse the internet: the 2026-10-09 measurement
+     * had TCP 443 open. Both directions are pinned against production's own constant, so rewording
+     * either half — dropping the port, or bringing the accusation back — turns this red instead of
+     * quietly moving the needle along with the wording.
+     */
+    @Test
+    fun thePort53SilenceClaimNamesPort53AndDoesNotAccuseTheInternet() {
+        val claim = AntiSanctionDns.PORT_53_SILENT_DETAIL_FA
+
+        assertTrue(
+            "the claim must name the port that stayed silent, got: $claim",
+            claim.contains(PORT_53_DIGITS_FA),
+        )
+        assertFalse(
+            "a port-53-only failure may not be accused of being an internet failure, got: $claim",
+            claim.contains(THE_INTERNET_FA),
+        )
+    }
+
+    /**
+     * The contract that keeps the copy above honest in both directions: production's own builder
+     * emits its own constant, and the needle this file asserts against is that same string. Reword
+     * production and this reddens; retype the needle away from production and this reddens too.
+     */
+    @Test
+    fun thePort53SilenceClaimIsTheStringTheFactoryReturns() {
+        val message = AntiSanctionDns.dnsFailureMessage(listOf("178.22.122.100"))
+
+        assertTrue(
+            "the sentence production builds must carry its own port-53 claim, got: $message",
+            message.contains(AntiSanctionDns.PORT_53_SILENT_DETAIL_FA),
+        )
+        assertEquals(
+            "and the needle this file asserts against has to be that very sentence, not a shape " +
+                "remembered from a screen",
+            AntiSanctionDns.PORT_53_SILENT_DETAIL_FA,
+            PORT_53_SILENCE_CLAIM_FA,
+        )
+    }
+
     private companion object {
-        /** 'UDP and TCP on port 53 ...' — the port-53 fact, taken from the pre-B-45 production sentence. */
-        const val PORT_53_TIMED_OUT_FA = "\u067e\u0648\u0631\u062a \u06f5\u06f3"
+        /**
+         * The silence claim, written out here as codepoints instead of referenced from
+         * [AntiSanctionDns.PORT_53_SILENT_DETAIL_FA]. A needle defined by reference cannot fail when
+         * the production wording drifts — it moves to the new wording with it and certifies the
+         * change as correct — so it is copied here, and
+         * `thePort53SilenceClaimNamesPort53AndDoesNotAccuseTheInternet` plus the contract assertion
+         * in `thePort53SilenceClaimIsTheStringTheFactoryReturns` hold the two sides together.
+         */
+        const val PORT_53_SILENCE_CLAIM_FA =
+            "\u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u0627\u0632 \u0633\u0631\u0648\u0631\u0647\u0627\u06cc " +
+                "\u062f\u06cc\u200c\u0627\u0646\u200c\u0627\u0633 \u067e\u0627\u0633\u062e \u0646\u062f\u0627\u062f\u0646\u062f " +
+                "(UDP \u0648 TCP \u067e\u0648\u0631\u062a \u06f5\u06f3): "
+
+        /** The port number the silence claim has to name, as the Persian digits production writes. */
+        const val PORT_53_DIGITS_FA = "\u06f5\u06f3"
+
+        /** "the internet" — the accusation this claim must never make on a port-53-only measurement. */
+        const val THE_INTERNET_FA = "\u0627\u06cc\u0646\u062a\u0631\u0646\u062a"
 
         /** The register's own sentence for a resolvers-only failure, including the exoneration clause. */
         const val RESOLVERS_SILENT_HEADLINE_FA = "\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u062f\u06cc\u200c\u0627\u0646\u200c\u0627\u0633\u0650 \u0636\u062f\u062a\u062d\u0631\u06cc\u0645 \u067e\u0627\u0633\u062e \u0646\u062f\u0627\u062f\u0646\u062f\u061b \u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u0648 \u062e\u0648\u062f\u0650 \u06af\u0648\u06af\u0644 \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u0633\u0627\u0644\u0645 \u0628\u0627\u0634\u0646\u062f"

@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.logging.HttpLoggingInterceptor
 import java.net.ConnectException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.SocketTimeoutException
@@ -86,10 +87,17 @@ private val documentedCredentialMessage =
  * a documented Gemini/Google API JSON error that names a credential problem, or one whose
  * `error.status` refuses the caller alongside a real `error.message`. Region wording disqualifies
  * it (that is the other bucket), and an HTML, empty or garbage body never reaches either claim.
+ *
+ * "quota" can never earn this claim: a body [isGeminiQuotaRefusal] already reads as a spent limit
+ * is refused here on its own, so the honest answer does not depend on the order the two are asked
+ * in. Google's quota answer names the key only to blame it for having spent too much — `Quota
+ * exceeded for this API key` is a refused REQUEST, and the key quoted in that sentence is the valid
+ * one. See [isGeminiQuotaRefusal].
  */
 fun isGeminiCredentialRefusal(body: String): Boolean {
     if (!isGeminiApiJsonErrorBody(body)) return false
     if (isGeoSanctionResponse(body)) return false
+    if (isGeminiQuotaRefusal(body)) return false
     val lower = body.lowercase()
     val namedReasons = listOf(
         "api_key_invalid",
@@ -101,11 +109,45 @@ fun isGeminiCredentialRefusal(body: String): Boolean {
     )
     if (namedReasons.any { lower.contains(it) }) return true
     val mentionsTheKey = lower.contains("api key") || lower.contains("api_key")
-    val refusalAboutTheKey = listOf("quota", "permission", "denied", "not valid", "invalid")
+    val refusalAboutTheKey = listOf("permission", "denied", "not valid", "invalid")
     if (mentionsTheKey && refusalAboutTheKey.any { lower.contains(it) }) return true
     return documentedCredentialStatus.containsMatchIn(body) &&
         documentedCredentialMessage.containsMatchIn(body)
 }
+
+/**
+ * A documented Gemini/Google API error that refuses the request because a limit on that key was
+ * reached, not because the key is bad. Google's own wording is `Quota exceeded for this API key`
+ * under status `RESOURCE_EXHAUSTED`, where the key is named only to say it spent too much.
+ *
+ * This is asked before [isGeminiCredentialRefusal] on purpose and is never merged into it: the
+ * key-refusal bucket answers "the route is open and only the key was rejected", which is false for a
+ * quota answer — the key is valid and is the user's own. The request is what was refused, so it
+ * belongs with the other rejected-request outcome.
+ */
+fun isGeminiQuotaRefusal(body: String): Boolean {
+    if (!isGeminiApiJsonErrorBody(body)) return false
+    val lower = body.lowercase()
+    return documentedQuotaLimitPhrases.any { lower.contains(it) }
+}
+
+/** The quota wording Google itself uses; anything else is not read as a spent limit. */
+private val documentedQuotaLimitPhrases = listOf(
+    "quota exceeded",
+    "quota is exceeded",
+    "quota has been exceeded",
+    "quota_exceeded",
+    "exceeded your current quota",
+    "exceeded all quota",
+    "out of quota",
+    "quota depleted",
+    "depleted your quota",
+    "quota exhausted",
+    "quota has been depleted",
+    "quota limit",
+    "insufficient quota",
+    "resource_exhausted",
+)
 
 /**
  * The one wording both the live probe and the chat path use for a refusal that did not arrive from
@@ -242,6 +284,16 @@ fun probeFailureLabelFa(verdict: GeminiProbeVerdict): String = when (verdict) {
 private fun measuredLatencyFa(latencyMs: Long): String = "تأخیر اندازه‌گیری‌شده ${latencyMs}ms"
 
 /**
+ * The one sentence for a request Google itself refused. Lifted out of the `code in 400..499` arm
+ * word for word, so a 429 and a 403 quota answer cannot drift into saying two different things about
+ * the same refusal. It claims neither an open route nor a refused key — only that the request is not
+ * a piece of evidence either way.
+ */
+private fun geminiRequestRejectedFa(code: Int, measured: String): String =
+    "کد $code: گوگل درخواست را رد کرد و این هیچ‌کدام از کدهای مدرکِ مسیر باز نیست ($measured). " +
+        "اتصال به گوگل اثبات نشده است."
+
+/**
  * SPEC.md §2.3 and TEST_PLAN.md §3.1 — the whole honesty rule lives in this pure function, so a
  * test can watch 200 / 400 / 404 / 403-geo / 403-key-json / 403-edge-html / 500 land in different
  * buckets with no socket.
@@ -279,6 +331,16 @@ fun classifyGeminiProbe(
             latencyMs = latencyMs,
         )
 
+        // A spent limit is a refused REQUEST, not a refused KEY: the key quoted in
+        // `Quota exceeded for this API key` is the valid one. Asked before the credential arm
+        // because such a body names the key and Google's own wording carries PERMISSION_DENIED
+        // beside the quota message, so both readings match it.
+        code == 403 && isGeminiQuotaRefusal(body) -> GeminiHealthStatus.Error(
+            message = geminiRequestRejectedFa(code, measured),
+            latencyMs = latencyMs,
+            verdict = GeminiProbeVerdict.RequestRejected,
+        )
+
         // A 403 whose body is the documented Gemini JSON error naming a credential refusal still
         // proves the route; see isGeminiCredentialRefusal for what that body has to look like.
         code == 403 && isGeminiCredentialRefusal(body) -> GeminiHealthStatus.Connected(
@@ -308,8 +370,7 @@ fun classifyGeminiProbe(
         )
 
         code in 400..499 -> GeminiHealthStatus.Error(
-            message = "کد $code: گوگل درخواست را رد کرد و این هیچ‌کدام از کدهای مدرکِ مسیر باز نیست ($measured). " +
-                "اتصال به گوگل اثبات نشده است.",
+            message = geminiRequestRejectedFa(code, measured),
             latencyMs = latencyMs,
             verdict = GeminiProbeVerdict.RequestRejected,
         )
@@ -377,9 +438,16 @@ data class DnsLatencyResult(
 )
 
 class AppNetworkManager(
-    private var dnsConfig: DnsConfig = DnsConfig()
+    private var dnsConfig: DnsConfig = DnsConfig(),
+    /**
+     * The resolver this client and [testDnsLatency] both ask, injectable so a test can prove the
+     * measurement takes the same two hops `AntiSanctionDns.lookup` takes without opening a socket. The
+     * default is the class's own resolver built from [dnsConfig], so every existing call site that
+     * writes `AppNetworkManager()` is unaffected. [updateConfig] still configures the instance that is
+     * in use, injected or not.
+     */
+    val antiSanctionDns: AntiSanctionDns = AntiSanctionDns(dnsConfig),
 ) {
-    val antiSanctionDns = AntiSanctionDns(dnsConfig)
 
     private var okHttpClient: OkHttpClient = buildClient()
 
@@ -454,13 +522,26 @@ class AppNetworkManager(
         }
 
         for (ip in ips) {
-            try {
-                val addresses = antiSanctionDns.queryUdpDns(testHostname, ip, timeoutMs = 2500)
-                if (addresses.isNotEmpty()) {
-                    val duration = System.currentTimeMillis() - start
-                    return@withContext DnsLatencyResult(mode, duration, true, addresses.first().hostAddress)
-                }
+            // The same two hops AntiSanctionDns.lookup makes, in the same order: UDP first, then TCP
+            // on the SAME server. Measuring UDP alone called a working resolver failed on exactly the
+            // carrier network this resolver is written for — a firewall that drops UDP 53 while letting
+            // TCP 53 through — so the settings screen and the app disagreed about the same network.
+            // `lookup` itself is untouched; this screen now asks it the same two questions.
+            val viaUdp = try {
+                antiSanctionDns.queryUdpDns(testHostname, ip, timeoutMs = 2500)
             } catch (_: Exception) {
+                emptyList<InetAddress>()
+            }
+            val addresses = viaUdp.ifEmpty {
+                try {
+                    antiSanctionDns.queryTcpDns(testHostname, ip, timeoutMs = 2500)
+                } catch (_: Exception) {
+                    emptyList<InetAddress>()
+                }
+            }
+            if (addresses.isNotEmpty()) {
+                val duration = System.currentTimeMillis() - start
+                return@withContext DnsLatencyResult(mode, duration, true, addresses.first().hostAddress)
             }
         }
 

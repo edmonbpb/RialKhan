@@ -8,10 +8,20 @@ import org.junit.Test
 /**
  * The sign-in mapping on its own, with no Android and no device.
  *
- * [mapSignInResult] is the whole rule behind [GoogleIdentityOutcome.SignedIn]: an address only counts
- * when Google vouched for it *and* handed the id token Firebase needs. Every branch here is a case the
- * previous build would have read as success — an account with no email, a token-less result — so they
- * are pinned as "not signed in" rather than as a shape a caller has to remember to check.
+ * [mapSignInResult] is where the app builds [GoogleIdentityOutcome.SignedIn], and it is the last thing
+ * the door runs: [GoogleSignInLauncher.withFirebaseSession] ends by calling it on the session Firebase
+ * just accepted. A test written here therefore reads the rule a person is shown rather than a copy of
+ * it, and an address counted by it has already been vouched for by Firebase *and* comes with the id
+ * token Firebase needs. Every branch here is a case the previous build would have read as success — a
+ * session that named no address, a token-less result — so they are pinned as "not signed in" rather than
+ * as a shape a caller has to remember to check.
+ *
+ * Two of this mapping's five branches cannot fire on the door, and they are named here instead of
+ * quietly counted as covered: backing out, and the provider's own text, are decided before any socket is
+ * opened by [payloadFromCredential], and the token-with-no-bytes refusal is answered one line earlier by
+ * the socket gate **with the very same sentence**. They stay pinned because they are this function's own
+ * contract, and removing them would leave the mapping free to drift away from the two halves the app
+ * really runs — the ones below that turn a Firebase-accepted session into "signed in" or a refusal.
  */
 class GoogleSignInOutcomeMappingTest {
 

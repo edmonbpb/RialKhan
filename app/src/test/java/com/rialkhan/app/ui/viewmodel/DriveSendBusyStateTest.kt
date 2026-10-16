@@ -2,8 +2,10 @@ package com.rialkhan.app.ui.viewmodel
 
 import com.rialkhan.app.auth.AUTHORIZE_TIMED_OUT_FA
 import com.rialkhan.app.auth.GoogleDriveTokenSource
+import com.rialkhan.app.auth.StubDriveTokenSource
 import com.rialkhan.app.auth.SyncOutcome
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.util.AccessState
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -223,6 +225,39 @@ class DriveSendBusyStateTest {
         assertTrue(
             "the flag is lowered before the engine is asked, so the card flashes open mid-push",
             released > asked,
+        )
+    }
+
+    /**
+     * The gate and the Drive label may never disagree about the same moment.
+     *
+     * `logoutUser` drops the gate flags synchronously and launches the real Google sign-out behind
+     * them, so the window is on every logout: the token source still holds a `currentUser.email` while
+     * the app already calls itself guest, and the card said a Google session was open. This is asked
+     * of the two facts that actually disagree — a closed gate next to a live session — through the
+     * fake the suite already uses for an account with a token, and with no device, no ViewModel and no
+     * Robolectric.
+     *
+     * The signed-in arm is what keeps the case from passing by accident: it shows the rule still
+     * answers with the session's own address, so a locked gate going null means the gate was asked,
+     * not that the label was emptied.
+     */
+    @Test
+    fun aLockedOrGuestGateNamesNoDriveAccountWhileTheSessionStillHoldsOne() {
+        val session = StubDriveTokenSource("firebase.session@gmail.com", "ya29.a0AfB_byC")
+
+        for (state in listOf(AccessState().asLocked(), AccessState().asGuest())) {
+            assertNull(
+                "the gate says ${if (state.isLocked) "locked" else "guest"}, so the card may not name " +
+                    "${session.currentAccountName}",
+                driveAccountNameFor(state, session.currentAccountName),
+            )
+        }
+
+        assertEquals(
+            "a signed-in gate must still show the session's own address, not the one the gate remembers",
+            "firebase.session@gmail.com",
+            driveAccountNameFor(AccessState().asSignedIn("owner@example.com"), session.currentAccountName),
         )
     }
 

@@ -1,0 +1,61 @@
+NO GATE READS THIS FILE. Raw evidence for the 2026-10-15 desk wave that reviewed the two lanes nobody
+had audited (speech/connectivity, offline OCR) and closed four defects in them. It is NOT a step:
+docs/STEPS.md holds 93 rows / 58 closed / 35 open before and after.
+
+THE TWO REVIEWS (read-only subagents, no build, no device, nothing edited by them)
+  Speech/connectivity lane: SpeechHelper.kt, AppNetworkManager.kt, AntiSanctionDns.kt, DnsConfig.kt and
+  their tests. Four findings carried forward:
+    1. a 403 whose body names a QUOTA was announced with the sentence "the path is open, only the key was
+       rejected" -- a valid key described as rejected;
+    2. the settings screen's DNS-latency measurement used UDP only, while `lookup` deliberately falls back
+       to TCP because an operator firewall that drops UDP 53 usually still allows TCP -- so the screen can
+       report a resolver failure the app itself never hit;
+    3. the branch that emits the "the internet is down" sentence had NO production caller: the single caller
+       passes the default null, so that sentence is reachable only from tests while its KDoc describes a
+       caller that does not exist;
+    4. (minor) a test constant named for a timeout matches two words, while production says SILENCE.
+  Offline OCR / invoice lane: ReceiptOcrProcessor.kt and its tests. Four findings:
+    1. CRITICAL -- an instrumented test compared the image path against a re-read OF THE SAME TRANSCRIPT, so
+       a transcript containing no numbers satisfied it with two empty sets; the floor's non-empty check was
+       global, not per image;
+    2. the phone-number guard existed only in the raw branch, so a spaced phone ("0912 345 6789") produced
+       candidates "912" and "345678";
+    3. the tie-break is "largest number wins" whenever confidence ties and no payable label exists;
+    4. (minor) a KDoc naming a member that does not exist, and a separator claim that omits a fourth mark.
+
+WHAT WAS CHANGED (three implementers on disjoint files, then one test writer)
+  AppNetworkManager.kt: the quota case no longer earns the key-refusal verdict and lands in the existing
+  RequestRejected bucket, using a sentence MOVED from the existing 4xx arm -- nothing was written fresh;
+  testDnsLatency now tries UDP and then TCP on the same server, with a defaulted constructor seam so the
+  fallback is provable offline.
+  AntiSanctionDns.kt: both KDocs now state that no production caller passes the port-443 flag and name the
+  one site that would have to change. No network probe was wired.
+  ReceiptOcrProcessor.kt: the phone-shape guard now also applies in the formatted branch; the ordering
+  comment says plainly that the third sort key is a tie-break by size and that a slip printing a total
+  beside a card-like or date-like figure can surface the wrong one.
+  LocalOcrAgainstTheOwnerReceipts.kt (INSTRUMENTED): the first pass must produce at least one candidate
+  before the re-read comparison; a spaced-phone case added; two wrong KDoc statements corrected.
+
+FALSIFICATION, one direction per case, from the classes' own result XML
+  neutralise the quota arm ................................ 2 cases RED (aQuotaFourOhThreeIsARejectedRequest...
+                                                          aQuotaSentenceBesidePermissionDenied...)
+  put "quota" back in the key-refusal word set ......... 1 case  RED (aQuotaBodyIsNeverReadAsACredentialRefusal)
+  replace the TCP attempt with a second UDP attempt ..... 1 case  RED (theLatencyMeasurementFallsBackToTcp...)
+  every restore was byte-identical (sha256 recorded per file at each step).
+  Full suite with the fixes in place: 66 result files / 842 tests / 0 failures, files written within 0.1 s.
+
+WHAT WAS NOT RUN, stated plainly
+  The spaced-phone case and the per-image non-empty case live in the INSTRUMENTED lane. The lane was
+  COMPILED (`:app:compileDebugAndroidTestKotlin`, success) but not RUN: no device is attached. So those
+  two fixes are compiled-and-reviewed, not executed.
+  One earlier falsification attempt was void and is recorded because it is the shape of a false green: the
+  mutation broke compilation, the test task therefore never executed, and the stale result XML from the
+  previous green run was still on disk and read as "0 failures". A build that fails to compile can leave
+  last run's numbers in place; the second attempt was type-preserving and the verdicts above are from
+  runs that actually executed.
+
+ALSO TRUE AND WORTH THE WORDS
+  The OCR tie-break was deliberately NOT changed: "largest number wins" is the shipped behaviour, changing
+  it is a product decision, and the code now says so instead of implying the paper justifies it. The same
+  applies to the sentence the greyed-out save button would need, and to whether a figure with no
+  independent support should be savable at all (open row B-71).

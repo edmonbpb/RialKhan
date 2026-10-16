@@ -317,10 +317,18 @@ fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean 
  * now reads. Deciding which engine actually answers is still the service's call, so the two kinds of
  * knowledge must not be merged — the register row for this defect was written by exactly that merge.
  *
- * `NotMeasured` is what [currentRecogniserRoute] holds when the platform gave no answer at all. The two
- * measured values exist so the wording is a function of a state the app earns by asking, never a fact it
- * invents, and `TransportNotMeasured` is the state a question that came back answered *but unnamed*
- * leaves the app in: it knows a service exists, it cannot say where that service sends the audio.
+ * `NotMeasured` is what [currentRecogniserRoute] holds when the platform gave no answer at all.
+ * `TransportNotMeasured` is the state a question that came back answered *but unnamed* leaves the app in:
+ * it knows a service exists, it cannot say where that service sends the audio.
+ * `OnlineEngineAnswered` is the one route the app earns by asking: both platform answers agree, so the
+ * wording is a function of a measured state, never a fact the app invents.
+ *
+ * `OfflineModelPresent` is never returned by [recogniserRouteFor] — that function is the only thing in
+ * this file that would have to return it, and it does not. The value is kept on purpose: the sign-in
+ * door reads it (`guestScopeNoteFa` in `LoginScreen.kt`) and the tests read it, so the sentence for it
+ * stays alive and stays pinned. The reason the branch is absent is the one above: the only public answer
+ * about a locale's offline model, `SpeechRecognizer.checkRecognitionSupport`, arrives on a callback a
+ * synchronous disclosure cannot wait for. That is a deliberate omission, not a missing measurement.
  */
 enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswered, TransportNotMeasured }
 

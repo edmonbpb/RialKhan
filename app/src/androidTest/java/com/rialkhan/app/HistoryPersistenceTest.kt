@@ -43,7 +43,7 @@ import org.junit.runner.RunWith
  * The note field exists in `ManualInputScreen` as it was read for this suite
  * (`ManualInputScreen.kt:485`, its own `label`), so the «یادداشت: …» line is asserted rather than left as a TODO: the
  * note is written by `saveCurrentConversionToHistory` through `historyNoteOrNull`
- * (MainViewModel.kt:579) and printed from the row's `notes` at HistoryScreen.kt:551.
+ * (MainViewModel.kt) and printed from the row's `notes` at HistoryScreen.kt:551.
  *
  * Nothing here assumes the phone's history is empty — it is the owner's real data. Every assertion is
  * about figures this suite wrote itself, and the note search is used to isolate the new row so a

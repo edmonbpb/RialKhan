@@ -359,14 +359,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var autoBackupHalted = false
 
     /**
-     * The address the live session actually holds, or null when it holds none.
+     * The address the live session actually holds, or null when the gate says it holds none.
      *
-     * Read off the session rather than off the gate flag, so a guest who never signed in cannot be
-     * shown an address, and a session that ended elsewhere is not remembered here. This names the
-     * account a Drive backup would belong to; it is display data, and it is not a promise that a
-     * token exists — the token is still a separate question the engine asks when it pushes.
+     * The session is still the source — nothing here is remembered, so a session that ended
+     * elsewhere is not printed from a stale copy — but it is no longer the only question. [logoutUser]
+     * drops the gate flags synchronously and only afterwards launches the Google sign-out, so for that
+     * window Firebase still answers `currentUser` while the app already calls itself guest; the
+     * settings card then printed "a Google session with <address> is open" directly beside a gate that
+     * had locked. [driveAccountNameFor] asks the gate first, so the label and the gate cannot disagree
+     * about the same moment.
+     *
+     * This names the account a Drive backup would belong to; it is display data, and it is not a
+     * promise that a token exists — the token is still a separate question the engine asks when it
+     * pushes.
      */
-    val driveAccountName: String? get() = driveTokenSource.currentAccountName
+    val driveAccountName: String?
+        get() = driveAccountNameFor(accessState.value, driveTokenSource.currentAccountName)
 
     private val liveVoice = LiveVoiceManager(
         speech = speechHelper,
@@ -1695,6 +1703,31 @@ internal fun driveSendStateFor(phase: DriveSendPhase): DriveSendState = when (ph
     DriveSendPhase.NoSession ->
         DriveSendState(busy = false, outcome = SyncOutcome.Skipped(DRIVE_NO_SESSION_FA))
 }
+
+/**
+ * The address the Drive card may show, with the gate asked before the session.
+ *
+ * [sessionEmail] is what the token source answers right now, which is [MainViewModel] Firebase's
+ * `currentUser.email` on the device. After [MainViewModel.logoutUser] that value outlives the
+ * decision to leave: the gate flags go down synchronously, and the real sign-out runs behind them in
+ * a coroutine, so a person who taps straight through lands on a login screen the gate calls locked
+ * while the session source still names them. Read alone, the card said a Google session was open — a
+ * sentence, and two enabled Drive rows, beside a gate that had already closed.
+ *
+ * So the gate decides first, and only a signed-in one lets the session answer. Guest is in here as
+ * well as locked: the automatic lane already refuses to push in guest mode ([autoBackupBlockFor]),
+ * and a card that names an account a backup is forbidden to use is the same disagreement one door
+ * later.
+ *
+ * Kept Android-free and coroutine-free, and typed on plain values rather than on a manager, so a JVM
+ * test can hand it the very two facts that disagree.
+ */
+internal fun driveAccountNameFor(state: AccessState, sessionEmail: String?): String? =
+    if (state.isGuestMode || state.isLocked) {
+        null
+    } else {
+        sessionEmail?.takeIf { it.isNotBlank() }
+    }
 
 /**
  * B-36 — a throw from the engine must not leave the card with a spinner that never stops.
