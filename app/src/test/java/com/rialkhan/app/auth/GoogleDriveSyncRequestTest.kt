@@ -202,46 +202,6 @@ class GoogleDriveSyncRequestTest {
     // ---- no cloud success without a real 2xx -----------------------------------------------
 
     @Test
-    fun twoXxWithAFileIdIsTheOnlyCloudSuccess() {
-        val ok = DriveBackupProtocol.classifyUploadResponse(
-            code = 200,
-            responseBody = """{"id":"NEW-1","name":"rialkhan_backup.rkb"}""",
-            fileName = DriveBackupProtocol.BACKUP_FILE_NAME,
-            bytes = 4096L,
-        )
-
-        assertTrue(ok is SyncOutcome.Uploaded)
-        ok as SyncOutcome.Uploaded
-        assertEquals(DriveBackupProtocol.BACKUP_FILE_NAME, ok.fileName)
-        assertEquals(4096L, ok.bytes)
-    }
-
-    /** A 2xx that named no stored file cannot be patched or restored later, so it is not success. */
-    @Test
-    fun twoXxWithoutAFileIdIsReportedAsFailure() {
-        val outcome = DriveBackupProtocol.classifyUploadResponse(200, "{}", "rialkhan_backup.rkb", 12L)
-
-        assertTrue(outcome is SyncOutcome.Failed)
-        assertTrue((outcome as SyncOutcome.Failed).reasonFa.contains("شناسه"))
-    }
-
-    @Test
-    fun noHttpCodeOutsideTwoXxCanEverProduceUploaded() {
-        val body = """{"id":"NEW-1","name":"rialkhan_backup.rkb"}"""
-
-        for (code in 100..599) {
-            val outcome = DriveBackupProtocol.classifyUploadResponse(code, body, "rialkhan_backup.rkb", 10L)
-            if (code in 200..299) {
-                assertTrue("$code stored the file", outcome is SyncOutcome.Uploaded)
-            } else {
-                assertFalse("$code must never be shown as a cloud success", outcome is SyncOutcome.Uploaded)
-                assertFalse("$code must never be shown as a restore", outcome is SyncOutcome.Restored)
-                assertTrue("$code must be a failure", outcome is SyncOutcome.Failed)
-            }
-        }
-    }
-
-    @Test
     fun aRefusedTokenIsSpelledOutApartFromATransportRefusal() {
         val refused = DriveBackupProtocol.uploadRefusedFa(401)
         assertTrue(refused.contains("drive.appdata"))
@@ -303,7 +263,7 @@ class GoogleDriveSyncRequestTest {
         val outcome = DriveBackupProtocol.noTokenOutcome()
 
         assertTrue(outcome is SyncOutcome.Skipped)
-        assertFalse(outcome is SyncOutcome.Uploaded)
+        assertFalse(outcome is SyncOutcome.CloudPushed)
         assertFalse(outcome is SyncOutcome.Restored)
         assertFalse(outcome is SyncOutcome.LocalFileWritten)
         assertFalse(outcome is SyncOutcome.Failed)
@@ -314,9 +274,9 @@ class GoogleDriveSyncRequestTest {
     @Test
     fun localWriteAndCloudUploadAreDistinctOutcomeTypes() {
         val local: SyncOutcome = SyncOutcome.LocalFileWritten("/data/user/0/com.rialkhan.app/files/backups/f.rkb")
-        val cloud: SyncOutcome = SyncOutcome.Uploaded("rialkhan_backup.rkb", 128L)
+        val cloud: SyncOutcome = SyncOutcome.CloudPushed("rialkhan_backup.rkb", 128L, 0, 0, 0)
 
-        assertFalse(local is SyncOutcome.Uploaded)
+        assertFalse(local is SyncOutcome.CloudPushed)
         assertFalse(cloud is SyncOutcome.LocalFileWritten)
         assertTrue(local is SyncOutcome.LocalFileWritten)
         assertFalse(cloud is SyncOutcome.Failed)

@@ -83,7 +83,7 @@ import org.junit.runner.RunWith
  * the miss is that the semantics press never reached the click handler: the node this class finds reports
  * `Rect(0,0,0,0)` for its bounds, so `performAction(Click)` is accepted and does nothing. A claim of mine
  * that blamed the marker list was wrong -- MARKERS below does carry the success phrase
- * ("به Drive فرستاده شد", SettingsScreen.kt:927), so `marker=none` was a true observation about a press
+ * ("به Drive فرستاده شد", SettingsScreen.kt), so `marker=none` was a true observation about a press
  * that never happened. So the press below is aimed at the centre of a node that reports a real
  * rectangle, a run whose press was never confirmed is logged as inconclusive rather than as a missing
  * banner, and the dismiss button the screen draws only with a result is the primary marker with the
@@ -136,12 +136,10 @@ class DriveSendResultTest {
          * only ever presses send. A pair's first element is a label printed on failure, not a path a tool resolves.
          */
         val MARKERS: List<Pair<String, String>> = listOf(
-            // SettingsScreen.kt:926 — the success line of SyncOutcome.CloudPushed.
+            // SettingsScreen.kt — the success line of SyncOutcome.CloudPushed.
             "SyncOutcome.CloudPushed" to "به Drive فرستاده شد",
-            // SettingsScreen.kt:929 — the same banner's `imagesFailed` arm: pictures the account does not hold.
+            // SettingsScreen.kt — the same banner's `imagesFailed` arm: pictures the account does not hold.
             "SyncOutcome.CloudPushed.imagesFailed" to "این ارسال کامل نبود",
-            // SettingsScreen.kt:921 — the older Uploaded line, kept in case the push routes through it.
-            "SyncOutcome.Uploaded" to "در Drive بارگذاری شد",
             // MainViewModel.kt's twice-then-stop consent branch — Skipped, Google asked for the folder consent again.
             "MainViewModel.consent.asked" to "یک بارِ دیگر اجازه می‌خواهد",
             // MainViewModel.kt — Skipped, the consent page was closed twice.
@@ -174,8 +172,6 @@ class DriveSendResultTest {
             "GoogleDriveSyncManager.upload.401.403" to "توکن دسترسی Drive این درخواست را نپذیرفت",
             // uploadRefusedFa's other-code branch in GoogleDriveSyncManager.kt — Failed, any other upload code.
             "GoogleDriveSyncManager.upload.refused" to "آپلود در Drive با کد",
-            // noFileIdFa() in GoogleDriveSyncManager.kt — Failed, a 2xx that named no file id.
-            "GoogleDriveSyncManager.no.file.id" to "شناسهٔ فایل را برنگرداند",
             // CloudBackupEngine.kt — Failed, the upload threw an IOException.
             "CloudBackupEngine.send.io" to "ارسال «",
             // CloudBackupEngine.kt — Failed, the key document could not be fetched.

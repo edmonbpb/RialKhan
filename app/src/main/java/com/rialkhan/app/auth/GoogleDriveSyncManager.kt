@@ -154,16 +154,14 @@ private const val EMPTY_FIELD = "\u0000"
  * PRD.md §4.6 — every result a backup or restore can produce.
  *
  * The cloud and the local routes are deliberately separate types: a file written to internal
- * storage is not "backed up", and only [Uploaded] may read as a cloud success because it is the
+ * storage is not "backed up", and only [CloudPushed] may read as a cloud success because it is the
  * only case the Drive HTTP response can build. [Skipped] is what a missing token produces, which
  * is neither success nor crash.
  *
- * Case names are the ones the settings screen's exhaustive `when` already binds
- * (`Uploaded` = the cloud upload, `Failed` = the cloud/local failure, `LocalFileWritten` = local
- * only), so they are kept rather than renamed to `CloudUploaded`/`CloudFailed`.
+ * Case names are the ones the settings screen's exhaustive `when` already binds, so they are kept
+ * rather than renamed.
  */
 sealed class SyncOutcome {
-    data class Uploaded(val fileName: String, val bytes: Long) : SyncOutcome()
     data class Restored(val historyCount: Int, val chatCount: Int) : SyncOutcome()
     data class LocalFileWritten(val path: String) : SyncOutcome()
     /**
@@ -391,20 +389,6 @@ object DriveBackupProtocol {
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /**
-     * The single place a cloud success is decided. A 2xx that did not name the file it stored is
-     * still a failure, because a backup nobody can point at cannot be restored or replaced.
-     */
-    fun classifyUploadResponse(code: Int, responseBody: String?, fileName: String, bytes: Long): SyncOutcome =
-        if (code !in 200..299) {
-            SyncOutcome.Failed(uploadRefusedFa(code))
-        } else {
-            val storedId = runCatching {
-                JsonParser.parseString(responseBody.orEmpty()).asJsonObject.optString("id")
-            }.getOrNull()
-            if (storedId.isNullOrBlank()) SyncOutcome.Failed(noFileIdFa()) else SyncOutcome.Uploaded(fileName, bytes)
-        }
-
-    /**
      * The newest `modifiedTime` Drive reports for [name], as epoch milliseconds, or null.
      *
      * [indexFiles] has asked the API for this field on every listing since the v2 protocol landed
@@ -514,9 +498,6 @@ object DriveBackupProtocol {
      * of them has an HTTP code, and only one of them is the app's own limit.
      */
     fun listingIncompleteFa(): String = "دریافت فهرست فایل‌ها کامل نبود؛ پس هیچ چیزی عوض نشد."
-
-    private fun noFileIdFa(): String =
-        "Drive پاسخ مثبت داد اما شناسهٔ فایل را برنگرداند؛ بارگذاری تأیید نشده است."
 
     private const val NO_DRIVE_TOKEN_FA =
         "توکن دسترسی Drive برای این حساب صادر نشد؛ از پشتیبان‌گیری محلی استفاده کنید."

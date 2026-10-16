@@ -69,7 +69,7 @@ import org.junit.runner.RunWith
  * here carries (`MoneyConversionTest.kt` and `AccessGateTest.kt` among them), the Context from
  * `InstrumentationRegistry.getInstrumentation().targetContext` (`AccessGateTest.kt:111`), and a
  * device-state premise handled by `assumeTrue` instead of a failure -- the premise that
- * `DriveSendResultTest.kt:318` calls "a fact about the handset, not about the product".
+ * `DriveSendResultTest.kt` calls "a fact about the handset, not about the product".
  *
  * **No test in this directory grants or skips a runtime permission, so there is nothing here to reuse on
  * that point** (`MoneyConversionTest`, `HistoryPersistenceTest`, `AccessGateTest`, `AppStateReset` and

@@ -897,7 +897,6 @@ private const val PRIVACY_POLICY_LABEL_FA = "سیاست حریم خصوصی"
 private const val TERMS_OF_SERVICE_LABEL_FA = "شرایط استفاده"
 
 private fun SyncOutcome.tone(): NoticeTone = when (this) {
-    is SyncOutcome.Uploaded -> NoticeTone.Ok
     is SyncOutcome.Restored -> NoticeTone.Ok
     is SyncOutcome.LocalFileWritten -> NoticeTone.Ok
     is SyncOutcome.Failed -> NoticeTone.Blocked
@@ -918,7 +917,6 @@ private fun SyncOutcome.tone(): NoticeTone = when (this) {
 private fun fa(v: Number): String = persianAmount(v.toLong())
 
 private fun SyncOutcome.describe(): String = when (this) {
-    is SyncOutcome.Uploaded -> "فایل «$fileName» با حجم ${fa(bytes)} بایت در Drive بارگذاری شد."
     is SyncOutcome.Restored -> "بازیابی انجام شد: ${fa(historyCount)} تراکنش و ${fa(chatCount)} پیام."
     is SyncOutcome.LocalFileWritten -> "فایل پشتیبان محلی ساخته شد.\n$path"
     is SyncOutcome.Failed -> reasonFa

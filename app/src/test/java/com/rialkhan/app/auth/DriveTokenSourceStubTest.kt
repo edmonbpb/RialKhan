@@ -42,11 +42,11 @@ class DriveTokenSourceStubTest {
         val outcome: SyncOutcome = if (plan == null) {
             DriveBackupProtocol.noTokenOutcome()
         } else {
-            SyncOutcome.Uploaded(DriveBackupProtocol.BACKUP_FILE_NAME, 1L)
+            SyncOutcome.CloudPushed(DriveBackupProtocol.BACKUP_FILE_NAME, 1L, 0, 0, 0)
         }
 
         assertTrue(outcome is SyncOutcome.Skipped)
-        assertFalse(outcome is SyncOutcome.Uploaded)
+        assertFalse(outcome is SyncOutcome.CloudPushed)
         assertFalse(outcome is SyncOutcome.Restored)
         assertFalse(outcome is SyncOutcome.Failed)
         assertTrue((outcome as SyncOutcome.Skipped).reasonFa.contains("توکن"))
@@ -59,7 +59,7 @@ class DriveTokenSourceStubTest {
         assertNull("a blank token is as unusable as a missing one", uploadPlanWith(source))
         val outcome = DriveBackupProtocol.noTokenOutcome()
         assertTrue(outcome is SyncOutcome.Skipped)
-        assertFalse(outcome is SyncOutcome.Uploaded)
+        assertFalse(outcome is SyncOutcome.CloudPushed)
     }
 
     @Test
