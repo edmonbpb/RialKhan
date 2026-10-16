@@ -75,7 +75,7 @@ class MoneyConversionTest {
         /** ManualInputScreen.kt:233 — the text proving the manual converter, and only it, is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
-        /** ManualInputScreen.kt:411 — the text standing where the equivalent appears while the field is empty. */
+        /** ManualInputScreen.kt — the text standing where the equivalent appears while the field is empty. */
         const val NO_AMOUNT_PLACEHOLDER = "برای مشاهده معادل، ابتدا مبلغی وارد کنید"
 
         /** ManualInputScreen.kt:337 — the type/paste field's `label`, the one input path that does not clamp. */
@@ -155,8 +155,8 @@ class MoneyConversionTest {
         val typedRial = figureOnScreen(rialFigure, "the Rial the keypad typed")
 
         // B-50 — where the Toman lives now. The result card that used to sit under the input card is
-        // gone (`ManualInputScreen.kt:390` records the swap) and the floating island stands in the
-        // result cluster instead (`ManualInputScreen.kt:392`). The island prints the WHOLE Toman in its
+        // gone (`ManualInputScreen.kt` records the swap) and the floating island stands in the
+        // result cluster instead (`ManualInputScreen.kt`). The island prints the WHOLE Toman in its
         // headline (`FloatingFinancialIsland.kt:137`, `persianAmount(counted)`) and the sub-Toman
         // residue as a sentence of its own (`FloatingFinancialIsland.kt:159`), so 1_250_005 Rial reaches
         // the screen as two separate figures — the whole Toman 125_000, and the five-Rial residue on

@@ -66,7 +66,7 @@ class HistoryPersistenceTest {
         /** The amount field's `label`: ManualInputScreen.kt:337. */
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
-        /** ManualInputScreen.kt:485 — the note field's `label`, which becomes the row's `notes`. */
+        /** ManualInputScreen.kt — the note field's `label`, which becomes the row's `notes`. */
         const val NOTE_FIELD_LABEL = "یادداشت (اختیاری)"
 
         /**
@@ -323,7 +323,7 @@ class HistoryPersistenceTest {
         // `FloatingFinancialIsland`'s: it prints the WHOLE Toman through the engine's own grouping
         // (`FloatingFinancialIsland.kt:119` and `:137`, `persianAmount(counted)`) and puts the
         // sub-Toman residue on a line of its own at `:159`. The combined «toman.residue» string belongs
-        // to `PersianAmountCard`, which B-50 took off this screen (`ManualInputScreen.kt:402`), so
+        // to `PersianAmountCard`, which B-50 took off this screen (`ManualInputScreen.kt`), so
         // waiting for it here is what made every case in this class time out on every device. The
         // expectation is now taken from `PersianNumberUtil.toPersianAmount` — the very function the
         // island calls — so it cannot drift from the screen the way the hand-copied shape did.

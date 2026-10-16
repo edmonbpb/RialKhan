@@ -105,7 +105,7 @@ class DriveSendResultTest {
 
         /**
          * SettingsScreen.kt's SettingsTabs — the fourth settings tab, `SettingsTabs[3]`. The only app
-         * `testTag` is a keypad key (ManualInputScreen.kt:781), so every selector this class has is a label.
+         * `testTag` is a keypad key (ManualInputScreen.kt), so every selector this class has is a label.
          */
         const val TAB_BACKUP = "پشتیبان‌گیری"
 
