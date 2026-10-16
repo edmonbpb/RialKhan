@@ -223,10 +223,11 @@ class ReceiptOcrProcessor(
 
         /**
          * Re-read 2026-10-16: `isCardNumber`, `isDate` and `isIban` were removed from here. The reading
-         * path refuses those shapes itself -- cards land in `filteredCardNumbers`, dates in
-         * `filteredDates`, and an IBAN never reaches the amount extractor -- so the three recognisers
-         * duplicated live behaviour and their only callers were their own assertions. Do not re-add
-         * them without a production caller and a case that can fail for it.
+         * path refuses those shapes itself: `CARD_NUMBER_REGEX`, the three date regexes, `IBAN_REGEX` and
+         * `TRACKING_LINE_REGEX` each shield their match before any amount is read, and the card and
+         * tracking halves are already guarded by `testTrackingAndTerminalShielding`. So the three
+         * recognisers duplicated live behaviour and their only callers were their own assertions. Do not
+         * re-add them without a production caller and a case that can fail for it.
          */
 
         /**
