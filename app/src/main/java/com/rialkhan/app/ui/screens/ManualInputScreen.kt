@@ -97,7 +97,7 @@ private const val MAX_DIGITS = 15
  * چیدمان کاملاً راست‌چین (RTL) است و ترتیب زیر، همان ترتیب نمایش روی صفحه است:
  * ۱. فیلد ورودی بزرگ با نمایش ارقام فارسی و جداکننده هزارگان، و شمارشگر زندهٔ صفرها در همان کارت.
  * ۲. کلید تعویض واحد ورودی بین «ریال» و «تومان».
- * ۳. نمایش نتیجه تبدیل از طریق [FloatingFinancialIsland]، درست زیر همان کلید و پیش از کیپد.
+ * ۳. نمایش نتیجه تبدیل از طریق [FloatingFinancialIsland].
  * ۴. داشبورد بنتوگرید که با یک لمس مبلغ را جایگزین می‌کند، نه اینکه به آن بیفزاید.
  * ۵. ردیف «افزودن به مبلغ فعلی» و کلیدهای میان‌بر صفر (PRD.md §4.2 / TASKS.md §2.1).
  * ۶. کیپد عددی ۰ تا ۹ به همراه کلید «۰۰»، «حذف رقم» (Backspace) و «پاک کردن کامل».
@@ -382,12 +382,10 @@ fun ManualInputScreen(
                         clusterShift.intValue += scrollAnchorShift(previousHeight, size.height)
                     },
             ) {
-                // DEFECT 1 (PRD.md §4.2 «live conversion») — the result cluster is composed here,
-                // straight after the input card and the unit toggle and before the quick-amount
-                // dashboard. On the 412.dp phone it used to sit under the keypad, two scrolls below
-                // the fold; the Toman figure is the whole promise of this screen, so it now has to be
-                // readable without scrolling.
-                // DESIGN_SYSTEM.md §4.3 — the island replaces the old static result card on this screen.
+                // The order here is the one B-50 asked for and ManualScreenOrderTest guards: the
+                // keypad is composed ABOVE this cluster, so the result card follows the keypad rather
+                // than sitting between the input and it. Read that guard before moving anything here.
+                // DESIGN_SYSTEM.md §4.3 -- the island replaces the old static result card on this screen.
                 FloatingFinancialIsland(
                     result = conversionResult,
                     // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
