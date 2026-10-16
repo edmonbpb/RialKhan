@@ -202,20 +202,7 @@ class ReceiptOcrProcessorTest {
      * تست متدهای کمکی و ارزیابی استاتیک
      */
     @Test
-    fun testStaticHelperFunctions() {
-        assertTrue(ReceiptOcrProcessor.isCardNumber("6037-9918-1234-5678"))
-        assertTrue(ReceiptOcrProcessor.isCardNumber("۶۰۳۷۹۹۱۸۱۲۳۴۵۶۷۸"))
-        assertFalse(ReceiptOcrProcessor.isCardNumber("12345678"))
-
-        assertTrue(ReceiptOcrProcessor.isDate("1403/07/12"))
-        assertTrue(ReceiptOcrProcessor.isDate("14030712"))
-        assertTrue(ReceiptOcrProcessor.isDate("2024/10/03"))
-        assertFalse(ReceiptOcrProcessor.isDate("1250000"))
-
-        assertTrue(ReceiptOcrProcessor.isIban("IR120120000000001234567890"))
-        assertTrue(ReceiptOcrProcessor.isIban("ir120120000000001234567890"))
-        assertFalse(ReceiptOcrProcessor.isIban("IR1234"))
-
+    fun testStaticExtractorKeepsItsContract() {
         val candidates = ReceiptOcrProcessor.extractCandidatesFromText("مبلغ: 50,000 ریال")
         assertEquals(1, candidates.size)
         assertEquals(50000L, candidates.first().amount)

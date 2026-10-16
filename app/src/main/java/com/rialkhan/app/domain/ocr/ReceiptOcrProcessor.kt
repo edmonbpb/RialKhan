@@ -222,30 +222,12 @@ class ReceiptOcrProcessor(
         private fun isLatinAlnum(c: Char?): Boolean = c != null && c.code < 128 && c.isLetterOrDigit()
 
         /**
-         * بررسی ۱۶ رقمی بودن شماره کارت بانکی
+         * Re-read 2026-10-16: `isCardNumber`, `isDate` and `isIban` were removed from here. The reading
+         * path refuses those shapes itself -- cards land in `filteredCardNumbers`, dates in
+         * `filteredDates`, and an IBAN never reaches the amount extractor -- so the three recognisers
+         * duplicated live behaviour and their only callers were their own assertions. Do not re-add
+         * them without a production caller and a case that can fail for it.
          */
-        fun isCardNumber(text: String): Boolean {
-            val normalized = PersianNumberUtil.toEnglishDigits(text).replace(" ", "").replace("-", "")
-            return normalized.length == 16 && normalized.all { it.isDigit() }
-        }
-
-        /**
-         * بررسی تطابق با الگوهای تاریخ
-         */
-        fun isDate(text: String): Boolean {
-            val normalized = PersianNumberUtil.toEnglishDigits(text).trim()
-            return DATE_SLASH_REGEX.containsMatchIn(normalized) ||
-                    DATE_COMPACT_REGEX.matches(normalized) ||
-                    DATE_GREGORIAN_REGEX.containsMatchIn(normalized)
-        }
-
-        /**
-         * بررسی تطابق با شماره شبا
-         */
-        fun isIban(text: String): Boolean {
-            val normalized = PersianNumberUtil.toEnglishDigits(text).replace(" ", "").uppercase()
-            return normalized.startsWith("IR") && normalized.length == 26 && normalized.substring(2).all { it.isDigit() }
-        }
 
         /**
          * استخراج کاندیداها به عنوان متد استاتیک برای سهولت تست
