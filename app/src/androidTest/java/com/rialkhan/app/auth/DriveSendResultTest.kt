@@ -148,7 +148,7 @@ class DriveSendResultTest {
             "MainViewModel.consent.declined" to "پنجرهٔ اجازهٔ گوگل بسته شد",
             // MainViewModel.kt — Skipped, no session to send to.
             "MainViewModel.no.session" to "نشست گوگل بسته نیست",
-            // GoogleDriveSyncManager.kt:417 — Skipped through noTokenOutcome(), which CloudBackupEngine.kt:56 calls with no token.
+            // GoogleDriveSyncManager.kt's noTokenOutcome() — Skipped, and CloudBackupEngine.kt:56 is where a missing token returns it.
             "GoogleDriveSyncManager.no.token" to "توکن دسترسی Drive برای این حساب صادر نشد",
             // GoogleDriveTokenSource.kt:173 — Refused before a request was even built.
             "GoogleDriveTokenSource.scope.refused" to "درخواستِ دامنهٔ دیگری رد شده است",
@@ -170,17 +170,17 @@ class DriveSendResultTest {
             "GoogleDriveSyncManager.list.refused" to "دریافت فهرست فایل‌ها با کد",
             // CloudBackupEngine.kt — Failed, the listing never reached Drive at all.
             "CloudBackupEngine.list.io" to "ارتباط با Drive برقرار نشد",
-            // uploadRefusedFa at GoogleDriveSyncManager.kt:443 — Failed, 401/403 against the bearer token.
+            // uploadRefusedFa's 401/403 branch in GoogleDriveSyncManager.kt — Failed, 401/403 against the bearer token.
             "GoogleDriveSyncManager.upload.401.403" to "توکن دسترسی Drive این درخواست را نپذیرفت",
-            // GoogleDriveSyncManager.kt:452 — Failed, any other upload code.
+            // uploadRefusedFa's other-code branch in GoogleDriveSyncManager.kt — Failed, any other upload code.
             "GoogleDriveSyncManager.upload.refused" to "آپلود در Drive با کد",
-            // GoogleDriveSyncManager.kt:478 — Failed, a 2xx that named no file id.
+            // noFileIdFa() in GoogleDriveSyncManager.kt — Failed, a 2xx that named no file id.
             "GoogleDriveSyncManager.no.file.id" to "شناسهٔ فایل را برنگرداند",
             // CloudBackupEngine.kt — Failed, the upload threw an IOException.
             "CloudBackupEngine.send.io" to "ارسال «",
             // CloudBackupEngine.kt — Failed, the key document could not be fetched.
             "CloudBackupEngine.fetch.io" to "دریافت فایل انجام نشد",
-            // uploadRefusedFa (GoogleDriveSyncManager.kt:443), DRIVE_CONSENT_DECLINED_FA (MainViewModel.kt) and
+            // uploadRefusedFa (GoogleDriveSyncManager.kt), DRIVE_CONSENT_DECLINED_FA (MainViewModel.kt) and
             // authorizeFailedFa (GoogleDriveTokenSource.kt:193) all end with this clause, so it names the refusal family rather than one site.
             "refusal.family.nothing.changed" to "هیچ فایلی در ابر ساخته یا عوض نشد",
         )

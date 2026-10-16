@@ -46,6 +46,67 @@ class ReceiptOcrProcessor(
         private val FORMATTED_AMOUNT_REGEX = Regex("""(?:\b|(?<=\D))\d{1,3}(?:[,،\s]\d{3})+(?=\D|$)""")
         private val RAW_AMOUNT_REGEX = Regex("""(?:\b|(?<=\D))\d{4,15}(?=\D|$)""")
 
+        // A piece of a spaced mobile number: three or four digits, the way "0912 345 6789" is written.
+        private val PHONE_PIECE_REGEX = Regex("""\d{3,4}""")
+        private const val PHONE_DIGITS = 11
+
+        /**
+         * Every digit run that is only a PIECE of a mobile number, collected before any amount is scored.
+         *
+         * The rule, in two parts, both of which must hold on the SAME line of the receipt:
+         *  1. a group that begins with 09 keeps taking the groups that follow it, and the line completes
+         *     eleven digits in total;
+         *  2. only then is every group of that chain refused as an amount.
+         * A run of eleven digits written without separators never reaches this function; the caller
+         * refuses it already.
+         *
+         * WHY the chain must complete: a group that merely starts with 0 is a number, not a phone number,
+         * so a line that never completes eleven digits is left completely alone. A receipt total written
+         * in groups next to it therefore survives.
+         *
+         * WHY the chain stops at the end of a line: if it could carry across lines, "0912" on one line plus
+         * "450 000" on the next would add up to eleven digits and swallow a real total. Losing a total is
+         * worse than keeping a stray number, because a stray number stays in the alternatives list while a
+         * lost total is simply gone.
+         *
+         * Only spaces, tabs and commas cut a line into groups, so an unbroken run such as a compact date
+         * is never a group of a phone number and this rule never touches it.
+         */
+        private fun phonePiecesIn(lines: List<String>): Map<String, Boolean> {
+            val phonePieces = HashMap<String, Boolean>()
+            for (line in lines) {
+                var run = ""
+                val groupsOnThisLine = mutableListOf<String>()
+                var phoneCompleted = false
+                for (piece in line.split(' ', '\t', ',', '\u00A0').mapNotNull { part -> PHONE_PIECE_REGEX.find(part)?.value }) {
+                    // Only a group beginning with 09 starts a chain, and a chain never lets a non-09
+                    // group in, so a total written next to a phone number cannot be counted into it.
+                    run = if (run.isNotEmpty() && run.startsWith("09")) {
+                        run + piece
+                    } else if (piece.startsWith("09")) {
+                        piece
+                    } else {
+                        ""
+                    }
+                    if (run.isEmpty()) continue
+                    // The key is the group as the receipt wrote it, because that is the exact
+                    // string the caller looks up when it refuses an amount.
+                    groupsOnThisLine.add(piece)
+                    // A finished number closes here, so the next group on this line is its own thing.
+                    if (run.length >= PHONE_DIGITS) {
+                        phoneCompleted = true
+                        run = ""
+                    }
+                }
+                if (phoneCompleted) groupsOnThisLine.forEach { phonePieces[it] = true }
+            }
+            return phonePieces
+        }
+
+        /** Is this digit run, as the input wrote it, only one piece of a mobile number? */
+        private fun isPhonePiece(digits: String, phonePieces: Map<String, Boolean>): Boolean =
+            phonePieces[digits] == true
+
         // کلیدواژه‌های مبلغ
         private val AMOUNT_KEYWORDS = listOf(
             "مبلغ قابل پرداخت",
@@ -261,6 +322,10 @@ class ReceiptOcrProcessor(
 
     /**
      * خط‌لوله اصلی فیلترسازی و تحلیل خطوط رسید
+     *
+     * Rule: a mobile number is refused here in the joined form and, since this loop works token by
+     * token, also in its spaced form. Any digit run that is only a piece of one spaced mobile number
+     * never becomes a candidate amount.
      */
     private fun analyzeLines(lines: List<ParsedLine>, fullRawText: String): OcrResult {
         val filteredCards = mutableListOf<String>()
@@ -327,6 +392,9 @@ class ReceiptOcrProcessor(
         // فاز ۳: استخراج و امتیازدهی مبالغ کاندیدا
         val rawCandidates = mutableListOf<OcrCandidate>()
 
+        // Before any scoring: a digit run that is only a piece of a spaced mobile number is never a candidate.
+        val phonePieces = phonePiecesIn(sanitizedLines.map { it.sanitizedText })
+
         sanitizedLines.forEachIndexed { index, sanitizedLine ->
             val textToScan = sanitizedLine.sanitizedText
 
@@ -342,7 +410,10 @@ class ReceiptOcrProcessor(
                 // جداکنندهٔ این شاخه فاصله را هم می‌پذیرد، پس شماره تلفنِ فاصله‌دار هم به این در می‌خورد
                 // و باید همان‌جا رد شود، وگرنه «0912 345 6789» دو عددِ بی‌ربط به کاندیدا می‌دهد.
                 val isPhone = cleanDigits.startsWith("09") && cleanDigits.length == 11
-                if (amount != null && amount > 0L && !isPhone) {
+                // The joined form is caught above; the spaced form arrives here as separate pieces, so
+                // a run that is only a piece of one phone number is refused as well.
+                val phonePieceOnly = isPhonePiece(cleanDigits, phonePieces)
+                if (amount != null && amount > 0L && !isPhone && !phonePieceOnly) {
                     val candidate = scoreCandidate(
                         amount = amount,
                         formattedText = candidateStr,
@@ -363,7 +434,9 @@ class ReceiptOcrProcessor(
                 val amount = candidateStr.toLongOrNull()
                 // نادیده گرفتن شماره تلفن‌های همراه (09xxxxxxxxx)
                 val isPhone = candidateStr.startsWith("09") && candidateStr.length == 11
-                if (amount != null && amount > 0L && !isPhone) {
+                // Same rule as the branch above: a piece of a phone number never becomes a figure either.
+                val phonePieceOnly = isPhonePiece(candidateStr, phonePieces)
+                if (amount != null && amount > 0L && !isPhone && !phonePieceOnly) {
                     val alreadyFound = rawCandidates.any { it.amount == amount }
                     if (!alreadyFound) {
                         val candidate = scoreCandidate(

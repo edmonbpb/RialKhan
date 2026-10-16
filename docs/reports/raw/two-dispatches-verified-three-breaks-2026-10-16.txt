@@ -1,0 +1,136 @@
+THE TWO-DISPATCH WAVE OF 2026-10-16 -- what landed, three deliberate breaks, and the lane re-run
+
+Both dispatches named in item 9 of docs/PROBLEMS_PLAN.md landed in the main checkout as uncommitted
+files: the extractor half of the spaced-phone rule (row B-75) and the Drive listing pagination under
+item 24. This file records the controller-side falsification of that delivery. Every number below is
+printed by the command named beside it; nothing here is inferred from an agent's report.
+
+-------------------------------------------------------------------------------
+WHAT LANDED (measured with `git status --porcelain` and `git diff --stat`)
+
+  app/src/main/java/com/rialkhan/app/auth/CloudBackupEngine.kt        +229 -
+  app/src/main/java/com/rialkhan/app/auth/GoogleDriveSyncManager.kt    +48 -
+  app/src/main/java/com/rialkhan/app/domain/ocr/ReceiptOcrProcessor.kt +77 -
+  app/src/test/java/com/rialkhan/app/ReceiptOcrProcessorTest.kt        +74 -
+  app/src/test/java/com/rialkhan/app/auth/CloudBackupProtocolTest.kt  +430 -
+  docs/PROBLEMS_PLAN.md                                                 +1 -
+  total: 6 files, 840 insertions, 19 deletions
+
+New cases added by the two dispatches: 4 in ReceiptOcrProcessorTest, 12 in CloudBackupProtocolTest.
+
+-------------------------------------------------------------------------------
+BREAK 1 -- the phone chain is never allowed to complete
+File: app/src/main/java/com/rialkhan/app/domain/ocr/ReceiptOcrProcessor.kt, in phonePiecesIn()
+Change: `if (run.length >= PHONE_DIGITS)` became `if (run.length >= PHONE_DIGITS + 1)`, so no chain
+        of groups ever reaches eleven digits and no group is ever registered as a phone piece.
+Command: ./gradlew.bat :app:testDebugUnitTest --offline --rerun --tests
+         "com.rialkhan.app.ReceiptOcrProcessorTest"
+Result: 34 tests completed, 2 failed.
+  (a) spacedMobileNumberLeavesNoCandidateThatIsOnlyOneOfItsPieces
+      "no candidate may be a piece of the number itself, got 6789; 912"
+  (b) realReceiptTotalSurvivesOnTheSameReceiptAsASpacedMobileNumber
+      "no group of the spaced number may appear as a figure"
+What (b) adds: it reddened on its LAST assertion only. The total itself was still found with its
+      unit, so the "a real total survives" half of that case is not what this break measures. Both
+      reds carry the same rule (a group of a completed number must not become an amount); the case
+      named in the plan is (a), and (b) is a second witness of the same rule, not an independent one.
+What stayed green and why that matters: joinedMobileNumberIsStillRefusedAsAWhole and
+      totalOnTheLineAfterAZeroLeadingNumberIsStillFound. So the break did not reach the joined-number
+      rule or the zero-leading-total rule; it hit the piece rule and nothing else.
+Revert: byte-identical, sha256(16) a5ee32bd4a55771e (same value before the break and after it).
+
+-------------------------------------------------------------------------------
+BREAK 2 -- the paging loop reads one page and calls it the whole listing
+File: app/src/main/java/com/rialkhan/app/auth/CloudBackupEngine.kt, in readListingPages()
+Change: `is ListingPage.Body -> DriveBackupProtocol.nextPageToken(page.body)` became
+        `is ListingPage.Body -> null` -- exactly the defect the function's own header says this loop
+        used to have no guard against. The fold (accumulateListingPages) was left untouched.
+Command: ./gradlew.bat :app:testDebugUnitTest --offline --rerun --tests
+         "com.rialkhan.app.auth.CloudBackupProtocolTest"
+Result: 20 tests completed, 3 failed.
+  (a) theLoopItselfReadsTheSecondPageWhenTheFirstHandsOutAToken
+  (b) aRefusalOnTheSecondPageReachesTheCallerWithItsReasonAndNoPartialIndex
+  (c) aServerThatAlwaysHasAnotherPageStopsTheLoopAtTheCapAndAnswersIncomplete
+What stayed green and what that means: aTwoPageListingIsAccumulatedWholeAndNotTruncatedAtTheFirstPage,
+      pagesThatAllCarryATokenButRunOutAreAlsoIncomplete, anEmptyRunOfPagesIsAWholeListingOfNothing-
+      RatherThanATruncatedOne, theBackupDocumentsStampIsTakenFromWhicheverPageCarriesIt, and
+      aFinishedListingNamesNoNextPage. Those fold a list built by hand and cannot see the loop. So the
+      loop is guarded -- by (a), (b) and (c) -- and the fold cases must not be read as proof about the
+      loop. Before this wave the loop had no witness at all; that was the gap item 9 closed.
+Revert: byte-identical, sha256(16) d5c319b368f2b544.
+
+-------------------------------------------------------------------------------
+BREAK 3 -- the listing URL never carries the token it was given
+File: app/src/main/java/com/rialkhan/app/auth/GoogleDriveSyncManager.kt, in DriveBackupProtocol.listAllUrl()
+Change: `pageToken?.takeIf { it.isNotBlank() }` became `pageToken?.takeIf { false }`, so no request
+      ever asks for a second page even when the loop hands it a token.
+Command: same as break 2, same class.
+Result: 20 tests completed, 1 failed -- theListingAsksForTheNextPageTokenAndSendsOnlyTheTokenItIsGiven.
+Isolation: one red for one contract. The URL contract and the loop are therefore measured apart: break
+      2 reddened the loop cases and left this one green, break 3 reddened this one and left the loop
+      cases green.
+Revert: byte-identical, sha256(16) 259919a10dfc6123.
+
+-------------------------------------------------------------------------------
+THE LANE ON THE CLEAN TREE
+
+Command: ./gradlew.bat :app:testDebugUnitTest --offline --rerun
+Result:  BUILD SUCCESSFUL, 33 actionable tasks (3 executed, 2 from cache, 28 up-to-date).
+Count read from app/build/test-results/testDebugUnitTest/*.xml, not from the console:
+      66 result classes, all rewritten in this run; 864 tests, 0 failed, 0 errors, 0 skipped.
+Freshness: the two classes named above carry mtime 18:23:14, later than every source edit in this
+      wave, and `--rerun` was used so no FROM-CACHE verdict is being read as a fresh pass.
+
+-------------------------------------------------------------------------------
+WHAT THE WAVE BROKE IN THE DOCS, AND HOW IT WAS REPAIRED
+
+The +229 and +48 lines in the two Drive files and the +77 in the OCR file moved every line after
+their insertion points, so nine citations that were live at HEAD landed on the wrong line, and the
+paper gate went red. Each was re-pinned against a line read in this session, not inferred:
+
+  docs/ISSUES.md  CloudBackupEngine.kt:78 -> :87 (readPayload), :87 -> :96 (upsert), :154 -> :163
+      (restore), :202 -> :219 (fileId), :226 -> :243 (clearAll), GoogleDriveSyncManager.kt:639 ->
+      :679 (importBytes), :733-734 -> :773-774 (LATEST_FILE_NAME, LEGACY_FILE_NAME)
+  PRD.md          CloudBackupEngine.kt:448-454 -> :515-521 (snapshotLocalFile),
+      GoogleDriveSyncManager.kt:544-563 -> :584-603 (BackupDeviceKey)
+
+Seven more citations sat inside code comments in test files, where the gate says a comment row has no
+id cell and no waiver can reach it; the sanctioned repair there is to name the symbol and drop the
+number, and that is what was done (DriveSendResultTest.kt x5, LocalOcrAgainstTheOwnerReceipts.kt x1,
+PersianGroupingSeparatorTest.kt x1). One of those comments claimed the shipped rule "strips exactly
+these three marks"; the branch it points at also strips the decimal separator, so the word "exactly"
+was dropped rather than left to rot beside a number.
+
+Gates after the repair, each run in this session:
+  python tools/doc_citation_audit.py --known tools/doc_citation_known.txt --root-docs --comments
+      -> PASS 837 citations, 88 adjudicated as KNOWN
+  python tools/live_counts.py  -> "every label was read on every tool, and no gate reported a finding"
+  python tools/rtl_integrity.py -> 0 finding(s) in 752 file(s)
+  python tools/witness_audit.py -> 109 closed rows, 25 open, 0 references pointing at nothing
+  python tools/androidtest_compile_check.py -> androidTest lane compiles, task really executed,
+      BUILD SUCCESSFUL in 1m 3s (compiling, not running; no device used)
+
+JVM lane re-run after the comment repairs: ./gradlew.bat :app:testDebugUnitTest --offline --rerun ->
+BUILD SUCCESSFUL in 2m 40s, 33 actionable tasks (3 executed), and the count read from the XML files:
+66 result classes all written inside this run, 864 tests, 0 failed, 0 errors, 0 skipped.
+
+The bare-pointer sweep still reports 2 unbound numbers in docs/ISSUES.md row 146 (a row that names no
+file). That predates this wave and the sweep is a reporter, not a verdict: it exits 0 whatever it finds.
+
+-------------------------------------------------------------------------------
+WHAT THIS WAVE DOES NOT PROVE
+
+  1. Nothing was run on a device. `adb devices -l` lists only 6517e41c (model UFI, the 4G modem that
+     must never be touched); emulator-5554 is not running, so no instrumented case was executed.
+  2. The instrumented case aSpacedPhoneNumberLeavesNoCandidateThatIsOnlyAPieceOfIt has not been run.
+     Read on the device source (app/src/androidTest/java/com/rialkhan/app/LocalOcrAgainstTheOwner-
+     Receipts.kt:206): it feeds the same fixture, "0912 345 6789", to the same entry point,
+     ReceiptOcrProcessor.extractCandidatesFromText, and asserts the same predicate as JVM case (a) of
+     break 1. That JVM case is green on this tree, so the expected verdict of the instrumented case has
+     moved from red to green -- and the ledger sentence that says a connectedAndroidTest run is
+     expected to FAIL on it is now stale. It was corrected in docs/PROBLEMS_PLAN.md beside this wave.
+     Until a device run happens this stays a reading of the two sources, not a measured verdict.
+  3. Rows B-72, B-75 and B-80 still keep their device halves open for the same reason: the three owner
+     receipts have not been re-read on a handset.
+  4. The failure sentence that can print success over a lost picture (item 24) is still unwritten. It
+     needs Persian wording from the owner, so it was deliberately not invented here.

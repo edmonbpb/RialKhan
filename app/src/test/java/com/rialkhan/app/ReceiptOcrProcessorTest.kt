@@ -665,4 +665,78 @@ class ReceiptOcrProcessorTest {
             processor.processText(receipt).primaryCandidate!!.currencyUnit,
         )
     }
+
+    /**
+     * A mobile number written in groups must not put any single group on a receipt card as an amount.
+     * Pure text, so a plain JUnit case can hold this the way a device run holds the owner receipt.
+     */
+    @Test
+    fun spacedMobileNumberLeavesNoCandidateThatIsOnlyOneOfItsPieces() {
+        val spaced = "0912 345 6789"
+        val digits = spaced.replace(" ", "")
+        val amounts = ReceiptOcrProcessor.extractCandidatesFromText(spaced).map { it.amount.toString() }
+
+        assertTrue(
+            "no candidate may be a piece of the number itself, got " + amounts.joinToString("; "),
+            amounts.none { it.isNotEmpty() && digits.contains(it) },
+        )
+    }
+
+    /** The joined form was already refused and must stay refused. */
+    @Test
+    fun joinedMobileNumberIsStillRefusedAsAWhole() {
+        val joined = "09123456789"
+        val amounts = ReceiptOcrProcessor.extractCandidatesFromText(joined).map { it.amount.toString() }
+
+        assertTrue(
+            "the joined number must stay refused, got " + amounts.joinToString("; "),
+            amounts.none { it.isNotEmpty() && joined.contains(it) },
+        )
+    }
+
+    /**
+     * The rule is not "refuse anything that looks like a mobile number": a real total on the same receipt
+     * is still found, with its unit.
+     */
+    @Test
+    fun realReceiptTotalSurvivesOnTheSameReceiptAsASpacedMobileNumber() {
+        val receipt = """
+            Store 12
+            Mobile: 0912 345 6789
+            Total 150,000 Toman
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+
+        assertNotNull("the real total must still be found", result.primaryCandidate)
+        assertEquals(150_000L, result.primaryCandidate!!.amount)
+        assertEquals(ReceiptOcrProcessor.TOMAN_UNIT_FA, result.primaryCandidate!!.currencyUnit)
+        assertFalse(
+            "no group of the spaced number may appear as a figure",
+            result.allCandidates.any { it.amount == 912L || it.amount == 345L || it.amount == 6789L },
+        )
+    }
+
+    /**
+     * The blast radius: a zero-leading number on one line and a total on the next line together hold
+     * eleven digits, yet they are not one phone number, so the total must survive. A rule that carried
+     * the chain across lines would delete 450,000 from this receipt.
+     */
+    @Test
+    fun totalOnTheLineAfterAZeroLeadingNumberIsStillFound() {
+        val receipt = """
+            Store 12
+            0912
+            Total 450,000 Toman
+        """.trimIndent()
+
+        val result = processor.processText(receipt)
+
+        assertNotNull("the total must survive a nearby zero-leading number", result.primaryCandidate)
+        assertEquals(450_000L, result.primaryCandidate!!.amount)
+        assertTrue(
+            "a stray number that is not part of any phone number is kept rather than dropped",
+            result.allCandidates.any { it.amount == 912L },
+        )
+    }
 }

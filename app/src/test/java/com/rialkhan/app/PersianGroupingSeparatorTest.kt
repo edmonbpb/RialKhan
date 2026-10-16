@@ -189,7 +189,7 @@ class PersianGroupingSeparatorTest {
         // The three separators as code points, so a bidi-aware editor cannot mis-set a fixture.
         val paperStyles = listOf(',', '\u060C', ' ').map { mark -> "2${mark}500${mark}000" }
 
-        // `ReceiptOcrProcessor.kt:336-341` strips exactly these three marks and reads the digits, so all
+        // The `FORMATTED_AMOUNT_REGEX` branch of `ReceiptOcrProcessor.kt` strips these marks and reads the digits, so all
         // three papers really are the same amount, and only the same amount, reaches the candidate.
         paperStyles.forEach { paper -> assertEquals(2_500_000L, PersianNumberUtil.parseAmount(paper)) }
 

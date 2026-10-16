@@ -63,6 +63,15 @@ class CloudBackupEngine(
                 listing.byName
             }
 
+            // A listing that stopped early cannot answer the question this push opened with: the
+            // backup document may be on a page that was never read, so its `modifiedTime` is missing
+            // and "is the cloud copy newer than mine" silently answers no. Pushing from that is how a
+            // second handset's backup gets replaced, which is the one thing this lane exists to stop —
+            // so an unfinished listing is a refusal, not a smaller backup.
+            is Listing.Incomplete -> return@withContext SyncOutcome.Failed(
+                DriveBackupProtocol.listingIncompleteFa(),
+            )
+
             is Listing.Refused -> return@withContext SyncOutcome.Failed(
                 listing.reasonFa,
                 listing.httpCode == 401 || listing.httpCode == 403,
@@ -157,6 +166,14 @@ class CloudBackupEngine(
 
         val index = when (val listing = listFiles(token)) {
             is Listing.Ok -> listing.byName
+
+            // Half a folder is not something to restore from: a receipt picture whose id sits on an
+            // unread page counts as missing and is reported as lost, while the rows are replaced anyway.
+            // Refusing here keeps the local tables and the pictures in agreement.
+            is Listing.Incomplete -> return@withContext SyncOutcome.Failed(
+                DriveBackupProtocol.listingIncompleteFa(),
+            )
+
             is Listing.Refused -> return@withContext SyncOutcome.Failed(
                 listing.reasonFa,
                 listing.httpCode == 401 || listing.httpCode == 403,
@@ -272,39 +289,88 @@ class CloudBackupEngine(
 
     // ---- the wire ---------------------------------------------------------
 
+    /**
+     * What a whole-space listing produced, and — when it did not finish — what it left unsaid.
+     *
+     * [Incomplete] is a case of its own rather than a flag on [Ok] on purpose: a truncated listing and a
+     * whole one are the same map, and nothing in the map itself says which was read. Callers that `when`
+     * exhaustively over this type are therefore forced to decide what to do about a listing that stopped
+     * early, instead of inheriting the whole-looking one by accident.
+     */
     private sealed class Listing {
         data class Ok(
             val byName: Map<String, String>,
             val documentModifiedAtEpochMs: Long? = null,
         ) : Listing()
 
+        /**
+         * Pages were read until [pagesRead] and Drive still offered another.
+         *
+         * The index is kept because it is true of what was read, but it must never be used as if it
+         * were the whole folder — see [LIST_PAGE_CAP].
+         */
+        data class Incomplete(
+            val byName: Map<String, String>,
+            val documentModifiedAtEpochMs: Long? = null,
+            val pagesRead: Int = 0,
+        ) : Listing()
+
         data class Refused(val reasonFa: String, val httpCode: Int = 0) : Listing()
     }
 
+    /**
+     * Reads the whole space, one page at a time, until Drive stops handing out a next-page token.
+     *
+     * The loop is bounded by [LIST_PAGE_CAP] on purpose — see the note on that constant. When the cap
+     * is what stopped it, the caller is handed [Listing.Incomplete] and not [Listing.Ok], because a
+     * listing that stopped early is the one case where a map looks exactly like a whole folder while
+     * not being one, and acting on that is how a second handset's backup gets overwritten.
+     *
+     * Nothing is decided here: the pages are read, then [accumulateListingPages] turns them into the
+     * index, so the part that can be wrong in a hundred ways is a plain function over strings.
+     */
     private fun listFiles(token: String): Listing {
+        // Thin caller: the run of pages is decided by [readListingPages], and the index by
+        // [accumulateListingPages]. Nothing here touches a socket, which is why the tests can
+        // exercise the loop itself and not only the fold.
+        val pages = readListingPages { pageToken -> readListingPage(token, pageToken) }
+        return when (val accumulated = accumulateListingPages(pages)) {
+            is AccumulatedListing.Complete ->
+                Listing.Ok(accumulated.byName, accumulated.documentModifiedAtEpochMs)
+
+            is AccumulatedListing.Incomplete -> Listing.Incomplete(
+                byName = accumulated.byName,
+                documentModifiedAtEpochMs = accumulated.documentModifiedAtEpochMs,
+                pagesRead = accumulated.pagesRead,
+            )
+
+            is AccumulatedListing.Refused -> Listing.Refused(accumulated.reasonFa, accumulated.httpCode)
+        }
+    }
+
+    /**
+     * Exactly one request, for exactly one page: the token it was given, or none for the first page.
+     *
+     * A failure here is a page, not a listing — [listFiles] decides what a failure in the middle of
+     * several pages means, and it must not be this function quietly answering with half an index.
+     */
+    private fun readListingPage(token: String, pageToken: String?): ListingPage {
         val request = Request.Builder()
-            .url(DriveBackupProtocol.listAllUrl())
+            .url(DriveBackupProtocol.listAllUrl(pageToken))
             .header("Authorization", "Bearer $token")
             .build()
         return try {
             networkManager.getClient().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Listing.Refused(DriveBackupProtocol.listRefusedFa(response.code), response.code)
+                    ListingPage.Refused(DriveBackupProtocol.listRefusedFa(response.code), response.code)
                 } else {
-                    // One body read, two pure functions over it: the id index the upsert needs and the
-                    // document's `modifiedTime` B-53 asks before it is willing to overwrite anything.
-                    val body = response.body?.string()
-                    Listing.Ok(
-                        byName = DriveBackupProtocol.indexFiles(body),
-                        documentModifiedAtEpochMs = DriveBackupProtocol.modifiedTimeMillis(
-                            body,
-                            DriveBackupProtocol.BACKUP_FILE_NAME,
-                        ),
-                    )
+                    // The body is kept whole: the id index, the document's `modifiedTime` that B-53
+                    // asks before it overwrites anything, and the next-page token all live in it.
+                    ListingPage.Body(response.body?.string())
                 }
             }
         } catch (error: IOException) {
-            Listing.Refused("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
+            return ListingPage.Refused("ارتباط با Drive برقرار نشد: ${error.localizedMessage}")
         }
     }
 
@@ -534,6 +600,143 @@ internal fun cloudCopyIsNewerThanMyLastPush(cloudModifiedAtEpochMs: Long?, myLas
 
 /** How far a handset clock is allowed to disagree with Drive's timestamp before it stops being trustable. */
 internal const val CLOCK_SKEW_MARGIN_MS = 120_000L
+
+/**
+ * How many pages of [DriveBackupProtocol.LIST_PAGE_SIZE] files this app will read before it stops
+ * asking for a whole-space listing.
+ *
+ * WHY THERE IS A CAP: the loop follows a token the *server* hands out, so an endpoint that keeps
+ * answering "there is more" would keep this device asking questions forever — on a background tick,
+ * on the user's own data. A loop that cannot end is worse than a truncated list, because the truncated
+ * list at least gets reported as truncated ([AccumulatedListing.Incomplete]) while the endless one
+ * looks like work and never finishes.
+ *
+ * 25 pages is 25,000 files in the hidden app-data space of one account — far past any honest folder,
+ * several handsets' worth of receipts many times over. The number is a stop for a broken or hostile
+ * endpoint, not a budget, and it is in ASCII digits because that is how this register counts.
+ */
+internal const val LIST_PAGE_CAP = 25
+
+/** One page as it came off the wire: a body, or a refusal that ends the listing where it stands. */
+internal sealed class ListingPage {
+    data class Body(val body: String?) : ListingPage()
+    data class Refused(val reasonFa: String, val httpCode: Int = 0) : ListingPage()
+}
+
+/**
+ * The three answers a run of pages can produce.
+ *
+ * [Refused] carries no index on purpose. A page that refused in the middle has already invalidated
+ * every page before it, and handing those pages' files back would be half a folder dressed as a whole
+ * one — the exact shape of the bug this paging change exists to remove.
+ */
+internal sealed class AccumulatedListing {
+    /** The last page carried no token: these pages are the whole space. */
+    data class Complete(
+        val byName: Map<String, String>,
+        val documentModifiedAtEpochMs: Long?,
+        val pagesRead: Int,
+    ) : AccumulatedListing()
+
+    /** The cap stopped it while Drive still held a token for another page. */
+    data class Incomplete(
+        val byName: Map<String, String>,
+        val documentModifiedAtEpochMs: Long?,
+        val pagesRead: Int,
+    ) : AccumulatedListing()
+
+    data class Refused(val reasonFa: String, val httpCode: Int = 0) : AccumulatedListing()
+}
+
+/**
+ * Folds the pages of a whole-space listing into one index: strings in, one of three answers out, no
+ * socket and no Android — which is why the tests drive this as well as the loop that feeds it,
+ * [readListingPages].
+ *
+ * Three rules, each one a way a listing has lied:
+ *  1. a page with **no** next-page token ends the listing, whatever the page count — so a folder that
+ *     fits in one page comes out byte-identical to what it was before paging existed;
+ *  2. a refusal anywhere discards the index built so far and answers
+ *     [AccumulatedListing.Refused] — nothing partial is ever dressed as whole;
+ *  3. still holding a token at [pageCap] pages answers [AccumulatedListing.Incomplete], never
+ *     [AccumulatedListing.Complete], because "the pages I read" and "the folder" are the same thing
+ *     only in case 1.
+ *
+ * On a name seen twice the later page wins, as it did when a single body held both files: Drive lists
+ * newest first, and the newest is the one a `PATCH` must hit.
+ */
+internal fun accumulateListingPages(
+    pages: List<ListingPage>,
+    documentName: String = DriveBackupProtocol.BACKUP_FILE_NAME,
+    pageCap: Int = LIST_PAGE_CAP,
+): AccumulatedListing {
+    // No page was even asked for, so nothing was cut short: an empty run is a whole listing of an
+    // empty folder, not a truncated one.
+    if (pages.isEmpty()) return AccumulatedListing.Complete(emptyMap(), null, 0)
+
+    val byName = LinkedHashMap<String, String>()
+    var documentModifiedAtEpochMs: Long? = null
+    var pagesRead = 0
+    for (page in pages) {
+        // The same dispatch as the reader, on the same two cases: a refused page leaves here with
+        // its own reason and code, a body page hands on its own body.
+        val body = when (page) {
+            is ListingPage.Refused -> return AccumulatedListing.Refused(page.reasonFa, page.httpCode)
+            is ListingPage.Body -> page.body
+        }
+        byName.putAll(DriveBackupProtocol.indexFiles(body))
+        // The document may sit on any page, so the stamp is the newest one seen, not the last one.
+        val stamp = DriveBackupProtocol.modifiedTimeMillis(body, documentName)
+        if (stamp != null) documentModifiedAtEpochMs = maxOf(documentModifiedAtEpochMs ?: stamp, stamp)
+        pagesRead += 1
+        if (DriveBackupProtocol.nextPageToken(body) == null) {
+            return AccumulatedListing.Complete(byName, documentModifiedAtEpochMs, pagesRead)
+        }
+        if (pagesRead >= pageCap) {
+            return AccumulatedListing.Incomplete(byName, documentModifiedAtEpochMs, pagesRead)
+        }
+    }
+    // Every page handed back a token and the pages still ran out — unfinished in exactly the way the
+    // cap is unfinished, so it is reported the same way rather than called complete.
+    return AccumulatedListing.Incomplete(byName, documentModifiedAtEpochMs, pagesRead)
+}
+
+/**
+ * Runs the paging loop and hands back the pages it read: a fetcher in, a list of [ListingPage] out,
+ * no socket and no Android.
+ *
+ * This is the half of a listing that [accumulateListingPages] cannot check, which is why it used to
+ * be the half with no guard at all. A fold over pages handed in by hand is only ever as good as the
+ * hand that built the list — and when the token read was dropped from this loop, every fold test
+ * stayed green while the app listed one page and called it the whole folder.
+ *
+ * The rules, unchanged from the loop this was cut out of:
+ *  1. it asks for the first page with no token, then asks again with exactly the token the previous
+ *     page handed out, until a page carries none;
+ *  2. a refused page ends the run at once and is *kept* in the answer, so the fold — and not this
+ *     function — is what decides that a refusal throws away the pages read before it;
+ *  3. it never asks for more than [pageCap] pages, so an endpoint that keeps saying "there is more"
+ *     cannot keep this device waiting; the cap then shows up as [AccumulatedListing.Incomplete].
+ */
+internal fun readListingPages(
+    pageCap: Int = LIST_PAGE_CAP,
+    fetchPage: (String?) -> ListingPage,
+): List<ListingPage> {
+    val pages = ArrayList<ListingPage>()
+    var pageToken: String? = null
+    while (pages.size < pageCap) {
+        val page = fetchPage(pageToken)
+        pages += page
+        // Dispatched, not tested-and-then-read: every case answers from its own fields, so no read
+        // here depends on a narrowing that the reader has to infer.
+        pageToken = when (page) {
+            is ListingPage.Refused -> return pages
+            is ListingPage.Body -> DriveBackupProtocol.nextPageToken(page.body)
+        }
+        if (pageToken == null) break
+    }
+    return pages
+}
 
 /** A pre-restore snapshot's name: this constant, the write millisecond, then [SNAPSHOT_SUFFIX]. */
 const val SNAPSHOT_PREFIX = "pre_restore_"

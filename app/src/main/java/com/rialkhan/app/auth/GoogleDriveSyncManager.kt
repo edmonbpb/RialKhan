@@ -244,7 +244,17 @@ object DriveBackupProtocol {
 
     private const val RELATED = "multipart/related"
     private const val UPLOAD_FIELDS = "id,name,modifiedTime"
-    private const val LIST_FIELDS = "files(id,name,modifiedTime,size)"
+
+    /**
+     * `nextPageToken` is asked for in the same `fields` as the files, because a listing that does not
+     * name the token cannot be paged: the caller reads one page, sees no token and concludes the
+     * folder holds a thousand files, when it may hold ten thousand. Everything below about pages
+     * depends on this string.
+     */
+    private const val LIST_FIELDS = "files(id,name,modifiedTime,size),nextPageToken"
+
+    /** How many files Drive may put in one page of [LIST_FIELDS] — the API's own maximum. */
+    const val LIST_PAGE_SIZE = 1000
 
     /** The shapes Drive has been measured to print for `modifiedTime`, most precise first. */
     private val RFC_3339_PATTERNS = listOf(
@@ -292,12 +302,20 @@ object DriveBackupProtocol {
      * One listing for the whole space, so a hundred receipt files cost one round trip rather than a
      * hundred. Still `spaces=appDataFolder`: a name match in the user's ordinary Drive is not a file
      * this app owns and must never be overwritten by it.
+     *
+     * [pageToken] is the token the previous page's body handed back, or null for the first page.
+     * It is appended last on purpose: `listAllUrl(token)` is then byte-for-byte `listAllUrl(null)`
+     * plus `&pageToken=…`, so a change to the query cannot make one page differ from another.
+     *
+     * A blank token is treated as no token rather than sent as `pageToken=`, which is a request for
+     * a page Drive cannot name.
      */
-    fun listAllUrl(): String = FILES_BASE +
+    fun listAllUrl(pageToken: String? = null): String = FILES_BASE +
         "?spaces=" + APP_DATA_FOLDER +
         "&q=" + percentEncode("trashed = false") +
-        "&pageSize=" + 1000 +
-        "&fields=" + percentEncode(LIST_FIELDS)
+        "&pageSize=" + LIST_PAGE_SIZE +
+        "&fields=" + percentEncode(LIST_FIELDS) +
+        (pageToken?.takeIf { it.isNotBlank() }?.let { "&pageToken=" + percentEncode(it) } ?: "")
 
     fun createUploadUrl(): String = UPLOAD_BASE + "?uploadType=multipart&fields=" + percentEncode(UPLOAD_FIELDS)
 
@@ -349,6 +367,19 @@ object DriveBackupProtocol {
                 if (id.isNullOrBlank() || name.isNullOrBlank()) null else name to id
             }
             .toMap()
+    }
+
+    /**
+     * The token for the page after this one, or null when the listing is finished.
+     *
+     * Null and blank are the same answer here: Drive omits the field on the last page, and a body
+     * that is not a listing at all (an error body, an empty string, a truncated response) must not be
+     * read as "there is more". A caller that loops on this must therefore stop, which is why the
+     * blank case returns null rather than an empty token that would be sent back to Drive forever.
+     */
+    fun nextPageToken(listResponseBody: String?): String? {
+        val root = runCatching { JsonParser.parseString(listResponseBody.orEmpty()).asJsonObject }.getOrNull()
+        return root?.optString("nextPageToken")?.takeIf { it.isNotBlank() }
     }
 
     /**
@@ -474,6 +505,15 @@ object DriveBackupProtocol {
     fun listRefusedFa(code: Int): String = "دریافت فهرست فایل‌ها با کد $code رد شد."
 
     fun contentRefusedFa(code: Int): String = "دریافت محتوا با کد $code رد شد."
+
+    /**
+     * Why a whole-space listing stopped before it reached the end of the folder.
+     *
+     * A separate sentence from [listRefusedFa] because the two are not the same fault: a refusal is
+     * Drive saying no, while an unfinished listing is this app deciding it has read enough. Only one
+     * of them has an HTTP code, and only one of them is the app's own limit.
+     */
+    fun listingIncompleteFa(): String = "دریافت فهرست فایل‌ها کامل نبود؛ پس هیچ چیزی عوض نشد."
 
     private fun noFileIdFa(): String =
         "Drive پاسخ مثبت داد اما شناسهٔ فایل را برنگرداند؛ بارگذاری تأیید نشده است."
