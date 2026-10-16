@@ -63,7 +63,9 @@ class CloudBackupEngine(
         // backup gets replaced, which is the one thing this lane exists to stop.
         val refusal = listingRefusalOf(listing)
         if (refusal != null) return@withContext refusal
-        // listingRefusalOf answers null only for a whole listing, so this narrowing cannot fail.
+        // The cast is safe because listingRefusalOf answers null only for a whole listing, and
+        // aWholeListingYieldsNoRefusal pins that half; a fourth Listing case added later would
+        // have to be handled there before this line can throw.
         val ok = listing as Listing.Ok
         if (cloudCopyIsNewerThanMyLastPush(ok.documentModifiedAtEpochMs, refuseIfCloudNewerThanEpochMs)) {
             return@withContext SyncOutcome.Skipped(CLOUD_COPY_IS_NEWER_FA)
@@ -162,7 +164,9 @@ class CloudBackupEngine(
         // the very refusal the push lane builds, so the two lanes cannot drift apart.
         val refusal = listingRefusalOf(listing)
         if (refusal != null) return@withContext refusal
-        // listingRefusalOf answers null only for a whole listing, so this narrowing cannot fail.
+        // The cast is safe because listingRefusalOf answers null only for a whole listing, and
+        // aWholeListingYieldsNoRefusal pins that half; a fourth Listing case added later would
+        // have to be handled there before this line can throw.
         val index = (listing as Listing.Ok).byName
 
         val documentId = index[DriveBackupProtocol.BACKUP_FILE_NAME]
