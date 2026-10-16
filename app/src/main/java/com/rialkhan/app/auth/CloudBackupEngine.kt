@@ -55,28 +55,20 @@ class CloudBackupEngine(
         val token = tokenSource.accessToken(DriveBackupProtocol.APP_DATA_SCOPE)
         if (token.isNullOrBlank()) return@withContext DriveBackupProtocol.noTokenOutcome()
 
-        val index = when (val listing = listFiles(token)) {
-            is Listing.Ok -> {
-                if (cloudCopyIsNewerThanMyLastPush(listing.documentModifiedAtEpochMs, refuseIfCloudNewerThanEpochMs)) {
-                    return@withContext SyncOutcome.Skipped(CLOUD_COPY_IS_NEWER_FA)
-                }
-                listing.byName
-            }
-
-            // A listing that stopped early cannot answer the question this push opened with: the
-            // backup document may be on a page that was never read, so its `modifiedTime` is missing
-            // and "is the cloud copy newer than mine" silently answers no. Pushing from that is how a
-            // second handset's backup gets replaced, which is the one thing this lane exists to stop —
-            // so an unfinished listing is a refusal, not a smaller backup.
-            is Listing.Incomplete -> return@withContext SyncOutcome.Failed(
-                DriveBackupProtocol.listingIncompleteFa(),
-            )
-
-            is Listing.Refused -> return@withContext SyncOutcome.Failed(
-                listing.reasonFa,
-                listing.httpCode == 401 || listing.httpCode == 403,
-            )
+        val listing = listFiles(token)
+        // The one refusal, built once: a null here is the whole folder, anything else is the answer.
+        // A listing that stopped early cannot answer the question this push opened with — the backup
+        // document may be on a page that was never read, so its `modifiedTime` is missing and "is the
+        // cloud copy newer than mine" silently answers no. Pushing from that is how a second handset's
+        // backup gets replaced, which is the one thing this lane exists to stop.
+        val refusal = listingRefusalOf(listing)
+        if (refusal != null) return@withContext refusal
+        // listingRefusalOf answers null only for a whole listing, so this narrowing cannot fail.
+        val ok = listing as Listing.Ok
+        if (cloudCopyIsNewerThanMyLastPush(ok.documentModifiedAtEpochMs, refuseIfCloudNewerThanEpochMs)) {
+            return@withContext SyncOutcome.Skipped(CLOUD_COPY_IS_NEWER_FA)
         }
+        val index = ok.byName
 
         val key = when (val keyOutcome = obtainKey(token, index)) {
             is KeyOutcome.Held -> keyOutcome.key
@@ -164,21 +156,14 @@ class CloudBackupEngine(
         val token = tokenSource.accessToken(DriveBackupProtocol.APP_DATA_SCOPE)
         if (token.isNullOrBlank()) return@withContext DriveBackupProtocol.noTokenOutcome()
 
-        val index = when (val listing = listFiles(token)) {
-            is Listing.Ok -> listing.byName
-
-            // Half a folder is not something to restore from: a receipt picture whose id sits on an
-            // unread page counts as missing and is reported as lost, while the rows are replaced anyway.
-            // Refusing here keeps the local tables and the pictures in agreement.
-            is Listing.Incomplete -> return@withContext SyncOutcome.Failed(
-                DriveBackupProtocol.listingIncompleteFa(),
-            )
-
-            is Listing.Refused -> return@withContext SyncOutcome.Failed(
-                listing.reasonFa,
-                listing.httpCode == 401 || listing.httpCode == 403,
-            )
-        }
+        val listing = listFiles(token)
+        // Half a folder is not something to restore from: a receipt picture whose id sits on an unread
+        // page counts as missing and is reported as lost, while the rows are replaced anyway. This is
+        // the very refusal the push lane builds, so the two lanes cannot drift apart.
+        val refusal = listingRefusalOf(listing)
+        if (refusal != null) return@withContext refusal
+        // listingRefusalOf answers null only for a whole listing, so this narrowing cannot fail.
+        val index = (listing as Listing.Ok).byName
 
         val documentId = index[DriveBackupProtocol.BACKUP_FILE_NAME]
             ?: return@withContext SyncOutcome.Skipped(NO_BACKUP_IN_ACCOUNT_FA)
@@ -288,35 +273,6 @@ class CloudBackupEngine(
     }
 
     // ---- the wire ---------------------------------------------------------
-
-    /**
-     * What a whole-space listing produced, and — when it did not finish — what it left unsaid.
-     *
-     * [Incomplete] is a case of its own rather than a flag on [Ok] on purpose: a truncated listing and a
-     * whole one are the same map, and nothing in the map itself says which was read. Callers that `when`
-     * exhaustively over this type are therefore forced to decide what to do about a listing that stopped
-     * early, instead of inheriting the whole-looking one by accident.
-     */
-    private sealed class Listing {
-        data class Ok(
-            val byName: Map<String, String>,
-            val documentModifiedAtEpochMs: Long? = null,
-        ) : Listing()
-
-        /**
-         * Pages were read until [pagesRead] and Drive still offered another.
-         *
-         * The index is kept because it is true of what was read, but it must never be used as if it
-         * were the whole folder — see [LIST_PAGE_CAP].
-         */
-        data class Incomplete(
-            val byName: Map<String, String>,
-            val documentModifiedAtEpochMs: Long? = null,
-            val pagesRead: Int = 0,
-        ) : Listing()
-
-        data class Refused(val reasonFa: String, val httpCode: Int = 0) : Listing()
-    }
 
     /**
      * Reads the whole space, one page at a time, until Drive stops handing out a next-page token.
@@ -598,6 +554,29 @@ internal fun cloudCopyIsNewerThanMyLastPush(cloudModifiedAtEpochMs: Long?, myLas
     return cloudModifiedAtEpochMs > myLastPushAtEpochMs + CLOCK_SKEW_MARGIN_MS
 }
 
+/**
+ * The one refusal both cloud lanes owe a listing that is not whole: null when the folder was read to
+ * its end, otherwise the [SyncOutcome.Failed] the push and the restore must both produce.
+ *
+ * Spelled once because the two lanes used to write this refusal out by hand, twice, and a case only
+ * one of them remembered is a lane that acts on half a folder while the other refuses. A listing that
+ * stopped early cannot answer what either lane opened with: the backup document may sit on a page that
+ * was never read, so its `modifiedTime` is missing and the id index is half a folder — and acting on
+ * that is how a second handset's backup gets replaced, which is the one thing this refusal stops.
+ *
+ * [SyncOutcome.Failed.tokenRejected] is true only for 401 and 403 — Google's answer that the bearer
+ * token itself, not the request, was refused — because the settings screen offers a re-authorisation
+ * only for those.
+ */
+internal fun listingRefusalOf(listing: Listing): SyncOutcome? = when (listing) {
+    is Listing.Ok -> null
+    is Listing.Incomplete -> SyncOutcome.Failed(DriveBackupProtocol.listingIncompleteFa())
+    is Listing.Refused -> SyncOutcome.Failed(
+        listing.reasonFa,
+        listing.httpCode == 401 || listing.httpCode == 403,
+    )
+}
+
 /** How far a handset clock is allowed to disagree with Drive's timestamp before it stops being trustable. */
 internal const val CLOCK_SKEW_MARGIN_MS = 120_000L
 
@@ -621,6 +600,35 @@ internal const val LIST_PAGE_CAP = 25
 internal sealed class ListingPage {
     data class Body(val body: String?) : ListingPage()
     data class Refused(val reasonFa: String, val httpCode: Int = 0) : ListingPage()
+}
+
+/**
+ * What a whole-space listing produced, and — when it did not finish — what it left unsaid.
+ *
+ * [Incomplete] is a case of its own rather than a flag on [Ok] on purpose: a truncated listing and a
+ * whole one are the same map, and nothing in the map itself says which was read. Callers that `when`
+ * exhaustively over this type are therefore forced to decide what to do about a listing that stopped
+ * early, instead of inheriting the whole-looking one by accident.
+ */
+internal sealed class Listing {
+    data class Ok(
+        val byName: Map<String, String>,
+        val documentModifiedAtEpochMs: Long? = null,
+    ) : Listing()
+
+    /**
+     * Pages were read until [pagesRead] and Drive still offered another.
+     *
+     * The index is kept because it is true of what was read, but it must never be used as if it
+     * were the whole folder — see [LIST_PAGE_CAP].
+     */
+    data class Incomplete(
+        val byName: Map<String, String>,
+        val documentModifiedAtEpochMs: Long? = null,
+        val pagesRead: Int = 0,
+    ) : Listing()
+
+    data class Refused(val reasonFa: String, val httpCode: Int = 0) : Listing()
 }
 
 /**

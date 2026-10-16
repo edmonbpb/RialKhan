@@ -6,6 +6,7 @@ import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.local.entity.ReceiptMediaEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -495,6 +496,57 @@ class CloudBackupProtocolTest {
         assertTrue("one page and no token is the ordinary folder, not a truncated one",
             accumulated is AccumulatedListing.Complete)
         assertEquals(1, (accumulated as AccumulatedListing.Complete).pagesRead)
+    }
+
+    // ---- the refusal a listing that is not whole must produce ---------------------------------
+
+    /**
+     * The consequence the paging change exists for: a listing that stopped early is refused, and the
+     * sentence it refuses with is the one the user is shown. Without this the fold and loop tests are
+     * all green while nothing proves the *caller* ever turns a half listing into a refusal.
+     */
+    @Test
+    fun anIncompleteListingRefusesWithTheIncompleteSentenceRatherThanPassingAsWhole() {
+        val outcome = listingRefusalOf(Listing.Incomplete(byName = emptyMap(), pagesRead = LIST_PAGE_CAP))
+
+        assertNotNull("half a folder must be refused, not accepted as if it were whole", outcome)
+        val failed = outcome as SyncOutcome.Failed
+        assertEquals(
+            "the sentence the settings screen shows is exactly the one this refusal must carry",
+            DriveBackupProtocol.listingIncompleteFa(),
+            failed.reasonFa,
+        )
+    }
+
+    @Test
+    fun anAuthorizationRefusalIsMarkedAsATokenRejection() {
+        val unauthorized = listingRefusalOf(Listing.Refused("no", 401)) as SyncOutcome.Failed
+        val forbidden = listingRefusalOf(Listing.Refused("no", 403)) as SyncOutcome.Failed
+
+        assertTrue("401 is Google saying the bearer token itself was refused", unauthorized.tokenRejected)
+        assertTrue("403 on this endpoint is the same authorization answer", forbidden.tokenRejected)
+    }
+
+    @Test
+    fun anOrdinaryRefusalIsNotMarkedAsATokenRejection() {
+        val failed = listingRefusalOf(Listing.Refused("listing unavailable", 503)) as SyncOutcome.Failed
+
+        assertEquals("the reason Drive gave is carried through word for word",
+            "listing unavailable", failed.reasonFa)
+        assertFalse(
+            "a 503 is the account being unavailable, not the token being rejected, so no " +
+                "re-authorisation may be offered for it",
+            failed.tokenRejected,
+        )
+    }
+
+    /** The control: without this a function that refused every listing would pass every case above. */
+    @Test
+    fun aWholeListingYieldsNoRefusal() {
+        assertNull(
+            "a folder read to its end is the one case with nothing to refuse",
+            listingRefusalOf(Listing.Ok(emptyMap())),
+        )
     }
 
     // ---- the id Drive returns ----------------------------------------------------------------
