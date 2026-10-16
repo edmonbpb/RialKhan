@@ -134,3 +134,13 @@ WHAT THIS WAVE DOES NOT PROVE
      receipts have not been re-read on a handset.
   4. The failure sentence that can print success over a lost picture (item 24) is still unwritten. It
      needs Persian wording from the owner, so it was deliberately not invented here.
+
+-------------------------------------------------------------------------------
+AS OF WHICH TREE THESE NUMBERS WERE TAKEN
+
+Every figure above is the state of the tree at the moment of that run, not the state of the branch
+as it stands now. Later commits the same day moved two of them: the JVM lane went from 864 tests to
+865 when the incomplete-listing refusal gained its four cases, and the citation count fell as the
+numbers those commits moved were stripped to file names. Re-take both in one command with
+`python tools/live_counts.py`; do not quote this file for today s numbers, only for what that run
+measured.
