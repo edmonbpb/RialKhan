@@ -726,4 +726,31 @@ class ReceiptOcrProcessorTest {
             result.allCandidates.any { it.amount == 912L },
         )
     }
+
+    /**
+     * The IBAN shield (`IBAN_REGEX`, into `filteredIbans`) runs before any amount is read. An IBAN written
+     * with an internal gap is not the card filter's shape, and without the shield its tail group leaks as a
+     * figure. This is the one shape the deleted `isIban` helper covered that has no other direct case; the
+     * card, date and reference shields are guarded elsewhere. Falsified by making that replace a no-op and
+     * watching this case redden.
+     */
+    @Test
+    fun anIbanIsShieldedSoItsTrailingDigitsNeverBecomeAFigure() {
+        val iban = "IR120120000000001234 567890"
+        val result = processor.processText("$iban amount 450,000")
+
+        assertTrue(
+            "the IBAN has to be named in the shields list, or nothing records that it was handled",
+            result.filteredIbans.any { it.replace(" ", "").uppercase() == iban.replace(" ", "") },
+        )
+        assertFalse(
+            "and the group after its gap must never surface as a figure",
+            result.allCandidates.any { it.amount == 567890L },
+        )
+        assertTrue(
+            "the control: the receipt's own amount is still read",
+            result.allCandidates.any { it.amount == 450000L },
+        )
+    }
+
 }

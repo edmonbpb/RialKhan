@@ -1,0 +1,44 @@
+IBAN shield guard: green -> deliberate break -> red -> restore.
+
+Goal
+  After deleting the `isIban` helper, the IBAN filter was the one shape with no direct case.
+  Give it a direct, falsifiable case. Rule in force: a new test is accepted only after a
+  deliberate code break reddens it (a break that stays green means the case is hollow).
+
+Shape chosen, and why this one
+  Input: "IR120120000000001234 567890 amount 450,000"
+  - A standard spaced IBAN ("IR12 0120 0000 0000 1234 5678 90") is caught by
+    CARD_NUMBER_REGEX ((?:\d{4}[-\s]?){3}\d{4}) BEFORE the IBAN filter runs, so
+    filteredIbans stays empty. First try with that shape: tests=35 failures=1 at the
+    "IBAN has to be named in the shields list" assertion -> the case could not even start.
+  - The chosen shape has an internal gap the card shape cannot take (an 18-digit run, not
+    4x4 groups) and carries no Persian/Latin reference keyword, so only IBAN_REGEX matches it.
+    Checked against the sibling filters: card (no), dates (no; run starts 12, not 13/14 or 20),
+    tracking (needs a keyword such as "شماره پیگیری" / RRN / Ref -- absent here).
+  - Without the shield its tail group "567890" is a valid RAW_AMOUNT: it follows a non-digit
+    (the gap), is 6 digits (>=4, <=15), and ends at a space -> leaks as candidate 567890.
+
+Run 1 (green, shield intact)
+  ./gradlew.bat :app:testDebugUnitTest --rerun --offline --tests com.rialkhan.app.ReceiptOcrProcessorTest
+  XML TEST-com.rialkhan.app.ReceiptOcrProcessorTest.xml -> tests=35 failures=0 errors=0
+  case present: anIbanIsShieldedSoItsTrailingDigitsNeverBecomeAFigure
+
+Break (ReceiptOcrProcessor.kt, the IBAN replace line -- shield made a no-op)
+  - workingText = IBAN_REGEX.replace(workingText, " [IBAN_SHIELDED] ")
+  + workingText = IBAN_REGEX.replace(workingText) { it.value }   // BREAK: shield neutralised
+
+Run 2 (red)
+  same class -> tests=35 failures=1 errors=0
+  FAILED: anIbanIsShieldedSoItsTrailingDigitsNeverBecomeAFigure
+  java.lang.AssertionError: and the group after its gap must never surface as a figure
+  => the case discriminates between shielded and unshielded; it is not a hollow guard.
+
+Restore
+  cp $TEMP/ocr_iban.bak ReceiptOcrProcessor.kt
+  sha256 before break = d0c626d22a20547472886fb96aeb5475a53097e7423de5f7db23d153e8b3099a
+  sha256 after restore = d0c626d22a20547472886fb96aeb5475a53097e7423de5f7db23d153e8b3099a  (identical)
+  git status shows only the test file modified; the source file carries no diff.
+
+Full lane after restore
+  66 files, 866 tests, 0 failures, 0 errors, mtime spread 0.05 s (one run).
+  866 = 865 baseline + this one new case (HEAD @Test count 34 -> working 35).
