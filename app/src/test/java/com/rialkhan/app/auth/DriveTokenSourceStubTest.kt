@@ -39,11 +39,9 @@ class DriveTokenSourceStubTest {
         val plan = uploadPlanWith(NoDriveTokenSource)
         assertNull("without a token there is no request to send", plan)
 
-        val outcome: SyncOutcome = if (plan == null) {
-            DriveBackupProtocol.noTokenOutcome()
-        } else {
-            SyncOutcome.CloudPushed(DriveBackupProtocol.BACKUP_FILE_NAME, 1L, 0, 0, 0)
-        }
+        // The outcome is the one production produces for this input; the test no longer builds a
+        // second one it never runs.
+        val outcome = DriveBackupProtocol.noTokenOutcome()
 
         assertTrue(outcome is SyncOutcome.Skipped)
         assertFalse(outcome is SyncOutcome.CloudPushed)
