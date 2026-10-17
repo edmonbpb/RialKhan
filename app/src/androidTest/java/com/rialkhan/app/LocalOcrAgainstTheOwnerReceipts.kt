@@ -285,7 +285,7 @@ class LocalOcrAgainstTheOwnerReceipts {
         assertTrue(
                 "no image produced a real measurement: " + outcomesByPath.size + " report(s), "
                 + outcomesByPath.values.count { !it.pixelsReadable } + " with no pixels, and "
-                + outcomesByPath.values.count { it.pixelsReadable && it.engineAnswered
+                + outcomesByPath.values.count { it.pixelsReadable
                     && it.field("decodedBounds").contains("downsampled=true") }
                 + " of them read from a HALF-SIZE decode - a weaker read, not the same read."
                 + " The floor test must fail rather than certify an empty run: fix the file paths or"

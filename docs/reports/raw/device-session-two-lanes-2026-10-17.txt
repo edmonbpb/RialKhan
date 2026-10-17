@@ -173,3 +173,30 @@ no manual light*, with that sentence on screen. This device has no camera at all
 "disabled" here cannot tell "unsupported" apart from "no session yet". The string the row wants
 ("این لنز نورِ دستی ندارد") did not appear. The row stays open, and the measurement that would
 close it is a device with a working camera whose range comes back empty.
+
+--- B-83 CLOSED: three separate deliberate breaks, and the third one found a dead counter ---
+The row had stayed open because its three new asserts had never been executed on a device. They ran
+today on the handset (the class needs no visible activity, so it also ran while the keyguard was up):
+`LocalOcrAgainstTheOwnerReceipts` `OK (5 tests)`.
+
+Break 1 -- the per-image non-blank-engine-text premise. Mutation: build the outcome with an empty
+engine text while the engine still answers. Result: `Tests run: 5, Failures: 3`, every one of them
+"the engine answered <label> with no text at all" at probeAndHoldToTheFloor, one per image. Restored.
+
+Break 2 -- the premise that each report says which route produced its pixels. Mutation: emit the
+route as "absent". Result: `Failures: 1`, the floor case, naming the file and route='absent' at
+everyImageProducedAReportAndNoReportLeakedALongDigitRun. Restored.
+
+Break 3 -- the count of half-size decodes inside the floor message. Mutation: emit downsampled=true
+for every image and force the engine to have answered nothing, so the message prints. Result: the
+message still said "0 of them read from a HALF-SIZE decode". That is not the expected red -- it is a
+defect in the message itself. The count filtered on `pixelsReadable && engineAnswered && downsampled`,
+but the message is only ever printed when no image both read pixels and answered, so the filter can
+never be non-empty and the number could only ever print 0. A decorative figure in the one place it
+was meant to warn.
+
+Fix: the count now filters on the decode route alone (`pixelsReadable && downsampled=true`), which is
+what the sentence is about. With the same break in place the message then read "3 of them read from
+a HALF-SIZE decode", so the counter tracks the artifact. Both break mutations were reverted, the diff
+against the tree is one line, `grep` for the break markers returns 0, and the class was re-run green:
+`OK (5 tests)`.
