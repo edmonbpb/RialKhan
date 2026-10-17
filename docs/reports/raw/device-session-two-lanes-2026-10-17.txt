@@ -75,3 +75,31 @@ The raw-text block on screen carries long digit runs (card and terminal shapes).
 written outside the repository and masked before printing: runs of 9+ digits and any
 digit-digit-digit line. The tracking number and merchant phone of the picked receipt are not
 reproduced in this file.
+--- SECOND PASS ON LocalOcrAgainstTheOwnerReceipts, same handset, after the path fix ---
+The three receipts were copied into the app's OWN external files dir
+(/sdcard/Android/data/com.rialkhan.app.rkdev/files) and the test's IMAGES paths, plus its prefix
+guard, were moved there with them. That directory needs no storage permission, so the probe now
+reads real pixels: the floor case that had failed since this row was written came green, and the
+run went from 4-of-5 to 3-of-5 with two DIFFERENT failures. Sizes staged and read back identical:
+2715855 / 2985507 / 172719 bytes.
+
+What the two remaining failures say, taken from the probe's own logcat lines:
+  20261005_155716.jpg  decoded 4080x1884 downsampled=false  engine 438ms  error=none
+                       engineTextLineCount=2  rawChars=22  numericCandidateCount=0  NoAmountFound
+  20261005_155738.jpg  decoded 4080x1884 downsampled=false  engine 236ms  error=none
+                       engineTextLineCount=1  rawChars=8   numericCandidateCount=0  NoAmountFound
+  receipt-test.png     decoded 1248x950  downsampled=false  engine 233ms  error=none
+                       engineTextLineCount=8  numericCandidateCount=1
+                       chosen amountRial=11223344 unit=Unknown  -- that is the tracking number
+                       printed on the invoice, not one of its four money lines
+
+So neither failure is a decode problem: both photos arrive at the engine at full 4080x1884 with no
+downsampling and no error, and the local recogniser answers with 22 and 8 characters. The
+transcription it does return is Latin-alphabet noise standing in for Persian text
+("Jua.ooo, 000/" for a printed rial figure), and on the one image where it found a clean number it
+found the tracking number and offered that as the amount.
+
+NOT CLAIMED: that the offline engine is broken in general. The same handset, minutes earlier, read
+a physical receipt held in front of the camera and produced a full result whose engine line reads
+"Google machine vision". Whether that path is the same recogniser or the cloud one is the next
+question, and this file does not answer it.

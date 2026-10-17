@@ -141,6 +141,16 @@ class LocalOcrAgainstTheOwnerReceipts {
         )
 
         /**
+         * Where the owner's receipt photos sit for this probe. It is the app's OWN external files
+         * directory, not a shared folder: the app declares no storage permission at all, on purpose,
+         * because every image it ever reads arrives through the system photo picker. A plain file read
+         * of `/sdcard/Download` is therefore impossible for its process on API 30 and later, which is
+         * what made the floor case below unwinnable on a real handset. Files placed here are still
+         * files on the device, so the claim this guard protects is unchanged.
+         */
+        private const val OWNER_DIR = "/sdcard/Android/data/com.rialkhan.app.rkdev/files/"
+
+        /**
          * The three images as they already sit on the device, with the figures printed on each. Ground
          * truth comes from `docs/reports/raw/ph-00-receipt-gallery-and-the-token-ceiling.txt`, the
          * owner-visible read of the pulled files: 155738 is the card-reader slip at 1,000,000 Rial, 155716
@@ -150,11 +160,11 @@ class LocalOcrAgainstTheOwnerReceipts {
          * fire on that image; the two figures this row measures are eight digits and never masked.
          */
         val IMAGES = listOf(
-            ReceiptImage("paper-pos-slip", "/sdcard/Download/20261005_155716.jpg", listOf(5_000_000L)),
-            ReceiptImage("card-reader-slip", "/sdcard/Download/20261005_155738.jpg", listOf(1_000_000L)),
+            ReceiptImage("paper-pos-slip", OWNER_DIR + "20261005_155716.jpg", listOf(5_000_000L)),
+            ReceiptImage("card-reader-slip", OWNER_DIR + "20261005_155738.jpg", listOf(1_000_000L)),
             ReceiptImage(
                 "synthetic-invoice",
-                "/sdcard/Download/receipt-test.png",
+                OWNER_DIR + "receipt-test.png",
                 listOf(15_000_000L, 14_850_000L),
             ),
         )
@@ -251,7 +261,7 @@ class LocalOcrAgainstTheOwnerReceipts {
                 + "claim about THIS test file, which can only fail together with the edit that would "
                 + "make it false; the fact about the handset is asserted per image just below, read "
                 + "back out of the route line the probe itself wrote",
-            IMAGES.all { it.path.startsWith("/sdcard/Download/") },
+            IMAGES.all { it.path.startsWith(OWNER_DIR) },
         )
         IMAGES.forEach { spec ->
             val route = outcomesByPath.getValue(spec.path).field("pixelsRoute")
