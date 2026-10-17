@@ -150,3 +150,26 @@ A break that lands on the new line is the point; the flag was then restored and 
 2. `DriveSendResultTest` on the second device reported `1 run, 1 failed` inside the sweep and
    `OK (1 test)` when re-run alone a minute later, same two APKs, no change in between. Recorded as
    one observed flake with a green re-run, not as a result either way.
+
+--- B-57 ON THE SECOND DEVICE: WHAT WAS MEASURED AND WHAT IT DOES NOT PROVE ---
+Entered the app on 192.168.56.107 in guest mode (the device held no session of the owner's, so this
+closed nothing of his) and opened the receipt-scan screen. Read out of the accessibility tree:
+
+  node "نور دستی"  (the manual-light slider)   enabled=false  bounds [28,808][525,869]
+  clickable parents of the camera row:
+    [28,651][280,717]    enabled=false   -- the shutter
+    [291,651][542,717]   enabled=false   -- the torch
+    [194,728][366,794]   enabled=false   -- zoom out
+    [377,728][542,794]   enabled=false   -- zoom in
+    [28,988][542,1054]   enabled=true    -- "درخواست اجازه دوربین", the request button
+  On-screen reason: "برای اسکن، اجازهٔ دسترسی به دوربین را بدهید."
+
+Two things this settles and one it does not.
+Settled: the controls are not active-and-useless -- with no camera session they are disabled, the
+reason is printed, and the one control that can work (asking for the grant) is enabled. Also
+settled on a second device: the corrected zoom labels read "کمتر کردن زوم" and "بیشتر کردن زوم".
+NOT settled: B-57's remaining half asks for the slider to be disabled *because the lens said it has
+no manual light*, with that sentence on screen. This device has no camera at all and no grant, so
+"disabled" here cannot tell "unsupported" apart from "no session yet". The string the row wants
+("این لنز نورِ دستی ندارد") did not appear. The row stays open, and the measurement that would
+close it is a device with a working camera whose range comes back empty.
