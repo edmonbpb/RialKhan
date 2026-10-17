@@ -54,14 +54,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.ui.components.GlassCard
+import com.rialkhan.app.ui.components.GoogleSignInControl
 import com.rialkhan.app.ui.components.persianAmount
-import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.ui.theme.fs
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -110,7 +111,12 @@ fun AssistantScreen(
     val heardTranscript by viewModel.liveVoiceTranscript.collectAsStateWithLifecycle()
     val lastAnswerTokens by viewModel.lastAnswerTokens.collectAsStateWithLifecycle()
 
+    // The Gemini chat is gated on a Google session: a blank Drive address is "not signed in".
+    val accessState by viewModel.accessState.collectAsStateWithLifecycle()
+    val driveAccount = remember(accessState) { viewModel.driveAccountName }
+
     val context = LocalContext.current
+    val activity = context as? Activity
     val scope = rememberCoroutineScope()
     var micDenied by remember { mutableStateOf(false) }
 
@@ -246,22 +252,64 @@ fun AssistantScreen(
                 )
             }
 
-            ChatInputBar(
-                input = chatInput,
-                onInputChange = { viewModel.onChatInputChanged(it) },
-                onSend = { viewModel.sendChatMessage() },
-                isLoading = isLoading,
-                hasAttachedImage = pendingImage != null,
-                onAttachImage = { receiptPicker.launch("image/*") },
-                onRemoveImage = { viewModel.attachReceiptImage(null) },
-                voicePhase = voicePhase,
-                voiceLevel = voiceLevel,
-                heardTranscript = heardTranscript,
-                voiceMessage = if (micDenied) "اجازهٔ دسترسی به میکروفون داده نشد." else voiceError,
-                onVoiceToggle = {
-                    if (microphoneIsOpen(voicePhase)) stopVoice() else openMicrophone()
-                },
-            )
+            if (driveAccount.isNullOrBlank()) {
+                AssistantSignInCard(viewModel = viewModel, host = activity)
+            } else {
+                ChatInputBar(
+                    input = chatInput,
+                    onInputChange = { viewModel.onChatInputChanged(it) },
+                    onSend = { viewModel.sendChatMessage() },
+                    isLoading = isLoading,
+                    hasAttachedImage = pendingImage != null,
+                    onAttachImage = { receiptPicker.launch("image/*") },
+                    onRemoveImage = { viewModel.attachReceiptImage(null) },
+                    voicePhase = voicePhase,
+                    voiceLevel = voiceLevel,
+                    heardTranscript = heardTranscript,
+                    voiceMessage = if (micDenied) "اجازهٔ دسترسی به میکروفون داده نشد." else voiceError,
+                    onVoiceToggle = {
+                        if (microphoneIsOpen(voicePhase)) stopVoice() else openMicrophone()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantSignInCard(
+    viewModel: MainViewModel,
+    host: Activity?
+) {
+    val palette = LocalThemeColors.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        GlassCard(
+            shape = RoundedCornerShape(16.dp),
+            backgroundColor = palette.surface.copy(alpha = 0.7f),
+            borderColor = palette.outline.copy(alpha = 0.25f),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "برای استفاده از دستیار هوشمند، ابتدا با حساب گوگل وارد شوید.",
+                    fontSize = fs(14),
+                    color = palette.onSurface,
+                )
+                GoogleSignInControl(
+                    viewModel = viewModel,
+                    host = host,
+                    accountEmail = null,
+                )
+            }
         }
     }
 }

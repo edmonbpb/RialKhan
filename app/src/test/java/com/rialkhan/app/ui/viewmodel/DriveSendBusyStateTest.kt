@@ -218,7 +218,7 @@ class DriveSendBusyStateTest {
         // The flag release must follow the call that produces the outcome, so it runs whether the
         // engine answered normally or threw.
         val runBackup = bodyOf("fun runBackup(")
-        val asked = runBackup.indexOf("backupOutcomeOf(action)")
+        val asked = runBackup.indexOf("backupOutcomeOf(block)")
         val released = runBackup.indexOf("_isBackupBusy.value = false")
         assertTrue("the push no longer goes through the seam, so nothing catches its throw", asked >= 0)
         assertTrue("the flag release is missing", released >= 0)

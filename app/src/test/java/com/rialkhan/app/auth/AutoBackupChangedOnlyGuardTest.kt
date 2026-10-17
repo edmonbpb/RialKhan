@@ -541,7 +541,7 @@ class AutoBackupChangedOnlyGuardTest {
 
     @Test
     fun aPressThatWroteToTheAccountMovesTheBaselineToo() {
-        val body = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun runBackup(action: suspend () -> SyncOutcome)")
+        val body = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun runBackup(action: BackupAction, block: suspend () -> SyncOutcome)")
 
         assertTrue(
             "a manual «ارسال به Drive» that succeeded has to record what it sent, or the next automatic " +

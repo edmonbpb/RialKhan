@@ -49,6 +49,7 @@ import com.rialkhan.app.ui.theme.DayNightMode
 import com.rialkhan.app.util.ImageEncoder
 import com.rialkhan.app.util.AccessState
 import com.rialkhan.app.util.AccessStateManager
+import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AppPreferences
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.ApiKeyValidation
@@ -72,6 +73,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Which of the four backup rows is running, so only the pressed one spins. `null` == nothing running. */
+enum class BackupAction { LocalWrite, LocalRestore, DriveSend, DriveRestore }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -138,6 +142,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val typography: StateFlow<com.rialkhan.app.ui.theme.AppTypographyConfig> = _preferences
         .map { it.font }
         .stateIn(viewModelScope, SharingStarted.Eagerly, _preferences.value.font)
+
+    val isAppLocked: StateFlow<Boolean> = combine(_preferences, AppLockManager.isUnlocked) { prefs, unlocked ->
+        prefs.appLockEnabled && !unlocked
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        _preferences.value.appLockEnabled && !AppLockManager.isUnlocked.value,
+    )
 
     // Manual input state
     private val _manualInputText = MutableStateFlow("")
@@ -324,6 +336,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
 
+    private val _runningBackup = MutableStateFlow<BackupAction?>(null)
+    val runningBackup: StateFlow<BackupAction?> = _runningBackup.asStateFlow()
+
     /**
      * B-53 — the automatic Drive backup: a change detector that wakes every
      * [AUTO_BACKUP_TICK_MS] and asks one question, «did a row change since the last thing this device
@@ -467,6 +482,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updatePrefs(transform: (AppPreferences) -> AppPreferences) {
         prefsManager.update(transform)
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        updatePrefs { it.copy(appLockEnabled = enabled) }
+        if (enabled) {
+            unlockApp()
+        }
+    }
+
+    fun unlockApp() {
+        AppLockManager.unlock()
+    }
+
+    fun lockApp() {
+        AppLockManager.lock()
+    }
+
+    /**
+     * The one-time security nudge has been shown or dismissed; setting it true is the only write, so
+     * the dialog never returns.
+     */
+    fun markAppLockSuggestionShown() {
+        updatePrefs { it.copy(appLockSuggestionShown = true) }
     }
 
     // ---- manual conversion ------------------------------------------------
@@ -964,9 +1002,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- backup -----------------------------------------------------------
 
-    fun exportBackupLocally() = runBackup { driveSync.exportToLocalFile() }
+    fun exportBackupLocally() = runBackup(BackupAction.LocalWrite) { driveSync.exportToLocalFile() }
 
-    fun restoreBackupLocally() = runBackup { driveSync.restoreFromLocalFile() }
+    fun restoreBackupLocally() = runBackup(BackupAction.LocalRestore) { driveSync.restoreFromLocalFile() }
 
     /**
      * Sends what this device holds to the account the live session names — which is the only account
@@ -994,7 +1032,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // only thing that can end that refusal. Cleared here as well as in [runBackup] because the two
         // paths divide at the token question, and a press that never reaches the engine still reached Google.
         autoBackupHalted = false
-        val source = driveTokenSource as? GoogleDriveTokenSource ?: return runBackup { cloudBackup.push() }
+        val source = driveTokenSource as? GoogleDriveTokenSource ?: return runBackup(BackupAction.DriveSend) { cloudBackup.push() }
         publishDriveSend(DriveSendPhase.Pressed)
         viewModelScope.launch {
             val ask = try {
@@ -1017,7 +1055,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (ask) {
                 is GoogleDriveTokenSource.TokenRequest.Ready -> {
                     publishDriveSend(DriveSendPhase.TokenReady)
-                    runBackup { cloudBackup.push() }
+                    runBackup(BackupAction.DriveSend) { cloudBackup.push() }
                 }
                 is GoogleDriveTokenSource.TokenRequest.NeedsConsent -> {
                     // Twice, then stop: a person who declines the consent page must not have it
@@ -1046,6 +1084,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun publishDriveSend(phase: DriveSendPhase) {
         val state = driveSendStateFor(phase)
         _isBackupBusy.value = state.busy
+        _runningBackup.value = BackupAction.DriveSend.takeIf { state.busy }
         _backupOutcome.value = state.outcome
     }
 
@@ -1055,13 +1094,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Replaces the local tables with the account's copy. The screen owns the confirmation; this is the yes. */
-    fun restoreBackupFromDrive() = runBackup { cloudBackup.restore() }
+    fun restoreBackupFromDrive() = runBackup(BackupAction.DriveRestore) { cloudBackup.restore() }
 
     fun clearBackupMessage() {
         _backupOutcome.value = null
     }
 
-    private fun runBackup(action: suspend () -> SyncOutcome) {
+    private fun runBackup(action: BackupAction, block: suspend () -> SyncOutcome) {
         // B-53 — a press on this card is the "the user did something" the halt latch waits for. The
         // automatic lane never comes through here, so clearing it cannot mask a refusal the tick
         // has not been shown yet.
@@ -1069,7 +1108,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isBackupBusy.value = true
         _backupOutcome.value = null
         viewModelScope.launch {
-            val outcome = backupOutcomeOf(action)
+            _runningBackup.value = action
+            val outcome = backupOutcomeOf(block)
             // T-38 — Drive said the bearer token is not good for its app folder. Revoking the app's
             // grants is the only reset this client version offers, and it is tried once per session:
             // the next press then has to go back to Google, and Google answers with a consent page
@@ -1088,6 +1128,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _backupOutcome.value = outcome
             _isBackupBusy.value = false
+            _runningBackup.value = null
         }
     }
 

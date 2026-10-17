@@ -1,19 +1,29 @@
 package com.rialkhan.app
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -22,19 +32,25 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.screens.AssistantScreen
@@ -47,8 +63,10 @@ import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.RialKhanTheme
+import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.ui.viewmodel.MainViewModel
+import com.rialkhan.app.util.AppLockManager
 
 /**
  * Root activity: single-task by manifest (SPEC.md §6), RTL by composition, and the only place
@@ -58,9 +76,21 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
  * reachable with no account. Signing in to Google is a Settings-only action, taken when the Drive
  * backup needs a session.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+
+    private fun showBiometricPrompt() {
+        if (!AppLockManager.isAuthenticationAvailable(this)) return
+        val executor = ContextCompat.getMainExecutor(this)
+        val biometricPrompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                super.onAuthenticationSucceeded(result)
+                viewModel.unlockApp()
+            }
+        })
+        biometricPrompt.authenticate(AppLockManager.buildPromptInfo())
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +99,13 @@ class MainActivity : ComponentActivity() {
             val themeMode by viewModel.currentTheme.collectAsStateWithLifecycle()
             val dayNight by viewModel.dayNight.collectAsStateWithLifecycle()
             val typography by viewModel.typography.collectAsStateWithLifecycle()
+            val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+
+            LaunchedEffect(isAppLocked) {
+                if (isAppLocked) {
+                    showBiometricPrompt()
+                }
+            }
 
             RialKhanTheme(
                 themeMode = themeMode,
@@ -76,8 +113,74 @@ class MainActivity : ComponentActivity() {
                 typographyConfig = typography,
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    RialKhanMainApp(viewModel = viewModel)
+                    if (isAppLocked) {
+                        LockScreen(onUnlockClick = { showBiometricPrompt() })
+                    } else {
+                        RialKhanMainApp(viewModel = viewModel)
+                    }
                 }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && viewModel.preferences.value.appLockEnabled) {
+            viewModel.lockApp()
+        }
+    }
+}
+
+@Composable
+fun LockScreen(onUnlockClick: () -> Unit) {
+    val palette = LocalThemeColors.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.backgroundGradient),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.Medium),
+            modifier = Modifier
+                .padding(Space.Large)
+                .widthIn(max = ContentMaxWidth),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = "ریال‌خوان قفل است",
+                tint = palette.primary,
+                modifier = Modifier.size(64.dp),
+            )
+            Text(
+                text = "ریال‌خوان قفل است",
+                fontSize = fs(22),
+                fontWeight = FontWeight.Bold,
+                color = palette.onSurface,
+            )
+            Text(
+                text = "برای دسترسی، هویت خود را تأیید کنید",
+                fontSize = fs(14),
+                color = palette.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(Space.Small))
+            Button(
+                onClick = onUnlockClick,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary,
+                ),
+                shape = RoundedCornerShape(Radius.Medium),
+            ) {
+                Text(
+                    text = AppLockManager.UNLOCK_BUTTON_TEXT,
+                    fontSize = fs(14),
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
@@ -95,6 +198,37 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
         viewModel.autoBackupTick.collect { }
     }
     val palette = LocalThemeColors.current
+
+    // One-time security suggestion: shown once when the lock is off, never suggested before, and at
+    // least one auth method is usable on this device. Both buttons set the flag, so it appears at
+    // most once (first launch or first Google login, whichever comes first).
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val anyMethod = remember {
+        AppLockManager.methodsAvailable(context).values.any { it == BiometricManager.BIOMETRIC_SUCCESS }
+    }
+    if (!prefs.appLockEnabled && !prefs.appLockSuggestionShown && anyMethod) {
+        AlertDialog(
+            onDismissRequest = { viewModel.markAppLockSuggestionShown() },
+            title = { Text("قفلِ برنامه را فعال کنید") },
+            text = { Text("برای محافظت از اطلاعات شما و خودِ برنامه، قفلِ ورود را روشن کنید.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.setAppLockEnabled(true)
+                        viewModel.markAppLockSuggestionShown()
+                    },
+                ) {
+                    Text("فعال کن")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.markAppLockSuggestionShown() }) {
+                    Text("بعداً")
+                }
+            },
+        )
+    }
 
     Scaffold(
         topBar = { RialKhanTopBar() },

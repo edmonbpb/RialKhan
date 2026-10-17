@@ -43,6 +43,13 @@ data class AppPreferences(
      * silent-billing path this register keeps closing, so the only way in is the user's own press.
      */
     val autoDriveBackupEnabled: Boolean = false,
+    val appLockEnabled: Boolean = false,
+    /**
+     * One-time security nudge: true once the suggestion dialog has been shown (or dismissed) so it
+     * never returns. Off by default, and only ever set to true — see
+     * [com.rialkhan.app.ui.viewmodel.MainViewModel.markAppLockSuggestionShown].
+     */
+    val appLockSuggestionShown: Boolean = false,
 ) {
     val dnsConfig: DnsConfig
         get() = DnsConfig(
@@ -94,6 +101,8 @@ class ThemePreferencesManager(context: Context) {
         voiceRate = store.getFloat(KEY_VOICE_RATE, 1.0f),
         voicePitch = store.getFloat(KEY_VOICE_PITCH, 1.0f),
         autoDriveBackupEnabled = store.getBoolean(KEY_AUTO_DRIVE_BACKUP, false),
+        appLockEnabled = store.getBoolean(KEY_APP_LOCK_ENABLED, false),
+        appLockSuggestionShown = store.getBoolean(KEY_APP_LOCK_SUGGESTION, false),
     )
 
     private fun write(prefs: AppPreferences) {
@@ -115,6 +124,8 @@ class ThemePreferencesManager(context: Context) {
             .putFloat(KEY_VOICE_RATE, prefs.voiceRate)
             .putFloat(KEY_VOICE_PITCH, prefs.voicePitch)
             .putBoolean(KEY_AUTO_DRIVE_BACKUP, prefs.autoDriveBackupEnabled)
+            .putBoolean(KEY_APP_LOCK_ENABLED, prefs.appLockEnabled)
+            .putBoolean(KEY_APP_LOCK_SUGGESTION, prefs.appLockSuggestionShown)
             .apply()
     }
 
@@ -168,6 +179,11 @@ class ThemePreferencesManager(context: Context) {
         private const val KEY_AUTO_DRIVE_BACKUP = "auto_drive_backup_enabled"
         private const val KEY_AUTO_BACKUP_BASELINE = "auto_backup_fingerprint"
         private const val KEY_CLOUD_BACKUP_AT = "cloud_backup_at_epoch_ms"
+
+        const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+
+        /** One-time security nudge; true once the suggestion was shown or dismissed. */
+        const val KEY_APP_LOCK_SUGGESTION = "app_lock_suggestion_shown"
     }
 }
 
