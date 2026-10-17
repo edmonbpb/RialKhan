@@ -711,10 +711,10 @@ private const val ZoomOutLabelFa = "\u0632\u0648\u0645 \u06A9\u0645\u062A\u0631"
 private const val ZoomInLabelFa = "\u0632\u0648\u0645 \u0628\u06CC\u0634\u062A\u0631"
 
 /** The zoom-out button as a screen reader names it. */
-private const val ZoomOutDescriptionFa = "\u06A9\u0645\u062A\u0631\u06A9\u0646\u062F\u0646 \u0628\u0647 \u0632\u0648\u0645"
+private const val ZoomOutDescriptionFa = "\u06A9\u0645\u062A\u0631 \u06A9\u0631\u062F\u0646 \u0632\u0648\u0645"
 
 /** The zoom-in button as a screen reader names it. */
-private const val ZoomInDescriptionFa = "\u0628\u06CC\u0634\u062A\u0631\u06A9\u0646\u062F\u0626 \u0628\u0647 \u0632\u0648\u0645"
+private const val ZoomInDescriptionFa = "\u0628\u06CC\u0634\u062A\u0631 \u06A9\u0631\u062F\u0646 \u0632\u0648\u0645"
 
 /** The zoom figure between the two buttons, which is the current magnification. */
 private const val ZoomFigureDescriptionFa = "\u0628\u0632\u0631\u06AF\u200C\u0646\u0645\u0627\u06CC\u06CC"

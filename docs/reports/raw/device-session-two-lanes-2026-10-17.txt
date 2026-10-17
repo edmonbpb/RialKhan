@@ -1,0 +1,77 @@
+RIALKHAN DEVICE SESSION RECORD - 2026-10-17
+Controller-run instrumented suite on two live devices. Gradle connectedAndroidTest was NOT used.
+
+--- DEVICES (adb devices -l, 06:44Z) ---
+R58X30GS9QJ      Samsung SM-A155F, Android 16 (SDK 36), 1080x2340  [owner handset, named by owner this turn]
+192.168.56.107   VirtualBox guest, Android 11 (SDK 30), 570x1230   [serial is a network address]
+6517e41c         UFI 4G modem - never targeted; every command below carried an explicit -s serial.
+
+--- BACKUP BEFORE ANY DEVICE WORK ---
+rialkhan.db + -wal + -shm copied together to Desktop/rial-kahn-device-backup/2026-10-17/
+Sizes read from device and sizes written to disk, equal for all three: 49152 / 420272 / 32768.
+
+--- BUILDS ---
+build2 assembleDebugAndroidTest --offline -> BUILD SUCCESSFUL 1m35s (4 executed, 51 up-to-date)
+build3 assembleDebug --offline            -> BUILD SUCCESSFUL 13s (39 up-to-date): APK matched sources
+build4 assembleDebug --offline            -> BUILD SUCCESSFUL 3m43s (5 executed) after the label fix
+An earlier build was interrupted mid-run (its log ends in a literal Ctrl-C with no BUILD line) and
+its androidTest APK turned out to be four days old by mtime. Freshness was measured, not assumed.
+
+--- INSTRUMENTED RESULTS (am instrument -w -e class ...), per class, per device ---
+class                              phone   emulator
+ChimeTrackInitProbeTest            OK 1    OK 1
+AccessGateTest                     OK 3    OK 3
+CopyBadgeExpiryTest                OK 1    OK 1
+MoneyConversionTest                OK 3    2 of 3 FAILED
+HistoryPersistenceTest             OK 3    3 of 3 FAILED
+LocalOcrAgainstTheOwnerReceipts    4 of 5  not run
+Handset total in the five classes that do not read files from /sdcard: 11 of 11 green.
+
+--- WHY TWO CLASSES FAIL ON THE SECOND DEVICE AND PASS ON THE HANDSET ---
+Both fail by not finding the element they reach for:
+  MoneyConversionTest    pressKey: key_0 never came fully inside the scrollable area
+  HistoryPersistenceTest clickConverterSaveButton: viewport height 1131, note bottom 1021,
+                         save nodes [0,0][0,0] after 15 scroll steps
+A [0,0][0,0] node is a node with no laid-out box in the visible area, not a broken button.
+Same APK, same test APK: 3/3 and 3/3 on the 1080x2340 handset. On this evidence the failures
+belong to the 570x1230 viewport of the second device, not to the app. Nothing in the app was
+changed to make them pass and none of them was written off as flaky.
+
+--- LocalOcrAgainstTheOwnerReceipts ON THE HANDSET ---
+The test reads three fixed paths under /sdcard/Download/. The receipts exist but in
+/sdcard/DCIM/Camera (two 2026-10-05 jpgs) and /sdcard/Pictures (receipt-test.png). They were
+COPIED, not moved, into Download: 2715855 / 2985507 / 172719 bytes. Four cases then ran; the
+floor case still fails with "no image produced a real measurement: 3 report(s), 3 with no pixels".
+Measured root cause: app/src/main/AndroidManifest.xml declares CAMERA, INTERNET,
+ACCESS_NETWORK_STATE, GET_ACCOUNTS and RECORD_AUDIO and NO storage permission, by design, since
+images arrive through the system photo picker. The instrumented package declares none either.
+So a plain File read of /sdcard/Download cannot be served to the app process on API 30 or later.
+As written the floor case is unwinnable on any device, and its refusal to certify an empty run is
+the guard working correctly rather than a defect.
+
+--- DEFECT FOUND AND FIXED ---
+app/src/main/java/com/rialkhan/app/ui/camera/ReceiptCameraPreview.kt: the two screen-reader
+labels of the zoom buttons. Before: the zoom-out label was one glued phrase ending in an
+ungrammatical tail, and the zoom-in label carried a wrong letter (U+0626 where U+0646 belongs)
+plus the same nun-for-resh slip in both labels. After: both read as an idiomatic make-the-zoom-less / more phrase.
+The replacement was assembled only from codepoints already on disk, sliced out of this same file,
+then re-escaped to ASCII - the file stores every Persian literal as a backslash-u escape on
+purpose, and its own header comment says why. Diff: 2 lines in 1 file. Verified on the handset
+after reinstall: the dump shows the corrected labels.
+
+--- WHAT THE OWNER SEES (manual drive on the handset) ---
+Camera: receipt in front of the handset camera, shutter tapped, on-device vision ran, the result
+card showed the figure, its exact rial equivalent and the figure in words. WORKS.
+Gallery: the system photo picker opened from the same screen, a real receipt was chosen, and the
+app produced amount, rial equivalent, words, merchant, tracking number and date line. WORKS.
+Neither scan was saved: the history count read 4 before and 4 after, because saving needs the
+explicit confirm control. No owner data was written to the handset by this session.
+Usability, not a crash: once a result is on screen the shutter and gallery controls are gone and
+re-tapping the scan tab does NOT clear it - only the dedicated clear-and-rescan control does.
+The confirm-and-save control sits under the raw-text block and took three scrolls on 1080x2340.
+
+--- MASKING ---
+The raw-text block on screen carries long digit runs (card and terminal shapes). Every dump was
+written outside the repository and masked before printing: runs of 9+ digits and any
+digit-digit-digit line. The tracking number and merchant phone of the picked receipt are not
+reproduced in this file.
