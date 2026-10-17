@@ -215,3 +215,30 @@ APKs, no code change in between. The instrumented lane on the handset now stands
 across six classes (Chime 1, AccessGate 3, CopyBadge 1, Money 3, History 3, LocalOcr 5). The seventh
 class, DriveSendResultTest, is still deliberately NOT run on the handset because it signs the owner
 out; it is green on the second device instead.
+
+--- WHAT THE INSTRUMENTED RUN COST THE HANDSET, MEASURED AFTER THE FACT ---
+After the four UI classes were re-run green on the unlocked handset, the app was found sitting on the
+sign-in gate: "برای ادامه یکی از دو در را انتخاب کنید". The session file the register names for this
+state, `rialkhan_auth_prefs.xml`, is gone from `shared_prefs` -- what is left there is
+`rialkhan_preferences.xml`, `rialkhan_api_key.xml`, the Firebase auth store and two ML Kit / ActivityThread
+files. So the instrumented lane did what this project's own guide says it does: running it on the
+handset signs the owner out. It was not the reinstall (that kept the data) and it was not the app --
+the gate classes reset app state to reach the locked door.
+
+The owner's DATA survived, counted rather than assumed. The live trio was pulled and opened next to
+its WAL, and compared with the 06:51Z backup, same six tables:
+
+  history_items  4 live / 4 backup
+  chat_messages 12 live / 12 backup
+  receipt_media  1 live / 1 backup
+  android_metadata 1, sqlite_sequence 2, room_master_table 1 -- equal on both sides
+
+A measurement artifact was caught on the way to that number and is worth repeating: the first pull
+used `adb shell run-as ... cat` and came back 38, 45 and 1 bytes LARGER than the device's own `ls`,
+and the main file was no longer a multiple of the 4096-byte page size. `shell` puts a terminal in the
+way and rewrites line feeds. Re-pulled with `exec-out`, the three sizes matched the device exactly:
+49152 / 86552 / 32768. A corrupted copy would have looked like a changed database.
+
+Restoring the session is the owner's: it means signing in again on his handset, which needs his
+account and is not something to do from a script. B-32 is annotated with this as the measured case
+that its first clause is still not met.
