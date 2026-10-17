@@ -115,8 +115,9 @@ class DriveSendResultTest {
         /**
          * SettingsScreen.kt:725 — the dismiss TextButton, composed only inside `outcome?.let { } `, so its
          * presence is the structural proof that a `SyncOutcome` reached the screen whatever its wording.
-         * LoginScreen.kt:204's dismiss Text carries the same words on a different screen, which the precondition below
-         * rules out; the count is of nodes whose text is exactly this label, not of a substring.
+         * The deleted sign-in screen was the only other carrier of these words
+         * (no-login-gate-contract-2026-10-17), so this label has one site now; the count is still of nodes
+         * whose text is exactly this label, not of a substring.
          */
         const val BANNER_DISMISS = "بستن پیام"
 

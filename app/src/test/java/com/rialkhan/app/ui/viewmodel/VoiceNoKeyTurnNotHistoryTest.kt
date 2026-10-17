@@ -164,18 +164,16 @@ class VoiceNoKeyTurnNotHistoryTest {
     }
 
     /**
-     * Brief item 4, pinned rather than asserted in prose: [runChatTurn] never consults the session, so
-     * guest and signed-in turns have always shared this one door and the gate cannot have narrowed the
-     * guest's door beyond the missing key. Break: add an `accessState.value.isGuestMode` test to the body.
+     * Brief item 4, pinned rather than asserted in prose: [runChatTurn] never consults the stored
+     * session, so a chat turn is never conditioned on who is signed in and no account state can narrow
+     * it. Break: add an `accessState.value` read to the body.
      */
     @Test
-    fun noSessionIsConsultedByTheTurnSoGuestsKeepTheDoorTheyHad() {
+    fun noSessionIsConsultedByTheTurnSoATurnIsNeverConditionedOnTheAccount() {
         val body = bodyOf("private suspend fun runChatTurn(")
 
-        assertEquals("the chat turn grew a session test it never had, so guest behaviour changed here",
+        assertEquals("the chat turn grew a session test it never had, so its behaviour changed here",
             0, countOf(body, "accessState"))
-        assertEquals("the chat turn grew a guest flag test it never had",
-            0, countOf(body, "isGuestMode"))
     }
 
     /**

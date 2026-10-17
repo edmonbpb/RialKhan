@@ -28,7 +28,6 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.rialkhan.app.ui.components.persianAmount
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,9 +68,6 @@ class MoneyConversionTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** LoginScreen.kt:234 — the guest door's own `text`; the only door this class needs. */
-        const val GUEST_DOOR = "ورود به عنوان مهمان"
-
         /** ManualInputScreen.kt:233 — the text proving the manual converter, and only it, is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
@@ -87,7 +83,6 @@ class MoneyConversionTest {
         /** FloatingFinancialIsland.kt:159 — the unit and half-Toman caption of that same `text` line. */
         const val RESIDUE_SUFFIX = " ریال (نیم‌تومان‌ها)"
 
-        const val AUTH_PREFS = "rialkhan_auth_prefs"
         const val TIMEOUT_MS = 10_000L
         const val MAX_SWIPES = 14
 
@@ -106,26 +101,22 @@ class MoneyConversionTest {
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     @Before
-    fun unlockAsGuest() {
-        val target = InstrumentationRegistry.getInstrumentation().targetContext
-        // Cleared before the launch: the process is shared with every other instrumented test, and
-        // ContextImpl caches one SharedPreferencesImpl per file, so a later launch would otherwise
-        // inherit an unlocked gate from an earlier run.
-        // A Google session that the owner left on this phone is restored by Firebase Auth on launch
-        // and rewrites the gate flags, which would make every premise below false. End it first.
-        resetSignedInState()
+    fun launchIntoTheManualTab() {
+        // There is no door to tap. The sign-in gate was removed on 2026-10-17
+        // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), `MainActivity.kt:99-113` builds the
+        // Scaffold and its bottom bar out of the box, and `MainViewModel.kt:124` opens on
+        // `AppScreen.MANUAL` — the tab this class converts on. The single wait below is the whole way in.
+        // The session reset is gone with the gate it was written for. Nothing this class reads depends on
+        // which session the handset holds — `driveAccountName` (MainViewModel.kt:379) is asked by
+        // `SettingsScreen.kt:694` alone — and this class writes nothing: no row, no file, no Drive call, so
+        // ending the owner's sign-in bought it nothing but a signed-out phone.
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        rule.waitUntilExactlyOneExists(hasText(GUEST_DOOR), TIMEOUT_MS)
-        ensureVisible(hasText(GUEST_DOOR), "the guest door")
-        rule.onNodeWithText(GUEST_DOOR).performClick()
         rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT, substring = false), TIMEOUT_MS)
     }
 
     @After
     fun closeApp() {
         scenario.close()
-        InstrumentationRegistry.getInstrumentation().targetContext
-            .deleteSharedPreferences(AUTH_PREFS)
     }
 
     /**

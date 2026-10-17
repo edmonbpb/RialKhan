@@ -18,10 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +58,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rialkhan.app.auth.GoogleIdentityOutcome
 import com.rialkhan.app.auth.SyncOutcome
+import com.rialkhan.app.auth.messageFa
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.NoticeBanner
@@ -82,6 +88,7 @@ import com.rialkhan.app.util.ApiKeyValidation
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.SpeechHelper
 import com.rialkhan.app.util.UserApiKeyManager
+import kotlinx.coroutines.launch
 
 private val SettingsTabs = listOf("ظاهر", "شبکه", "هوش مصنوعی", "پشتیبان‌گیری")
 
@@ -681,10 +688,15 @@ private fun BackupTab(viewModel: MainViewModel) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val outcome by viewModel.backupOutcome.collectAsStateWithLifecycle()
     val busy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    // Collected, not merely read: the account below is a plain getter over the stored session, and
+    // nothing else this screen observes moves when someone signs in or out of Google. Bare, it left
+    // the banner printing the address of a session that had just been let go, with both Drive rows
+    // still enabled beside it.
+    val accessState by viewModel.accessState.collectAsStateWithLifecycle()
     // The address the live Google session holds, or null. Read rather than picked: the platform
     // account list this card used to show is not what a backup goes to any more, and choosing an
     // address the app holds no token for would only send one sync to the wrong place.
-    val driveAccount = viewModel.driveAccountName
+    val driveAccount = remember(accessState) { viewModel.driveAccountName }
     val openLink = LocalUriHandler.current
     var confirmRestore by remember { mutableStateOf(false) }
     // T-38 — Google hands the app-folder consent over as a PendingIntent, which only a visible
@@ -769,6 +781,11 @@ private fun BackupTab(viewModel: MainViewModel) {
             // `drive.appdata` token was granted, and this card must not pre-announce a green result.
             tone = if (driveBackupEnabled(driveAccount)) NoticeTone.Idle else NoticeTone.Warn,
         )
+        // The sign-in that buys the session the two rows below need. It sits directly under the banner
+        // because that banner names this very button as what is missing (see `DriveNoSessionFa`); the
+        // sentence and the control it points at have to be one gesture apart, or the card tells a
+        // person to go looking for something it has not shown them.
+        GoogleSignInControl(viewModel = viewModel, host = activity, accountEmail = driveAccount)
         BackupButton(
             label = "ارسال به Drive",
             busy = busy,
@@ -863,6 +880,124 @@ private fun BackupButton(
 }
 
 /**
+ * The Google session control for this card, ported from the screen that used to gate the app
+ * (`ui/screens/LoginScreen.kt`, deleted with the gate on 2026-10-17). Everything that screen did is
+ * reproduced here; only where it lives moved.
+ *
+ * One call to `requestIdentity` both shows Google's account page and waits for it, so the ring goes up
+ * before the coroutine and comes down on every way out of it — a session, a refusal, a cancellation —
+ * and it never goes up on a request this build cannot make: the unconfigured branch is answered before
+ * anything is awaited, so the reason reaches the person without a dead tap first.
+ *
+ * [host] is read during composition by the caller, never inside the click: a CompositionLocal has no
+ * reader once the tap has happened, and Credential Manager starts its own page from that Activity, so
+ * without one the request reports a failure and never a session. No account state is written in the
+ * refusal or the cancellation branch, and nothing here waits on an Activity result.
+ *
+ * The outcome sentence is the launcher's own — [messageFa] — so "why this did not work" keeps exactly
+ * one owner. Deliberately absent, as on the screen this replaced: an email field. Nothing on any path
+ * here accepts a typed address and then announces a signed-in account.
+ *
+ * Once a session is held the card offers the way out instead, because [accountEmail] is that session.
+ * Signing out clears it and runs the real Google/Firebase sign-out; it navigates nothing, since holding
+ * no session has not been a reason to hide any part of the app since the gate was removed.
+ */
+@Composable
+private fun GoogleSignInControl(
+    viewModel: MainViewModel,
+    host: Activity?,
+    accountEmail: String?,
+) {
+    val palette = LocalThemeColors.current
+    val scope = rememberCoroutineScope()
+    val isConfigured = viewModel.googleIdentityLauncher.isConfigured
+    var isRequesting by remember { mutableStateOf(false) }
+    var outcome by remember { mutableStateOf<GoogleIdentityOutcome?>(null) }
+
+    if (accountEmail.isNullOrBlank()) {
+        Button(
+            onClick = {
+                if (isRequesting) return@Button
+                outcome = null
+                // An unconfigured button is answered before anything is awaited, so the ring never
+                // goes up on a request that cannot be made at all.
+                if (!isConfigured) {
+                    outcome = GoogleIdentityOutcome.NotConfigured
+                    return@Button
+                }
+                isRequesting = true
+                scope.launch {
+                    // The ring comes down on every way out: a session, a refusal, a cancellation.
+                    val settled = viewModel.googleIdentityLauncher.requestIdentity(host)
+                    isRequesting = false
+                    outcome = settled
+                    if (settled is GoogleIdentityOutcome.SignedIn) viewModel.onGoogleSignedIn(settled.email)
+                }
+            },
+            enabled = !isRequesting,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinTouchTarget),
+            shape = RoundedCornerShape(Radius.Medium),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.primary,
+                contentColor = palette.onPrimary,
+                disabledContainerColor = palette.primary.copy(alpha = 0.25f),
+                disabledContentColor = palette.onSurfaceVariant,
+            ),
+        ) {
+            if (isRequesting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = palette.onPrimary,
+                )
+            } else {
+                // The Persian label is the accessible name, so the glyph stays silent.
+                Icon(
+                    imageVector = Icons.Rounded.AccountCircle,
+                    contentDescription = null,
+                    tint = palette.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(Space.Small))
+            Text(
+                text = "ورود با حساب گوگل",
+                fontSize = fs(15),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        }
+    } else {
+        // Rendered as a row of this card, not as a filled button: signing out is not the headline
+        // action here, and the two Drive actions directly below it already use this shape.
+        BackupButton(label = "خروج از حساب", busy = false) { viewModel.signOutOfGoogle() }
+    }
+
+    val notice = outcome ?: GoogleIdentityOutcome.NotConfigured.takeIf { !isConfigured }
+    notice?.let { shown ->
+        NoticeBanner(text = shown.messageFa, tone = shown.toneFa())
+        if (shown is GoogleIdentityOutcome.Cancelled || shown is GoogleIdentityOutcome.Failed) {
+            TextButton(
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+                onClick = { outcome = null },
+            ) {
+                Text("بستن پیام", color = palette.onSurfaceVariant, fontSize = fs(12))
+            }
+        }
+    }
+}
+
+/** The notice colour for each identity outcome — the table the deleted sign-in screen carried. */
+private fun GoogleIdentityOutcome.toneFa(): NoticeTone = when (this) {
+    GoogleIdentityOutcome.NotConfigured -> NoticeTone.Warn
+    GoogleIdentityOutcome.Cancelled -> NoticeTone.Idle
+    is GoogleIdentityOutcome.SignedIn -> NoticeTone.Ok
+    is GoogleIdentityOutcome.Failed -> NoticeTone.Blocked
+}
+
+/**
  * The Drive half of the backup card, as one pure decision with no Android in it.
  *
  * The account list this replaced could name a Google account the device happened to hold while the
@@ -881,7 +1016,9 @@ internal fun driveBackupEnabled(accountEmail: String?): Boolean = !accountEmail.
 
 /**
  * The not-signed-in line. Deliberately no instruction to go hunting in the Android accounts
- * settings — the door that buys a session is in the app, and naming it is the whole fix.
+ * settings — the button that buys a session is in this same card, rendered by [GoogleSignInControl]
+ * directly under this banner, and naming it is the whole fix. The label this sentence quotes and that
+ * button carries are the same bytes, so the card cannot name a control it no longer shows.
  */
 private const val DriveNoSessionFa =
     "هنوز با هیچ حساب گوگلی وارد نشده‌اید؛ تا «ورود با حساب گوگل» انجام نشود پشتیبان ابری باز " +

@@ -247,7 +247,6 @@ class AutoBackupChangedOnlyGuardTest {
     private val openGate = AutoBackupGate(
         switchOn = true,
         signedIn = true,
-        guestMode = false,
         halted = false,
         sendInFlight = false,
         receiptScanInFlight = false,
@@ -283,14 +282,9 @@ class AutoBackupChangedOnlyGuardTest {
         )
     }
 
-    @Test
-    fun theGuestDoorIsSilentForTheAutomaticLane() {
-        assertEquals(
-            "B-53's own words are «در حالتِ مهمان خاموش باشد»: a guest has no account to receive a backup",
-            AutoBackupBlock.GuestMode,
-            autoBackupBlockFor(openGate.copy(guestMode = true, signedIn = false)),
-        )
-    }
+    // The decision table's guest arm left with the gate itself (no-login-gate-contract-2026-10-17): the
+    // gate value has no guest field and the block enum no guest constant, so the only no-account lane
+    // left is NoSignedInSession, which noLiveSessionStopsTheTickBeforeARowIsRead pins.
 
     @Test
     fun noLiveSessionStopsTheTickBeforeARowIsRead() {

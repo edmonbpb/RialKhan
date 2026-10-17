@@ -95,25 +95,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val accessManager = AccessStateManager(application)
 
     /**
-     * PRD.md §4.5 — the real Google door. It is configured whenever the `google-services` plugin
-     * produced a web client id, and [GoogleSignInLauncher.isConfigured] is what the login screen
-     * reads; nothing here claims a session the picker did not hand back.
+     * PRD.md §4.5 — the real Google identity path. It is configured whenever the `google-services`
+     * plugin produced a web client id, and [GoogleSignInLauncher.isConfigured] is what the Settings
+     * backup card reads; nothing here claims a session the picker did not hand back.
      *
      * Identity and permission are two separate questions, and this type is deliberately the concrete
-     * launcher rather than the [com.rialkhan.app.auth.GoogleIdentityLauncher] interface: [logoutUser]'s
-     * real sign-out and the T-38 grant reset (`revokeGrants()`, used in `runBackup`) are the two calls
-     * that live outside that interface.
+     * launcher rather than the [com.rialkhan.app.auth.GoogleIdentityLauncher] interface:
+     * [signOutOfGoogle]'s real sign-out and the T-38 grant reset (`revokeGrants()`, used in `runBackup`)
+     * are the two calls that live outside that interface.
      *
-     * What a successful sign-in buys is an address, and an address is what unlocks the app
-     * ([AccessStateManager.signInWith]). It buys no backup: the `drive.appdata` bearer token is a
+     * What a successful sign-in buys is an address, recorded by [AccessStateManager.signInWith] so the
+     * backup card can name the account a push would belong to. It buys no access to the app — there is
+     * no gate — and an address is not a permission either: the `drive.appdata` bearer token is a
      * second question, asked by [GoogleDriveTokenSource] at the moment a sync spends it, and a
      * refused answer reaches the user as [SyncOutcome.Skipped] rather than as a green box.
      */
     val googleIdentityLauncher: GoogleSignInLauncher = GoogleSignInLauncher(application)
 
     /**
-     * SPEC.md §3.1 — the only thing that decides whether the app is readable. `MainActivity`
-     * renders `LoginScreen` alone while [AccessState.isLocked] holds.
+     * The persisted Google session, published for the one place that shows it — the Settings backup
+     * card. It decides nothing about what the user can reach: the shell opens with no account at all
+     * (contract docs/reports/raw/no-login-gate-contract-2026-10-17.md). What it does decide is whether
+     * a Drive push has an owner, which is why the send row stays disabled while `isLoggedIn` is false.
      */
     val accessState: StateFlow<AccessState> = accessManager.accessState
 
@@ -359,15 +362,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var autoBackupHalted = false
 
     /**
-     * The address the live session actually holds, or null when the gate says it holds none.
+     * The address the live session actually holds, or null when the stored session says it holds none.
      *
-     * The session is still the source — nothing here is remembered, so a session that ended
-     * elsewhere is not printed from a stale copy — but it is no longer the only question. [logoutUser]
-     * drops the gate flags synchronously and only afterwards launches the Google sign-out, so for that
-     * window Firebase still answers `currentUser` while the app already calls itself guest; the
-     * settings card then printed "a Google session with <address> is open" directly beside a gate that
-     * had locked. [driveAccountNameFor] asks the gate first, so the label and the gate cannot disagree
-     * about the same moment.
+     * The stored record is still the source — nothing here is remembered, so a session that ended
+     * elsewhere is not printed from a stale copy — but it is not the only question. [signOutOfGoogle]
+     * clears that record synchronously and only afterwards launches the Google sign-out, so for that
+     * window Firebase still answers `currentUser` while the app has already let the account go; a card
+     * reading the session alone would name an open session beside a send row that refuses to move.
+     * [driveAccountNameFor] asks the record first, so label and session cannot disagree about the same
+     * moment.
      *
      * This names the account a Drive backup would belong to; it is display data, and it is not a
      * promise that a token exists — the token is still a separate question the engine asks when it
@@ -389,59 +392,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         benchmarkActiveDnsServer()
     }
 
-    // ---- access gate ------------------------------------------------------
+    // ---- google session ---------------------------------------------------
 
     /**
-     * SPEC.md §3.2 step 2: the Google session is dropped, both gate flags go down
-     * (`is_guest_mode` included — [AccessStateManager.lockOut] writes all three keys in one commit),
-     * and the active tab becomes LOGIN. The flags are what locks the UI; the tab only records where
-     * the user was, so TEST_PLAN.md §3.2 step 4 holds even if a screen ever asks for `currentScreen`
-     * while locked.
-     *
-     * The two halves run in that order but not in the same place: the gate drops first and
-     * synchronously, because a logout must never be held up by a socket, and the real sessions —
-     * Firebase, plus the picker's local record of the account — end right behind it in one bounded
-     * coroutine. [GoogleSignInLauncher.signOut] wraps both of its own steps in `runCatching`, so a
-     * failure there cannot leave this half-applied. The call that used to sit here was the
+     * Ends the Google session. The stored record goes down first and synchronously
+     * ([AccessStateManager.clearSession] writes both remaining keys in one commit), and the real
+     * sessions — Firebase, plus the picker's local record of the account — end right behind it in one
+     * bounded coroutine. [GoogleSignInLauncher.signOut] wraps both of its own steps in `runCatching`,
+     * so a failure there cannot leave this half-applied. The call that used to sit here was the
      * AccountManager manager's `signOut`, whose body was only a comment, so «خروج» cleared a flag and
      * left a live Google session on the device; that gap is what the line below closes.
+     *
+     * It navigates nothing. Signing out used to route the user back to a full-screen gate; with the
+     * gate removed the press leaves them where they are — on the Settings card that offers the sign-in
+     * again.
      */
-    fun logoutUser() {
-        accessManager.lockOut()
-        _currentScreen.value = AppScreen.LOGIN
+    fun signOutOfGoogle() {
+        accessManager.clearSession()
         viewModelScope.launch { googleIdentityLauncher.signOut() }
     }
 
     /**
-     * TEST_PLAN.md §3.1 — one tap on the guest door and every section is reachable; nothing here is
-     * narrowed for a guest, and no Google call is made.
-     */
-    fun continueAsGuest() {
-        accessManager.enterAsGuest()
-        landOnFirstScreenAfterUnlock()
-    }
-
-    /**
-     * PRD.md §4.5 — records the address a verified identity handed back. Never call it with typed
+     * PRD.md §4.5 — records the address a verified identity handed back, and nothing else: there is no
+     * screen to leave, because there was never a screen to be locked behind. Never call it with typed
      * text: [AccessStateManager.signInWith] exists precisely because no path accepts that.
      */
     fun onGoogleSignedIn(accountEmail: String) {
         accessManager.signInWith(accountEmail)
-        landOnFirstScreenAfterUnlock()
-    }
-
-    private fun landOnFirstScreenAfterUnlock() {
-        if (_currentScreen.value == AppScreen.LOGIN) _currentScreen.value = AppScreen.MANUAL
     }
 
     // ---- appearance -------------------------------------------------------
 
     /**
-     * Navigation between the six real destinations. [AppScreen.LOGIN] is not selectable: the gate
-     * is a lock, not a tab, and [logoutUser] is the only way back to it.
+     * Navigation between the destinations. All six of [AppScreen] are selectable: the enum used to
+     * carry a seventh, the gate, and pressing a tab could never land there.
      */
     fun setScreen(screen: AppScreen) {
-        if (screen == AppScreen.LOGIN) return
         _currentScreen.value = screen
     }
 
@@ -1119,7 +1105,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AutoBackupGate(
                 switchOn = _preferences.value.autoDriveBackupEnabled,
                 signedIn = accessState.value.isLoggedIn,
-                guestMode = accessState.value.isGuestMode,
                 halted = autoBackupHalted,
                 sendInFlight = _isBackupBusy.value || autoBackupSending,
                 receiptScanInFlight = _isVisionScanning.value || _isOcrScanning.value,
@@ -1432,8 +1417,8 @@ internal fun chatRowsToPersistFor(result: GeminiResult): List<ChatMessageEntity>
  *
  * The key half is deliberately narrow: a *spoken* turn is audio nobody confirmed, while a typed
  * question is something the person did with their hands, and T-19 keeps the user's own row replayable
- * ([chatTurnsOf]). Widening the gate to the typed door would drop history the register never named,
- * for guest and signed-in alike — [runChatTurn] consults no session, so this is the only door either
+ * ([chatTurnsOf]). Widening that rule to the typed door would drop history the register never named,
+ * with or without a Google account — [runChatTurn] consults no session, so this is the only door either
  * of them has. An image-only turn keeps its row because the picture is the question.
  */
 internal fun chatTurnMayBeWritten(
@@ -1705,25 +1690,22 @@ internal fun driveSendStateFor(phase: DriveSendPhase): DriveSendState = when (ph
 }
 
 /**
- * The address the Drive card may show, with the gate asked before the session.
+ * The address the Drive card may show, with the stored session asked before the live one.
  *
  * [sessionEmail] is what the token source answers right now, which is [MainViewModel] Firebase's
- * `currentUser.email` on the device. After [MainViewModel.logoutUser] that value outlives the
- * decision to leave: the gate flags go down synchronously, and the real sign-out runs behind them in
- * a coroutine, so a person who taps straight through lands on a login screen the gate calls locked
- * while the session source still names them. Read alone, the card said a Google session was open — a
- * sentence, and two enabled Drive rows, beside a gate that had already closed.
+ * `currentUser.email` on the device. After [MainViewModel.signOutOfGoogle] that value outlives the
+ * decision to leave: the stored record goes down synchronously and the real sign-out runs behind it
+ * in a coroutine, so for that window the session source still names a person the app has already let
+ * go. Read alone, the card said a Google session was open — a
+ * sentence, and two enabled Drive rows, beside a send row that refuses to move.
  *
- * So the gate decides first, and only a signed-in one lets the session answer. Guest is in here as
- * well as locked: the automatic lane already refuses to push in guest mode ([autoBackupBlockFor]),
- * and a card that names an account a backup is forbidden to use is the same disagreement one door
- * later.
+ * So the stored record decides first, and only a signed-in one lets the session answer.
  *
  * Kept Android-free and coroutine-free, and typed on plain values rather than on a manager, so a JVM
  * test can hand it the very two facts that disagree.
  */
 internal fun driveAccountNameFor(state: AccessState, sessionEmail: String?): String? =
-    if (state.isGuestMode || state.isLocked) {
+    if (!state.isLoggedIn) {
         null
     } else {
         sessionEmail?.takeIf { it.isNotBlank() }
@@ -1777,11 +1759,9 @@ internal enum class AutoBackupBlock {
     /** Drive refused this device (401/403, or no token at all) and nobody has pressed anything since. */
     HaltedAfterCloudRefusal,
 
-    /** The guest door: no session, so no account a backup could belong to. */
+    /** No session on record, so no account a backup could belong to. */
     NoSignedInSession,
 
-    /** B-53's own words — «در حالتِ مهمان خاموش باشد» — checked apart from the session, because a handset can hold both flags' history. */
-    GuestMode,
 
     /** A send or a restore already owns the backup card. The tick skips; it does not queue. */
     SendInFlight,
@@ -1797,7 +1777,6 @@ internal enum class AutoBackupBlock {
 internal data class AutoBackupGate(
     val switchOn: Boolean,
     val signedIn: Boolean,
-    val guestMode: Boolean,
     val halted: Boolean,
     val sendInFlight: Boolean,
     val receiptScanInFlight: Boolean,
@@ -1817,7 +1796,6 @@ internal data class AutoBackupGate(
 internal fun autoBackupBlockFor(gate: AutoBackupGate): AutoBackupBlock? = when {
     !gate.switchOn -> AutoBackupBlock.SwitchOff
     gate.halted -> AutoBackupBlock.HaltedAfterCloudRefusal
-    gate.guestMode -> AutoBackupBlock.GuestMode
     !gate.signedIn -> AutoBackupBlock.NoSignedInSession
     gate.sendInFlight -> AutoBackupBlock.SendInFlight
     gate.receiptScanInFlight -> AutoBackupBlock.ReceiptScanInFlight

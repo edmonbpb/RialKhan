@@ -79,7 +79,6 @@ class CopyBadgeExpiryTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        const val GUEST_DOOR = "ورود به عنوان مهمان"
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
         /** FloatingFinancialIsland.kt:174 — the caption and icon description `label`, before the press. */
@@ -113,11 +112,15 @@ class CopyBadgeExpiryTest {
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     @Before
-    fun unlockAsGuest() {
-        resetSignedInState()
+    fun launchIntoTheManualTab() {
+        // No door to tap and nothing to dismiss: the sign-in gate was removed on 2026-10-17
+        // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), so the launch lands inside the Scaffold
+        // `MainActivity.kt:99-113` builds unconditionally, on `AppScreen.MANUAL`
+        // (MainViewModel.kt:124) — the tab whose floating island carries the copy control under test.
+        // The session reset went with the gate it was written for. This class presses one copy button and
+        // writes nothing — no row, no file, no Drive call — so which session the handset holds is not one
+        // of its premises, and clearing the owner's sign-in from here was a cost the gate no longer needs.
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        rule.waitUntilExactlyOneExists(hasText(GUEST_DOOR), TIMEOUT_MS)
-        rule.onNodeWithText(GUEST_DOOR).performClick()
         rule.waitUntilExactlyOneExists(hasText(AMOUNT_FIELD_LABEL), TIMEOUT_MS)
     }
 

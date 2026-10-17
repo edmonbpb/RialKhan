@@ -324,9 +324,9 @@ fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean 
  * wording is a function of a measured state, never a fact the app invents.
  *
  * `OfflineModelPresent` is never returned by [recogniserRouteFor] — that function is the only thing in
- * this file that would have to return it, and it does not. The value is kept on purpose: the sign-in
- * door reads it (`guestScopeNoteFa` in `LoginScreen.kt`) and the tests read it, so the sentence for it
- * stays alive and stays pinned. The reason the branch is absent is the one above: the only public answer
+ * this file that would have to return it, and it does not. The value is kept on purpose: [guestScopeNoteFa]
+ * below renders it and the tests read it, so the sentence for it stays alive and stays pinned. The
+ * reason the branch is absent is the one above: the only public answer
  * about a locale's offline model, `SpeechRecognizer.checkRecognitionSupport`, arrives on a callback a
  * synchronous disclosure cannot wait for. That is a deliberate omission, not a missing measurement.
  */
@@ -344,7 +344,7 @@ internal const val RecogniserRouteUnknownFa =
 /**
  * B-59 — wording for a route the app would only hold after measuring one: the offline package is on
  * the device. Moved out of the sign-in door unchanged, so one state has exactly one sentence in the
- * whole app and the door cannot say one thing while the sheet says another. Still says the platform
+ * whole app and no surface can say one thing while the sheet says another. Still says the platform
  * picks the engine, because even here it does.
  */
 internal const val RecogniserRouteOfflineFa =
@@ -385,6 +385,49 @@ fun recogniserRouteFa(route: RecogniserRoute): String = when (route) {
     RecogniserRoute.OnlineEngineAnswered -> RecogniserRouteOnlineFa
     RecogniserRoute.TransportNotMeasured -> RecogniserRouteTransportFa
 }
+
+/**
+ * B-39 — the "what still needs a Google account" sentence, built from the route state the app actually
+ * holds.
+ *
+ * It was written for the full-screen sign-in door and stayed behind when that door was deleted
+ * (2026-10-17, the app no longer locks itself): two unit tests read it, and its route half is the same
+ * sentence the microphone surfaces show, which is the only place it can still be read.
+ * [MicRouteDisclosureHonestyTest] pins the pair for every state; `HonestLoginCopyTest` pins what the
+ * sentence may and may not claim.
+ *
+ * B-39 — the promise used to say that no data of any kind went to Google, and the handset said
+ * otherwise: with no offline Persian package the sheet's audio is transcribed over the network
+ * (`docs/reports/raw/qa-48-device-second-pass.txt`: `NetworkSpeechRecognizer: Online recognizer -
+ * start listening`, next to `Failed to get language pack of required locale: error 12`).
+ *
+ * B-59 — that reading belongs to one handset on one day, so the app asks the platform for itself through
+ * [currentRecogniserRoute] and says only what those answers support: where it cannot settle which engine
+ * will run, it says that in words and warns that the audio may leave the phone. An unmeasured sentence
+ * about where the audio goes is the same class of defect as the blanket promise this line used to carry.
+ */
+internal fun guestScopeNoteFa(route: RecogniserRoute): String =
+    GUEST_SCOPE_LEAD_FA + recogniserRouteFa(route) + GUEST_DRIVE_NEEDS_SESSION_FA
+
+/**
+ * The lead clause. Rewritten once, and only once: the old one opened with «حالت مهمان» — a mode the
+ * deleted door was the only way into, so keeping it would have the app describe a state nobody can
+ * reach. Every word is this repo's own; what changed is that the sentence now says what the app holds
+ * open, not what a mode grants.
+ */
+private const val GUEST_SCOPE_LEAD_FA = "هیچ بخشی از برنامه بدون حساب گوگل بسته نیست. "
+
+/**
+ * The tail clause, byte-for-byte the one the deleted door carried. Both halves are still true: the app
+ * never writes a Drive backup without a session, and «ساخت فایل پشتیبان» in Settings is the backup that
+ * works without one. One word in it is now older than the code it describes — «درِ گوگل» named the
+ * full-screen door, and the way in today is the sign-in button inside Settings' own Drive card. Reworded
+ * with the tail, not now: this line is pinned by tests that quote its bytes, and the dispatch that
+ * removed the door asked for the lead clause and nothing else.
+ */
+private const val GUEST_DRIVE_NEEDS_SESSION_FA =
+    "بارگذاری در گوگل درایو تنها چیزی است که به نشست گوگل نیاز دارد؛ تا درِ گوگل " +
+        "پیکربندی نشده، همان پشتیبان را با «ساخت فایل پشتیبان» در تنظیمات می‌گیرید."
 
 /**
  * B-39 — the speech packages this fleet has actually seen answer the recogniser action, copied from
@@ -485,8 +528,8 @@ fun currentRecogniserRoute(context: Context): RecogniserRoute = recogniserRouteF
 
 /**
  * B-59 — what a surface that opens the microphone must show *before* the press. One line for every
- * route state, read from [currentRecogniserRoute], so the door and the sheet cannot drift into two
- * different claims about the same audio.
+ * route state, read from [currentRecogniserRoute], so the mic surfaces and [guestScopeNoteFa] cannot
+ * drift into two different claims about the same audio.
  */
 fun micRouteNoticeFa(context: Context): String = recogniserRouteFa(currentRecogniserRoute(context))
 

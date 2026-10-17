@@ -4,13 +4,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
 /**
- * Put the app back behind its own gate.
+ * Leave the app holding no Google session at all.
+ *
+ * The gate this used to reinstall itself behind was removed on 2026-10-17
+ * (docs/reports/raw/no-login-gate-contract-2026-10-17.md); what is left to reset is the one account
+ * fact the app still keeps, and that fact decides whether the Drive rows in Settings can move.
  *
  * Clearing `rialkhan_auth_prefs` is not enough on a phone whose owner really signed in: Firebase
  * keeps its session in `com.google.firebase.auth.api.Store.*` / `...crypto.*`, and Play Services
  * keeps the picker's account in `com.google.android.gms.signin.xml`. The app restores from those on
- * the next launch and rewrites the gate flags, so a test that only deletes its own prefs would find
- * a logged-in app and blame the app for a session it left behind.
+ * the next launch and rewrites its own record, so a test that only deleted its own prefs would find
+ * a signed-in app and blame the app for a session it left behind.
  *
  * Deleting the files is the part a test may do on its own; the in-memory `FirebaseAuth` instance is
  * signed out too, so nothing re-flushes them while the activity starts.

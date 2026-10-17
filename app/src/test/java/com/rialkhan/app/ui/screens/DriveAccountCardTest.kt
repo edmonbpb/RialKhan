@@ -42,8 +42,8 @@ class DriveAccountCardTest {
 
         assertFalse("no session must not print an address: $line", line.contains('@'))
         assertTrue(
-            "the line must name the door that does buy a session: $line",
-            line.contains("ورود با حساب گوگل"),
+            "the line must name the control in this same card that does buy a session: $line",
+            line.contains(SIGN_IN_CONTROL_LABEL),
         )
     }
 
@@ -128,4 +128,24 @@ class DriveAccountCardTest {
 
         assertTrue("the card must say the cloud backup is not open: $absent", absent.contains("نمی‌شود"))
     }
+
+    private companion object {
+        /**
+         * The label the no-session banner quotes as the way in — the button `SettingsScreen.kt` renders
+         * inside this same card, since the full-screen sign-in screen was deleted on 2026-10-17
+         * (`docs/reports/raw/no-login-gate-contract-2026-10-17.md`). Rebuilt from codepoints, measured
+         * off that file's own `DriveNoSessionFa` literal, so this guard cannot pass on a mangled shape
+         * of the words and the card cannot name a control it no longer shows.
+         */
+        val SIGN_IN_CONTROL_LABEL = faText(
+            0x0648, 0x0631, 0x0648, 0x062F, 0x0020, 0x0628, 0x0627, 0x0020,
+            0x062D, 0x0633, 0x0627, 0x0628, 0x0020, 0x06AF, 0x0648, 0x06AF, 0x0644,
+        )
+    }
 }
+
+/**
+ * Persian rebuilt from codepoints, so a guard cannot pass on a mangled shape of a sentence. Top-level
+ * because the constant above lives in the companion object.
+ */
+private fun faText(vararg codepoints: Int): String = String(codepoints.map { it.toChar() }.toCharArray())

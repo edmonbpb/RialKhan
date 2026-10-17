@@ -7,50 +7,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * PRD.md §4.5 / SPEC.md §3.1 — the two gate flags plus the signed-in address, and nothing else.
+ * PRD.md §4.5 — the Drive session: whether a real Google identity is held, and its address.
+ * Nothing else, and it gates nothing.
  *
- * `accountEmail` is display data only (the account badge in the top bar). It never decides
- * access, so a hand-edited preference cannot unlock the app: the rule is exactly [isLocked].
+ * `accountEmail` is display data only (the account row in the Settings backup card). It never
+ * decides anything, so a hand-edited preference buys a hand-edited label and no capability: the
+ * only thing read off this state is [isLoggedIn], and the bearer token is a separate question
+ * asked by the token source when a sync spends it.
  *
- * The transitions are members rather than free functions because they are the only way the
- * flags move, and each one keeps the two doors exclusive — no caller can set both at once.
+ * The contract changed on 2026-10-17 (docs/reports/raw/no-login-gate-contract-2026-10-17.md):
+ * this used to be the launch gate — two flags plus `isLocked`, with a guest door that opened the
+ * app without an account. The gate is gone, the guest door with it, and only the session the
+ * Drive backup needs stayed.
  */
 @Immutable
 data class AccessState(
     val isLoggedIn: Boolean = false,
-    val isGuestMode: Boolean = false,
     val accountEmail: String = "",
 ) {
-    /** SPEC.md §3.1 — the lock condition, verbatim: `!isLoggedIn && !isGuestMode`. */
-    val isLocked: Boolean get() = !isLoggedIn && !isGuestMode
-
-    /** The Google door. A verified identity replaces any earlier guest choice. */
+    /** A verified identity replaces whatever session was held before it. */
     fun asSignedIn(email: String): AccessState = AccessState(
         isLoggedIn = true,
-        isGuestMode = false,
         accountEmail = email.trim(),
     )
 
-    /** The guest door: one tap (TEST_PLAN.md §3.1) and every section is reachable. */
-    fun asGuest(): AccessState = AccessState(
-        isLoggedIn = false,
-        isGuestMode = true,
-        accountEmail = "",
-    )
-
-    /** SPEC.md §3.2 step 2 — both flags down and the stored account dropped. */
-    fun asLocked(): AccessState = AccessState()
-
     companion object {
-        /** Key names pinned by SPEC.md §3.2 and TEST_PLAN.md §3.2 step 2. */
+        /** Key names pinned by SPEC.md §3.2 (`is_guest_mode` was dropped with the guest door). */
         const val KEY_IS_LOGGED_IN = "is_logged_in"
-        const val KEY_IS_GUEST_MODE = "is_guest_mode"
         const val KEY_ACCOUNT_EMAIL = "account_email"
     }
 }
 
 /**
- * One persisted value. The gate only stores what `SharedPreferences` can store, so the mapping
+ * One persisted value. The session only stores what `SharedPreferences` can store, so the mapping
  * in [AccessStateManager] is the real runtime path rather than a test-only shadow of it.
  */
 sealed class PersistedValue {
@@ -64,16 +53,16 @@ interface AccessStateStore {
 
     fun text(key: String): String?
 
-    /** One commit for the whole state, so a crash cannot leave `is_guest_mode` ahead of the rest. */
+    /** One commit for the whole state, so a crash cannot leave the address ahead of the flag. */
     fun write(values: Map<String, PersistedValue>)
 }
 
 /**
- * SPEC.md §3.1 — the access gate as reactive state, persisted exactly like
+ * SPEC.md §3.1 — the Drive session as reactive state, persisted exactly like
  * [ThemePreferencesManager]: read once into a `MutableStateFlow`, every change routed through
  * [update], which publishes the new value and writes it back in the same step.
  *
- * Honest by construction: the only ways in are [enterAsGuest] and [signInWith], and
+ * Honest by construction: the only ways in are [signInWith] and [clearSession], and
  * [signInWith] is for an address a real identity provider handed back. There is no path here
  * that accepts a typed email, which is what made the previous build claim "درایو فعال" for
  * somebody who had signed in to nothing.
@@ -92,29 +81,26 @@ class AccessStateManager(
 
     fun current(): AccessState = _accessState.value
 
-    /** The derived lock, read off the flow so the UI and the tests agree on one number. */
-    val isLocked: Boolean get() = _accessState.value.isLocked
-
     fun update(transform: (AccessState) -> AccessState) {
         val next = transform(_accessState.value)
         _accessState.value = next
         write(next)
     }
 
-    fun enterAsGuest() = update { it.asGuest() }
-
     /** Never called with user-typed text; only with the email a verified credential carried. */
     fun signInWith(accountEmail: String) = update { it.asSignedIn(accountEmail) }
 
     /**
-     * SPEC.md §3.2 step 2 — the logout half. Whoever calls this still owns step 3 (showing
-     * `LoginScreen`); the state below is what makes that screen unavoidable.
+     * The sign-out half, and the whole of it: both remaining keys go back to their empty values in
+     * one commit, so the next launch cannot redisplay a stale account. The real Google/Firebase
+     * session is a separate call — see `MainViewModel.signOutOfGoogle`.
+     *
+     * It navigates nothing, because there is nothing to be locked out of: the app has no gate.
      */
-    fun lockOut() = update { it.asLocked() }
+    fun clearSession() = update { AccessState() }
 
     private fun read(): AccessState = AccessState(
         isLoggedIn = store.flag(AccessState.KEY_IS_LOGGED_IN, false),
-        isGuestMode = store.flag(AccessState.KEY_IS_GUEST_MODE, false),
         accountEmail = store.text(AccessState.KEY_ACCOUNT_EMAIL).orEmpty(),
     )
 
@@ -122,10 +108,8 @@ class AccessStateManager(
         store.write(
             mapOf(
                 AccessState.KEY_IS_LOGGED_IN to PersistedValue.Flag(state.isLoggedIn),
-                // SPEC.md §3.2 step 2 names this key and expects `false` after logout.
-                AccessState.KEY_IS_GUEST_MODE to PersistedValue.Flag(state.isGuestMode),
-                // An address is only ever stored next to a live session, so logout also clears it
-                // on disk and the next launch cannot redisplay a stale account.
+                // An address is only ever stored next to a live session, so signing out also clears
+                // it on disk and the next launch cannot redisplay a stale account.
                 AccessState.KEY_ACCOUNT_EMAIL to PersistedValue.Text(
                     if (state.isLoggedIn) state.accountEmail else "",
                 ),
@@ -156,7 +140,7 @@ private class PreferencesAccessStateStore(context: Context) : AccessStateStore {
     }
 
     private companion object {
-        /** The name the gate has always used, so an existing guest install stays unlocked. */
+        /** The name the session has always used, so an existing sign-in survives the update. */
         const val PREFS_NAME = "rialkhan_auth_prefs"
     }
 }

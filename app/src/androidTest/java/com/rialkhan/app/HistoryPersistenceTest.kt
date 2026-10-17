@@ -57,9 +57,6 @@ class HistoryPersistenceTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** The guest door: the `LoginScreen` row whose `onGuestContinued` tap enters the app. */
-        const val GUEST_DOOR = "ورود به عنوان مهمان"
-
         /** ManualInputScreen.kt:233 — the `text` that says the manual converter is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
@@ -134,8 +131,6 @@ class HistoryPersistenceTest {
         const val CHIP_SCAN = "اسکن"
         const val CHIP_MANUAL = "دستی"
 
-        const val AUTH_PREFS = "rialkhan_auth_prefs"
-
         /** The Room database file's own `DATABASE_NAME`, AppDatabase.kt:35. */
         const val DB_NAME = "rialkhan.db"
 
@@ -166,24 +161,26 @@ class HistoryPersistenceTest {
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     @Before
-    fun unlockAsGuest() {
-        val target = InstrumentationRegistry.getInstrumentation().targetContext
-        // Cleared before the launch, because the gate survives in SharedPreferences and the
-        // instrumented run shares one process with every test that ran before it.
-        // A Google session that the owner left on this phone is restored by Firebase Auth on launch
-        // and rewrites the gate flags, which would make every premise below false. End it first.
+    fun launchIntoTheManualTab() {
+        // No door, no tap: the sign-in gate was removed on 2026-10-17
+        // (docs/reports/raw/no-login-gate-contract-2026-10-17.md) and the app opens on
+        // `AppScreen.MANUAL` (MainViewModel.kt:124) inside the Scaffold `MainActivity.kt:99-113` builds
+        // unconditionally, which is the screen this class saves its probe row from.
+        // `resetSignedInState()` stays, but for a different reason than the gate. This class really does
+        // file rows (`SAVE_BUTTON`, then `deleteProbeRows()`), and while a session is on record the
+        // automatic Drive lane (the tick `MainActivity.kt:94-96` collects, gated on
+        // `signedIn = accessState.value.isLoggedIn` at MainViewModel.kt:1107) has an account to push them
+        // to. Ending the session first is what keeps a history test out of the owner's real Drive folder.
+        // It leaves the handset holding no session, which is a fact about the run order, not a premise any
+        // other class may assume — see `auth/DriveSendResultTest`, which now reads the stored state.
         resetSignedInState()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        rule.waitUntilExactlyOneExists(hasText(GUEST_DOOR), TIMEOUT_MS)
-        ensureVisible(hasText(GUEST_DOOR))
-        rule.onNodeWithText(GUEST_DOOR).performClick()
         rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT, substring = false), TIMEOUT_MS)
     }
 
     @After
     fun removeWhatThisRunWrote() {
         scenario.close()
-        InstrumentationRegistry.getInstrumentation().targetContext.deleteSharedPreferences(AUTH_PREFS)
         deleteProbeRows()
     }
 

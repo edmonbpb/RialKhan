@@ -12,31 +12,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.screens.AssistantScreen
 import com.rialkhan.app.ui.screens.HistoryScreen
-import com.rialkhan.app.ui.screens.LoginScreen
 import com.rialkhan.app.ui.screens.ManualInputScreen
 import com.rialkhan.app.ui.screens.NetworkSettingsScreen
 import com.rialkhan.app.ui.screens.ScanScreen
@@ -64,8 +54,9 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
  * Root activity: single-task by manifest (SPEC.md §6), RTL by composition, and the only place
  * that publishes the theme, day/night and typography configuration to the tree.
  *
- * It also owns the access gate (SPEC.md §3): while the state is locked, `LoginScreen` is the whole
- * UI, and no screen composable is even reached.
+ * There is no sign-in gate: the app boots straight into the bottom-tab shell and every section is
+ * reachable with no account. Signing in to Google is a Settings-only action, taken when the Drive
+ * backup needs a session.
  */
 class MainActivity : ComponentActivity() {
 
@@ -95,7 +86,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun RialKhanMainApp(viewModel: MainViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
-    val accessState by viewModel.accessState.collectAsStateWithLifecycle()
     // B-53 -- the automatic Drive lane is a `WhileSubscribed` flow on purpose: it runs exactly while
     // this composition is alive and stops when the app leaves the foreground, which is the only
     // lifecycle reach this screen has without adding a scheduling dependency. Without a collector
@@ -105,34 +95,9 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
         viewModel.autoBackupTick.collect { }
     }
     val palette = LocalThemeColors.current
-    var logoutRequested by remember { mutableStateOf(false) }
-
-    // SPEC.md §3.2 step 3 / TEST_PLAN.md §3.2 step 4 — while the gate is shut this *is* the
-    // composition: no Scaffold, no bars, no destination to navigate to, so nothing routes around
-    // LoginScreen. Choosing a door is the only way any code below ever runs.
-    if (accessState.isLocked) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(palette.backgroundGradient),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LoginScreen(
-                viewModel = viewModel,
-                onSignedIn = { email -> viewModel.onGoogleSignedIn(email) },
-                onGuestContinued = { viewModel.continueAsGuest() },
-                modifier = Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxWidth(),
-            )
-        }
-        return
-    }
 
     Scaffold(
-        topBar = {
-            RialKhanTopBar(onLogoutRequested = { logoutRequested = true })
-        },
+        topBar = { RialKhanTopBar() },
         bottomBar = {
             // SPEC.md §4.1 — the bar carries its own, narrower limit and stays centred, so it is
             // still reachable with one thumb on a tablet rather than stretched edge to edge.
@@ -162,10 +127,11 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
                     .fillMaxWidth(),
             ) {
                 Crossfade(targetState = currentScreen, label = "screenCrossfade") { screen ->
+                    // The six below are the whole of `AppScreen`. It used to carry a seventh, gated
+                    // entry whose branch drew nothing at all because the lock owned the screen; with
+                    // the gate removed (docs/reports/raw/no-login-gate-contract-2026-10-17.md) no
+                    // destination here is allowed to leave the body empty.
                     when (screen) {
-                        // The gate above owns LOGIN, and an unlocked composition never settles
-                        // here: logoutUser() locks and routes to LOGIN in the same step.
-                        AppScreen.LOGIN -> Unit
                         AppScreen.SCAN -> ScanScreen(viewModel = viewModel)
                         AppScreen.MANUAL -> ManualInputScreen(viewModel = viewModel)
                         AppScreen.ASSISTANT -> AssistantScreen(viewModel = viewModel)
@@ -176,16 +142,6 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
                 }
             }
         }
-    }
-
-    if (logoutRequested) {
-        RialKhanLogoutDialog(
-            onDismiss = { logoutRequested = false },
-            onConfirm = {
-                logoutRequested = false
-                viewModel.logoutUser()
-            },
-        )
     }
 }
 
@@ -259,13 +215,15 @@ fun RialKhanBottomBar(
 }
 
 /**
- * SPEC.md §3.2 step 1 — the logout control sits in the top bar and wears the theme's error colour.
- * The bar keeps Material's own row height so the word mark never clips, while the control is
- * never smaller than the target TEST_PLAN.md §4.2 requires.
+ * The app bar is the word mark and nothing else. It used to hold the logout control, painted in the
+ * theme's error colour, but signing out moved into the Settings backup card on 2026-10-17
+ * (docs/reports/raw/no-login-gate-contract-2026-10-17.md) and a top-bar door back to a sign-in screen
+ * that no longer exists is the defect that report was written about. The bar keeps Material's own row
+ * height so the word mark never clips.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RialKhanTopBar(onLogoutRequested: () -> Unit) {
+fun RialKhanTopBar() {
     val palette = LocalThemeColors.current
 
     // expandedHeight is spelled out because the library keeps a deprecated, shorter overload
@@ -279,84 +237,10 @@ fun RialKhanTopBar(onLogoutRequested: () -> Unit) {
                 fontWeight = FontWeight.Bold,
             )
         },
-        actions = {
-            IconButton(
-                onClick = onLogoutRequested,
-                modifier = Modifier.sizeIn(
-                    minWidth = MinTouchTarget,
-                    minHeight = MinTouchTarget,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Logout,
-                    contentDescription = "خروج از حساب",
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = palette.surfaceVariant.copy(alpha = 0.96f),
             titleContentColor = palette.onSurface,
-            actionIconContentColor = palette.errorColor,
-            navigationIconContentColor = palette.onSurfaceVariant,
         ),
-    )
-}
-
-/** TEST_PLAN.md §3.2 step 1 — logout is never one tap, and the copy says what survives it. */
-@Composable
-private fun RialKhanLogoutDialog(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val palette = LocalThemeColors.current
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Radius.Card),
-        containerColor = palette.surface,
-        titleContentColor = palette.onSurface,
-        textContentColor = palette.onSurfaceVariant,
-        iconContentColor = palette.errorColor,
-        icon = {
-            Icon(imageVector = Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
-        },
-        title = {
-            Text(text = "خروج از برنامه", fontSize = fs(18), fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Text(
-                text = "با خروج، هم حالت مهمان و هم نشست گوگل پاک می‌شود و برنامه دوباره قفل " +
-                    "می‌گردد. تاریخچهٔ محلی دست‌نخورده می‌ماند.",
-                fontSize = fs(13),
-                lineHeight = fs(21),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            ) {
-                Text(
-                    text = "خروج",
-                    color = palette.errorColor,
-                    fontSize = fs(14),
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            ) {
-                Text(
-                    text = "انصراف",
-                    color = palette.onSurfaceVariant,
-                    fontSize = fs(14),
-                )
-            }
-        },
     )
 }
 

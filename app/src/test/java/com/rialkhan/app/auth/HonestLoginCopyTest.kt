@@ -1,9 +1,11 @@
 package com.rialkhan.app.auth
 
 import com.rialkhan.app.data.network.GeminiResult
-import com.rialkhan.app.ui.screens.guestScopeNoteFa
-import com.rialkhan.app.ui.viewmodel.chatRowsToPersistFor
 import com.rialkhan.app.util.RecogniserRoute
+import com.rialkhan.app.util.guestScopeNoteFa
+import com.rialkhan.app.util.recogniserRouteFa
+import com.rialkhan.app.ui.viewmodel.chatRowsToPersistFor
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -11,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * B-43 and B-39 - the two sentences the login gate is allowed to say.
+ * B-43 and B-39 - the two sentences the sign-in path is allowed to say.
  *
  * Both defects were measured, not guessed:
  *  - a sign-in failure put **1826 characters** of Google's own 403 HTML page into the Persian banner
@@ -22,10 +24,12 @@ import org.junit.Test
  *    `NetworkSpeechRecognizer: Online recognizer - start listening`, beside
  *    `Failed to get language pack of required locale: error 12`).
  *
- * Everything here is a JVM reading of a pure function: [userVisibleSignInFailureFa] and the login
- * screen's promise builder. No composable, no Robolectric, no device. Persian that has to be matched
- * exactly is written as codepoints, so this file stays pure ASCII and no guard can pass on a mangled
- * shape of a sentence.
+ * Everything here is a JVM reading of a pure function: [userVisibleSignInFailureFa] and the promise
+ * builder that outlived the door, now `com.rialkhan.app.util.guestScopeNoteFa` in
+ * `util/SpeechHelper.kt` (the sign-in screen it was written for was deleted on 2026-10-17, see
+ * `docs/reports/raw/no-login-gate-contract-2026-10-17.md`). No composable, no Robolectric, no device.
+ * Persian that has to be matched exactly is either rebuilt from codepoints or sliced off that source
+ * file, so this file stays pure ASCII and no guard can pass on a mangled shape of a sentence.
  */
 class HonestLoginCopyTest {
 
@@ -105,7 +109,8 @@ class HonestLoginCopyTest {
     @Test
     fun anAnswerThatCarriedNoTextKeepsTheDoorsOwnLabel() {
         // The label below is that wording, rebuilt from codepoints; transliterated it is
-        // "khata-ye nashenakhte", an unknown error.
+        // "khata-ye nashenakhte", an unknown error. It is what the sign-in control in Settings' Drive
+        // card shows, since the full-screen door this label was written for was deleted (2026-10-17).
         // The break that reddens this is swallowing the empty case into a blank banner or into the page
         // label, which would claim a technical answer existed.
         for (empty in listOf(null, "", "   ", "\t\n")) {
@@ -115,7 +120,7 @@ class HonestLoginCopyTest {
                 userVisibleSignInFailureFa(empty),
             )
         }
-        assertTrue("the door's label stopped being Persian", DOOR_LABEL_FOR_NO_TEXT.hasPersianLetters())
+        assertTrue("the sign-in path's label stopped being Persian", DOOR_LABEL_FOR_NO_TEXT.hasPersianLetters())
     }
 
     @Test
@@ -150,8 +155,8 @@ class HonestLoginCopyTest {
     @Test
     fun aSignInFailureNeverBecomesAnAssistantRow() {
         // B-43's older shape: this same text used to land in the assistant history, not only in the
-        // banner (T-19). The split is `chatRowsToPersistFor`'s rule; this pins that nothing the login
-        // gate produces can walk back into it. Breaking it needs a change in the chat lane, never in
+        // banner (T-19). The split is `chatRowsToPersistFor`'s rule; this pins that nothing the sign-in
+        // path produces can walk back into it. Breaking it needs a change in the chat lane, never in
         // the files this item owns - which is what keeps the two items' reds disjoint.
         val rows = chatRowsToPersistFor(GeminiResult.Error(userVisibleSignInFailureFa(GOOGLE_403_PAGE)))
 
@@ -159,20 +164,20 @@ class HonestLoginCopyTest {
     }
 
     // ================================================================
-    // B-39 - the guest door has to say where the voice goes.
+    // B-39 - the sentence about the voice lane has to say where the voice goes.
     // ================================================================
 
     @Test
     fun theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown() {
         // The state the app can actually see: it never installs and never checks an offline Persian
         // speech package, and the handset measured the system service answering with
-        // "Failed to get language pack of required locale: error 12" and then going online. So the door
-        // the person reads before the microphone may open must name the destination, not hint at it.
-        // B-39 drove this off the deleted boolean overload; `false` was exactly the route where the
+        // "Failed to get language pack of required locale: error 12" and then going online. So the
+        // sentence a person can read before the microphone opens must name the destination, not hint at
+        // it. B-39 drove this off the deleted boolean overload; `false` was exactly the route where the
         // platform ruled out a local engine, so the claim is now pinned on that route directly.
         val note = guestScopeNoteFa(RecogniserRoute.OnlineEngineAnswered)
 
-        assertTrue("the door stopped saying where the audio goes: $note", note.contains(ONLINE_DESTINATION_TAG))
+        assertTrue("the sentence stopped saying where the audio goes: $note", note.contains(ONLINE_DESTINATION_TAG))
         assertTrue("the locale the recogniser was asked in vanished: $note", note.contains(LOCALE_TAG))
         assertTrue("the sentence a person reads must stay Persian: $note", note.hasPersianLetters())
     }
@@ -203,13 +208,47 @@ class HonestLoginCopyTest {
         assertTrue("the offline branch forgot the locale it speaks: $offline", offline.contains(LOCALE_TAG))
     }
 
+    /**
+     * The one case whose premise this change moved. It used to quote the sign-in screen's lead clause,
+     * the one that opened by naming a guest mode (`GUEST_MODE_CLAIM` below holds those bytes), and that
+     * lead was rewritten when the door was deleted: `util/SpeechHelper.kt`'s `GUEST_SCOPE_LEAD_FA` now
+     * says that no part of the app is closed for want of a Google account, while
+     * `GUEST_DRIVE_NEEDS_SESSION_FA` was left byte-for-byte alone.
+     *
+     * Repointed, not softened. The two independent pins are kept and neither one reads the file it
+     * guards: no route's sentence may promise a mode nobody can reach any more, and the one limit that
+     * is still true — only the Drive upload needs a session, and the local backup button named by
+     * [LOCAL_BACKUP_BUTTON] works without one — must still be said. The middle of the sentence is
+     * checked against the very route table the microphone surfaces read, so the promise on paper and
+     * the notice on the sheet cannot drift apart.
+     */
     @Test
-    fun theDoorStillSaysGuestModeClosesNothingAndNamesTheOneLimit() {
-        // The true halves of the old promise survived the correction: everything opens, and only Drive
-        // backup needs a Google session. Losing either would trade one dishonest line for another.
-        val note = guestScopeNoteFa(RecogniserRoute.OnlineEngineAnswered)
+    fun theSentenceStillSaysNothingIsClosedAndNamesTheOneLimit() {
+        val lead = clauseOf(SPEECH_LEAD_MARKER)
+        val tail = clauseOf(SPEECH_TAIL_MARKER)
+        val route = RecogniserRoute.OnlineEngineAnswered
+        val note = guestScopeNoteFa(route)
 
-        assertTrue("the door no longer says guest mode opens everything: $note", note.contains(GUEST_OPENS_EVERYTHING))
+        assertTrue("the lead clause went blank, so the shape check below would pass on nothing", lead.isNotBlank())
+        assertTrue("the tail clause went blank, same risk", tail.isNotBlank())
+        assertEquals(
+            "the sentence is lead + route + tail; anything else and this promise and the sheet's notice " +
+                "stop being one sentence",
+            lead + recogniserRouteFa(route) + tail,
+            note,
+        )
+        RecogniserRoute.entries.forEach { state ->
+            assertFalse(
+                "the app is promising a guest mode again, on the branch where route=$state, in a build " +
+                    "where the door that used to set it is deleted: ${guestScopeNoteFa(state)}",
+                guestScopeNoteFa(state).contains(GUEST_MODE_CLAIM),
+            )
+        }
+        assertFalse(
+            "the word for a guest survives anywhere in a sentence meant for a person with no account: " +
+                lead,
+            lead.contains(GUEST_WORD),
+        )
         assertTrue("the local backup route is gone from the promise: $note", note.contains(LOCAL_BACKUP_BUTTON))
     }
 
@@ -224,8 +263,65 @@ class HonestLoginCopyTest {
     private fun String.carriesNoMarkup(): Boolean =
         !contains('<') && !contains('>') && !contains("&lt;") && !contains("&gt;")
 
+    /**
+     * `util/SpeechHelper.kt`, the home the promise builder moved to when the sign-in screen was
+     * deleted. Same rule as `DriveSendBusyStateTest.mainViewModelSource`: a source check that cannot
+     * find its file throws instead of passing by reading nothing.
+     */
+    private fun speechHelperSource(): File {
+        val fromModule = File("src/main/java/com/rialkhan/app/util/SpeechHelper.kt")
+        val fromRoot = File("app/src/main/java/com/rialkhan/app/util/SpeechHelper.kt")
+        return when {
+            fromModule.isFile -> fromModule
+            fromRoot.isFile -> fromRoot
+            else -> throw IllegalStateException(
+                "no SpeechHelper.kt under ${System.getProperty("user.dir")} - this test would " +
+                    "otherwise pass by reading nothing",
+            )
+        }
+    }
+
+    /**
+     * The value of one of that file's private clause constants, assembled the way Kotlin assembles it:
+     * every double-quoted span from the marker to the end of its `+` chain, concatenated with nothing
+     * between. The two clauses are `private` in `util/SpeechHelper.kt`, so a test cannot reach them by
+     * name — and retyping them here would let a guard pass on a copy a test keeps agreeing with. The
+     * markers are matched on their `const val` line and asserted unique, so a mention in a comment
+     * cannot be what this reads.
+     *
+     * One assumption is worth naming: the two clauses carry no backslash escape today (measured — the
+     * only quote-like characters in them are the `«` `»` pair, which are not Kotlin escapes). If an
+     * escaped quote is ever added, this returns a wrong string and the shape check goes red; it fails
+     * loudly rather than quietly.
+     */
+    private fun clauseOf(marker: String): String {
+        val source = speechHelperSource().readText()
+        assertEquals(
+            "the clause this case quotes must exist exactly once: $marker",
+            1,
+            source.split(marker).size - 1,
+        )
+        var cursor = source.indexOf(marker) + marker.length
+        val clauses = mutableListOf<String>()
+        while (true) {
+            val open = source.indexOf('"', cursor)
+            val close = if (open >= 0) source.indexOf('"', open + 1) else -1
+            assertTrue("no string literal assigned to $marker", open >= 0 && close > open)
+            clauses += source.substring(open + 1, close)
+            var next = close + 1
+            while (next < source.length && source[next].isWhitespace()) next++
+            if (next >= source.length || source[next] != '+') break
+            cursor = next + 1
+        }
+        return clauses.joinToString("")
+    }
+
     private companion object {
-        /** The words the door must say out loud while no offline engine is known to exist. */
+        /** The two clauses of the voice-lane sentence, matched on the line that declares them. */
+        const val SPEECH_LEAD_MARKER = "const val GUEST_SCOPE_LEAD_FA"
+        const val SPEECH_TAIL_MARKER = "const val GUEST_DRIVE_NEEDS_SESSION_FA"
+
+        /** The words the sentence must say out loud while no offline engine is known to exist. */
         const val ONLINE_DESTINATION_TAG = "Google online speech recognition"
 
         /** What the other branch says instead, so the two cannot silently become one sentence. */
@@ -243,13 +339,21 @@ class HonestLoginCopyTest {
             0x0634, 0x0648, 0x062F, 0x002E,
         )
 
-        /** "guest mode closes no part at all" - the true half of the old promise, as codepoints. */
-        val GUEST_OPENS_EVERYTHING = faText(
+        /**
+         * "guest mode closes no part at all" - the lead clause the deleted sign-in screen opened with,
+         * as codepoints. It was a presence pin while the door existed; a guest mode is now a state
+         * nobody can enter, so the same bytes are kept as the ABSENCE pin
+         * [theSentenceStillSaysNothingIsClosedAndNamesTheOneLimit] checks every route against.
+         */
+        val GUEST_MODE_CLAIM = faText(
             0x062D, 0x0627, 0x0644, 0x062A, 0x0020, 0x0645, 0x0647, 0x0645,
             0x0627, 0x0646, 0x0020, 0x0647, 0x06CC, 0x0686, 0x0020, 0x0628,
             0x062E, 0x0634, 0x06CC, 0x0020, 0x0631, 0x0627, 0x0020, 0x0646,
             0x0645, 0x06CC, 0x200C, 0x0628, 0x0646, 0x062F, 0x062F,
         )
+
+        /** The word "mehman" (guest) on its own, so a reworded lead cannot smuggle the mode back in. */
+        val GUEST_WORD = faText(0x0645, 0x0647, 0x0645, 0x0627, 0x0646)
 
         /** The name of the one button that buys a local backup, quoted inside the promise. */
         val LOCAL_BACKUP_BUTTON = faText(

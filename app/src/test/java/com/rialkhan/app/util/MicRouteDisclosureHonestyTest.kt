@@ -1,6 +1,5 @@
 package com.rialkhan.app.util
 
-import com.rialkhan.app.ui.screens.guestScopeNoteFa
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -169,7 +168,7 @@ class MicRouteDisclosureHonestyTest {
     @Test
     fun theUnmeasuredRouteSaysTheAppCannotTellAndNamesNoEngine() {
         assertTrue(
-            "the door no longer admits the app never asks which recogniser answers: $routeSentence",
+            "the notice no longer admits the app never asks which recogniser answers: $routeSentence",
             routeSentence.contains(NOT_ASKED_CLAUSE),
         )
         assertTrue(
@@ -220,8 +219,8 @@ class MicRouteDisclosureHonestyTest {
     }
 
     /**
-     * Four states, four sentences. The two measured ones keep the wording the door shipped, so wiring a
-     * real probe changed which state is published, never what the words mean.
+     * Four states, four sentences. The two measured ones keep the wording they carried before the route
+     * probe was wired in, so the probe changed which state is published, never what the words mean.
      */
     @Test
     fun everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine() {
@@ -246,21 +245,26 @@ class MicRouteDisclosureHonestyTest {
     }
 
     /**
-     * The door and the microphone surface must not be able to tell two stories about one recording. A
-     * `Context` cannot be built in a plain JVM, so the pair is compared for every state the judgement
-     * can return, which is wider than the one state a device would have shown.
+     * The shared sentence and the microphone surface must not be able to tell two stories about one
+     * recording. A `Context` cannot be built in a plain JVM, so the pair is compared for every state the
+     * judgement can return, which is wider than the one state a device would have shown.
+     *
+     * Renamed on 2026-10-17: the other half of this pair used to be the sign-in door's own copy, and the
+     * door is deleted. [guestScopeNoteFa] still carries the same route sentence, and pinning that it
+     * carries it is what keeps the sentence the sheet shows from becoming a floating string nothing
+     * else stands behind.
      */
     @Test
-    fun theDoorAndTheMicSheetRenderTheSameRouteSentence() {
+    fun theSharedSentenceAndTheMicSheetRenderTheSameRoute() {
         RecogniserRoute.entries.forEach { route ->
             val sentence = recogniserRouteFa(route)
-            val door = guestScopeNoteFa(route)
+            val note = guestScopeNoteFa(route)
 
             assertTrue("the sheet's notice would be blank, so the mic opens with no disclosure: $sentence",
                 sentence.isNotBlank())
             assertTrue(
-                "the sign-in door no longer carries the same sentence the sheet shows, for $route: $door",
-                door.contains(sentence),
+                "the promise no longer carries the same route sentence the sheet shows, for $route: $note",
+                note.contains(sentence),
             )
         }
     }
@@ -324,8 +328,8 @@ class MicRouteDisclosureHonestyTest {
     /**
      * WIRING, read off the source: the voice sheet is the surface the register names, and it is mounted
      * (`SettingsScreen`), unlike the live-voice strip. The notice has to be rendered there, above the
-     * controls, because a disclosure on a screen a guest never returns to is the half of B-59 the door
-     * could never fix on its own.
+     * controls, because a disclosure the person reaches only after the microphone is already open is
+     * the half of B-59 no wording on paper could fix.
      */
     @Test
     fun theVoiceSheetRendersTheRouteNoticeBeforeItsControls() {
@@ -345,33 +349,47 @@ class MicRouteDisclosureHonestyTest {
     }
 
     /**
-     * WIRING, read off the source: both mic surfaces must pass the device into the route question
-     * instead of hard-coding one, which is how the old code asserted an offline package it never checked.
+     * WIRING, read off the source. This case used to slice `private fun GuestScopeNote()` out of
+     * `ui/screens/LoginScreen.kt` and check that the door built its promise from the route the app
+     * holds. Both the composable and the file are deleted (2026-10-17,
+     * `docs/reports/raw/no-login-gate-contract-2026-10-17.md`), so that caller cannot be inspected any
+     * more - and the claim underneath the case still can, so the case was repointed at the two places
+     * the rule actually lives rather than retired:
+     *  - the promise builder still takes a measured [RecogniserRoute] and no boolean, which is the shape
+     *    B-39's dead door overload had and the reason the old case existed at all;
+     *  - the one surface that still renders a route sentence, the voice sheet, gets it from the device
+     *     through the composition's own `Context`, and names no engine of its own.
+     *
+     * `guestScopeNoteFa` has no production caller left - its only readers are this file and
+     * `HonestLoginCopyTest` - so if the signature below drifts back to a flag, the thing that reddens is
+     * the promise a person can no longer be shown, which is exactly what this row was filed for.
      */
     @Test
-    fun theGuestDoorAsksTheDeviceForTheRouteInsteadOfHardCodingOne() {
-        val note = bodyOf(DOOR, "private fun GuestScopeNote() {")
+    fun theSharedPromiseTakesARouteAndTheSheetAsksTheDevice() {
+        val speech = sourceOf(SPEECH).readText()
 
-        assertTrue(
-            "the door no longer builds its promise from the route the app holds; it is back to " +
-                "asserting a fixed case",
-            note.contains("guestScopeNoteFa(currentRecogniserRoute(context))"),
+        assertEquals(
+            "the promise builder stopped taking a route state, so a caller can hand it a hardcoded " +
+                "answer again",
+            1,
+            countOf(speech, "internal fun guestScopeNoteFa(route: RecogniserRoute): String"),
         )
-        val forbidden = listOf(
-            "guestScopeNoteFa(true)",
-            "guestScopeNoteFa(false)",
-            "guestScopeNoteFa(RecogniserRoute",
-        )
-        forbidden.forEach { hardcoded ->
-            assertFalse("the door hard-codes a route it did not measure: $hardcoded", note.contains(hardcoded))
+        listOf("guestScopeNoteFa(true)", "guestScopeNoteFa(false)").forEach { hardcoded ->
+            assertFalse("the dead boolean overload is back: $hardcoded", speech.contains(hardcoded))
         }
-        assertTrue(
-            "the door's context never came from the composition, so the query could not run: $note",
-            note.contains("LocalContext.current"),
-        )
 
         val sheet = bodyOf(SHEET, "fun VoiceCustomizationSheet(")
         assertTrue("the sheet stopped asking the device which route it is in", sheet.contains(NOTICE_CALL))
+        assertTrue(
+            "the sheet's context never came from the composition, so the route query could not run",
+            sheet.contains("LocalContext.current"),
+        )
+        assertEquals(
+            "a surface that names a route state in its own body is asserting an engine it did not " +
+                "measure; the notice function is the only way in",
+            0,
+            countOf(sheet, "RecogniserRoute."),
+        )
     }
 
     /**
@@ -474,13 +492,12 @@ class MicRouteDisclosureHonestyTest {
 
     private companion object {
         const val SHEET = "ui/components/VoiceCustomizationSheet.kt"
-        const val DOOR = "ui/screens/LoginScreen.kt"
         const val SPEECH = "util/SpeechHelper.kt"
 
         /** The call the sheet has to keep making; it takes the device now, so no empty argument list. */
         const val NOTICE_CALL = "micRouteNoticeFa(context)"
 
-        /** "Google" as the door's own tag spells it - must not appear on an unmeasured branch. */
+        /** "Google" as the route sentence spells it - must not appear on an unmeasured branch. */
         const val GOOGLE_ENGINE_TAG = "Google online speech recognition"
 
         /** The other branch's tag, so the two cannot silently become one sentence. */

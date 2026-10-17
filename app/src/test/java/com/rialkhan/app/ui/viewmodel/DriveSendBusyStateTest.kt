@@ -229,35 +229,52 @@ class DriveSendBusyStateTest {
     }
 
     /**
-     * The gate and the Drive label may never disagree about the same moment.
+     * The stored record and the live session may never disagree about the same moment.
      *
-     * `logoutUser` drops the gate flags synchronously and launches the real Google sign-out behind
-     * them, so the window is on every logout: the token source still holds a `currentUser.email` while
-     * the app already calls itself guest, and the card said a Google session was open. This is asked
-     * of the two facts that actually disagree — a closed gate next to a live session — through the
-     * fake the suite already uses for an account with a token, and with no device, no ViewModel and no
-     * Robolectric.
+     * `MainViewModel.signOutOfGoogle` drops the stored record synchronously and launches the real
+     * Google sign-out behind it, so the window is on every sign-out: [StubDriveTokenSource] still holds
+     * a `currentUser.email` while the app has already let the account go, and the card said a Google
+     * session was open beside a send row that refuses to move. [driveAccountNameFor] asks the record
+     * first, which is the whole rule, and this drives the two facts that actually disagree with no
+     * device, no ViewModel and no Robolectric.
      *
-     * The signed-in arm is what keeps the case from passing by accident: it shows the rule still
-     * answers with the session's own address, so a locked gate going null means the gate was asked,
-     * not that the label was emptied.
+     * What protects the Drive rows here is no longer a gate — the gate was deleted on 2026-10-17, see
+     * `docs/reports/raw/no-login-gate-contract-2026-10-17.md`. It is `AccessState.isLoggedIn` alone, so
+     * an address sitting on record without a flag behind it must still name nobody (the old guest/lock
+     * arms of this case are repointed onto that, not dropped). The last three arms keep the first two
+     * from passing by accident: a session still answers the live address, and a session whose source
+     * answers nothing is not an address, so a null here means the record or the session was asked - not
+     * that the rule was emptied.
      */
     @Test
-    fun aLockedOrGuestGateNamesNoDriveAccountWhileTheSessionStillHoldsOne() {
+    fun aSessionWithNoRecordNamesNoDriveAccountWhileTheLiveOneStillHoldsOne() {
         val session = StubDriveTokenSource("firebase.session@gmail.com", "ya29.a0AfB_byC")
+        val live = session.currentAccountName
 
-        for (state in listOf(AccessState().asLocked(), AccessState().asGuest())) {
+        for (state in listOf(
+            AccessState(),
+            AccessState(accountEmail = "left-over@example.com"),
+        )) {
             assertNull(
-                "the gate says ${if (state.isLocked) "locked" else "guest"}, so the card may not name " +
-                    "${session.currentAccountName}",
-                driveAccountNameFor(state, session.currentAccountName),
+                "the record says isLoggedIn=false (address on record: \"${state.accountEmail}\"), so the " +
+                    "card may not name $live",
+                driveAccountNameFor(state, live),
             )
         }
 
         assertEquals(
-            "a signed-in gate must still show the session's own address, not the one the gate remembers",
+            "a signed-in record must show the session's own address, not the one the record remembers",
             "firebase.session@gmail.com",
-            driveAccountNameFor(AccessState().asSignedIn("owner@example.com"), session.currentAccountName),
+            driveAccountNameFor(AccessState().asSignedIn("owner@example.com"), live),
+        )
+        assertNull(
+            "a record with no live address behind it names nobody: the card would promise a folder the " +
+                "session cannot prove",
+            driveAccountNameFor(AccessState().asSignedIn("owner@example.com"), null),
+        )
+        assertNull(
+            "a blank live address is not an address to print",
+            driveAccountNameFor(AccessState().asSignedIn("owner@example.com"), "   "),
         )
     }
 
