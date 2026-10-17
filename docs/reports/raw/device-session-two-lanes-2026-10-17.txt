@@ -103,3 +103,17 @@ NOT CLAIMED: that the offline engine is broken in general. The same handset, min
 a physical receipt held in front of the camera and produced a full result whose engine line reads
 "Google machine vision". Whether that path is the same recogniser or the cloud one is the next
 question, and this file does not answer it.
+
+--- CLOSING THE INSTRUMENTED LANE ON THE SECOND DEVICE ---
+`com.rialkhan.app.auth.DriveSendResultTest` was run on the 192.168.56.107 device rather than on
+the owner's handset, because that class signs the account out and deletes the session files, and
+the handset holds his real session. On the second device it printed `OK (1 test)` in 27.564 s.
+No owner session was touched anywhere in this session.
+
+Full instrumented picture as this session leaves it:
+  handset  R58X30GS9QJ       Chime 1/1  AccessGate 3/3  CopyBadge 1/1  Money 3/3  History 3/3
+                             LocalOcr 3/5 (two named above)   DriveSend not run here, on purpose
+  device   192.168.56.107    Chime 1/1  AccessGate 3/3  CopyBadge 1/1  DriveSend 1/1
+                             Money 1/3  History 0/3 (viewport, named above)
+                             LocalOcr not run: the three receipts are the owner's photos and were
+                             not copied off his handset onto this host without asking.
