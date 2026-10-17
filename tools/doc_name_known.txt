@@ -161,10 +161,6 @@ docs/STEPS.md SomeFile quotation: "citation written in the docs" -- the citing s
 PROJECT.md CustomServerDns declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 PROJECT.md GeminiChatService declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 PRD.md grounding declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-SPEC.md googleSignInIntent declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-SPEC.md finishGoogleSignIn declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md googleSignInIntent declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md finishGoogleSignIn declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 TASKS.md ScanReceiptScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 TASKS.md ManualConverterScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 TASKS.md GeminiAssistantScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
@@ -204,7 +200,9 @@ docs/STEPS.md EventDispatchThread external: library -- the bullet says the remai
 DESIGN_SYSTEM.md VoiceCustomizationBottomSheet quotation: "VoiceCustomizationSheet" -- both mentions name the old component only to say which component stands in its place: line 7 lists the two components that do not exist in the code, line 181 is the replacement heading
 DESIGN_SYSTEM.md InvoiceMath declared-absent: the section says the pre-invoice card was removed in B-50 and that AdvancedInvoiceCard.kt and InvoiceMath.kt are no longer in app/src
 TEST_INFRA.md SUCCESS_UNBLOCKED declared-absent: the line measures SANCTION_BLOCKED at zero hits and SUCCESS_UNBLOCKED at zero hits in all of app/src, and says both spellings are this document's vocabulary, not identifiers the app carries
-TEST_PLAN.md GOOGLE_ANDROID_CLIENT_ID external: env-key -- the checklist item is 'create the Android OAuth client and put its id in .env': a console job outside the tree, and the row says so
 TASKS.md Glassmorphism declared-absent: line 7 lists it among the deleted com.example branch's old names that are not in this file, and line 41 now says in code words that the name Glassmorphism.kt is not in the code
 TASKS.md ReceiptOcrScanner declared-absent: line 7 lists it among the deleted branch's old names, and line 65 now states in code words that ReceiptOcrScanner.kt is not in the code -- the live file is ReceiptVisionScanner.kt
 TASKS.md VoiceCustomizationBottomSheet declared-absent: line 7 lists it among the deleted branch's old names, and line 68 now states in code words that VoiceCustomizationBottomSheet.kt is not in the code
+docs/ISSUES.md AppIdentityBlock declared-absent: the B-90 cell now carries the absence words itself (deleted 2026-10-17 with the sign-in screen), measured 2026-10-17
+docs/ISSUES.md guestDoorOpensTheTabsInOneTap declared-absent: the B-9 line now carries the absence words itself (deleted 2026-10-17 with the sign-in screen), measured 2026-10-17
+# RETIRED 2026-10-17: the five entries just above this line were deleted rather than kept. Their citing lines left the tree with the sign-in gate (SPEC.md 3.3, TASKS.md 6.1, TEST_PLAN.md 3.1), so each had become inert -- a live wildcard excusing a future finding at an address nothing cites now.

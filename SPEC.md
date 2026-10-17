@@ -52,7 +52,6 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 │   │   ├── HistoryScreen.kt             # تاریخچه، جست‌وجو، فیلتر، خروجی متنی
 │   │   ├── NetworkSettingsScreen.kt     # DNS، پروکسی، پروب زنده
 │   │   ├── SettingsScreen.kt            # پوسته، قلم، صدا، کلید API، پشتیبان
-│   │   └── LoginScreen.kt               # دروازهٔ ورود: دو در، بدون فیلد ایمیل
 │   ├── theme/{Color,Theme,ThemeMode,Dimens,AppTypographyConfig}.kt
 │   └── viewmodel/MainViewModel.kt       # مدل‌نمای مرکزی؛ مالک کل چرخهٔ حیات
 └── util/
@@ -105,26 +104,18 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 ## ۳. چرخهٔ امنیت، احراز هویت و پشتیبان
 
 ### ۳.۱. مدل وضعیت دسترسی
-`AccessState` دقیقاً سه فیلد دارد و یک شرط: `isLoggedIn`، `isGuestMode`، `accountEmail`، و `isLocked = !isLoggedIn && !isGuestMode` (`util/AccessStateManager.kt:19-25`). کلیدهای ماندگار `is_logged_in`، `is_guest_mode`، `account_email` در فایل `rialkhan_auth_prefs` هستند (`:46-48, 160`). `accountEmail` فقط دادهٔ نمایشی است و هرگز دسترسی نمی‌سازد (`:11-14`). تنها راه‌های ورود به این وضعیت `enterAsGuest()` و `signInWith()`‌اند و هیچ مسیری متن تایپ‌شدهٔ کاربر را به نشانی ایمیل تبدیل نمی‌کند (`:104-107`, و `AccessStateManager.kt:19-25`).
+`AccessState` دقیقاً دو فیلد دارد: `isLoggedIn`، `accountEmail`. کلیدهای ماندگار `is_logged_in`، `account_email` در فایل `rialkhan_auth_prefs` هستند. `accountEmail` فقط دادهٔ نمایشی است. تنها راه ورود به این وضعیت `signInWith()` است و هیچ مسیری متن تایپ‌شدهٔ کاربر را به نشانی ایمیل تبدیل نمی‌کند.
 
 ### ۳.۲. دروازه و چرخهٔ خروج
-1. تا `accessState.isLocked` برقرار است، کل ترکیبِ صفحه فقط `LoginScreen` است: بدون `Scaffold`، بدون نوارها و بدون مقصد ناوبری (`MainActivity.kt:101-121`).
-2. دکمهٔ خروج در نوار بالا با رنگ خطای تم و لااقل ۴۸dp است (`MainActivity.kt:284-301`, `MinTouchTarget`, `errorColor`) و یک لمس کافی نیست: دیالوگ تأیید می‌آید و متنش صریحاً می‌گوید تاریخچهٔ محلی دست‌نخورده می‌ماند (`MainActivity.kt:308-334`, `RialKhanLogoutDialog`).
-3. `logoutUser()` اول هر سه کلید دروازه را در یک commit پایین می‌آورد (`lockOut()`) و بعد در یک کروتینِ کران‌دار نشستِ واقعی را تمام می‌کند — فایربیس و رکوردِ محلیِ حساب در پنجرهٔ انتخاب (`MainViewModel.kt`، `GoogleSignInLauncher.signOut()`؛ `AccessStateManager.kt`). نسخهٔ پیشین فقط پرچم را پایین می‌آورد و نشستی زنده روی دستگاه می‌گذاشت.
-4. حالت مهمان یک لمس است و هیچ بخشی را نمی‌بندد (`LoginScreen.kt:211-217`, `onGuestContinued`, `MainViewModel.kt`, `continueAsGuest`).
+REMOVED 2026-10-17 together with the sign-in gate -- the new shape is written in docs/reports/raw/no-login-gate-contract-2026-10-17.md
 
 ### ۳.۳. درِ گوگل: باز شده، و آنچه هنوز بیرون از کد مانده
-درِ هویت حالا پیاده‌سازیِ واقعی دارد: `auth/GoogleSignInLauncher.kt` پنجرهٔ حسابِ اندروید را باز می‌کند و `SignedIn` تنها وقتی برمی‌گردد که گوگل نشانی را پس داده **و** فایربیس با توکنِ شناسایی نشست ساخته باشد؛ نشانی خالی، نبودِ توکن شناسایی، ردِ فایربیس و نتیجه‌ای که هرگز نمی‌رسد همه `Failed` یا `Cancelled`اند (`auth/GoogleSignInLauncher.kt`). نشستِ واقعی از همان `requestIdentity` می‌آید: صفحهٔ ورود آن را با فعالیتِ میزبان صدا می‌زند و تا پاسخِش می‌ایستد (`LoginScreen.kt:155`)، و `GoogleSignInLauncher` هم `override` همان روش است (`GoogleSignInLauncher.kt:115`). **پیش‌شرطِ درِ گوگل**: بی‌تونلِ کاربر، گوگل به `verifyAssertion` پاسخِ ۴۰۳ می‌دهد؛ اگر پاسخ HTML باشد (`isTransportPageAnswer`) همان جمله ظاهر می‌شود: «تونل یا فیلترشکن خود را روشن کنید و دوباره تلاش کنید.» (`TURN_ON_TUNNEL_FA` -- `GoogleSignInLauncher.kt`).
-
-پشت درِ توکن، `auth/GoogleDriveTokenSource.kt` نشسته: `drive.appdata` در لحظهٔ مصرف خواسته می‌شود، هیچ‌جا کش نمی‌شود، و هر دامنهٔ دیگری **پیش از ساختنِ درخواست** رد می‌شود. `MainActivity` دیگر نمونهٔ پیکربندی‌نشده نمی‌سازد؛ `LoginScreen` هم دو قدمی شد: از `MainViewModel` یک `googleIdentityLauncher` می‌گیرد و `requestIdentity` را صدا می‌زند؛ دو نامی که این سطر پیش‌تر می‌آورد -- `googleSignInIntent` و `finishGoogleSignIn` -- در هیچ فایلِ این مخزن نیست.
 
 کارهای باقی‌مانده بیرون از کد است، نه داخل آن: (۱) SHA-1 گواهی debug روی اپِ `com.rialkhan.app.rkdev` در کنسول فایربیس — تا نباشد ورودِ واقعی روی گوشیِ آزمایشی کار نمی‌کند؛ (۲) روشن‌کردنِ Authentication → Sign-in method → **Google**؛ (۳) برای کاربرِ عمومی، تأییدِ صفحهٔ اجازهٔ OAuth چون `drive.appdata` در گوگل «حساس» است؛ (۴) SHA-1ِ بیلدِ release، که کلیدِ release هنوز ساخته نشده.
-5. پیادهٔ `requestIdentity` با `CredentialManager` → یک `GetCredentialRequest` که تنها یک گزینه دارد، `GetSignInWithGoogleOption` → خواندنِ `id-token` با `GoogleIdTokenCredential.createFrom` → دادنِ همان توکن به فایربیس؛ `SignedIn` فقط وقتی می‌آید که فایربیس آن توکن را پذیرفته باشد. **هیچ راستی‌آزماییِ محلیِ توکن انجام نمی‌شود:** `GoogleIdTokenVerifier` و `BeginSignInRequest` هیچ‌کدام در این مخزن وجود ندارند، و همین است که نیمۀ سنجیده‌نشدهٔ سطر B-33 را باز می‌گذارد.
-
-`LoginScreen` هم این را به کاربر می‌گوید: پیش از اولین لمس، پیام `NotConfigured` را نمایش می‌دهد (`LoginScreen.kt:134, 197-198`, `NoticeBanner`) و هیچ فیلد ایمیلی در صفحه نیست (`:69-78`). نکتهٔ مهم: هویتِ تأییدشده یعنی ID token؛ با پشتیبان‌گیری Drive یکی نیست و هرگز نباید «درایو فعال» خوانده شود (`GoogleIdentityLauncher.kt:40-43`).
+پیادهٔ `requestIdentity` با `CredentialManager` → یک `GetCredentialRequest` که تنها یک گزینه دارد، `GetSignInWithGoogleOption` → خواندنِ `id-token` با `GoogleIdTokenCredential.createFrom` → دادنِ همان توکن به فایربیس؛ `SignedIn` فقط وقتی می‌آید که فایربیس آن توکن را پذیرفته باشد. **هیچ راستی‌آزماییِ محلیِ توکن انجام نمی‌شود:** `GoogleIdTokenVerifier` و `BeginSignInRequest` هیچ‌کدام در این مخزن وجود ندارند، و همین است که نیمۀ سنجیده‌نشدهٔ سطر B-33 را باز می‌گذارد.
 
 ### ۳.۴. حالت مهمان در برابر گوگل
-هویت و اجازه دو پرسشِ جدااند. `auth/GoogleSignInLauncher.kt` پنجرهٔ حسابِ خودِ اندروید را باز می‌کند و تنها وقتی نشستی می‌سازد که گوگل نشانی را پس بدهد **و** فایربیس آن را پذیرفته باشد؛ نشانی خالی، بی‌توکنِ شناسایی، یا نتیجه‌ای که هرگز برنگشت هیچ‌کدام `SignedIn` نمی‌شوند. `auth/GoogleDriveTokenSource.kt` توکن `drive.appdata` را در همان لحظه‌ای که همگام‌سازی خرجش می‌کند می‌خواهد و هیچ‌گاه نگهش نمی‌دارد، و هر دامنه‌ای جز پوشهٔ پنهانِ اپ را پیش از ساختنِ درخواست رد می‌کند. نبودِ توکن، نبودِ نشست، یا نبودِ اجازه همه به `SyncOutcome.Skipped` با دلیلِ فارسی می‌رسند — هرگز باکسِ سبز. خروج هم پرچم دروازه را پایین می‌آورد و هم نشستی که روی دستگاه مانده تمام می‌کند.
+REMOVED 2026-10-17 together with the sign-in gate -- the new shape is written in docs/reports/raw/no-login-gate-contract-2026-10-17.md
 
 ### ۳.۵. پشتیبان محلی و ابری (واقعیتِ سیم و مهر)
 - **بسته‌رمزنگاری:** `AES/GCM/NoPadding` با سرآغاز `RKB` نسخهٔ ۱، IV دوازده‌بایتی جلوی بدنه و `updateAAD(MAGIC)`؛ فایل پسوند `.rkb` دارد (`auth/GoogleDriveSyncManager.kt:222-253`). هیچ‌گاه JSON بی‌رمز روی دیسک نمی‌نشیند.
@@ -137,9 +128,9 @@ com.rialkhan.app/                        # app/build.gradle.kts:27,31
 ## ۴. معماری واکنش‌گرا و سازگاری با تبلت و فولدبل
 
 ### ۴.۱. سقف‌های عرض و هدف لمسی (همگی در کد)
-- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:367` و `:155-162`, `:118`). دروازهٔ ورود هم همین سقف را دارد (`LoginScreen.kt:123, 257`).
+- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:367` و `:155-162`, `:118`).
 - **نوار ناوبری پایین:** `private val BottomBarMaxWidth = 640.dp` با `widthIn(max = …)` روی خود `NavigationBar` و وسط‌چین در جعبهٔ تمام‌عرض (`MainActivity.kt:368`, `:201`, `:139-147`).
-- **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است و در ۶۴ نقطه به کار رفته؛ نمونه‌های مستند: دکمهٔ خروج با `sizeIn(minWidth/minHeight = MinTouchTarget)` (`MainActivity.kt:285-288`)، دو دکمهٔ دیالوگ خروج با `heightIn(min = MinTouchTarget)` (`:338, 351`)، چیپ‌های کاندیدا (`CandidateChips`, `CandidateChips`) و چیپ‌های انتخاب (`UiKit.kt:152`, `SelectChip`).
+- **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است.
 
 ### ۴.۲. ناوبری واقعی
 `AppScreen` هفت مقدار دارد: `LOGIN`، `SCAN`، `MANUAL`، `ASSISTANT`، `HISTORY`، `NETWORK`، `SETTINGS`. `LOGIN` و `NETWORK` در نوار پایین نیستند (`ui/navigation/AppScreen.kt:22-28`) و `bottomBarEntries` همان پنج مقصد را می‌دهد (`:31`). `setScreen` انتخاب `LOGIN` را رد می‌کند؛ دروازه قفل است نه تب (`MainViewModel.kt`).
@@ -183,3 +174,4 @@ HTTP و SOCKS5 با هاست و پورت دلخواه پشتیبانی می‌ش
 2. **دستیابی مدل پین‌شده:** آیا `gemini-2.5-flash` با یک کلید تازه واقعاً صدا زده می‌شود، در این مخزن اثبات نشده است؛ `GeminiClient.listAvailableModels` دقیقاً برای پاسخ این پرسش ساخته شده و در `GeminiModelDiscoveryTest` پارسِ آن پوشش داده شده، ولی نتیجهٔ زنده ثبت نشده است.
 3. **درِ گوگل ساخته شد، اما برای بستۀ توسعه:** گام‌هایِ بند ۳.۳ این سند انجام شد و `SignedIn` روی گوشی ساخته شد (درِ Credential Manager؛ سطرِ T-37 در `docs/ISSUES.md`). برای `com.rialkhan.app` هنوز OAuth client اندروید لازم است و این بیرون از این سیستم است.
 4. **پشتیبانِ بین‌دستگاهی برای نسخۀ ابر حل شده است:** کلیدِ داده در همان `appDataFolder` با حساب می‌ماند (`CloudDataKey.kt`، `CloudBackupEngine.kt:349-363`) و بازیابی روی یک گوشیِ با همان حساب سنجیده شد؛ فایلِ **محلی** عمداً با `BackupDeviceKey` دستگاه‌بند مانده است. آنچه در بند ۳.۵ باز می‌ماند آزمونِ نهایی روی یک گوشیِ فیزیکیِ دوم است، نه کمبودِ کد.
+

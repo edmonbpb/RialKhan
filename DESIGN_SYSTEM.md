@@ -17,11 +17,11 @@
 | `Space.Micro` | `4.dp` | فاصلهٔ ریز میان آیکون و متن؛ جداکنندهٔ تیتر تا زیرعنوان (`Space.Micro`; `BentoGridDashboard.kt:149`) |
 | `Space.Small` | `8.dp` | شکاف ردیف‌ها، چیپ‌ها و فاصلهٔ آیکون تا برچسب (`Space.Small`) |
 | `Space.Medium` | `12.dp` | حاشیهٔ داخلی چیپ‌ها و شکاف ستون‌های کارت (`Space.Medium`) |
-| `Space.Large` | `16.dp` | پدینگ اصلی ردیف‌ها و جداسازی بلوک‌ها (`LoginScreen.kt:126`) |
+| `Space.Large` | `16.dp` | پدینگ اصلی ردیف‌ها و جداسازی بلوک‌ها  |
 | `Space.XL` | `20.dp` | پدینگ افقی صفحات و فاصلهٔ بخش‌ها (`Space.XL`) |
 | `Space.X2L` | `24.dp` | پدینگ عمودی صفحه و فاصلهٔ پیش از پنل نتیجه (`Space.X2L`) |
 | `Radius.Small` | `8.dp` | گوشهٔ بج‌ها و چیپ‌های کوچک (`Radius.Small`) |
-| `Radius.Medium` | `12.dp` | دکمه‌های متنی و درهای صفحهٔ ورود (`LoginScreen.kt:165, 215`) |
+| `Radius.Medium` | `12.dp` | دکمه‌های متنی و درهای صفحهٔ ورود  |
 | `Radius.Large` | `16.dp` | سطوح شیشه‌ای، گوشهٔ بالای نوار ناوبری و `SectionCard` (`MainActivity.kt:212`; `UiKit.kt:62`) |
 | `Radius.Card` | `22.dp` | انحنای پیش‌فرض `GlassCard` و دیالوگ خروج (`GlassComponents.kt:104`; `MainActivity.kt:316`) |
 | `Radius.CardCompact` | `20.dp` | انحنای پیش‌فرض `GlassSurface` (`GlassComponents.kt:73`) |
@@ -41,9 +41,8 @@
 | **Medium / تاشو** | `480.dp` تا `720.dp` | داشبورد از `480.dp` سه‌ستونه و از `720.dp` چهارستونه می‌شود (`BentoGridDashboard.kt:60-62, 100-106`) |
 | **Expanded (تبلت/دسکتاپ)** | بیش از سقف‌ها | بدنه در `760.dp` و نوار پایین در `640.dp` محدود و وسط‌چین می‌ماند (`MainActivity.kt:159-162, 139-147, 367-368` `ContentMaxWidth` + `BottomBarMaxWidth`) |
 
-- دروازهٔ ورود هم همان سقف `760.dp` را دارد تا روی تبلت کشیده نشود (`LoginScreen.kt:123, 257` `LoginContentMaxWidth`).
 - روی `NavigationBar` هیچ `height(...)` گذاشته نمی‌شود: Material خودش حداقل `80.dp` را برای خودِ نوار و برای هر گزینه می‌گیرد و فاصلهٔ نوار ناوبری سیستم در پایین هم به آن افزوده می‌شود، پس ارتفاع نوار روی گوشی تست با سه کلید `128.dp` است. دلیل این است که `height(76.dp)` پیشین کوتاه‌تر از همان `80.dp` بود: کادر هر گزینه `28.dp` می‌ماند و برچسب از کادر لمسی خودش بیرون می‌آید، یعنی لمس روی برچسب پاسخ نمی‌دهد و فقط آیکون کار می‌کند (`MainActivity.kt:203-211`).
-- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt:87` `LocalLayoutDirection`)، خودِ دروازه (`LoginScreen.kt:114` `LocalLayoutDirection`)، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:261` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).
+- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt:87` `LocalLayoutDirection`)، خودِ دروازه، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:261` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).
 
 ---
 
@@ -208,7 +207,7 @@
 
 ## ۶. دسترس‌پذیری لمسی و بازخورد صوتی (Accessibility & Sound Design)
 
-- **استاندارد ابعاد لمسی:** `MinTouchTarget = 48.dp` (`ui/theme/Dimens.kt:25`) و ۶۴ استفاده در رابط؛ از آن‌ها `heightIn(min = …)` در درهای ورود (`LoginScreen.kt:162-164, 212-214`)، چیپ‌های کاندیدا (`CandidateChips`)، ردیف مبالغ میانبر (`FloatingFinancialIsland.kt:327`)، و `sizeIn(minWidth/minHeight = …)` روی دکمهٔ خروج (`MainActivity.kt:285-288`). متن‌ها ارتفاع ثابت ندارند؛ `lineHeight` همراه `fs()` تنظیم شده تا در ۱۳۰٪ قلم بریده نشوند (`fs()`).
+- **استاندارد ابعاد لمسی:** `MinTouchTarget = 48.dp` (`ui/theme/Dimens.kt:25`).
 - **بازخورد زنگ (Persian Chime):** پیاده‌سازی واقعی در `util/ChimePlayer.kt` است و دقیقاً همان چیزی است که این بند می‌گفت: دو فرکانس **`LowHz = 800f`** و **`HighHz = 1050f`** با بهرهٔ `0.40` و `0.30` (`:21-22, 41-42, 77`)، میرایی زنگوله‌ای با `DecayCycles = 2.5f` (`:46`)، و **هالهٔ اکو** از دو تأخیر `EchoTap(55f, 0.30f)` و `EchoTap(110f, 0.12f)` که نسخهٔ *مخشک*ِ سیگنال را تکرار می‌کنند تا بازخورد (feedback) نسازد (`:50, 81-83`). پنجرهٔ ورود و خروج هر دو سر را به صفر دقیق می‌رساند تا «کلیک» نشود (`:85-92`) و قله در `۰٫۸۵` تمام‌مقیاس نرمال می‌شود (`:47, 94-98`). نرخ نمونه `48000` و در صورت رد شدن `44100`؛ طول `320ms` (`:24-25`; `:224`).
 - **زنگ هرگز مانع خوانش نیست:** در تک‌تک مسیرهای شکست، callback پایان بازمی‌گردد، چون دستگاهی که نمی‌تواند زنگ بزند باید مبلغ را بشنود (`ChimePlayer.kt:246-261` `onFinished`; `SpeechHelper.kt:106-119` `onError`).
 - **صوت از حروف است نه رقم:** `SpeechHelper` پیش از تلفظ، عدد را به حروف فارسی تبدیل می‌کند، چون موتور `fa` ارقام لاتین را به ترتیب انگلیسی می‌خواند و مبلغ غلط از دهان بیرون می‌آید (`SpeechHelper.kt:23-29, 97-102`).
@@ -221,3 +220,5 @@
 - **پله‌های اندازه:** فشرده `۸۸٪`، استاندارد `۱۰۰٪`، بزرگ `۱۱۵٪`، خیلی‌بزرگ `۱۳۰٪`؛ اسلایدر به `0.85 – 1.30` محدود می‌شود و به نزدیک‌ترین پله گرد می‌شود (`AppTypographyConfig.kt:89-101` `AppFontSize`).
 - **پنج پالت رنگ متن:** پیش‌فرض پوسته، کنتراست حداکثری، دودی ملایم، سبز زمردی، طلایی کهربایی؛ overrides برای روز و شب جدا حساب می‌شوند تا متن نامرئی نشود (`AppTypographyConfig.kt:104-141` `AppFontColorPreference`).
 - **توابع اندازه:** `fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و تم، مقیاس را publish می‌کند (`Theme.kt:86-93`).
+
+
