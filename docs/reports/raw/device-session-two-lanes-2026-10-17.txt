@@ -200,3 +200,18 @@ what the sentence is about. With the same break in place the message then read "
 a HALF-SIZE decode", so the counter tracks the artifact. Both break mutations were reverted, the diff
 against the tree is one line, `grep` for the break markers returns 0, and the class was re-run green:
 `OK (5 tests)`.
+
+--- THE LOCK ARTIFACT CONFIRMED BY A GREEN RE-RUN ---
+Once the owner unlocked the handset, all four UI classes were re-run on it with the keyguard state
+read immediately before each one:
+
+  AccessGateTest          isKeyguardShowing=false -> OK (3 tests)
+  CopyBadgeExpiryTest     isKeyguardShowing=false -> OK (1 test)
+  MoneyConversionTest     isKeyguardShowing=false -> OK (3 tests)
+  HistoryPersistenceTest  isKeyguardShowing=false -> OK (3 tests)
+
+That closes the earlier reds as the lock, exactly as recorded, and not as a regression: same two
+APKs, no code change in between. The instrumented lane on the handset now stands at 16 tests green
+across six classes (Chime 1, AccessGate 3, CopyBadge 1, Money 3, History 3, LocalOcr 5). The seventh
+class, DriveSendResultTest, is still deliberately NOT run on the handset because it signs the owner
+out; it is green on the second device instead.
