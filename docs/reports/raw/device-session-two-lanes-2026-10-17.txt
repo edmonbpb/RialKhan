@@ -117,3 +117,36 @@ Full instrumented picture as this session leaves it:
                              Money 1/3  History 0/3 (viewport, named above)
                              LocalOcr not run: the three receipts are the owner's photos and were
                              not copied off his handset onto this host without asking.
+
+--- THIRD PASS: the offline engine's own scope, and what that made the test say ---
+Read off the tree, not guessed: `ReceiptVisionScanner.kt` (`ReadingEngine.labelFa`) names the two
+engines apart. GeminiVision is "Google machine vision" -- the label the camera result showed on the
+handset -- and LocalMlKit is "the device's limited offline engine (ML Kit -- Latin script)". The
+offline path is the documented fallback (`ReceiptVisionScanner.kt` (`fallbackToLocal`), whose own
+comment cites SPEC section 2.1.5). So the camera and the file probe were never the same engine, and
+a Latin-script model returning no digits for a Persian slip is the app's documented behaviour, not
+a defect.
+
+That made the two remaining failures a stale expectation in the test lane, in the same family as
+B-67 and B-69: the per-image case required at least one numeric candidate from every image before it
+would run its wiring comparison, which silently demands that the Latin model read Persian. The
+requirement is now per image (`ReceiptImage.expectsCandidate`). On the two Persian photos the case
+asserts the honest-failure contract instead -- no candidate invented, and the reading reported as
+"NoAmountFound". On the Latin invoice the wiring comparison still runs unchanged.
+
+Seen green: `LocalOcrAgainstTheOwnerReceipts` `OK (5 tests)` on the handset.
+Seen red on purpose: with the invoice's flag set to false, the new assertion failed by name --
+"the offline path derived an amount from synthetic-invoice out of a transcription with no readable
+money in it: candidates=[11223344]" at LocalOcrAgainstTheOwnerReceipts.kt (`probeAndHoldToTheFloor`).
+A break that lands on the new line is the point; the flag was then restored and the class re-ran.
+
+--- TWO MEASUREMENT ARTIFACTS FOUND AND NAMED, NOT SHIPPED AS FACTS ---
+1. The handset went to sleep mid-session. Four UI classes (AccessGate, CopyBadge, MoneyConversion,
+   HistoryPersistence) that had been green came back red with "No compose hierarchies found in the
+   app". `dumpsys window` read `isKeyguardShowing=true` and `mCurrentFocus=NotificationShade`: the
+   device was locked, so no activity could render. Waking the screen with a key event did not clear
+   the keyguard, and the lock is the owner's to open -- it was not bypassed. Those four classes are
+   therefore UNMEASURED on the handset after the reinstall, not failed.
+2. `DriveSendResultTest` on the second device reported `1 run, 1 failed` inside the sweep and
+   `OK (1 test)` when re-run alone a minute later, same two APKs, no change in between. Recorded as
+   one observed flake with a green re-run, not as a result either way.

@@ -160,12 +160,13 @@ class LocalOcrAgainstTheOwnerReceipts {
          * fire on that image; the two figures this row measures are eight digits and never masked.
          */
         val IMAGES = listOf(
-            ReceiptImage("paper-pos-slip", OWNER_DIR + "20261005_155716.jpg", listOf(5_000_000L)),
-            ReceiptImage("card-reader-slip", OWNER_DIR + "20261005_155738.jpg", listOf(1_000_000L)),
+            ReceiptImage("paper-pos-slip", OWNER_DIR + "20261005_155716.jpg", listOf(5_000_000L), false),
+            ReceiptImage("card-reader-slip", OWNER_DIR + "20261005_155738.jpg", listOf(1_000_000L), false),
             ReceiptImage(
                 "synthetic-invoice",
                 OWNER_DIR + "receipt-test.png",
                 listOf(15_000_000L, 14_850_000L),
+                true,
             ),
         )
 
@@ -483,6 +484,26 @@ class LocalOcrAgainstTheOwnerReceipts {
                 + "would hold two empty sets and prove nothing",
             outcome.engineText.isNotBlank(),
         )
+        if (!spec.expectsCandidate) {
+            // Measured on the handset 2026-10-17: this photo reaches the engine at its full
+            // 4080x1884, downsampled=false, no error, and the transcription comes back with words and
+            // no readable money in it. That is the Latin-script model the offline path documents, not
+            // a broken file and not a broken decode. So this image is a witness for one thing only --
+            // the honest-failure contract. If the offline path ever hands back a figure squeezed out
+            // of noise, or reports a reading it cannot support, both assertions below go red.
+            assertTrue(
+                "the offline path derived an amount from ${spec.label} out of a transcription with no "
+                    + "readable money in it: candidates=" + outcome.candidateAmounts +
+                    " localReading='" + outcome.field("localReading") + "'",
+                outcome.candidateAmounts.isEmpty(),
+            )
+            assertTrue(
+                "the offline path reported a reading for ${spec.label} instead of saying it found no "
+                    + "amount: localReading='" + outcome.field("localReading") + "'",
+                outcome.field("localReading").startsWith("NoAmountFound"),
+            )
+            return
+        }
         // The blank-transcript case above is closed, but a transcript that is full of words and holds
         // no digits is still open here: `reread` is built from `outcome.engineText`, the very text the
         // first pass already read, so "no numbers anywhere" makes both sides of the comparison below
@@ -663,7 +684,21 @@ class LocalOcrAgainstTheOwnerReceipts {
 
     // ---- types ------------------------------------------------------------------------------
 
-    private data class ReceiptImage(val label: String, val path: String, val groundTruth: List<Long>)
+    /**
+     * `expectsCandidate` records what the engine in front of THIS image is documented to do. The
+     * offline path is ML Kit with the Latin script model -- the app says so itself in
+     * `ReceiptVisionScanner.kt` (`ReadingEngine.labelFa`), which names the local engine a limited
+     * Latin-script one -- so a Persian slip printed on paper is not something it can transcribe into
+     * digits. For those images the honest thing to assert is the opposite: the app must report that it
+     * found no amount rather than invent one. The wiring comparison below only means anything on an
+     * image the engine can actually read, which is why the flag exists per image and not per class.
+     */
+    private data class ReceiptImage(
+        val label: String,
+        val path: String,
+        val groundTruth: List<Long>,
+        val expectsCandidate: Boolean,
+    )
 
     private class Pixels(
         val bitmap: Bitmap?,
