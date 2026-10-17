@@ -11,8 +11,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodes
-import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -46,9 +44,12 @@ import org.junit.runner.RunWith
  * **How a returned gate turns this red.** Not by luck: (1) while a whole-screen lock is drawn there is
  * no `Scaffold`, so no bar and no tab node exists — `MainActivity.kt:99-113` is where the bar is built
  * today, unconditionally — and every wait below would time out; (2) the three labels the retired door
- * carried are asserted absent, and they appear in no `app/src/main` source at all right now, so the
- * check is a real absence guard rather than a copy of live UI — the moment one of them is rendered
- * again this class names it; (3) `خروج از حساب` exists in production at exactly one place, the sign-out
+ * carried are asserted absent from the launch screen *and* from each of the five destinations this class
+ * walks, and they appear in no `app/src/main` source at all right now, so the check is a real absence
+ * guard rather than a copy of live UI. The per-destination half was measured on 2026-10-17: a door line
+ * planted inside the Settings card left this class green while only the launch screen was checked, so
+ * that half is what makes the sentence true rather than the part that was assumed; (3) `خروج از حساب`
+ * exists in production at exactly one place, the sign-out
  * row of the Settings card (`SettingsScreen.kt:970`), which is composed only while a session is held
  * (`SettingsScreen.kt:912`, `GoogleSignInControl`), so asserting it absent here also fails if the
  * top-bar logout icon the gate era carried is ever restored.
@@ -225,10 +226,12 @@ class AccessGateTest {
         }
 
         // No lock, said in the words the lock itself used: none of the three retired door strings may be
-        // on the screen the app opens on.
-        assertNoNodeCarries(RETIRED_GUEST_DOOR)
-        assertNoNodeCarries(RETIRED_GATE_HEADER)
-        assertNoNodeCarries(RETIRED_GUEST_PROMISE)
+        // on the screen the app opens on — nor on any of the five destinations walked below. The second
+        // half is not decoration. Measured on the handset 2026-10-17: planting the guest-door line inside
+        // the Settings backup card left this class green, because the launch-screen check runs before any
+        // tab is clicked and never composes that screen. A guard that names a string has to look at every
+        // screen the shell can draw, or it only covers the one place a returned gate would never hide.
+        assertNoRetiredDoorCopy()
 
         tabs.forEach { (label, landmark) ->
             ensureVisible(tab(label), "the «$label» tab")
@@ -237,6 +240,7 @@ class AccessGateTest {
             // its `when` has no branch that draws nothing, so an empty body fails here as loudly as a
             // missing tab would.
             rule.waitUntilAtLeastOneExists(hasText(landmark, substring = true), TIMEOUT_MS)
+            assertNoRetiredDoorCopy()
         }
     }
 
@@ -283,8 +287,13 @@ class AccessGateTest {
             quoting.isNotEmpty(),
         )
 
-        val bannerTop = quoting[0].boundsInRoot.top
-        val buttonTop = nodesCarrying(GOOGLE_SIGN_IN)[0].boundsInRoot.top
+        // The order is read from `positionInRoot`, not from `boundsInRoot`. Measured on the handset
+        // 2026-10-17: the banner sat at y=2145 with a size of 758x197 and the button at y=2410 with
+        // 900x135, while `boundsInRoot` answered `Rect(0,0,0,0)` for both — that property is the clipped
+        // box, so a node below the fold of its scroll container reports an empty rect. Comparing on it
+        // would have been comparing two zeros, which is why this line carries the laid-out positions.
+        val bannerTop = quoting[0].positionInRoot.y
+        val buttonTop = nodesCarrying(GOOGLE_SIGN_IN)[0].positionInRoot.y
         assertTrue(
             "the banner that points at «$GOOGLE_SIGN_IN» must sit above it in this card, so the sentence " +
                 "is read before the control it names: banner=$bannerTop button=$buttonTop",
@@ -338,6 +347,12 @@ class AccessGateTest {
 
         rule.waitUntilExactlyOneExists(hasText(DRIVE_CARD, substring = true), TIMEOUT_MS)
         rule.waitUntilExactlyOneExists(hasText(SECTION_LOCAL, substring = true), TIMEOUT_MS)
+
+        // The card that draws the sign-in control is also the card a returned gate would have to name,
+        // so the absence check runs here as well. Measured on the handset 2026-10-17: the five-destination
+        // sweep in the first test stops at each tab's *first* inner state and never composes this card,
+        // so a door line planted in it stayed green until this call existed.
+        assertNoRetiredDoorCopy()
     }
 
     /** A bottom-bar or inner-tab destination, as only the bar itself can be clicked to. */
@@ -358,6 +373,13 @@ class AccessGateTest {
     private fun disabledReport(nodes: List<SemanticsNode>): String =
         "disabled=${nodes.count(::isDisabled)} of ${nodes.size}, " +
             "click-action=${nodes.count { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }}"
+
+    /** The three strings the deleted gate owned, asserted absent from whatever screen is up right now. */
+    private fun assertNoRetiredDoorCopy() {
+        assertNoNodeCarries(RETIRED_GUEST_DOOR)
+        assertNoNodeCarries(RETIRED_GATE_HEADER)
+        assertNoNodeCarries(RETIRED_GUEST_PROMISE)
+    }
 
     /** Nothing on screen carries this text — the shape of "that screen is gone", not "it is hidden". */
     private fun assertNoNodeCarries(needle: String) {
@@ -401,7 +423,13 @@ class AccessGateTest {
         val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
         return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
             val b = node.boundsInRoot
-            b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width
+            // The empty-rect guard is load-bearing, measured on the handset 2026-10-17: `boundsInRoot` is
+            // the clipped box, so a row below the fold of its scroll container answers `Rect(0,0,0,0)` —
+            // and zero passes every comparison below, which made this check say "on screen" for a node it
+            // had not looked at and turned `ensureVisible` into a no-op that never scrolled once.
+            b.width > 0f && b.height > 0f &&
+                b.top >= 0f && b.bottom <= viewport.height &&
+                b.left >= 0f && b.right <= viewport.width
         }
     }
 }
