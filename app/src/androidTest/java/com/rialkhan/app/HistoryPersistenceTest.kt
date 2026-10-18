@@ -164,12 +164,12 @@ class HistoryPersistenceTest {
     fun launchIntoTheManualTab() {
         // No door, no tap: the sign-in gate was removed on 2026-10-17
         // (docs/reports/raw/no-login-gate-contract-2026-10-17.md) and the app opens on
-        // `AppScreen.MANUAL` (MainViewModel.kt:124) inside the Scaffold `MainActivity.kt:99-113` builds
+        // `AppScreen.MANUAL` (MainViewModel.kt) inside the Scaffold `MainActivity.kt:99-113` builds
         // unconditionally, which is the screen this class saves its probe row from.
         // `resetSignedInState()` stays, but for a different reason than the gate. This class really does
         // file rows (`SAVE_BUTTON`, then `deleteProbeRows()`), and while a session is on record the
-        // automatic Drive lane (the tick `MainActivity.kt:94-96` collects, gated on
-        // `signedIn = accessState.value.isLoggedIn` at MainViewModel.kt:1107) has an account to push them
+        // automatic Drive lane (the tick `MainActivity.kt` collects, gated on
+        // `signedIn = accessState.value.isLoggedIn` at MainViewModel.kt) has an account to push them
         // to. Ending the session first is what keeps a history test out of the owner's real Drive folder.
         // It leaves the handset holding no session, which is a fact about the run order, not a premise any
         // other class may assume — see `auth/DriveSendResultTest`, which now reads the stored state.

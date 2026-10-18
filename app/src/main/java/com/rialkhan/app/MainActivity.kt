@@ -67,6 +67,8 @@ import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.AppLockManager
+import com.rialkhan.app.util.LockChoice
+import com.rialkhan.app.util.lockChoiceOf
 
 /**
  * Root activity: single-task by manifest (SPEC.md §6), RTL by composition, and the only place
@@ -80,8 +82,8 @@ class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
-    private fun showBiometricPrompt() {
-        if (!AppLockManager.isAuthenticationAvailable(this)) return
+    private fun showBiometricPrompt(choice: LockChoice) {
+        if (!AppLockManager.choiceUsable(this, choice)) return
         val executor = ContextCompat.getMainExecutor(this)
         val biometricPrompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -89,7 +91,7 @@ class MainActivity : FragmentActivity() {
                 viewModel.unlockApp()
             }
         })
-        biometricPrompt.authenticate(AppLockManager.buildPromptInfo())
+        biometricPrompt.authenticate(AppLockManager.buildPromptInfo(choice))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,10 +102,19 @@ class MainActivity : FragmentActivity() {
             val dayNight by viewModel.dayNight.collectAsStateWithLifecycle()
             val typography by viewModel.typography.collectAsStateWithLifecycle()
             val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+            // The lock the owner picked, and whether this phone can actually satisfy it. A choice
+            // the device cannot fulfil (e.g. device-credential on a phone with no screen lock) must
+            // never trap the owner behind a prompt that cannot be answered, so the lock screen is
+            // gated on `choiceUsable` as well as `isAppLocked`.
+            val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            val choice = remember(prefs.appLockMethod) { lockChoiceOf(prefs.appLockMethod) }
+            val choiceUsable = remember(choice) { AppLockManager.choiceUsable(context, choice) }
+            val locked = isAppLocked && choiceUsable
 
-            LaunchedEffect(isAppLocked) {
-                if (isAppLocked) {
-                    showBiometricPrompt()
+            LaunchedEffect(locked) {
+                if (locked) {
+                    showBiometricPrompt(choice)
                 }
             }
 
@@ -113,8 +124,8 @@ class MainActivity : FragmentActivity() {
                 typographyConfig = typography,
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    if (isAppLocked) {
-                        LockScreen(onUnlockClick = { showBiometricPrompt() })
+                    if (locked) {
+                        LockScreen(onUnlockClick = { showBiometricPrompt(choice) })
                     } else {
                         RialKhanMainApp(viewModel = viewModel)
                     }

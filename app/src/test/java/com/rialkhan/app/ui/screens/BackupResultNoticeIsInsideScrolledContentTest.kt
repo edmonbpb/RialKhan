@@ -17,13 +17,13 @@ import org.junit.Test
  * banner is reachable at all only because that column exists.
  *
  * A WIRING guard, not a behaviour proof, and it says so: nothing on a plain JVM paints a Column.
- * Robolectric is declared in app/build.gradle.kts:229 but resolves no android-all jar on this host
+ * Robolectric is declared in app/build.gradle.kts but resolves no android-all jar on this host
  * (ScrollAnchorTest.kt:13; ReceiptMediaStoreTest.kt:26), so the established pattern for "this wiring
  * must not silently move" is to read the production text, as CameraWindowAndSupportFlagsTest and
  * ManualScreenOrderTest do. Whether one press shows the answer without scrolling is still the device
  * question the row's own acceptance cell names, and the height rule it asks for is not measurable here.
  *
- * Break that reddens this, in one line: move `else -> BackupTab(viewModel = viewModel)` (SettingsScreen.kt:151)
+ * Break that reddens this, in one line: move `else -> BackupTab(viewModel = viewModel)` (SettingsScreen.kt)
  * out of the scrolled `Column` and into the outer non-scrolling `Column` at
  * :103. It still compiles, the tab still paints its banner under its card so
  * [LocalBackupBannerStaysWithItsCardTest] stays green, and this guard goes red. Deleting

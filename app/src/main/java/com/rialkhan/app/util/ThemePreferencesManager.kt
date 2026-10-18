@@ -50,6 +50,8 @@ data class AppPreferences(
      * [com.rialkhan.app.ui.viewmodel.MainViewModel.markAppLockSuggestionShown].
      */
     val appLockSuggestionShown: Boolean = false,
+    /** Which [LockChoice] the user picked; stored as the enum name, an unknown value reads as AnyAvailable. */
+    val appLockMethod: String = LockChoice.AnyAvailable.name,
 ) {
     val dnsConfig: DnsConfig
         get() = DnsConfig(
@@ -103,6 +105,7 @@ class ThemePreferencesManager(context: Context) {
         autoDriveBackupEnabled = store.getBoolean(KEY_AUTO_DRIVE_BACKUP, false),
         appLockEnabled = store.getBoolean(KEY_APP_LOCK_ENABLED, false),
         appLockSuggestionShown = store.getBoolean(KEY_APP_LOCK_SUGGESTION, false),
+        appLockMethod = store.getString(KEY_APP_LOCK_METHOD, LockChoice.AnyAvailable.name).orEmpty(),
     )
 
     private fun write(prefs: AppPreferences) {
@@ -126,6 +129,7 @@ class ThemePreferencesManager(context: Context) {
             .putBoolean(KEY_AUTO_DRIVE_BACKUP, prefs.autoDriveBackupEnabled)
             .putBoolean(KEY_APP_LOCK_ENABLED, prefs.appLockEnabled)
             .putBoolean(KEY_APP_LOCK_SUGGESTION, prefs.appLockSuggestionShown)
+            .putString(KEY_APP_LOCK_METHOD, prefs.appLockMethod)
             .apply()
     }
 
@@ -184,6 +188,9 @@ class ThemePreferencesManager(context: Context) {
 
         /** One-time security nudge; true once the suggestion was shown or dismissed. */
         const val KEY_APP_LOCK_SUGGESTION = "app_lock_suggestion_shown"
+
+        /** Which lock the user picked, stored as the [LockChoice] enum name. */
+        const val KEY_APP_LOCK_METHOD = "app_lock_method"
     }
 }
 

@@ -83,8 +83,8 @@ REMOVED 2026-10-17 together with the sign-in gate -- the new shape is written in
 
 ### سناریو ۴.۱: نمایش در تبلت‌ها و تاشوها
 - بدنهٔ محتوا وسط‌چین است و با `widthIn(max = ContentMaxWidth)` روی `760.dp` محدود می‌شود.
-- نوار ناوبری پایین سقف مستقل `640.dp` دارد و در جعبهٔ تمام‌عرض وسط می‌نشیند، پس روی تبلت با یک انگشت دسترسی‌پذیر می‌ماند (`MainActivity.kt:136-147, 199-203, 368`, `RialKhanBottomBar`, `BottomBarMaxWidth`).
-- گوشی ۴۱۲dp زیر هر دو سقف است، پس چیدمان گوشی ذره‌به‌ذره همان می‌ماند (`MainActivity.kt:363-368`, `ContentMaxWidth`, `BottomBarMaxWidth`).
+- نوار ناوبری پایین سقف مستقل `640.dp` دارد و در جعبهٔ تمام‌عرض وسط می‌نشیند، پس روی تبلت با یک انگشت دسترسی‌پذیر می‌ماند (`MainActivity.kt, 199-203, 368`, `RialKhanBottomBar`, `BottomBarMaxWidth`).
+- گوشی ۴۱۲dp زیر هر دو سقف است، پس چیدمان گوشی ذره‌به‌ذره همان می‌ماند (`MainActivity.kt`, `ContentMaxWidth`, `BottomBarMaxWidth`).
 - داشبورد مقادیر سریع با `BoxWithConstraints` بازپخش می‌شود: دو ستون، سه ستون از `480.dp`، چهار ستون از `720.dp` (`BentoGridDashboard.kt:60-61, 97-102`, `BentoMediumWidth`, `BentoExpandedWidth`).
 
 ### سناریو ۴.۲: استاندارد ابعاد لمسی (Touch Target 48dp)

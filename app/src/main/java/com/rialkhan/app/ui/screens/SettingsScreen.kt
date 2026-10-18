@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,8 +92,10 @@ import com.rialkhan.app.util.ApiKeyValidation
 import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AuthMethod
 import com.rialkhan.app.util.GeminiKeyFormat
+import com.rialkhan.app.util.LockChoice
 import com.rialkhan.app.util.SpeechHelper
 import com.rialkhan.app.util.UserApiKeyManager
+import com.rialkhan.app.util.lockChoiceOf
 import kotlinx.coroutines.launch
 
 private val SettingsTabs = listOf("ظاهر", "شبکه", "هوش مصنوعی", "پشتیبان‌گیری", "امنیت")
@@ -304,28 +307,32 @@ private fun SecurityTab(
     }
 
     val methods = remember(context) { AppLockManager.methodsAvailable(context) }
+    // The choice the app actually locks with, read once. Both the selected tick and the stored
+    // preference come from the same `prefs.appLockMethod` string, so they cannot drift apart.
+    val selectedChoice = lockChoiceOf(prefs.appLockMethod)
     SectionCard(
         title = "روش‌های تأیید هویت",
-        subtitle = "هر روش جداگانه بررسی می‌شود؛ فقط روش‌های در دسترس در باز کردن قفل به کار می‌روند",
+        subtitle = "یکی را برای باز کردن قفل انتخاب کنید؛ فقط روش‌های در دسترس کار می‌کنند",
     ) {
+        // The default row: accept whichever method the phone offers. It is selectable exactly when
+        // at least one of the rows below is, which keeps it from being a choice that can strand the
+        // owner (see MainActivity's choiceUsable gate).
+        LockChoiceRow(
+            label = "هر روش در دسترس",
+            available = methods.values.any { it == BiometricManager.BIOMETRIC_SUCCESS },
+            selected = selectedChoice == LockChoice.AnyAvailable,
+            onClick = { viewModel.setAppLockMethod(LockChoice.AnyAvailable.name) },
+        )
         methods.forEach { (method, code) ->
-            val available = code == BiometricManager.BIOMETRIC_SUCCESS
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = method.titleFa,
-                    fontSize = fs(13),
-                    color = palette.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = if (available) "در دسترس" else "در دسترس نیست",
-                    fontSize = fs(12),
-                    color = if (available) palette.primary else palette.onSurfaceVariant,
-                )
-            }
+            // AuthMethod and LockChoice share these three names, so the contract's own parser maps
+            // one to the other without a second table to keep in sync.
+            val choice = lockChoiceOf(method.name)
+            LockChoiceRow(
+                label = method.titleFa,
+                available = code == BiometricManager.BIOMETRIC_SUCCESS,
+                selected = selectedChoice == choice,
+                onClick = { viewModel.setAppLockMethod(choice.name) },
+            )
         }
     }
 }
@@ -337,6 +344,63 @@ private val AuthMethod.titleFa: String
         AuthMethod.WeakBiometric -> "تشخیصِ چهره"
         AuthMethod.DeviceCredential -> "رمز/الگو/پینِ دستگاه"
     }
+
+/**
+ * One selectable lock row. [onClick] is null when the method is unavailable, so the card is not
+ * clickable at all and a tap on it can only do nothing; the «در دسترس نیست» line still prints, so
+ * the reason the row is inert stays on screen. The tick carries a contentDescription, so the
+ * selected state is readable aloud instead of being signalled by colour alone.
+ */
+@Composable
+private fun LockChoiceRow(
+    label: String,
+    available: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouchTarget),
+        shape = RoundedCornerShape(Radius.Medium),
+        subtle = !selected,
+        accentBorderColor = if (selected) palette.primary else palette.outline,
+        onClick = if (available) onClick else null,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Space.Medium),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "انتخاب‌شده",
+                    tint = palette.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Spacer(modifier = Modifier.width(20.dp))
+            }
+            Spacer(modifier = Modifier.width(Space.Medium))
+            Text(
+                text = label,
+                fontSize = fs(13),
+                color = if (available) palette.onSurface else palette.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (!available) {
+                Text(
+                    text = "در دسترس نیست",
+                    fontSize = fs(12),
+                    color = palette.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun ThemeCell(

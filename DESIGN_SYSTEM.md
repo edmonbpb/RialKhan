@@ -22,12 +22,12 @@
 | `Space.X2L` | `24.dp` | پدینگ عمودی صفحه و فاصلهٔ پیش از پنل نتیجه (`Space.X2L`) |
 | `Radius.Small` | `8.dp` | گوشهٔ بج‌ها و چیپ‌های کوچک (`Radius.Small`) |
 | `Radius.Medium` | `12.dp` | دکمه‌های متنی و درهای صفحهٔ ورود  |
-| `Radius.Large` | `16.dp` | سطوح شیشه‌ای، گوشهٔ بالای نوار ناوبری و `SectionCard` (`MainActivity.kt:212`; `UiKit.kt:62`) |
-| `Radius.Card` | `22.dp` | انحنای پیش‌فرض `GlassCard` و دیالوگ خروج (`GlassComponents.kt:104`; `MainActivity.kt:316`) |
+| `Radius.Large` | `16.dp` | سطوح شیشه‌ای، گوشهٔ بالای نوار ناوبری و `SectionCard` (`MainActivity.kt`; `UiKit.kt:62`) |
+| `Radius.Card` | `22.dp` | انحنای پیش‌فرض `GlassCard` و دیالوگ خروج (`GlassComponents.kt:104`; `MainActivity.kt`) |
 | `Radius.CardCompact` | `20.dp` | انحنای پیش‌فرض `GlassSurface` (`GlassComponents.kt:73`) |
 | `MinTouchTarget` | `48.dp` | حداقل بُعد لمسی (`Dimens.kt:25`) |
 
-هیچ شعاع `26.dp` و هیچ توکن `CornerPill` در کد وجود ندارد؛ نوار ناوبری با `Radius.Large` (`16.dp`) بریده می‌شود (`MainActivity.kt:212`).
+هیچ شعاع `26.dp` و هیچ توکن `CornerPill` در کد وجود ندارد؛ نوار ناوبری با `Radius.Large` (`16.dp`) بریده می‌شود (`MainActivity.kt`).
 
 ---
 
@@ -37,12 +37,12 @@
 
 | وضعیت | بازهٔ عرض | رفتار واقعی در کد |
 | :--- | :--- | :--- |
-| **Compact (گوشی)** | تا `600.dp` (مثلاً ۴۱۲dp) | زیر هر دو سقف است، پس چیدمان دست‌نخورده می‌ماند (`MainActivity.kt:363-368` `ContentMaxWidth`) |
+| **Compact (گوشی)** | تا `600.dp` (مثلاً ۴۱۲dp) | زیر هر دو سقف است، پس چیدمان دست‌نخورده می‌ماند (`MainActivity.kt` `ContentMaxWidth`) |
 | **Medium / تاشو** | `480.dp` تا `720.dp` | داشبورد از `480.dp` سه‌ستونه و از `720.dp` چهارستونه می‌شود (`BentoGridDashboard.kt:60-62, 100-106`) |
 | **Expanded (تبلت/دسکتاپ)** | بیش از سقف‌ها | بدنه در `760.dp` و نوار پایین در `640.dp` محدود و وسط‌چین می‌ماند (`MainActivity.kt:159-162, 139-147, 367-368` `ContentMaxWidth` + `BottomBarMaxWidth`) |
 
-- روی `NavigationBar` هیچ `height(...)` گذاشته نمی‌شود: Material خودش حداقل `80.dp` را برای خودِ نوار و برای هر گزینه می‌گیرد و فاصلهٔ نوار ناوبری سیستم در پایین هم به آن افزوده می‌شود، پس ارتفاع نوار روی گوشی تست با سه کلید `128.dp` است. دلیل این است که `height(76.dp)` پیشین کوتاه‌تر از همان `80.dp` بود: کادر هر گزینه `28.dp` می‌ماند و برچسب از کادر لمسی خودش بیرون می‌آید، یعنی لمس روی برچسب پاسخ نمی‌دهد و فقط آیکون کار می‌کند (`MainActivity.kt:203-211`).
-- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt:87` `LocalLayoutDirection`)، خودِ دروازه، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:261` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).
+- روی `NavigationBar` هیچ `height(...)` گذاشته نمی‌شود: Material خودش حداقل `80.dp` را برای خودِ نوار و برای هر گزینه می‌گیرد و فاصلهٔ نوار ناوبری سیستم در پایین هم به آن افزوده می‌شود، پس ارتفاع نوار روی گوشی تست با سه کلید `128.dp` است. دلیل این است که `height(76.dp)` پیشین کوتاه‌تر از همان `80.dp` بود: کادر هر گزینه `28.dp` می‌ماند و برچسب از کادر لمسی خودش بیرون می‌آید، یعنی لمس روی برچسب پاسخ نمی‌دهد و فقط آیکون کار می‌کند (`MainActivity.kt`).
+- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt` `LocalLayoutDirection`)، خودِ دروازه، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:261` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).
 
 ---
 
@@ -188,7 +188,7 @@
     sampleText: String = VoiceSampleSentence,
 )
 ```
-`ModalBottomSheet` واقعی است با `skipPartiallyExpanded = true`، چون پنج کنترل باید بدون کشیدن شیت دسترس‌پذیر بمانند (`:71-73`). جملهٔ نمونه: «یک میلیارد و پانصد و بیست میلیون تومان» (`:44`). میزبان، `SettingsScreen` است و باز/بسته بودنش وضعیت مدل‌نمای است نه حالت composable (`MainViewModel.kt:217-243`; `SettingsScreen.kt:100, 160` `voiceSheetVisible`).
+`ModalBottomSheet` واقعی است با `skipPartiallyExpanded = true`، چون پنج کنترل باید بدون کشیدن شیت دسترس‌پذیر بمانند (`:71-73`). جملهٔ نمونه: «یک میلیارد و پانصد و بیست میلیون تومان» (`:44`). میزبان، `SettingsScreen` است و باز/بسته بودنش وضعیت مدل‌نمای است نه حالت composable (`MainViewModel.kt:217-243`; `SettingsScreen.kt, 160` `voiceSheetVisible`).
 
 ### ۵.۹. `VoiceWaveform` و `LiveVoicePanel`
 ```kotlin

@@ -116,7 +116,7 @@ class CopyBadgeExpiryTest {
         // No door to tap and nothing to dismiss: the sign-in gate was removed on 2026-10-17
         // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), so the launch lands inside the Scaffold
         // `MainActivity.kt:99-113` builds unconditionally, on `AppScreen.MANUAL`
-        // (MainViewModel.kt:124) — the tab whose floating island carries the copy control under test.
+        // (MainViewModel.kt) — the tab whose floating island carries the copy control under test.
         // The session reset went with the gate it was written for. This class presses one copy button and
         // writes nothing — no row, no file, no Drive call — so which session the handset holds is not one
         // of its premises, and clearing the owner's sign-in from here was a cost the gate no longer needs.

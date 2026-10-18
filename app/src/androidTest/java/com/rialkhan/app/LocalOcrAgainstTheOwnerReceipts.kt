@@ -67,7 +67,7 @@ import org.junit.runner.RunWith
  *
  * Harness conventions copied from this directory: `@RunWith(AndroidJUnit4::class)`, which every class
  * here carries (`MoneyConversionTest.kt` and `AccessGateTest.kt` among them), the Context from
- * `InstrumentationRegistry.getInstrumentation().targetContext` (`AccessGateTest.kt:111`), and a
+ * `InstrumentationRegistry.getInstrumentation().targetContext` (`AccessGateTest.kt`), and a
  * device-state premise handled by `assumeTrue` instead of a failure -- the premise that
  * `DriveSendResultTest.kt` calls "a fact about the handset, not about the product".
  *
@@ -457,7 +457,7 @@ class LocalOcrAgainstTheOwnerReceipts {
         }
 
         // The pixels are the premise the handset decides. Without them there is no number to measure, so
-        // the run is reported skipped rather than green -- the convention DriveSendResultTest.kt:319 uses
+        // the run is reported skipped rather than green -- the convention DriveSendResultTest.kt uses
         // for a shut gate, and the reason this row is not closed by the probe on its own.
         assumeTrue(
             "no pixels could be read from ${spec.path} (route=${outcome.field("pixelsRoute")}, " +

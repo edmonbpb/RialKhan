@@ -103,12 +103,12 @@ class MoneyConversionTest {
     @Before
     fun launchIntoTheManualTab() {
         // There is no door to tap. The sign-in gate was removed on 2026-10-17
-        // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), `MainActivity.kt:99-113` builds the
-        // Scaffold and its bottom bar out of the box, and `MainViewModel.kt:124` opens on
+        // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), `MainActivity.kt` builds the
+        // Scaffold and its bottom bar out of the box, and `MainViewModel.kt` opens on
         // `AppScreen.MANUAL` — the tab this class converts on. The single wait below is the whole way in.
         // The session reset is gone with the gate it was written for. Nothing this class reads depends on
-        // which session the handset holds — `driveAccountName` (MainViewModel.kt:379) is asked by
-        // `SettingsScreen.kt:694` alone — and this class writes nothing: no row, no file, no Drive call, so
+        // which session the handset holds — `driveAccountName` (MainViewModel.kt) is asked by
+        // `SettingsScreen.kt` alone — and this class writes nothing: no row, no file, no Drive call, so
         // ending the owner's sign-in bought it nothing but a signed-out phone.
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntilExactlyOneExists(hasText(SCREEN_HINT, substring = false), TIMEOUT_MS)

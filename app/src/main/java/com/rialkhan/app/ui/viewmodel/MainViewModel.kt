@@ -491,6 +491,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The chosen lock, stored by [com.rialkhan.app.util.LockChoice] name. */
+    fun setAppLockMethod(raw: String) {
+        updatePrefs { it.copy(appLockMethod = raw) }
+    }
+
     fun unlockApp() {
         AppLockManager.unlock()
     }

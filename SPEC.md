@@ -128,8 +128,8 @@ REMOVED 2026-10-17 together with the sign-in gate -- the new shape is written in
 ## ۴. معماری واکنش‌گرا و سازگاری با تبلت و فولدبل
 
 ### ۴.۱. سقف‌های عرض و هدف لمسی (همگی در کد)
-- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt:367` و `:155-162`, `:118`).
-- **نوار ناوبری پایین:** `private val BottomBarMaxWidth = 640.dp` با `widthIn(max = …)` روی خود `NavigationBar` و وسط‌چین در جعبهٔ تمام‌عرض (`MainActivity.kt:368`, `:201`, `:139-147`).
+- **بدنهٔ محتوا:** `private val ContentMaxWidth = 760.dp` و همان روی جعبهٔ بدنه با `widthIn(max = …)` و `Alignment.TopCenter` (`MainActivity.kt` و `:155-162`, `:118`).
+- **نوار ناوبری پایین:** `private val BottomBarMaxWidth = 640.dp` با `widthIn(max = …)` روی خود `NavigationBar` و وسط‌چین در جعبهٔ تمام‌عرض (`MainActivity.kt`, `:201`, `:139-147`).
 - **هدف لمسی ۴۸dp:** توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است.
 
 ### ۴.۲. ناوبری واقعی
@@ -164,7 +164,7 @@ HTTP و SOCKS5 با هاست و پورت دلخواه پشتیبانی می‌ش
 
 ## ۶. دایرهٔ کلید API و پیکربندی
 - دو قالب کلید پذیرفته می‌شود: `AIza` + ۳۵ نویسه (کلاً ۳۹) و کلید نوینِ هوش مصنوعی گوگل با پیشوند `AQ`، بدنهٔ نقطه‌دار و طول ۴۰ تا ۵۳؛ چون گوگل قالب را چرخانده، رد کردن دومی کلیدهای واقعی را قفل می‌کند (`util/UserApiKeyManager.kt:30-59`).
-- کلید کاربر با کلید غیرقابل‌استخراج Keystore مهر می‌شود؛ دستگاهی که Keystore ندارد به SharedPreferences خصوصی می‌افتد ولی همین را در `isPlaintextFallback` ثبت می‌کند و UI آن را می‌داند (`:89-124`, `MainViewModel.kt:250`).
+- کلید کاربر با کلید غیرقابل‌استخراج Keystore مهر می‌شود؛ دستگاهی که Keystore ندارد به SharedPreferences خصوصی می‌افتد ولی همین را در `isPlaintextFallback` ثبت می‌کند و UI آن را می‌داند (`:89-124`, `MainViewModel.kt`).
 - اگر کاربر هیچ کلیدی نگذاشته باشد، `readKey()` به کلید بسته‌بندی‌شده از `.env` از راه `BuildConfig` برمی‌گردد، و مقادیر نمونه‌ای مثل `YOUR_API_KEY` عمداً بی‌اثرند (`:159-165`). «پاک کردن کلید» یک opt-out صریح است و نباید در راه‌اندازی بعدی کلید بسته‌بندی را زنده کند (`:137-147`).
 
 ---

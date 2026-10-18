@@ -42,7 +42,7 @@ import org.junit.runner.RunWith
  * same card (contract decisions 1, 2, 3 and 5).
  *
  * **How a returned gate turns this red.** Not by luck: (1) while a whole-screen lock is drawn there is
- * no `Scaffold`, so no bar and no tab node exists — `MainActivity.kt:99-113` is where the bar is built
+ * no `Scaffold`, so no bar and no tab node exists — `MainActivity.kt` is where the bar is built
  * today, unconditionally — and every wait below would time out; (2) the three labels the retired door
  * carried are asserted absent from the launch screen *and* from each of the five destinations this class
  * walks, and they appear in no `app/src/main` source at all right now, so the check is a real absence
@@ -50,8 +50,8 @@ import org.junit.runner.RunWith
  * planted inside the Settings card left this class green while only the launch screen was checked, so
  * that half is what makes the sentence true rather than the part that was assumed; (3) `خروج از حساب`
  * exists in production at exactly one place, the sign-out
- * row of the Settings card (`SettingsScreen.kt:970`), which is composed only while a session is held
- * (`SettingsScreen.kt:912`, `GoogleSignInControl`), so asserting it absent here also fails if the
+ * row of the Settings card (`SettingsScreen.kt`), which is composed only while a session is held
+ * (`SettingsScreen.kt`, `GoogleSignInControl`), so asserting it absent here also fails if the
  * top-bar logout icon the gate era carried is ever restored.
  *
  * **Every literal is copied from the production source, never typed.** The Persian strings were sliced
@@ -60,7 +60,7 @@ import org.junit.runner.RunWith
  * share are compared in Kotlin — see `theSignInRowIsOfferedAndTheSignOutRowIsNot`.
  *
  * **Why the session is ended before the launch.** "No account" is this class's premise, so it is set
- * rather than hoped for: `resetSignedInState()` (AppStateReset.kt:18) signs Firebase out and drops
+ * rather than hoped for: `resetSignedInState()` (AppStateReset.kt) signs Firebase out and drops
  * `rialkhan_auth_prefs`, and `AccessStateManager` reads that file when the activity's own view model is
  * constructed, i.e. after the reset, because the launch happens here and not in the rule chain.
  * Consequence the controller should know: running this class leaves the handset signed out of Drive, so
@@ -90,7 +90,7 @@ class AccessGateTest {
         /** AppScreen.kt:27 (the `SETTINGS` entry's `titleFa`) */
         const val TAB_SETTINGS = "تنظیمات"
 
-        /** MainActivity.kt:235 — the app bar's own `text`; proof the Scaffold is drawn, not a lock. */
+        /** MainActivity.kt — the app bar's own `text`; proof the Scaffold is drawn, not a lock. */
         const val WORD_MARK = "ریال‌خوان"
 
         // One body landmark per destination: the tab label says the bar was clicked, this says a screen
@@ -101,49 +101,49 @@ class AccessGateTest {
         /** ManualInputScreen.kt:233 — the `text` of the manual converter's own hint. */
         const val LANDMARK_MANUAL = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
-        /** AssistantScreen.kt:284 — the assistant header's `text`. */
+        /** AssistantScreen.kt — the assistant header's `text`. */
         const val LANDMARK_ASSISTANT = "دستیار مالی هوشمند"
 
         /** HistoryScreen.kt:177 — the `text` of the history search field. */
         const val LANDMARK_HISTORY = "جستجو در مبلغ، حروف و یادداشت…"
 
-        /** SettingsScreen.kt:93 — `SettingsTabs[0]`, the first inner tab the Settings screen draws. */
+        /** SettingsScreen.kt — `SettingsTabs[0]`, the first inner tab the Settings screen draws. */
         const val LANDMARK_SETTINGS = "ظاهر"
 
-        /** SettingsScreen.kt:93 — `SettingsTabs[3]`, the inner tab that carries the backup cards. */
+        /** SettingsScreen.kt — `SettingsTabs[3]`, the inner tab that carries the backup cards. */
         const val TAB_BACKUP = "پشتیبان‌گیری"
 
         /** SettingsScreen.kt:738 — the `title` of the «Drive and Google account» card. */
         const val DRIVE_CARD = "حساب گوگل و Drive"
 
-        /** SettingsScreen.kt:714 — the `title` of the local-backup card, which needs no account. */
+        /** SettingsScreen.kt — the `title` of the local-backup card, which needs no account. */
         const val SECTION_LOCAL = "پشتیبان‌گیری محلی"
 
-        /** SettingsScreen.kt:722 — the first local `BackupButton` `label`, written by `exportBackupLocally`. */
+        /** SettingsScreen.kt — the first local `BackupButton` `label`, written by `exportBackupLocally`. */
         const val LOCAL_WRITE = "ساخت فایل پشتیبان"
 
-        /** SettingsScreen.kt:723 — the second local `BackupButton` `label`, read by `restoreBackupLocally`. */
+        /** SettingsScreen.kt — the second local `BackupButton` `label`, read by `restoreBackupLocally`. */
         const val LOCAL_RESTORE = "بازیابی از آخرین فایل"
 
-        /** SettingsScreen.kt:785 — the `label` of the Drive push row. */
+        /** SettingsScreen.kt — the `label` of the Drive push row. */
         const val DRIVE_SEND = "ارسال به Drive"
 
-        /** SettingsScreen.kt:790 — the `label` of the Drive pull row. */
+        /** SettingsScreen.kt — the `label` of the Drive pull row. */
         const val DRIVE_RESTORE = "بازیابی از Drive"
 
-        /** SettingsScreen.kt:961 — the `text` of the sign-in `Button` inside `GoogleSignInControl`. */
+        /** SettingsScreen.kt — the `text` of the sign-in `Button` inside `GoogleSignInControl`. */
         const val GOOGLE_SIGN_IN = "ورود با حساب گوگل"
 
-        /** SettingsScreen.kt:1019 — the head clause of `DriveNoSessionFa`, the banner for no session. */
+        /** SettingsScreen.kt — the head clause of `DriveNoSessionFa`, the banner for no session. */
         const val NO_SESSION_HEAD = "هنوز با هیچ حساب گوگلی وارد نشده‌اید"
 
         /**
-         * SettingsScreen.kt:1019 — the guillemet-quoted button name inside `DriveNoSessionFa`: the same
+         * SettingsScreen.kt — the guillemet-quoted button name inside `DriveNoSessionFa`: the same
          * two characters the sentence uses to point at `GoogleSignInControl`'s own `text`.
          */
         const val NO_SESSION_NAMES_THE_BUTTON = "«ورود با حساب گوگل»"
 
-        /** SettingsScreen.kt:970 — the sign-out row's `label`, composed only while a session is held. */
+        /** SettingsScreen.kt — the sign-out row's `label`, composed only while a session is held. */
         const val SIGN_OUT = "خروج از حساب"
 
         // The door copy this contract retired. Kept as needles: production has none of these strings
@@ -236,7 +236,7 @@ class AccessGateTest {
         tabs.forEach { (label, landmark) ->
             ensureVisible(tab(label), "the «$label» tab")
             rule.onAllNodes(tab(label))[0].performClick()
-            // The body, not just the bar: `MainActivity.kt:129-142` crosses over to the destination and
+            // The body, not just the bar: `MainActivity.kt` crosses over to the destination and
             // its `when` has no branch that draws nothing, so an empty body fails here as loudly as a
             // missing tab would.
             rule.waitUntilAtLeastOneExists(hasText(landmark, substring = true), TIMEOUT_MS)
@@ -276,7 +276,7 @@ class AccessGateTest {
         }
 
         // The reason, next to the shut control: `driveAccountLabelFa(null)` answers `DriveNoSessionFa`
-        // (SettingsScreen.kt:1004), the banner that names the button, and it sits above the shut rows in
+        // (SettingsScreen.kt), the banner that names the button, and it sits above the shut rows in
         // the same card (SettingsScreen.kt:773-788).
         ensureVisible(hasText(NO_SESSION_HEAD, substring = true), "the no-session banner")
         val banners = nodesCarryingSubstring(NO_SESSION_HEAD)
@@ -314,7 +314,7 @@ class AccessGateTest {
         val offered = nodesCarrying(GOOGLE_SIGN_IN)
         assertEquals("«$GOOGLE_SIGN_IN» must be exactly one node", 1, offered.size)
         // The button is offered pressable: it answers a not-configured build on its own rather than
-        // being hidden until the launcher says it can work (`GoogleSignInControl`, SettingsScreen.kt:919).
+        // being hidden until the launcher says it can work (`GoogleSignInControl`, SettingsScreen.kt).
         rule.onNode(hasText(GOOGLE_SIGN_IN, substring = false)).assertIsEnabled()
         assertTrue(
             "the sign-in row must carry a click action or it is a caption, not a control",

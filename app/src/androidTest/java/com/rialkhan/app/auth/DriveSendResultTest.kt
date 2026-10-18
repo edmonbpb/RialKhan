@@ -66,7 +66,7 @@ import org.junit.runner.RunWith
  *
  * **What this class must not do.** The handset is the owner's, already signed in through the Credential
  * Manager door. So: no `resetSignedInState()` and no sign-out, no clearing `rialkhan_auth_prefs`, no
- * `AppStateReset`, no database access, no file deletion, and `«بازیابی از Drive»` (SettingsScreen.kt:778)
+ * `AppStateReset`, no database access, no file deletion, and `«بازیابی از Drive»` (SettingsScreen.kt)
  * is never touched — a restore replaces local data, a send only writes the account's own hidden folder.
  * If the gate turns out to be shut, the assumption below aborts the run as skipped rather than opening a
  * door, because choosing the guest door would itself end the owner's session (B-32).
@@ -99,7 +99,7 @@ class DriveSendResultTest {
 
         /**
          * AppScreen.kt's `SETTINGS` entry — the bottom-bar destination, matched as exact text plus a click action because
-         * the settings screen prints the same word as its own header `Text` (SettingsScreen.kt:109).
+         * the settings screen prints the same word as its own header `Text` (SettingsScreen.kt).
          */
         const val TAB_SETTINGS = "تنظیمات"
 
@@ -109,7 +109,7 @@ class DriveSendResultTest {
          */
         const val TAB_BACKUP = "پشتیبان‌گیری"
 
-        /** SettingsScreen.kt:773 — the button under test, the `label` argument of `BackupButton`. */
+        /** SettingsScreen.kt — the button under test, the `label` argument of `BackupButton`. */
         const val DRIVE_SEND = "ارسال به Drive"
 
         /**
@@ -121,7 +121,7 @@ class DriveSendResultTest {
          */
         const val BANNER_DISMISS = "بستن پیام"
 
-        /** SettingsScreen.kt:706 — the local card, logged as the landmark that the backup section is really on screen. */
+        /** SettingsScreen.kt — the local card, logged as the landmark that the backup section is really on screen. */
         const val SECTION_LOCAL = "پشتیبان‌گیری محلی"
 
         /**
