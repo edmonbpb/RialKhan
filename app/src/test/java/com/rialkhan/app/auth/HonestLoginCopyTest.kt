@@ -8,7 +8,6 @@ import com.rialkhan.app.ui.viewmodel.chatRowsToPersistFor
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -186,7 +185,12 @@ class HonestLoginCopyTest {
     fun theGuestDoorNoLongerPromisesThatNothingGoesToGoogle() {
         // "no data of any kind is sent to Google" - the words that were measured false, rebuilt here as
         // codepoints so the guard cannot pass by matching a mangled copy of the shape.
-        for (route in listOf(RecogniserRoute.OnlineEngineAnswered, RecogniserRoute.OfflineModelPresent)) {
+        //
+        // Repointed when `RecogniserRoute.OfflineModelPresent` was deleted from the type: the offline
+        // branch it used to walk is gone, so the case now walks every route that is left rather than
+        // naming two of them, which is a stronger pin - a fourth state added later is covered without
+        // anybody editing this list.
+        for (route in RecogniserRoute.entries) {
             val note = guestScopeNoteFa(route)
             assertFalse(
                 "the blanket promise is back, on the branch where route=$route",
@@ -195,18 +199,15 @@ class HonestLoginCopyTest {
         }
     }
 
-    @Test
-    fun theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt() {
-        // Both branches say something about the voice lane; neither is the old blanket claim, and the
-        // offline one may not repeat the online destination it is denying.
-        val online = guestScopeNoteFa(RecogniserRoute.OnlineEngineAnswered)
-        val offline = guestScopeNoteFa(RecogniserRoute.OfflineModelPresent)
-
-        assertNotEquals("the promise is one fixed sentence, so it cannot depend on the state", online, offline)
-        assertFalse("the offline branch still sends the audio to Google's online engine: $offline", offline.contains(ONLINE_DESTINATION_TAG))
-        assertTrue("the offline branch says nothing about the voice lane: $offline", offline.contains(OFFLINE_ENGINE_TAG))
-        assertTrue("the offline branch forgot the locale it speaks: $offline", offline.contains(LOCALE_TAG))
-    }
+    // Deleted with the state it judged: `theOfflineBranchChangesTheSentenceAndDoesNotWhisperIt` pinned
+    // the branch claiming the microphone works from an offline package on the device. That state had no
+    // producer in production — the only public answer about a locale's offline model arrives on a
+    // callback a pre-microphone disclosure cannot wait for — so keeping a guard on its sentence was
+    // keeping the app able to say it. The rule around it survives and is still pinned: every state that
+    // is left has its own sentence (`everyRouteStateHasItsOwnSentenceAndOnlyTheMeasuredOneNamesAnEngine`
+    // in `MicRouteDisclosureHonestyTest` holds that pair apart, and
+    // `theGuestDoorNamesGooglesOnlineRecogniserWhileNoOfflinePackageIsKnown` above still names the
+    // destination on the one measured route).
 
     /**
      * The one case whose premise this change moved. It used to quote the sign-in screen's lead clause,
@@ -323,9 +324,6 @@ class HonestLoginCopyTest {
 
         /** The words the sentence must say out loud while no offline engine is known to exist. */
         const val ONLINE_DESTINATION_TAG = "Google online speech recognition"
-
-        /** What the other branch says instead, so the two cannot silently become one sentence. */
-        const val OFFLINE_ENGINE_TAG = "offline speech package"
 
         /** The locale the recogniser was asked in, from `SpeechHelper.PersianTag`. */
         const val LOCALE_TAG = "fa-IR"

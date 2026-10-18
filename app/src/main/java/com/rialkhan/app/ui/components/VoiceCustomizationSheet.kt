@@ -50,19 +50,20 @@ import com.rialkhan.app.util.VoiceSettingsAction
 import com.rialkhan.app.util.chimeOutcomeMessageFa
 import com.rialkhan.app.util.micRouteNoticeFa
 import com.rialkhan.app.util.voiceAvailabilityMessage
-import com.rialkhan.app.util.voiceReadingPossible
 import com.rialkhan.app.util.voiceSettingsAction
 import java.util.Locale
-
-/** PRD.md §4.4 — the amount the «خوانش نمونه» button speaks when the caller supplies no text. */
-const val VoiceSampleSentence = "یک میلیارد و پانصد و بیست میلیون تومان"
 
 private val VoicePitchRange = SpeechHelper.MinPitch..SpeechHelper.MaxPitch
 private val VoiceRateRange = SpeechHelper.MinRate..SpeechHelper.MaxRate
 
 /**
- * PRD.md §4.4 / DESIGN_SYSTEM.md §5.4 — the voice customisation sheet: pitch, rate, a chime test
- * and a spoken sample.
+ * PRD.md §4.4 / DESIGN_SYSTEM.md §5.4 — the voice customisation sheet: pitch, rate and a chime test.
+ *
+ * The sample-read button that stood here was deleted with the product law this app is built on: no
+ * amount, anywhere, may be voiced by the handset's own engine, and a control that could only ever use
+ * that engine contradicted it. The chime button stays, because [ChimePlayer] renders it through
+ * `AudioTrack` on this device and no text-to-speech engine can silence it — the sheet's own banner is
+ * where the user learns that the amount itself is read over the internet.
  *
  * Deliberately stateless about *where* the values come from: it takes the current numbers and the
  * callbacks, so the ViewModel can persist them, apply them to [SpeechHelper] and fire the chime
@@ -82,13 +83,11 @@ fun VoiceCustomizationSheet(
     onPitchChange: (Float) -> Unit,
     onRateChange: (Float) -> Unit,
     onPlayChime: () -> Unit,
-    onSpeakSample: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    sampleText: String = VoiceSampleSentence,
 ) {
     val palette = LocalThemeColors.current
-    // No partial stop: five controls must all be reachable without the user dragging the sheet.
+    // No partial stop: the four controls must all be reachable without the user dragging the sheet.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // T-22 — the decision itself is the pure `voiceAvailabilityMessage` / `voiceReadingPossible`
@@ -213,10 +212,10 @@ fun VoiceCustomizationSheet(
                     )
                 }
 
-                // T-22 — the sample button sits directly under the reason it is quiet, so a muted
-                // device explains itself instead of answering the press with silence. The chime above
-                // it stays live on purpose: ChimePlayer renders it through `AudioTrack`, which no
-                // missing TTS engine can silence.
+                // T-22 — what this device's own speech engine can do, stated before any press rather
+                // than as its answer. The chime above stays live on purpose: ChimePlayer renders it
+                // through `AudioTrack`, which no missing TTS engine can silence, and the amount
+                // itself is no longer read by this engine at all.
                 if (availabilityNotice != null) {
                     NoticeBanner(
                         text = availabilityNotice,
@@ -230,7 +229,7 @@ fun VoiceCustomizationSheet(
 
                 // B-53 — the way out of the sentence directly above, offered only for a state
                 // [voiceSettingsAction] calls fixable: an engine still coming up has nothing to
-                // install, and a control for it would be noise beside five real ones.
+                // install, and a control for it would be noise beside four real ones.
                 if (voiceSettingsAction(availability) == VoiceSettingsAction.OpenTtsSettings) {
                     OutlinedButton(
                         onClick = {
@@ -266,28 +265,6 @@ fun VoiceCustomizationSheet(
                     settingsJumpFailure?.let { reason ->
                         NoticeBanner(text = reason, tone = NoticeTone.Blocked)
                     }
-                }
-
-                OutlinedButton(
-                    onClick = { onSpeakSample(sampleText) },
-                    // T-22 — pressable only when a press can actually make a sound.
-                    enabled = voiceReadingPossible(availability),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MinTouchTarget),
-                    shape = RoundedCornerShape(Radius.Medium),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
-                    border = BorderStroke(1.dp, palette.outline),
-                ) {
-                    Text(
-                        text = "خوانش نمونه",
-                        fontSize = fs(14),
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = Space.Micro),
-                    )
                 }
 
                 GlassCard(

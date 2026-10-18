@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
 import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
@@ -195,6 +199,12 @@ fun AssistantScreen(
         visibleChatMessages(chatHistory, chatSearchQuery)
     }
 
+    // The whole message has to be readable somewhere. The bubble is a narrow column of chat, so a long
+    // answer is read in slices; tapping the row opens the one stored message in a window of its own.
+    // Nothing is stored for it — the row already holds its own text, so the window is a second view of
+    // the same message and not a new conversation, a thread or a column in the table.
+    var readableMessage by remember { mutableStateOf<ChatMessageEntity?>(null) }
+
     LaunchedEffect(visibleMessages.size) {
         if (visibleMessages.isNotEmpty()) {
             listState.animateScrollToItem(visibleMessages.size - 1)
@@ -254,7 +264,10 @@ fun AssistantScreen(
                     items = visibleMessages,
                     key = { it.id }
                 ) { message ->
-                    ChatMessageItem(message = message)
+                    ChatMessageItem(
+                        message = message,
+                        onOpen = { readableMessage = message },
+                    )
                 }
 
                 if (isLoading) {
@@ -302,6 +315,16 @@ fun AssistantScreen(
                     },
                 )
             }
+        }
+
+        // Opened from the row itself and mounted inside the same RTL wrapper, so the window's own row
+        // and its close control sit the way the screen they cover sits. `null` is the closed state, so
+        // leaving the tab and coming back cannot reopen a message nobody is reading.
+        readableMessage?.let { open ->
+            ChatMessageReader(
+                message = open,
+                onClose = { readableMessage = null },
+            )
         }
     }
 }
@@ -459,8 +482,14 @@ private fun ChatSearchField(
     )
 }
 
+/**
+ * One stored row, drawn as the narrow bubble it has always been — and tappable, because the bubble is
+ * not where a long answer can be read ([ChatMessageReader] is). [onOpen] is the whole of the row's new
+ * behaviour: it carries no state of its own and persists nothing, so the bubble keeps painting exactly
+ * the text it painted before the row became a control.
+ */
 @Composable
-private fun ChatMessageItem(message: ChatMessageEntity) {
+private fun ChatMessageItem(message: ChatMessageEntity, onOpen: () -> Unit) {
     val palette = LocalThemeColors.current
     val isUser = message.role == ChatMessageEntity.ROLE_USER
 
@@ -477,6 +506,7 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
     ) {
         GlassCard(
             modifier = Modifier.widthIn(max = 300.dp),
+            onClick = onOpen,
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
@@ -523,6 +553,98 @@ private fun ChatMessageItem(message: ChatMessageEntity) {
                         text = "مبلغ مرجع: ${persianAmount(message.referencedAmount)} ریال",
                         fontSize = fs(11),
                         color = palette.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One stored message, whole, in a window of its own — the answer to "the bubble is cut off".
+ *
+ * The bubble is a 300dp column in a list of many turns; this is one message across the width of the
+ * screen, scrollable, with no line cap and no width cap of its own, so a long reply is read to its end
+ * rather than to whatever fitted. It is a view of the row the user tapped and nothing more: no second
+ * copy is stored, no column is added to the table and no conversation or thread is introduced, because
+ * the whole text is already in the row that opened it.
+ *
+ * Tapping outside the window or the close control puts it away ([onClose]), and `onDismissRequest` is
+ * that same call, so a back gesture cannot leave a window the user believes is gone. The title reuses
+ * the word the header counts messages in and the one word that says "whole" ([ChatMessageWholeWordFa]);
+ * the close control reuses the banner's own [ChatCloseLabelFa], because a window and a banner are both
+ * "the thing you dismiss" and the app should not own two words for it.
+ */
+@Composable
+private fun ChatMessageReader(
+    message: ChatMessageEntity,
+    onClose: () -> Unit,
+) {
+    val palette = LocalThemeColors.current
+
+    Dialog(onDismissRequest = onClose) {
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.75f)
+                .padding(16.dp),
+            shape = RoundedCornerShape(16.dp),
+            backgroundColor = palette.surface.copy(alpha = 0.96f),
+            borderColor = palette.outline.copy(alpha = 0.35f),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "$ChatSearchCountWordFa $ChatMessageWholeWordFa",
+                        fontSize = fs(16),
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onSurface,
+                    )
+                    TextButton(
+                        onClick = onClose,
+                        modifier = Modifier.heightIn(min = MinTouchTarget),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = palette.primary.copy(alpha = 0.12f),
+                            contentColor = palette.primary,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Clear,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = ChatCloseLabelFa,
+                            fontSize = fs(13),
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+
+                // No maxLines and no width cap: the scroll is what handles a reply too long for the
+                // screen, and capping it again is the defect this window exists to remove.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = assistantDisplayText(message.messageText),
+                        fontSize = fs(14),
+                        lineHeight = fs(22),
+                        color = palette.onSurface,
                     )
                 }
             }
@@ -605,7 +727,7 @@ private fun ErrorBanner(
                     ),
                 ) {
                     Text(
-                        text = "بستن",
+                        text = ChatCloseLabelFa,
                         fontSize = fs(12),
                         fontWeight = FontWeight.Bold,
                     )
@@ -937,3 +1059,19 @@ private const val ChatSearchPlaceholderFa = "جستجو در پیام‌ها"
 private const val ChatSearchLabelFa = "جستجو"
 private const val ChatSearchClearLabelFa = "پاک کردن جستجو"
 private const val ChatSearchCountWordFa = "پیام"
+
+/**
+ * The one word the reader's title adds, written as a codepoint escape the way `util/CloudVoicePlayer`
+ * writes its Persian: «کامل» is U+06A9 U+0627 U+0645 U+0644, and nothing else is typed by hand here.
+ * The other half of that title is [ChatSearchCountWordFa] — the word this screen already counts every
+ * message in, in this same file.
+ */
+private const val ChatMessageWholeWordFa = "\u06a9\u0627\u0645\u0644"
+
+/**
+ * The one word this screen has for "put this away", moved out of the error banner rather than written
+ * again for the reader: a window and a banner are both the thing the user dismisses, so the app owns
+ * one word for it and [ChatMessageReader]'s close control says exactly what `ErrorBanner`'s does. The
+ * characters are the banner's own — moved, not retyped, so the two dismissals cannot drift apart.
+ */
+private const val ChatCloseLabelFa = "بستن"

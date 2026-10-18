@@ -391,13 +391,13 @@ fun voiceAvailabilityMessage(availability: SpeechHelper.VoiceAvailability): Stri
         "موتور گفتار روی این دستگاه هست، اما صدای فارسی آن نصب نیست؛ بستهٔ زبان فارسی را در تنظیمات موتور گفتار بارگیری کنید."
 }
 
-/**
- * T-22 — the other half of the same decision, kept pure for the same test: «خوانش نمونه» may only
- * look pressable when a press can actually produce sound, because a press that answers with silence
- * is the defect as filed.
+/*
+ * Removed 2026-10-19: `voiceReadingPossible` had no reader left. It answered "may this press
+ * make a sound?", which was the sample-read button's question, and the owner ordered that
+ * button gone because this app is online-only. The sibling `voiceAvailabilityMessage` stays:
+ * the voice sheet still renders what the handset engine can do, and the amount itself is
+ * voiced by Google with the user's own key.
  */
-fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean =
-    availability == SpeechHelper.VoiceAvailability.PersianReady
 
 /**
  * B-59 — what this app can honestly say about the **recogniser** that will receive the microphone.
@@ -416,14 +416,13 @@ fun voiceReadingPossible(availability: SpeechHelper.VoiceAvailability): Boolean 
  * `OnlineEngineAnswered` is the one route the app earns by asking: both platform answers agree, so the
  * wording is a function of a measured state, never a fact the app invents.
  *
- * `OfflineModelPresent` is never returned by [recogniserRouteFor] — that function is the only thing in
- * this file that would have to return it, and it does not. The value is kept on purpose: [guestScopeNoteFa]
- * below renders it and the tests read it, so the sentence for it stays alive and stays pinned. The
- * reason the branch is absent is the one above: the only public answer
+ * No state here claims a device-local engine is present, and none ever will. The one public answer
  * about a locale's offline model, `SpeechRecognizer.checkRecognitionSupport`, arrives on a callback a
- * synchronous disclosure cannot wait for. That is a deliberate omission, not a missing measurement.
+ * synchronous disclosure cannot wait for, so the value that named that claim has been removed rather
+ * than left in the type as a road no function can reach: an unreachable state whose sentence says the
+ * microphone works offline would tell a user the opposite of what this app is.
  */
-enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswered, TransportNotMeasured }
+enum class RecogniserRoute { NotMeasured, OnlineEngineAnswered, TransportNotMeasured }
 
 /**
  * B-59 — the one sentence the app is allowed about an engine it never asked. It states the limit and
@@ -433,16 +432,6 @@ enum class RecogniserRoute { NotMeasured, OfflineModelPresent, OnlineEngineAnswe
 internal const val RecogniserRouteUnknownFa =
     "این برنامه نمی‌پرسد سیستم کدام موتورِ تشخیص گفتار را انتخاب می‌کند؛ ممکن است صدای شما " +
         "از راهِ اینترنت فرستاده شود (fa-IR). "
-
-/**
- * B-59 — wording for a route the app would only hold after measuring one: the offline package is on
- * the device. Moved out of the sign-in door unchanged, so one state has exactly one sentence in the
- * whole app and no surface can say one thing while the sheet says another. Still says the platform
- * picks the engine, because even here it does.
- */
-internal const val RecogniserRouteOfflineFa =
-    "میکروفون با بستهٔ آفلاینِ روی همین دستگاه کار می‌کند؛ همان سرویسِ سیستم تصمیم می‌گیرد " +
-        "کدام موتورِ تشخیص گفتار کار کند (offline speech package / fa-IR). "
 
 /**
  * B-59 — wording for a route the app would only hold after measuring one: the online engine answered.
@@ -458,8 +447,9 @@ internal const val RecogniserRouteOnlineFa =
  * packages this fleet measured was resolved, several candidates disagree about which one will answer, or
  * Google's service is installed while the platform also reports a device-local engine. It claims no
  * engine and no transport: the system decides which engine runs, and the audio may leave the phone. Both
- * clauses are this file's own — the platform-decides half of [RecogniserRouteOfflineFa] and the
- * may-go-over-the-internet half of [RecogniserRouteUnknownFa] — copied verbatim from those two constants and re-flowed into one literal, because a `const val`
+ * clauses are this file's own — the platform-decides half of the offline-package sentence that used to
+ * sit above this one, and the may-go-over-the-internet half of [RecogniserRouteUnknownFa] — copied
+ * verbatim from those two constants and re-flowed into one literal, because a `const val`
  * cannot compose two others at runtime; no new Persian wording enters the app for a fact the app does
  * not have.
  */
@@ -474,7 +464,6 @@ internal const val RecogniserRouteTransportFa =
  */
 fun recogniserRouteFa(route: RecogniserRoute): String = when (route) {
     RecogniserRoute.NotMeasured -> RecogniserRouteUnknownFa
-    RecogniserRoute.OfflineModelPresent -> RecogniserRouteOfflineFa
     RecogniserRoute.OnlineEngineAnswered -> RecogniserRouteOnlineFa
     RecogniserRoute.TransportNotMeasured -> RecogniserRouteTransportFa
 }
@@ -554,9 +543,10 @@ internal val GoogleRecogniserPackages = setOf(
  *    platform itself reports no device-local engine *and* every candidate is one of the measured Google
  *    packages is there nothing left that could answer from the device.
  *
- * `OfflineModelPresent` is never produced here. The one public answer about a locale's offline model is
- * `SpeechRecognizer.checkRecognitionSupport`, which reports on a callback, and a disclosure that has to
- * be read *before* the microphone opens cannot wait for one.
+ * No branch of this judgement reports a device-local model. The one public answer about a locale's
+ * offline model is `SpeechRecognizer.checkRecognitionSupport`, which reports on a callback, and a
+ * disclosure that has to be read *before* the microphone opens cannot wait for one — so that claim is
+ * not in the type at all rather than sitting in it with no producer.
  */
 fun recogniserRouteFor(
     recogniserPackages: List<String>,
@@ -609,10 +599,11 @@ private fun onDeviceEnginePresent(context: Context): Boolean? = try {
  * by [recogniserRouteFor], which names a route only where both measurements agree; anywhere else the
  * honest fallback [RecogniserRoute.NotMeasured] or [RecogniserRoute.TransportNotMeasured] stands.
  *
- * The two values this function deliberately does not produce: `OfflineModelPresent`, whose only public
- * answer (`SpeechRecognizer.checkRecognitionSupport`) arrives on a callback a synchronous disclosure
- * cannot wait for, and any route built from which engine answered the *last* session — a session the
- * user has not started yet is not a fact about the one they are about to.
+ * The one route this function deliberately does not produce is any claim that a device-local model is
+ * present, whose only public answer (`SpeechRecognizer.checkRecognitionSupport`) arrives on a callback
+ * a synchronous disclosure cannot wait for; and no route is ever built from which engine answered the
+ * *last* session — a session the user has not started yet is not a fact about the one they are about
+ * to.
  */
 fun currentRecogniserRoute(context: Context): RecogniserRoute = recogniserRouteFor(
     recogniserServicePackages(context),

@@ -497,8 +497,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * screen that hosts it; this flag is only the visible-or-not half of that, so a screen can be
      * written as `if (voiceSheetVisible) VoiceCustomizationSheet(pitch = preferences.voicePitch,
      * rate = preferences.voiceRate, onPitchChange = ::setVoicePitch, onRateChange =
-     * ::setVoiceRate, onPlayChime = speechHelper::playChime, onSpeakSample =
-     * speechHelper::speak, onDismiss = ::hideVoiceSheet)` and nothing else has to be added here.
+     * ::setVoiceRate, onPlayChime = speechHelper::playChime,
+     * onDismiss = ::hideVoiceSheet)` and nothing else has to be added here.
      */
     fun showVoiceSheet() {
         _voiceSheetVisible.value = true

@@ -183,9 +183,8 @@
 @Composable fun VoiceCustomizationSheet(
     pitch: Float, rate: Float,
     onPitchChange: (Float) -> Unit, onRateChange: (Float) -> Unit,
-    onPlayChime: () -> Unit, onSpeakSample: (String) -> Unit,
+    onPlayChime: () -> Unit,
     onDismiss: () -> Unit, modifier: Modifier = Modifier,
-    sampleText: String = VoiceSampleSentence,
 )
 ```
 `ModalBottomSheet` واقعی است با `skipPartiallyExpanded = true`، چون پنج کنترل باید بدون کشیدن شیت دسترس‌پذیر بمانند (`:71-73`). جملهٔ نمونه: «یک میلیارد و پانصد و بیست میلیون تومان» (`:44`). میزبان، `SettingsScreen` است و باز/بسته بودنش وضعیت مدل‌نمای است نه حالت composable (`MainViewModel.kt`; `SettingsScreen.kt, 160` `voiceSheetVisible`).

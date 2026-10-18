@@ -272,3 +272,4 @@ docs/STEPS.md fallbackToLocal declared-absent: removed from the tree on 2026-10-
 docs/STEPS.md pixelsReadable declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/STEPS.md pixelsRoute declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/STEPS.md processBitmap declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md RecogniserRouteOfflineFa declared-absent: deleted on 2026-10-19 with the on-device reading engine; the cell that names it carries the absence word

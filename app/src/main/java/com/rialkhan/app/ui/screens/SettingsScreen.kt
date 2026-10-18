@@ -91,7 +91,6 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ApiKeyValidation
 import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AuthMethod
-import com.rialkhan.app.util.CloudReadingLabelFa
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.LockChoice
 import com.rialkhan.app.util.SpeechHelper
@@ -180,7 +179,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
             onPitchChange = viewModel::setVoicePitch,
             onRateChange = viewModel::setVoiceRate,
             onPlayChime = { viewModel.speechHelper.playChime() },
-            onSpeakSample = { viewModel.speechHelper.speakWithChime(it) },
             onDismiss = viewModel::hideVoiceSheet,
         )
     }
@@ -835,26 +833,25 @@ private fun VoiceSheetRow(
 /**
  * The 2026-10-18 voice contract, item A3 -- the voice-sheet row's own tail.
  *
- * It has to keep two sounds apart, because the register's row for this round says the sheet's sample
- * button was being read as the amount reading: the sample goes through the handset's own engine
- * ([SpeechHelper.speakWithChime]) and stays there by the owner's decision recorded in
- * `docs/PROBLEMS_PLAN.md` -- it is the one control that tells a person what THIS phone's voice sounds
- * like -- while a spoken figure goes through [SpeechHelper.speakCloudFirst] and is what the
- * amount-reading label names. The row now says both.
+ * Two facts, in that order, and nothing else: the test chime is rendered by [ChimePlayer] through
+ * `AudioTrack` on this device, while a spoken figure goes out through
+ * [SpeechHelper.speakCloudFirst] over the internet. The sheet's sample-read button was deleted, so
+ * there is no control left in the sheet that can voice an amount through the handset's own engine,
+ * and the row no longer has to name one. No document in this repository records a decision that the
+ * sheet keeps an on-device sample, and the register says the opposite: no amount, anywhere, may be
+ * voiced by the handset's own engine.
  *
  * Written as codepoint escapes so the line stays pure ASCII: this repository's tooling has been
  * measured corrupting Persian on write, the same reason `CloudVoicePlayer.kt` (`CloudReadingLabelFa`)
  * is escapes, and `ManualScreenVoiceRouteTest` judges these bytes rather than trusting them. Every
- * fragment is spliced from the file that already owns it -- the chime-and-sample pair from this file's
- * previous wording, "with" from `VoiceCustomizationSheet.kt` (its preview card), "the text-to-speech
- * engine on this device" from `SpeechHelper.kt` (`voiceAvailabilityMessage`), "over the internet" from
- * the same file (`RecogniserRouteUnknownFa`) -- and the amount-reading label is not retyped here at
- * all, it is [CloudReadingLabelFa].
+ * fragment is spliced from a file that already owns it and none is retyped --
+ * "test chime" and "plays" and "is read" from `VoiceCustomizationSheet.kt` (the chime button's label,
+ * its banner, its preview card), "on this device" from `SpeechHelper.kt` (`voiceAvailabilityMessage`),
+ * "amount" from `CloudReadingLabelFa`, "over the internet" and the separating semicolon from
+ * `SpeechHelper.kt` (`RecogniserRouteUnknownFa`).
  */
 private const val VoiceSheetRowTailFa =
-    "\u0632\u0646\u06af \u0622\u0632\u0645\u0627\u06cc\u0634 \u0648 \u062e\u0648\u0627\u0646\u0634 \u0646\u0645\u0648\u0646\u0647\u060c \u0628\u0627 \u0645\u0648\u062a\u0648\u0631 \u06af\u0641\u062a\u0627\u0631 \u0631\u0648\u06cc \u0627\u06cc\u0646 \u062f\u0633\u062a\u06af\u0627\u0647\u061b " +
-        CloudReadingLabelFa +
-        " \u0627\u0632 \u0631\u0627\u0647\u0650 \u0627\u06cc\u0646\u062a\u0631\u0646\u062a."
+    "\u0632\u0646\u06af\u0020\u0622\u0632\u0645\u0627\u06cc\u0634\u0020\u0631\u0648\u06cc\u0020\u0627\u06cc\u0646\u0020\u062f\u0633\u062a\u06af\u0627\u0647\u0020\u067e\u062e\u0634\u0020\u0645\u06cc\u200c\u0634\u0648\u062f\u061b\u0020\u0645\u0628\u0644\u063a\u0020\u0627\u0632\u0020\u0631\u0627\u0647\u0650\u0020\u0627\u06cc\u0646\u062a\u0631\u0646\u062a\u0020\u062e\u0648\u0627\u0646\u062f\u0647\u0020\u0645\u06cc\u200c\u0634\u0648\u062f."
 
 @Composable
 private fun BackupTab(viewModel: MainViewModel) {

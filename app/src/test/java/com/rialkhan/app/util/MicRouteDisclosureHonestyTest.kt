@@ -141,16 +141,18 @@ class MicRouteDisclosureHonestyTest {
     }
 
     /**
-     * The route set is the wording set: a fifth state would need a sentence, and a sentence with no
-     * measurement behind it is the defect this row was filed for.
+     * The route set is the wording set: a fourth state would need a sentence, and a sentence with no
+     * measurement behind it is the defect this row was filed for. The state that used to claim a
+     * device-local model is gone from the type rather than left in it with no producer — its only public
+     * answer arrives on a callback this disclosure cannot wait for, so keeping the sentence would have
+     * kept the app able to claim the microphone works offline.
      */
     @Test
-    fun theRouteSetIsExactlyTheFourStatesThisAppCanJustify() {
+    fun theRouteSetIsExactlyTheThreeStatesThisAppCanJustify() {
         assertEquals(
             "the route set changed: " + RecogniserRoute.entries.joinToString(),
             listOf(
                 RecogniserRoute.NotMeasured,
-                RecogniserRoute.OfflineModelPresent,
                 RecogniserRoute.OnlineEngineAnswered,
                 RecogniserRoute.TransportNotMeasured,
             ),
@@ -219,25 +221,34 @@ class MicRouteDisclosureHonestyTest {
     }
 
     /**
-     * Four states, four sentences. The two measured ones keep the wording they carried before the route
+     * Three states, three sentences. The measured one keeps the wording it carried before the route
      * probe was wired in, so the probe changed which state is published, never what the words mean.
+     * Repointed when the offline-package state was deleted from the type: the two remaining sentences
+     * still have to be different from each other, only the measured one may name an engine, and every
+     * state that is left must have something to say.
      */
     @Test
-    fun everyRouteStateHasItsOwnSentenceAndOnlyMeasuredOnesNameAnEngine() {
-        val offline = recogniserRouteFa(RecogniserRoute.OfflineModelPresent)
+    fun everyRouteStateHasItsOwnSentenceAndOnlyTheMeasuredOneNamesAnEngine() {
         val online = recogniserRouteFa(RecogniserRoute.OnlineEngineAnswered)
         val transport = recogniserRouteFa(RecogniserRoute.TransportNotMeasured)
 
-        assertNotEquals("an offline package and an online answer cannot be one sentence", offline, online)
-        assertNotEquals("the unmeasured state collapsed into the offline wording", routeSentence, offline)
         assertNotEquals("the unmeasured state collapsed into the online wording", routeSentence, online)
         assertNotEquals("the unmeasured state collapsed into the asked-but-unnamed wording", routeSentence, transport)
-        assertNotEquals("asked-but-unnamed became the offline claim", transport, offline)
         assertNotEquals("asked-but-unnamed became the online claim", transport, online)
-        assertTrue("the offline state lost the thing it measured: $offline", offline.contains(OFFLINE_PACKAGE_TAG))
-        assertTrue("the online state lost the engine it measured: $online", online.contains(GOOGLE_ENGINE_TAG))
-        assertTrue("both measured states still name the locale the recogniser was asked in: $offline / $online",
-            offline.contains(LOCALE_TAG) && online.contains(LOCALE_TAG))
+        assertTrue("the measured state lost the engine it measured: $online", online.contains(GOOGLE_ENGINE_TAG))
+        assertFalse(
+            "an engine the app did not measure is named as fact on the asked-but-unnamed branch: $transport",
+            transport.contains(GOOGLE_ENGINE_TAG),
+        )
+        assertTrue(
+            "a state that no longer claims an offline package still whispers one: " +
+                "${listOf(routeSentence, online, transport)}",
+            listOf(routeSentence, online, transport).none { it.contains(OFFLINE_PACKAGE_TAG) },
+        )
+        assertTrue(
+            "the measured state forgot the locale the recogniser was asked in: $online",
+            online.contains(LOCALE_TAG),
+        )
         RecogniserRoute.entries.forEach { state ->
             assertTrue("a route state has no sentence, so the mic opens unexplained: $state",
                 recogniserRouteFa(state).isNotBlank())
@@ -341,10 +352,15 @@ class MicRouteDisclosureHonestyTest {
             sheet.contains(NOTICE_CALL),
         )
         val noticeAt = sheet.indexOf(NOTICE_CALL)
-        val sampleAt = sheet.indexOf("onSpeakSample(sampleText)")
+        val chimeAt = sheet.indexOf(CHIME_BUTTON_CALL)
         assertTrue(
-            "the route notice moved below the buttons that open audio; a user has to read it first",
-            sampleAt < 0 || noticeAt in 0 until sampleAt,
+            "the sheet has no test-chime button any more, so this case has nothing to place the notice " +
+                "above: $SHEET",
+            chimeAt >= 0,
+        )
+        assertTrue(
+            "the route notice moved below the controls that open audio; a user has to read it first",
+            chimeAt < 0 || noticeAt in 0 until chimeAt,
         )
     }
 
@@ -496,6 +512,13 @@ class MicRouteDisclosureHonestyTest {
 
         /** The call the sheet has to keep making; it takes the device now, so no empty argument list. */
         const val NOTICE_CALL = "micRouteNoticeFa(context)"
+
+        /**
+         * The sheet's one remaining control that opens audio, so the notice still has to sit above
+         * something. The sample-read button that used to be this anchor is gone: it could only ever
+         * voice through the handset's own engine, which is what the product law forbids.
+         */
+        const val CHIME_BUTTON_CALL = "onClick = onPlayChime"
 
         /** "Google" as the route sentence spells it - must not appear on an unmeasured branch. */
         const val GOOGLE_ENGINE_TAG = "Google online speech recognition"

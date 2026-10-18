@@ -237,6 +237,66 @@ class ChatHistorySearchTest {
         )
     }
 
+    /**
+     * C1 — the whole message must be readable, and this is a SOURCE-SHAPE GUARD, not a run: this suite
+     * is a plain JVM one and the screen cannot be composed here, so nothing below taps a bubble or sees
+     * a window. What it holds is the shape that the tap depends on — the row is a control, the window
+     * it opens prints the stored message in full, and the window has a way out. The behaviour witness for
+     * this is a handset: tap a stored message, read it to its end, close it.
+     *
+     * A deliberate break that reddens this case: in `AssistantScreen`, inside `ChatMessageReader`, change
+     * the full-text `Text` to the truncated shape the bubble uses — add `maxLines = 3` to it, or give
+     * the scrolling column the bubble's `widthIn(max = 300.dp)`. Either one trips the "no cap" assertion
+     * below. Removing `onClick = onOpen` from the bubble, or `onClose` from the reader's close control,
+     * reddens the first and last assertions respectively.
+     */
+    @Test
+    fun aStoredMessageOpensAWindowThatShowsTheWholeOfIt() {
+        val screen = sourceOf("ui/screens/AssistantScreen.kt").readText()
+        val item = bodyOf(ASSISTANT_SCREEN, "private fun ChatMessageItem(")
+        val reader = bodyOf(ASSISTANT_SCREEN, "private fun ChatMessageReader(")
+
+        // The row is a control, and the tap it hands up carries the very row that was tapped.
+        assertTrue(
+            "the stored bubble is painted but not tappable, so there is no way into the window",
+            item.contains("onClick = onOpen"),
+        )
+        assertTrue(
+            "the tap does not name which stored message to open",
+            screen.contains("onOpen = { readableMessage = message }"),
+        )
+
+        // The window shows the whole stored text, not the bubble's slice of it.
+        assertTrue(
+            "the window prints something other than the stored message's own text",
+            reader.contains("assistantDisplayText(message.messageText)"),
+        )
+        assertFalse(
+            "the window caps the text it shows, which is the very defect it exists to remove",
+            reader.contains("maxLines") || reader.contains("heightIn(max") || reader.contains("take("),
+        )
+        assertTrue(
+            "the window cannot scroll, so a message longer than the screen still has an unread tail",
+            reader.contains("verticalScroll"),
+        )
+
+        // There is a way out, and both routes out are the same call.
+        assertTrue(
+            "the window has no close control at all",
+            reader.contains("onClick = onClose"),
+        )
+        assertTrue(
+            "a tap outside or a back gesture dismisses nothing",
+            reader.contains("Dialog(onDismissRequest = onClose)"),
+        )
+
+        // The bubble itself is left exactly as it was: capped and short, which is why the window exists.
+        assertTrue(
+            "the bubble stopped being the narrow column it was, so this guard reads the wrong thing",
+            item.contains("widthIn(max = 300.dp)"),
+        )
+    }
+
     // ================================================================
     // Helpers — the repo's way of reading one production function without letting a comment or a
     // missing file answer the question (same shape AssistantScreenAvatarAndVoiceKeyTest uses).

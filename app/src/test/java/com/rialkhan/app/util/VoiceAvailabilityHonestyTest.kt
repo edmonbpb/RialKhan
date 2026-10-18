@@ -17,8 +17,10 @@ import org.junit.Test
  * The fix is a rule, and the rule is asserted whole here: **no state that cannot produce a reading
  * is allowed to be quiet about it** ([silenceIsAlwaysExplained]). Plain JUnit, no Robolectric, no
  * device — the decision was factored out of the composable into the pure
- * [voiceAvailabilityMessage]/[voiceReadingPossible] pair in `SpeechHelper.kt`, which take the state
- * constructed below and the sheet only renders.
+ * [voiceAvailabilityMessage] in `SpeechHelper.kt`, which takes the state constructed below and
+ * the sheet only renders. Its old companion `voiceReadingPossible` was deleted on 2026-10-19
+ * with the sample-read button it existed for: with that button gone, no production code asks
+ * whether a press can make a sound, and the amount is voiced online with the user's own key.
  *
  * Every needle below is written as `\uXXXX` escapes on purpose: Write and Edit can inject a wrong
  * codepoint into RTL prose and still report success (`tools/rtl_integrity.py` exists for exactly
@@ -36,11 +38,18 @@ class VoiceAvailabilityHonestyTest {
 
     // ---- the defect, as an invariant -------------------------------------------------------
 
-    /** The one-line version of T-22: a press that cannot make a sound has to say so. */
+    /**
+     * The one-line version of T-22: a state that cannot make a sound has to say so.
+     *
+     * Held on the message table itself since 2026-10-19. It used to ask `voiceReadingPossible` whether
+     * the state could read, and that helper was deleted with the sample-read button it existed for;
+     * the rule it protected does not depend on the helper, because the one state that CAN read
+     * (PersianReady) is exactly the one state that owes nothing.
+     */
     @Test
     fun silenceIsAlwaysExplained() {
         states.forEach { state ->
-            if (voiceReadingPossible(state)) {
+            if (state == PersianReady) {
                 assertNull("$state can read aloud, so nothing may be claimed about it", voiceAvailabilityMessage(state))
             } else {
                 assertNotNull(
@@ -51,15 +60,10 @@ class VoiceAvailabilityHonestyTest {
         }
     }
 
-    /** Four states, and only the one that measured a working fa-IR voice counts as readable. */
-    @Test
-    fun onlyAPersianVoiceReadyToSpeakLooksPressable() {
-        assertTrue(voiceReadingPossible(PersianReady))
-
-        states.filterNot { it == PersianReady }.forEach { state ->
-            assertFalse("$state must not offer a reading it cannot produce", voiceReadingPossible(state))
-        }
-    }
+    // 2026-10-19: `onlyAPersianVoiceReadyToSpeakLooksPressable` is gone with `voiceReadingPossible`.
+    // Its subject asked which states count as readable, and no production code asks that any more —
+    // a rule kept only by its own test is the dead pipe this repository refuses. The rule that
+    // survives is the one case above, now stated against the message table directly.
 
     // ---- the distinction the code really makes ---------------------------------------------
 

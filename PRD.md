@@ -52,7 +52,7 @@
 
 ### ۴.۳. دستیار هوشمند و استودیوی صوتی زنده (Gemini Assistant)
 - چت متنی با همان کلید و همان مسیر ضدتحریم؛ پاسخ مدل مستقیماً از API می‌آید و در Room ذخیره می‌شود، و اگر خطایی رخ دهد همان خطا با حرف‌های خودِ گوگل در گفت‌وگو نوشته می‌شود — هیچ پاسخ آماده‌ای به‌جای مدل ذخیره نمی‌شود (`MainViewModel.kt` `chatRowsToPersistFor`؛ `GeminiClient.kt:398-408` `refusalSentenceFa`).
-- پیوست تصویر رسید به گفت‌وگو از گالری (`AssistantScreen.kt:168-176` `attachReceiptImage`؛ `MainViewModel.kt`).
+- پیوست تصویر رسید به گفت‌وگو از گالری (`AssistantScreen.kt` (`openMicrophone`) `attachReceiptImage`؛ `MainViewModel.kt`).
 - استودیوی گفتگوی زندهٔ دوطرفه با `SpeechRecognizer` فارسی و موج زندهٔ صدا (`LiveVoiceManager.kt`؛ `VoiceWaveform.kt:30-73` `VoiceWaveform`؛ `SpeechHelper.kt:152-193`).
 - **محدودیت:** «جست‌وجوی وب زنده» (Google Search Grounding) در این نسخه **پیاده نشده است**؛ هیچ `tools`/`grounding` در ساختار درخواست وجود ندارد و فقط `contents`، `system_instruction` و `generationConfig` فرستاده می‌شود (`GeminiClient.kt:23-60` `GeminiRequestBody`). مشاورهٔ مالی و محاسبات، همان چیزی است که مدل زبان پاسخ می‌دهد.
 
