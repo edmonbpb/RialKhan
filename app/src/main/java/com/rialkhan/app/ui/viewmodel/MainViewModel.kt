@@ -32,7 +32,9 @@ import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.network.GeminiHistoryTurn
 import com.rialkhan.app.data.network.GeminiResult
+import com.rialkhan.app.data.network.GeminiSpeechClient
 import com.rialkhan.app.data.network.ProxyType
+import com.rialkhan.app.data.network.SpeechResult
 import com.rialkhan.app.data.network.keyRemovedVerdictVoidedFa
 import com.rialkhan.app.data.repository.ChatRepository
 import com.rialkhan.app.data.repository.ChatRepositoryImpl
@@ -53,6 +55,8 @@ import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AppPreferences
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.ApiKeyValidation
+import com.rialkhan.app.util.CloudVoiceAudio
+import com.rialkhan.app.util.CloudVoiceFailure
 import com.rialkhan.app.util.LiveVoiceManager
 import com.rialkhan.app.util.LiveVoicePhase
 import com.rialkhan.app.util.SpeechHelper
@@ -90,6 +94,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val receiptMediaStore = ReceiptMediaStore(application, db.receiptMediaDao())
     val networkManager = AppNetworkManager()
     val geminiClient = GeminiClient(networkManager)
+
+    /**
+     * The cloud voice lane of `docs/reports/raw/cloud-voice-reading-contract-2026-10-18.md`: Google's
+     * text-to-speech model, asked for the words the scan card already shows. It is handed the *same*
+     * [networkManager] as [geminiClient] on purpose — that is what puts this call behind the shared
+     * OkHttp client with the anti-sanction resolver installed for every host
+     * (`data/network/AppNetworkManager.kt`), so a sanctioned route that reaches the assistant reaches
+     * the voice too. A second `AppNetworkManager()` here would have given this lane its own DNS and
+     * proxy config, invisible to the network tab and quietly different from the rest of the app.
+     *
+     * `private` because nothing outside this class asks it anything: the screen reads
+     * [speechHelper] and that helper is what calls this. The client's own in-memory cache
+     * (`GeminiSpeechClient.kt` `cache`) is why reading the same line twice spends no quota twice, and it
+     * needs no second instance.
+     */
+    private val speechClient = GeminiSpeechClient(networkManager)
     val ocrProcessor = ReceiptOcrProcessor()
 
     private val prefsManager = ThemePreferencesManager(application)
@@ -404,6 +424,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         networkManager.updateConfig(_preferences.value.dnsConfig)
         speechHelper.setRate(_preferences.value.voiceRate)
         speechHelper.setPitch(_preferences.value.voicePitch)
+        // The cloud voice lane of `docs/reports/raw/cloud-voice-reading-contract-2026-10-18.md`. With
+        // a source assigned, `SpeechHelper.speakCloudFirst` hands the words here and plays what comes
+        // back; with none it still reads them through the device engine, which on the handset that
+        // contract was written for meant silence.
+        //
+        // The key is read at call time, not captured at construction: a key saved after this view model
+        // exists must reach the voice lane without a process restart, exactly as it already reaches
+        // [runChatTurn] and [onVisionImage]. Nothing logs the text or the key.
+        speechHelper.cloudAudioSource = { text ->
+            cloudVoiceAudioOf(speechClient.synthesize(apiKey = _geminiApiKey.value, text = text))
+        }
         benchmarkActiveDnsServer()
     }
 
@@ -649,14 +680,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Saves one reading and, when a frame is in hand, the small picture the vision pipeline already
-     * encoded from it. Returns the row id even when the picture was refused, because the money must
-     * survive a storage failure — the screen says the picture is missing rather than losing the row.
+     * Saves one reading and, when a frame is in hand, the picture that goes with it in the archive.
+     *
+     * [archiveJpeg] is the capture's own bytes, straight off the shutter, and the owner's rule for them
+     * is that a DIFFERENT AI must be able to read the stored file later
+     * (`receipt-photo-quality-contract-2026-10-18.md`) - which the 1200 px copy the vision model was
+     * sent cannot promise, since a fresh reader of that file got this receipt's printed date wrong
+     * three different ways. [com.rialkhan.app.util.ImageEncoder.archiveBytes] decides between keeping
+     * those bytes and re-encoding the frame at the archive limits, so the same frame that produced
+     * [item]'s amount is the frame that gets filed, never a second capture.
+     *
+     * When [archiveJpeg] is absent the stored picture is exactly what was stored before this lane
+     * existed - the small encode of [frame] - so a screen that has not been rewired yet loses nothing.
+     * Returns the row id even when the picture was refused, because the money must survive a storage
+     * failure: the screen says the picture is missing rather than losing the row.
      */
-    suspend fun persistHistoryItem(item: HistoryItemEntity, frame: Bitmap? = null): Long {
+    suspend fun persistHistoryItem(
+        item: HistoryItemEntity,
+        frame: Bitmap? = null,
+        archiveJpeg: ByteArray? = null,
+    ): Long {
         val id = historyRepository.insertItem(item)
         if (frame == null || id <= 0L) return id
-        val jpeg = ImageEncoder.bitmapToJpegBytes(frame) ?: return id
+        val jpeg = ImageEncoder.archiveBytes(archiveJpeg, frame) ?: return id
         receiptMediaStore.attach(id, jpeg, frame.width, frame.height)
         return id
     }
@@ -1667,6 +1713,32 @@ internal fun geminiHealthAfterKeyRemoval(
     } else {
         current
     }
+
+/**
+ * The cloud voice lane's one bridge: what [GeminiSpeechClient] answered, restated in the vocabulary
+ * `util/CloudVoicePlayer.kt` accepts, for [MainViewModel]'s `speechHelper.cloudAudioSource`.
+ *
+ * Top-level, pure and Android-free for the same reason [geminiProbeOrSkipWhenNoKey] is: no JVM test
+ * can construct this class — see the note on [MainViewModel.testActiveGeminiConnection] — so the same
+ * rule kept inside the body could only ever be checked by reading its source text. Here a test can
+ * hand it each [SpeechResult] and watch which [CloudVoiceFailure] comes back.
+ *
+ * No `else`, deliberately. [SpeechResult] is sealed, so a seventh answer added to the network lane
+ * later fails to compile here instead of reaching the scan card as a blank, or as one of the five
+ * sentences already written for another reason. Every reason the cloud has for staying silent must be
+ * named, never folded (`docs/reports/raw/cloud-voice-reading-contract-2026-10-18.md` §3).
+ *
+ * [SpeechResult.Ready.mimeType] is dropped because [CloudVoiceAudio.Ready] holds no such slot: the
+ * player writes the bytes as a file of its own and asks the platform for nothing besides them.
+ */
+internal fun cloudVoiceAudioOf(result: SpeechResult): CloudVoiceAudio = when (result) {
+    is SpeechResult.Ready -> CloudVoiceAudio.Ready(result.wav)
+    SpeechResult.NoKey -> CloudVoiceAudio.Refused(CloudVoiceFailure.NoApiKey)
+    SpeechResult.Blocked -> CloudVoiceAudio.Refused(CloudVoiceFailure.SanctionBlocked)
+    SpeechResult.Unreachable -> CloudVoiceAudio.Refused(CloudVoiceFailure.NoConnection)
+    is SpeechResult.Rejected -> CloudVoiceAudio.Refused(CloudVoiceFailure.Rejected)
+    SpeechResult.NoAudio -> CloudVoiceAudio.Refused(CloudVoiceFailure.NoAudio)
+}
 
 /** T-38 — Google wants a second look at the app-folder permission; the screen starts what it offers. */
 internal const val DRIVE_CONSENT_ASKED_FA =

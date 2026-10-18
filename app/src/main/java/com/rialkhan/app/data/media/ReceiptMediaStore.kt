@@ -8,8 +8,16 @@ import java.io.File
 import kotlinx.coroutines.flow.first
 
 /**
- * Keeps the small JPEG the vision pipeline already made beside its history row, under one total
- * budget, and deletes file and row together so neither can outlive the other.
+ * Keeps the receipt's picture beside its history row, under one total budget, and deletes file and row
+ * together so neither can outlive the other.
+ *
+ * What "the picture" means is changed by `receipt-photo-quality-contract-2026-10-18.md`: it used to be
+ * the small JPEG the vision pipeline made on the way to the model (measured at 145,187 bytes for
+ * 900x1200, which a second AI read back with the amount right and the printed date wrong). It is now the capture's
+ * own bytes whenever they are inside `ImageEncoder.ARCHIVE_MAX_BYTES`, and a bigger encode of the same
+ * frame when they are not. This class stores whatever bytes it is handed, verbatim, so the change lands
+ * in the caller (`MainViewModel.persistHistoryItem`) and not here - nothing in this class compresses,
+ * rescales or rewrites a byte of what it is given.
  *
  * Nothing here uploads: `remoteId` and `uploadedAt` stay null until the Drive lane fills them.
  *
@@ -33,7 +41,11 @@ class ReceiptMediaStore(
     ) : this(dao, File(context.filesDir, "receipts"), maxBytes, maxCount)
 
     /**
-     * Stores [jpeg] (from [com.rialkhan.app.util.ImageEncoder.bitmapToJpegBytes]) for [historyId].
+     * Stores [jpeg] for [historyId]. Those bytes are chosen by the caller:
+     * [com.rialkhan.app.util.ImageEncoder.archiveBytes] for a capture that came off the sensor, or
+     * [com.rialkhan.app.util.ImageEncoder.bitmapToJpegBytes] where there are no capture bytes to keep.
+     * Whatever arrives is what lands on disk - this method never re-encodes, so the stored picture is
+     * the same frame the reading was made from.
      *
      * Null when the bytes never reached the disk — and the row is rolled back with the file when the
      * insert fails, so a row whose picture does not exist cannot be produced here.
@@ -183,6 +195,24 @@ class ReceiptMediaStore(
 
     internal companion object {
 
+        // ---- what the archive does to this budget -------------------------------------------
+        //
+        // Both figures were sized for pictures of about 145 KB, the thumbnail the old path stored. An
+        // archived receipt can now be as large as `ImageEncoder.ARCHIVE_MAX_BYTES` (2,500,000 bytes,
+        // itself still a proposal awaiting the handset measurement named in the contract), so the SAME
+        // numbers now mean something different. They are deliberately left alone here: picking a
+        // storage budget is the owner's call, and the contract's Design 5 asks for these to be
+        // re-derived from a measured size, not quietly raised.
+        //
+        // Arithmetic on the constants, labelled as an ESTIMATE because the device number does not
+        // exist yet:
+        //   MAX_MEDIA_BYTES / ARCHIVE_MAX_BYTES = 60,000,000 / 2,500,000 = 24 receipts, worst case.
+        //   At the measured 145,187 bytes the same budget held about 413 (60,000,000 / 145,187).
+        //   MAX_MEDIA_COUNT (800) does not bind in either case: 800 x 145,187 is already ~116 MB, so
+        //   the byte budget has always been the one that evicts first, and the archive only moves the
+        //   number of receipts that fit under it from roughly 413 down to between 24 and 413.
+        // When the SM-A155F figure is measured, re-derive both constants and this comment together;
+        // `ReceiptArchiveTest` pins this division so the text cannot drift from the numbers.
         const val MAX_MEDIA_BYTES = 60_000_000L
         const val MAX_MEDIA_COUNT = 800
 

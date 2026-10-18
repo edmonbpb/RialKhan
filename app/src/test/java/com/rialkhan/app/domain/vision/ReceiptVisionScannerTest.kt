@@ -942,6 +942,181 @@ class ReceiptVisionScannerTest {
         assertEquals(VisionUnavailableReason.RequestRejected, reason)
     }
 
+    // ---- ۱۰: موانع محیطی و بازبینی کلامی هوش مصنوعی ----------------------------------------
+
+    @Test
+    fun returnsNoAmountFoundWhenEnvironmentalObstaclePresentAndAmountIsNull() {
+        val obstacleText = "عکس بسیار تار است"
+        val json = """
+            {
+              "raw_text": "رسید تار و ناخوانا",
+              "amount_rial": null,
+              "environmental_obstacle": "$obstacleText"
+            }
+        """.trimIndent()
+
+        val result = ReceiptVisionScanner.parseModelJson(json)
+        assertTrue("باید NoAmountFound برگردد ولی $result شد", result is VisionScanResult.NoAmountFound)
+        val noAmount = result as VisionScanResult.NoAmountFound
+        assertEquals(ReadingEngine.GeminiVision, noAmount.engine)
+        assertEquals(obstacleText, noAmount.detailFa)
+        assertEquals("رسید تار و ناخوانا", noAmount.rawText)
+        // R2.3 — the same sentence must also travel as DATA: the UI picks its low-quality card from
+        // this field, never by guessing the reason back out of detailFa (a crash fills detailFa with
+        // an exception message and stays null here).
+        assertEquals(obstacleText, noAmount.environmentalObstacleFa)
+    }
+
+    @Test
+    fun recognisesAmountAndPopulatesEnvironmentalObstacleWhenObstacleNotedWithValidAmount() {
+        val obstacleText = "نور شدید"
+        val json = """
+            {
+              "raw_text": "سوپرمارکت باران\nمبلغ: ۱,۵۰۰,۰۰۰ ریال",
+              "amount_rial": 1500000,
+              "environmental_obstacle": "$obstacleText"
+            }
+        """.trimIndent()
+
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(1500000L, reading.amountRial)
+        assertEquals(obstacleText, reading.environmentalObstacle)
+        assertTrue(
+            "تذکر مانع محیطی باید به limitationsFa افزوده شود",
+            reading.limitationsFa.any { it.contains("تذکر هوش مصنوعی دربارهٔ تصویر: $obstacleText") },
+        )
+    }
+
+    @Test
+    fun recognisesAmountWhenTranscriptionCarriesVerbalWordsWitness() {
+        // فیش بدون رقم صریح ۵۰۰۰۰۰ در متن، اما با حروف «پانصد هزار ریال»
+        // R2.1 moved the words arm inside the per-line loop and made the line price it. This test's
+        // round-1 fixture spelled the amount as Toman words while the claim put the same digits up
+        // as a Rial figure - the ten-times mirror the re-priced arm must refuse - so the fixture
+        // moved to the Rial-line spelling the arm still honours, keeping every assertion but unit.
+        val json = """
+            {
+              "raw_text": "فروشگاه نمونه\nمبلغ پرداختی: پانصد هزار ریال تمام\nشماره پیگیری: ۹۸۷۶۵",
+              "amount_rial": 500000,
+              "amount_unit": "ریال"
+            }
+        """.trimIndent()
+
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(500000L, reading.amountRial)
+        assertEquals(AmountUnit.Rial, reading.reportedUnit)
+    }
+
+    @Test
+    fun recognisesRialAmountWhenTranscriptionCarriesTomanVerbalWordsWitness() {
+        // فیش ۵ میلیون ریال با حروف «پانصد هزار تومان» روی رسید
+        val json = """
+            {
+              "raw_text": "شرکت خدماتی\nمبلغ به حروف: پانصد هزار تومان\nشناسه: ۱۱۱",
+              "amount_rial": 5000000
+            }
+        """.trimIndent()
+
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(5000000L, reading.amountRial)
+    }
+
+    // ---- ۱۰-ب: R2.1/R2.3 — the words arm priced per line, the obstacle carried as data ------
+
+    @Test
+    fun refusesTenTimesErrorCertifiedByVerbalWordsOnARialLine() {
+        // R2.5 item 1, the contract's measured case: the paper spells پنجاه هزار ریال (50,000 Rial)
+        // and the claim is 500,000. Round 1 searched the WHOLE rawText with a plain contains and
+        // asked no currency word, so words(500000 / 10) = پنجاه هزار certified the tenth from the
+        // Rial line itself — register row B-11 / B-75 F-01 arriving through the words door. The
+        // Toman arm now wants a line that names Toman and never Rial; this line names only Rial,
+        // and the digit rules were refusing it all along.
+        val json = """
+            {
+              "raw_text": "مبلغ قابل پرداخت: پنجاه هزار ریال",
+              "amount_rial": 500000
+            }
+        """.trimIndent()
+
+        val result = ReceiptVisionScanner.parseModelJson(json)
+        val malformed = assertMalformed(result, json)
+        assertEquals(ReceiptVisionScanner.amountNotInTranscriptionProblemFa(500000L), malformed.problemFa)
+    }
+
+    @Test
+    fun refusesShortVerbalFigureInsideLongerSpelledOne() {
+        // R2.5 item 2: words(500) = پانصد is one leading word of the longer spelled figure
+        // پانصد هزار و دویست — the plain-substring hole, the same class B-72 closed for digits.
+        // The line prices its figure in Toman, so the Rial arm refuses the word outright (the arm
+        // wants a line that never names Toman) and the Toman arm's own spelling, پنجاه, is not on
+        // the paper at all.
+        val json = """
+            {
+              "raw_text": "مبلغ: پانصد هزار و دویست تومان",
+              "amount_rial": 500
+            }
+        """.trimIndent()
+
+        val result = ReceiptVisionScanner.parseModelJson(json)
+        val malformed = assertMalformed(result, json)
+        assertEquals(ReceiptVisionScanner.amountNotInTranscriptionProblemFa(500L), malformed.problemFa)
+    }
+
+    @Test
+    fun recognisesSelfCorrectedAmountFromVerbalTomanLine() {
+        // R2.5 item 3 — the case the words arm EXISTS for (prompt item 7's self-correction): the
+        // paper spells پانصد هزار تومان, the model read the Rial figure of that same money, and
+        // words(amount / 10) = پانصد هزار stands as one whole phrase on a line naming Toman and
+        // never Rial. No digit of the claim is printed anywhere.
+        val json = """
+            {
+              "raw_text": "مبلغ به حروف: پانصد هزار تومان",
+              "amount_rial": 5000000
+            }
+        """.trimIndent()
+
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(5000000L, reading.amountRial)
+    }
+
+    @Test
+    fun recognisesRialAmountFromVerbalRialLine() {
+        // R2.5 item 4 — the Rial arm on a Rial line: words(amount) itself, priced by the line's own
+        // currency word, on a slip that prints no digits at all.
+        val json = """
+            {
+              "raw_text": "مبلغ به حروف: پنجاه هزار ریال",
+              "amount_rial": 50000
+            }
+        """.trimIndent()
+
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(json))
+        assertEquals(50000L, reading.amountRial)
+    }
+
+    @Test
+    fun crashShapedNoAmountFoundCarriesNoEnvironmentalObstacleFact() {
+        // R2.3 / R2.5 item 5 — the exact shape MainViewModel builds when any exception escapes the
+        // pipeline (and the offline engine, and localReadingFrom's no-amount miss, build the same
+        // defaulted field): the obstacle fact is absent, so the UI can no longer render a crash as
+        // "your photo is blurry" by sniffing detailFa.
+        val crash = VisionScanResult.NoAmountFound(
+            engine = ReadingEngine.GeminiVision,
+            detailFa = "بینایی ماشین اجرا نشد: java.lang.IllegalStateException",
+        )
+        assertNull(crash.environmentalObstacleFa)
+
+        // A payload missing the amount and stating no obstacle is a shape error, not the obstacle
+        // card either — the only producer of a non-null obstacle fact is the parseModelJson branch.
+        val json = """
+            {
+              "raw_text": "عکس تار است و ارقام ناخوانا هستند",
+              "amount_rial": null
+            }
+        """.trimIndent()
+        assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
     private fun assertRecognised(result: VisionScanResult): ReceiptReading {
         assertTrue("انتظار Recognised بود، دریافت: $result", result is VisionScanResult.Recognised)
         return (result as VisionScanResult.Recognised).reading

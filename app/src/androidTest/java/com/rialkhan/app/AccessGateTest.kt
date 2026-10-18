@@ -95,7 +95,7 @@ class AccessGateTest {
 
         // One body landmark per destination: the tab label says the bar was clicked, this says a screen
         // was drawn. A gate that let the bar through but blanked the body would pass one and fail here.
-        /** ScanScreen.kt:316 — the `text` under the viewfinder frame. */
+        /** ScanScreen.kt — the `text` under the viewfinder frame. */
         const val LANDMARK_SCAN = "رسید را در کادر قرار دهید یا از گالری انتخاب کنید"
 
         /** ManualInputScreen.kt:233 — the `text` of the manual converter's own hint. */

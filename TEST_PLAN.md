@@ -89,7 +89,7 @@ REMOVED 2026-10-17 together with the sign-in gate -- the new shape is written in
 
 ### سناریو ۴.۲: استاندارد ابعاد لمسی (Touch Target 48dp)
 - توکن `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt:25` است.
-- ارتفاع‌ها `min`‌اند نه ثابت، و `lineHeight` هم‌راه متن تنظیم شده تا در ۱۳۰٪ قلم هیچ متنی بریده نشود (`ScanScreen.kt:484-491`; `AppTypographyConfig.kt:168-174`).
+- ارتفاع‌ها `min`‌اند نه ثابت، و `lineHeight` هم‌راه متن تنظیم شده تا در ۱۳۰٪ قلم هیچ متنی بریده نشود (`ScanScreen.kt`; `AppTypographyConfig.kt:168-174`).
 
 ---
 

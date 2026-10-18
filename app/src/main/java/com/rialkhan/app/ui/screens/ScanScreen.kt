@@ -95,6 +95,7 @@ import com.rialkhan.app.ui.theme.ThemeColors
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ImageEncoder
+import com.rialkhan.app.util.voiceReadingMessageFa
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -133,6 +134,9 @@ fun ScanScreen(
     val ocrResult by viewModel.ocrResult.collectAsStateWithLifecycle()
     val selectedCandidate by viewModel.selectedCandidate.collectAsStateWithLifecycle()
     val conversionResult by viewModel.manualConversionResult.collectAsStateWithLifecycle()
+    // What the last read-aloud attempt ended as. The card renders a sentence from it whenever the
+    // reading did not happen, so a silent refusal cannot look like a press that did nothing.
+    val readingOutcome by viewModel.speechHelper.readingOutcome.collectAsStateWithLifecycle()
 
     var torchOn by remember { mutableStateOf(false) }
     var isPreparingImage by remember { mutableStateOf(false) }
@@ -156,6 +160,9 @@ fun ScanScreen(
      * has to come from the same engine that produced the amount.
      */
     var lastFrame by remember { mutableStateOf<Bitmap?>(null) }
+    // The capture's own JPEG bytes, kept beside the frame so the stored picture is the picture that
+    // produced this number at the sensor's detail rather than at the model's 1200px ceiling.
+    var lastArchive by remember { mutableStateOf<ByteArray?>(null) }
 
     val reading = visionResult?.reportedReading()
     val candidates = ocrResult?.allCandidates.orEmpty()
@@ -183,7 +190,7 @@ fun ScanScreen(
     }
 
     /** The single entry point for the shutter button and the gallery picker: one engine, one frame. */
-    fun readFrame(bitmap: Bitmap, rotationDegrees: Int = 0) {
+    fun readFrame(bitmap: Bitmap, rotationDegrees: Int = 0, archiveJpeg: ByteArray? = null) {
         // The state delegates are read rather than `isBusy`, so a captured lambda still sees whether
         // a reading is in flight; `MainViewModel.onVisionImage` drops a frame while one is running.
         if (isVisionScanning || isPreparingImage) {
@@ -191,6 +198,10 @@ fun ScanScreen(
             return
         }
         lastFrame = bitmap
+        // The stored picture has to be the picture that produced this reading. A gallery pick carries
+        // no capture bytes, so it clears them: keeping the previous shot's archive would attach a
+        // photo to a row that never saw it.
+        lastArchive = archiveJpeg
         // A re-scan starts clean: the stale candidate list goes before the new reading arrives.
         viewModel.onOcrResult(null)
         viewModel.onVisionImage(bitmap, rotationDegrees)
@@ -354,7 +365,8 @@ fun ScanScreen(
                         // screen already does exactly that. The scan path called the bare `speak()`, so
                         // the two frequencies that tell a blind or distracted user «a reading is about to
                         // start» were missing on the one screen where the amount arrives unexpectedly.
-                        onSpeak = { text -> viewModel.speechHelper.speakWithChime(text) },
+                        onSpeak = { text -> viewModel.speechHelper.speakCloudFirst(text) },
+                        speakNoticeFa = voiceReadingMessageFa(readingOutcome),
                         onGoTo = { screen -> viewModel.setScreen(screen) },
                         onRescan = {
                             viewModel.clearVisionResult()
@@ -386,6 +398,7 @@ fun ScanScreen(
                                         rawInput = amount.conversion.rialAmount.toString(),
                                     ),
                                     frame = lastFrame,
+                                    archiveJpeg = lastArchive,
                                 )
                                 // The field is fed the Rial figure itself, never a formatted string.
                                 viewModel.setManualAmountFromRial(amount.conversion.rialAmount)
@@ -431,8 +444,12 @@ fun ScanScreen(
                     torchOn = torchOn,
                     onTorchChanged = { torchOn = it },
                     // The helper hands over an upright frame, so the residual rotation is zero and
-                    // both the model and the local engine see the same picture the user saw.
-                    onCaptured = { bitmap -> readFrame(bitmap, rotationDegrees = 0) },
+                    // both the model and the local engine see the same picture the user saw. The
+                    // capture's own JPEG rides through the same single entry point as the frame, so
+                    // the stored picture and the reading always come from one shutter press.
+                    onCaptured = { bitmap, archiveJpeg ->
+                        readFrame(bitmap, rotationDegrees = 0, archiveJpeg = archiveJpeg)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         // B-55 — this used to be pinned at a flat 300 of height. The component is the
@@ -617,6 +634,7 @@ private fun VisionOutcome(
     onUnitChosen: (Boolean) -> Unit,
     onSelectCandidate: (OcrCandidate) -> Unit,
     onSpeak: (String) -> Unit,
+    speakNoticeFa: String?,
     onGoTo: (AppScreen) -> Unit,
     onRescan: () -> Unit,
     modifier: Modifier = Modifier,
@@ -665,6 +683,15 @@ private fun VisionOutcome(
         }
 
         headline?.let { amount ->
+            amount.environmentalObstacle?.let { obstacle ->
+                NoticeBanner(
+                    text = "هشدار کیفیت تصویر: $obstacle",
+                    tone = NoticeTone.Warn,
+                )
+            }
+            speakNoticeFa?.let { notice ->
+                NoticeBanner(text = notice, tone = NoticeTone.Blocked)
+            }
             SectionCard(
                 title = amount.labelFa,
                 subtitle = "$EngineLabelFa: ${amount.engineLabelFa}",
@@ -1037,6 +1064,7 @@ private data class ScanHeadline(
      * what must not happen is a save, because history is where a ten-times error gets read aloud later.
      */
     val cameFromARefusedReading: Boolean = false,
+    val environmentalObstacle: String? = null,
 )
 
 private fun buildScanHeadline(
@@ -1100,6 +1128,7 @@ private fun buildScanHeadline(
             unitIsUndecided = !unitWasReported,
             unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
             cameFromARefusedReading = visionResult?.headlineCameFromARefusal() == true,
+            environmentalObstacle = reading.environmentalObstacle,
         )
     }
 
@@ -1165,7 +1194,7 @@ private fun VisionScanResult.headlineCameFromARefusal(): Boolean =
 private fun ReceiptReading.amountAsRial(unitIsToman: Boolean): Long =
     if (unitIsToman) amountRial * 10L else amountRial
 
-private data class ScanFailureFa(
+internal data class ScanFailureFa(
     val headerFa: String,
     val messageFa: String?,
     val detailFa: String?,
@@ -1174,7 +1203,7 @@ private data class ScanFailureFa(
     val actionTarget: AppScreen?,
 )
 
-private fun VisionScanResult.failureFa(): ScanFailureFa? = when (this) {
+internal fun VisionScanResult.failureFa(): ScanFailureFa? = when (this) {
     is VisionScanResult.Recognised -> null
 
     is VisionScanResult.VisionUnavailable -> {
@@ -1198,14 +1227,31 @@ private fun VisionScanResult.failureFa(): ScanFailureFa? = when (this) {
         actionTarget = null,
     )
 
-    is VisionScanResult.NoAmountFound -> ScanFailureFa(
-        headerFa = NoAmountHeaderFa,
-        messageFa = detailFa,
-        detailFa = null,
-        tone = NoticeTone.Blocked,
-        actionFa = null,
-        actionTarget = null,
-    )
+    is VisionScanResult.NoAmountFound -> {
+        // The card is chosen by the obstacle being present as DATA beside the sentence, never by
+        // sniffing keywords out of detailFa: the offline engine, the local "no amount" miss and the
+        // crash branch all fill that string with something that is not a complaint about a photo.
+        val obstacle = environmentalObstacleFa
+        if (obstacle != null) {
+            ScanFailureFa(
+                headerFa = LowQualityImageHeaderFa,
+                messageFa = obstacle,
+                detailFa = LowQualityImageDetailFa,
+                tone = NoticeTone.Blocked,
+                actionFa = null,
+                actionTarget = null,
+            )
+        } else {
+            ScanFailureFa(
+                headerFa = NoAmountHeaderFa,
+                messageFa = detailFa,
+                detailFa = null,
+                tone = NoticeTone.Blocked,
+                actionFa = null,
+                actionTarget = null,
+            )
+        }
+    }
 }
 
 /**
@@ -1414,6 +1460,9 @@ private const val FallbackReadingFa =
 private const val VisionUnavailableHeaderFa = "بینایی ماشین قابل مشاوره نبود"
 private const val MalformedHeaderFa = "مدل پاسخ داد ولی قالب خروجی قابل قبول نبود"
 private const val NoAmountHeaderFa = "هیچ مبلغی از این تصویر گرفته نشد"
+private const val LowQualityImageHeaderFa = "کیفیت تصویر برای خوانش کافی نیست"
+private const val LowQualityImageDetailFa =
+    "عکس تار یا کم‌نور است، لطفاً از فاصلهٔ نزدیک‌تر و با نور کافی دوباره عکس بگیرید"
 private const val TechnicalDetailPrefixFa = "جزئیات فنی: "
 
 private const val OpenSettingsFa = "کلید API را در تنظیمات وارد کنید"

@@ -104,6 +104,16 @@ import kotlinx.coroutines.withContext
  * for its local fallback. The screen therefore passes `rotationDegrees = 0` on and both engines see
  * the same picture the user saw in the viewfinder.
  *
+ * The second half of [onCaptured] is the capture's own JPEG bytes, read off the shutter's file before
+ * that file is deleted. They are the receipt's archive: the only copy on the device with more detail
+ * than the 1200 px the vision model is sent, and the stored picture has to be readable by a different
+ * AI later (`receipt-photo-quality-contract-2026-10-18.md`), which the thumbnail cannot promise.
+ * This composable does not decide what happens to them - `ImageEncoder.archiveBytes` does, on the byte
+ * bound - and it hands `null` rather than a half-truth when the file could not be read, so the caller
+ * falls back to the encode it makes today instead of filing an empty picture. Note that these bytes
+ * carry the camera's EXIF orientation tag, so a reader that honours EXIF sees the same upright frame
+ * the model was given.
+ *
  * The camera is bound only while [active] and while [granted] is the CAMERA permission the OS has
  * actually given, so the sensor is never held open behind another tab. T-11 - that answer comes from
  * the screen, which owns the permission launcher; a preview that re-checked the grant on its own
@@ -130,7 +140,7 @@ fun ReceiptCameraPreview(
     granted: Boolean,
     torchOn: Boolean,
     onTorchChanged: (Boolean) -> Unit,
-    onCaptured: (Bitmap) -> Unit,
+    onCaptured: (bitmap: Bitmap, archiveJpeg: ByteArray?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -358,9 +368,16 @@ fun ReceiptCameraPreview(
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                                 capturing = false
+                                // The archive bytes are read while the file still exists: this is the
+                                // only copy on the device with more detail than the 1200 px encode, and
+                                // deleting it here is what made every stored receipt unreadable in the
+                                // small print. Read on the thread the full-res decode already occupies -
+                                // the file read is the smaller half of that block, so it adds no new
+                                // thread to a shutter path that is already doing the heavy work here.
+                                val archiveJpeg = runCatching { target.readBytes() }.getOrNull()
                                 val bitmap = decodeUprightReceipt(target.absolutePath)
                                 target.delete()
-                                if (bitmap != null) onCaptured(bitmap) else statusMessage = "تصویر ثبت‌شده خوانده نشد"
+                                if (bitmap != null) onCaptured(bitmap, archiveJpeg) else statusMessage = "تصویر ثبت‌شده خوانده نشد"
                             }
 
                             override fun onError(exception: ImageCaptureException) {

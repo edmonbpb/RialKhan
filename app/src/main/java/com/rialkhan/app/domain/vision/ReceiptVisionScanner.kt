@@ -219,11 +219,15 @@ class ReceiptVisionScanner(
 
 ۶) «store_name» نام پذیرنده یا فروشگاه، «tracking_code» شمارهٔ پیگیری تراکنش، و «date_time» تاریخ و ساعت تراکنش است. هر کدام که در تصویر نبود را با مقدار null بنویس، نه با حدس.
 
-قالب خروجی: فقط و فقط یک شیء JSON با همین پنج کلید.
+۷) بازبینی و تصحیح خودکار: مبلغ عددی (amount_rial) را با مبلغ حروفی روی رسید (مثلاً «پانصد هزار تومان تمام») و سطرهای اقلام تطبیق بده. اگر تاری، بازتاب نور یا فونت ناخوانا باعث خدشه به ارقام یا تعداد صفرها شده اما حروف یا بخش‌های دیگر رسید مبلغ درست را نشان می‌دهند، خودت مبلغ را تصحیح کن و در amount_rial قرار بده.
+
+۸) موانع محیطی: اگر به دلیل موانع فیزیکی و محیطی (تاری شدید، بازتاب نور و درخشش، سایه تاریک، تاخوردگی یا پارگی کاغذ، یا کادر ناقص) خواندن مطمئن مبلغ غیرممکن است، مقدار amount_rial را null بگذار و دلیل را در کلید «environmental_obstacle» به فارسی کوتاه و روشن بنویس (مثلاً: «عکس بسیار تار است و ارقام ناخوانا هستند» یا «بازتاب نور روی مبلغ فیش مانع خواندن است»). در صورت نبود مانع محیطی، مقدار این کلید null باشد.
+
+قالب خروجی: فقط و فقط یک شیء JSON با همین کلیدها.
 هیچ توضیحی پیش یا پس از آن ننویس، هیچ جملهٔ مقدماتی نداشته باش، و خودِ شیء را داخل قفس کد (``` یا برچسب json) نپیچ.
 
 نمونهٔ قالب (این اعداد فقط مثال‌اند؛ کپی‌شان نکن):
-{"raw_text":"سوپرمارکت باران\nتاریخ: ۱۴۰۳/۰۷/۱۲\nمبلغ قابل پرداخت: ۱,۵۰۰,۰۰۰ ریال","amount_rial":1500000,"store_name":"سوپرمارکت باران","tracking_code":"1234567890","date_time":"۱۴۰۳/۰۷/۱۲ ۱۴:۳۰"}
+{"raw_text":"سوپرمارکت باران\nتاریخ: ۱۴۰۳/۰۷/۱۲\nمبلغ قابل پرداخت: ۱,۵۰۰,۰۰۰ ریال","amount_rial":1500000,"store_name":"سوپرمارکت باران","tracking_code":"1234567890","date_time":"۱۴۰۳/۰۷/۱۲ ۱۴:۳۰","environmental_obstacle":null}
 """.trimIndent()
 
         /** برچسب‌هایی که UI باید کنار نتیجهٔ محلی نشان دهد؛ هیچ‌کدام ادعای دقت نمی‌کند. */
@@ -368,9 +372,22 @@ class ReceiptVisionScanner(
                 null
             } ?: return malformed(text, "پاسخ مدل یک شیء JSON خوانا نبود.")
 
+            val rawText = payload.rawText.orEmpty().trim()
+
             val amountText = jsonTextOf(payload.amountRial)
             if (amountText.isNullOrBlank()) {
                 val missing = payload.amountRial == null || payload.amountRial.isJsonNull
+                if (missing && !payload.environmentalObstacle.isNullOrBlank()) {
+                    return VisionScanResult.NoAmountFound(
+                        engine = ReadingEngine.GeminiVision,
+                        detailFa = payload.environmentalObstacle.trim(),
+                        rawText = rawText,
+                        // R2.3 — the same trimmed sentence travels as data beside detailFa, because
+                        // the UI card must be chosen by this fact being present, never by sniffing
+                        // keywords out of a string another branch fills with an exception message.
+                        environmentalObstacleFa = payload.environmentalObstacle.trim(),
+                    )
+                }
                 return malformed(
                     text,
                     if (missing) "کلید «amount_rial» در پاسخ مدل نبود."
@@ -391,7 +408,6 @@ class ReceiptVisionScanner(
             }
             if (amountProblem != null) return malformed(text, amountProblem)
 
-            val rawText = payload.rawText.orEmpty().trim()
             if (rawText.isEmpty()) {
                 return malformed(
                     text,
@@ -443,6 +459,13 @@ class ReceiptVisionScanner(
                 amountDigits = amount.toString(),
             )
 
+            val obstacle = payload.environmentalObstacle?.trim()?.takeIf { it.isNotEmpty() }
+            val limitations = if (obstacle != null) {
+                listOf("تذکر هوش مصنوعی دربارهٔ تصویر: $obstacle")
+            } else {
+                emptyList()
+            }
+
             // تبدیل واحد عمداً همین‌جا انجام نمی‌شود: واحدِ گزارش‌شده بیرون داده می‌شود تا تصمیم با
             // فراخوان بماند و صفرها یک‌بار و دیدنی جابه‌جا شوند.
             return VisionScanResult.Recognised(
@@ -457,12 +480,13 @@ class ReceiptVisionScanner(
                     usageTokens = 0,
                     reportedUnitFa = unit.labelFa,
                     amountMayBeToman = unit == AmountUnit.Toman,
-                    limitationsFa = emptyList(),
+                    limitationsFa = limitations,
                     alternativeNumberCount = 0,
                     reportedUnit = unit,
                     // B-68 — additive: every reported value above stays exactly as the model wrote it,
                     // and this list only records which of them the transcription does not carry.
                     unverifiedFields = unverifiedTranscriptionFields(payload, rawText),
+                    environmentalObstacle = obstacle,
                 )
             )
         }
@@ -538,7 +562,7 @@ class ReceiptVisionScanner(
 
         /**
          * B-75 item 2 — does this answer's own transcription carry a witness for [amount], asked line by
-         * line instead of over the whole text. Three questions, in this order:
+         * line instead of over the whole text. Four questions, in this order:
          *
          *  1. a run equal to the amount itself is a witness, as it always was;
          *  2. B-75 F-01 — a run equal to the Toman arm (`amount / 10`, or the quotient-and-remainder
@@ -554,16 +578,35 @@ class ReceiptVisionScanner(
          *     code happen to be the same digits keeps its reading. The other field is compared by
          *     its runs ([transcriptionDigitRuns]) and never by its whole value: a date written
          *     `1403/07/12 14:30` is no run at all, so as whole values that drop could never fire.
+         *  4. R2.1 — a line that SPELLS the claimed figure in words (prompt item 7's self-correction:
+         *     the paper writes the amount as حروف while the model read it as digits) is a witness too,
+         *     under three conditions that all hold per line — the match is a WHOLE space-delimited
+         *     phrase, never a piece of a longer spelled one; it does not sit immediately beside the
+         *     chunk-joiner « و » with which [PersianNumberUtil.numberToPersianWords] extends phrases;
+         *     and the line prices the arm it certifies, on the same two-word vocabulary
+         *     [unitBesideRun] reads (see [lineVerbalUnit]).
          *
-         * Every branch here can only REMOVE a witness, never add one: the whole-run equality it is
-         * called from (in [parseModelJson]) and the grouping weld above stay exactly as B-72 left them,
-         * so a tighter rule cannot become a second way to fabricate a figure.
+         * R2.2 — the real promise of this function, replacing the sentence it used to carry ("every
+         * branch here can only REMOVE a witness, never add one", untrue since round 1 shipped the
+         * words arm): the digit rules can only remove, exactly as B-72 and B-75 left them, while the
+         * words arm ADDS a witness for one figure only — the figure the paper itself spells out.
+         * It may certify a reading the digits alone would refuse; it may never make a figure the
+         * slip neither prints nor writes in words look right, and it may never let a longer spelled
+         * amount vouch for a shorter claimed one or a Toman-priced line vouch for a Rial arm.
          */
         internal fun amountHasTranscriptionWitness(
             rawText: String,
             amount: Long,
             otherFieldValues: List<String?>,
         ): Boolean {
+            // R2.1 — the two verbal spellings are computed once here and then asked PER LINE inside
+            // the loop below. Round 1 ran them over the WHOLE rawText with a plain contains and no
+            // currency word asked for, before any line scoping: a slip spelling its Rial figure of a
+            // claimed tenth, or one word of a longer spelled figure, certified claims the digit rules
+            // had always refused (rows B-11/B-75 F-01 arriving through the words door).
+            val verbalRial = if (amount > 0L) PersianNumberUtil.numberToPersianWords(amount) else null
+            val verbalToman = if (amount >= 10L) PersianNumberUtil.numberToPersianWords(amount / 10L) else null
+
             val figures = amountSupportFigures(amount)
             val amountFigure = figures.first()
             val tomanFigures = figures.drop(1).toSet()
@@ -587,6 +630,22 @@ class ReceiptVisionScanner(
                 val lineNamesUnit =
                     ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) } ||
                         ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) }
+                // R2.1 rule 3 — the words arm is priced by THIS line's own currency word, on the same
+                // two token lists [unitBesideRun] reads and looked up on the same normalised line the
+                // digit arm sees (B-81's one-mechanism rule), so words and digits cannot drift into
+                // two different scanners: the Rial spelling wants a line that never names Toman
+                // (naming nothing prices it too - a spelled figure with no unit word beside it is
+                // not the mirrored tenth), the Toman spelling wants a line naming Toman and never
+                // Rial, and a line naming both words ([AmountUnit.Unknown], ambiguous paper) prices
+                // neither. The phrase itself is compared on the RAW line, because the key drops the
+                // ZWNJ and the commas that ARE the word boundaries for a figure spelled in words.
+                val verbalUnit = lineVerbalUnit(witnessLine)
+                if (verbalRial != null && (verbalUnit == AmountUnit.Rial || verbalUnit == null) &&
+                    lineCarriesVerbalAsWholePhrase(line, verbalRial)
+                ) return true
+                if (verbalToman != null && verbalUnit == AmountUnit.Toman &&
+                    lineCarriesVerbalAsWholePhrase(line, verbalToman)
+                ) return true
                 for (run in runsOnLine) {
                     val unit = unitBesideRun(run, witnessLine)
                     if (run == amountFigure) {
@@ -641,6 +700,68 @@ class ReceiptVisionScanner(
                 else -> null
             }
         }
+
+        /**
+         * R2.1 rule 3 — the currency word this line prices, for the verbal arm only. Built from the
+         * same two token lists [unitBesideRun] consults, and handed the same normalised line the
+         * digit arm sees, so the words arm and the digit arm are one scanner. The answer differs
+         * from [unitBesideRun]'s on purpose: `null` here means the line names NO currency word,
+         * which still carries the Rial arm (a slip spelling its amount out without writing "Rial" is
+         * not claiming a tenth), while a line naming BOTH words returns [AmountUnit.Unknown] —
+         * ambiguous paper prices neither arm, the B-80 rule kept.
+         */
+        private fun lineVerbalUnit(line: String): AmountUnit? {
+            val seesToman = ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            val seesRial = ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            return when {
+                seesToman && seesRial -> AmountUnit.Unknown
+                seesToman -> AmountUnit.Toman
+                seesRial -> AmountUnit.Rial
+                else -> null
+            }
+        }
+
+        /**
+         * R2.1 rules 1 and 2 — does this one line carry [verbal] as a WHOLE space-delimited phrase,
+         * never as a piece of a longer spelled figure? ZWNJ becomes a space and whitespace runs
+         * collapse before the words are compared, so the match starts and ends on a space boundary;
+         * and it must not sit immediately after or immediately before [VERBAL_CHUNK_JOINER] — that is
+         * how [PersianNumberUtil.numberToPersianWords] extends a phrase, so the words of a longer
+         * amount (پانصد هزار + joiner + دویست) must never vouch for a shorter claimed one (پانصد),
+         * the same class of hole B-72 closed for digits. A blank spelling and
+         * [PersianNumberUtil.UNSUPPORTED_SCALE_MARKER] (a figure past the words table) certify nothing.
+         */
+        private fun lineCarriesVerbalAsWholePhrase(line: String, verbal: String): Boolean {
+            if (verbal.isBlank() || verbal == PersianNumberUtil.UNSUPPORTED_SCALE_MARKER) return false
+            val phrase = verbalPhraseTokens(verbal)
+            val lineWords = verbalPhraseTokens(line)
+            if (phrase.isEmpty() || lineWords.size < phrase.size) return false
+            for (start in 0..lineWords.size - phrase.size) {
+                if (lineWords.subList(start, start + phrase.size) != phrase) continue
+                if (start > 0 && lineWords[start - 1] == VERBAL_CHUNK_JOINER) continue
+                if (start + phrase.size < lineWords.size && lineWords[start + phrase.size] == VERBAL_CHUNK_JOINER) continue
+                return true
+            }
+            return false
+        }
+
+        /**
+         * R2.1 — a line or a verbal spelling cut into whole words for the phrase comparison. ZWNJ
+         * first becomes a space: it is a half-space inside a word, and a slip's words may be typed
+         * either joined with it or with a real space, so both must reach the same token list.
+         */
+        private fun verbalPhraseTokens(text: String): List<String> =
+            text.replace('\u200C', ' ').replace(VERBAL_SPACES, " ").trim().split(" ")
+
+        private val VERBAL_SPACES = Regex("\\s+")
+
+        /**
+         * R2.1 rule 1 — the chunk-joiner [PersianNumberUtil.numberToPersianWords] writes between its
+         * phrases (" و ", U+0648 as one whole token). Written as an escape and not typed, on the same
+         * rule as [TRUNCATED_ANSWER_PROBLEM_FA]: this project's tooling has been measured silently
+         * corrupting Persian on write, so this rule's one codepoint stays pure ASCII in the source.
+         */
+        private const val VERBAL_CHUNK_JOINER = "\u0648"
 
         /**
          * B-72 — one number inside a [transcriptionKey] result: digits, and at most one decimal tail (the
@@ -1052,6 +1173,7 @@ data class ReceiptReading(
      * transcription. An empty list means every field the model filled in appears in the text it read.
      */
     val unverifiedFields: List<String> = emptyList(),
+    val environmentalObstacle: String? = null,
 ) {
     /** واحد روشن نشده: پرسیدن، نه فرض کردن. */
     val unitIsUnknown: Boolean get() = reportedUnit == AmountUnit.Unknown
@@ -1092,6 +1214,14 @@ sealed class VisionScanResult {
         val engine: ReadingEngine,
         val detailFa: String,
         val rawText: String = "",
+        /**
+         * R2.3 — the obstacle sentence as DATA, so the UI never has to guess it back out of
+         * [detailFa]. Only the [parseModelJson] obstacle branch sets it: the offline engine, the
+         * local "no amount" miss and the MainViewModel crash branch all leave it null, so a crash
+         * can no longer be rendered as "your photo is blurry". Additive and defaulted — every
+         * existing call site keeps compiling untouched.
+         */
+        val environmentalObstacleFa: String? = null,
     ) : VisionScanResult()
 }
 
@@ -1107,6 +1237,7 @@ data class GeminiReceiptPayload(
     @SerializedName("store_name") val storeName: String? = null,
     @SerializedName("tracking_code") val trackingCode: String? = null,
     @SerializedName("date_time") val dateTime: String? = null,
+    @SerializedName("environmental_obstacle") val environmentalObstacle: String? = null,
     @SerializedName("amount_unit") val amountUnit: String? = null,
     @SerializedName("unit") val unit: String? = null,
     @SerializedName("currency") val currency: String? = null,

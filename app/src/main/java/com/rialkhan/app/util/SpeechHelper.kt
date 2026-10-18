@@ -13,12 +13,17 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,6 +58,31 @@ class SpeechHelper(context: Context) {
     }
 
     private val chime = ChimePlayer()
+
+    /**
+     * The cloud voice lane of the 2026-10-18 contract: a take fetched from Google's voice service,
+     * played instead of synthesised on the handset. The device engine is no longer the primary path for
+     * the scan card — measured on the owner's SM-A155F, `com.samsung.SMT` has no Persian voice, so
+     * [speak] returned before touching it and the press of «بلندخوانی مبلغ» produced no sound and no
+     * reason. [readingOutcome] is that reason, and the card renders it.
+     */
+    private val cloudVoice = CloudVoicePlayer(appContext)
+
+    /** The one outcome flow, read by the scan card; the only writers are [playCloudReading] and [speakCloudFirst]. */
+    val readingOutcome: StateFlow<VoiceReadingOutcome> = cloudVoice.lastOutcome
+
+    /**
+     * The single place the network lane enters this file, and the reason it is a function handed in
+     * rather than a call: `data/network/GeminiSpeechClient.kt` belongs to another lane, and this file
+     * must not import it. The wiring step assigns a provider that fetches the take and returns it as a
+     * [CloudVoiceAudio]. With nothing assigned, [speakCloudFirst] still reads the amount aloud through
+     * the engine the device has — and publishes what that engine answers rather than going quiet, which
+     * is the half of the defect the register cannot let come back.
+     */
+    var cloudAudioSource: (suspend (String) -> CloudVoiceAudio)? = null
+
+    /** Runs the provider off the main thread; the player is built when the answer comes back to it. */
+    private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** `TextToSpeech` is initialised on the main looper, so the deferred reading returns to it. */
     private val mainThread = Handler(Looper.getMainLooper())
@@ -161,10 +191,80 @@ class SpeechHelper(context: Context) {
     /** The voice sheet's test button: the cue on its own, with no reading attached to it. */
     fun playChime(onFinished: () -> Unit = {}) = chime.play(onFinished)
 
+    /**
+     * The scan card's reading, cloud first: the cue, then the voice the [cloudAudioSource] fetches.
+     *
+     * The cue keeps [speakWithChime]'s guarantee — [ChimePlayer.play] hands its completion back on
+     * every failure path, so a handset that cannot chime still gets its reading.
+     *
+     * A reading that does not happen is never left unexplained: whatever this path ends as lands on
+     * [readingOutcome], which is what the card shows under the amount.
+     */
+    fun speakCloudFirst(text: String) {
+        if (text.isBlank()) return
+        val source = cloudAudioSource
+        if (source == null) {
+            // No cloud voice has been handed to this helper, so the words go to the engine the device
+            // already has. What that engine answers is published before the cue, because on the handset
+            // this contract was written for the answer was a return out of [speak] with nothing said.
+            cloudVoice.publish(
+                if (ttsReady) VoiceReadingOutcome.DeviceAccepted
+                else VoiceReadingOutcome.DeviceRefused(voiceAvailability.value),
+            )
+            speakWithChime(text)
+            return
+        }
+        val token = readingSequence.incrementAndGet()
+        cloudScope.launch {
+            val audio = try {
+                source(text)
+            } catch (thrown: Throwable) {
+                // The voice lane threw instead of naming a reason. The name of what threw is all this
+                // path knows, and it is the only thing the card is allowed to say.
+                cloudVoice.publish(voiceReadingOutcomeOf(throwable = thrown))
+                return@launch
+            }
+            // A stop() or a newer reading during the fetch invalidates this one, exactly as it does a
+            // reading still queued behind its cue.
+            if (token == readingSequence.get()) playCloudReading(text, audio)
+        }
+    }
+
+    /**
+     * The bytes-in entry the contract names: the caller owns the fetch, this file owns the playing.
+     *
+     * A refusal is recorded and *not* played, and no other voice is substituted for it — the same rule
+     * that took the silent language swap out of the engine path. The cue runs first only when there is a
+     * take to play, because a cue announces a reading and announcing one that will not come is a worse
+     * promise than no cue at all.
+     */
+    fun playCloudReading(text: String, audio: CloudVoiceAudio) {
+        if (text.isBlank()) {
+            cloudVoice.publish(voiceReadingOutcomeOf(payloadBytes = 0))
+            return
+        }
+        when (audio) {
+            is CloudVoiceAudio.Ready -> {
+                val token = readingSequence.incrementAndGet()
+                chime.play {
+                    mainThread.post {
+                        if (token == readingSequence.get()) cloudVoice.play(audio.wav)
+                    }
+                }
+            }
+
+            is CloudVoiceAudio.Refused ->
+                cloudVoice.publish(voiceReadingOutcomeOf(failure = audio.failure))
+        }
+    }
+
     fun stop() {
         // Invalidates any reading still queued behind its chime, so "stop" really means stop.
         readingSequence.incrementAndGet()
         engine?.stop()
+        // The same word means the same thing for a take already in the player, or the card would go on
+        // claiming a reading the user just cancelled.
+        cloudVoice.stop()
         _isSpeaking.value = false
     }
 

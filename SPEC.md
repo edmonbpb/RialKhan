@@ -136,7 +136,7 @@ REMOVED 2026-10-17 together with the sign-in gate -- the new shape is written in
 `AppScreen` هفت مقدار دارد: `LOGIN`، `SCAN`، `MANUAL`، `ASSISTANT`، `HISTORY`، `NETWORK`، `SETTINGS`. `LOGIN` و `NETWORK` در نوار پایین نیستند (`ui/navigation/AppScreen.kt:22-28`) و `bottomBarEntries` همان پنج مقصد را می‌دهد (`:31`). `setScreen` انتخاب `LOGIN` را رد می‌کند؛ دروازه قفل است نه تب (`MainViewModel.kt`).
 
 ### ۴.۳. مقیاس قلم
-`fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و پله‌ها `۰٫۸۸ / ۱٫۰۰ / ۱٫۱۵ / ۱٫۳۰` با پنجرهٔ کلی `0.85 – 1.30` هستند (`:89-101`). هیچ چیدمانی در این برنامه ارتفاع ثابت زیر ۴۸dp برای متن بلند ندارد؛ به‌جایش `heightIn(min = …)` و `lineHeight` به کار رفته تا در ۱۳۰٪ بریده نشود (`ScanScreen.kt:484-491`).
+`fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و پله‌ها `۰٫۸۸ / ۱٫۰۰ / ۱٫۱۵ / ۱٫۳۰` با پنجرهٔ کلی `0.85 – 1.30` هستند (`:89-101`). هیچ چیدمانی در این برنامه ارتفاع ثابت زیر ۴۸dp برای متن بلند ندارد؛ به‌جایش `heightIn(min = …)` و `lineHeight` به کار رفته تا در ۱۳۰٪ بریده نشود (`ScanScreen.kt`).
 
 ---
 
