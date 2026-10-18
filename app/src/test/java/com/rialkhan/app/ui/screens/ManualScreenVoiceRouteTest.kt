@@ -102,7 +102,22 @@ class ManualScreenVoiceRouteTest {
                 "has produced misspelled words before",
             tail.any { it.code in 0x0600..0x06FF || it.code in 0xFB70..0xFDFF },
         )
-    }
+
+        // 2026-10-19, measured on the owner's handset: the sheet's own preview card carried one more
+        // sentence, and it became false the moment the amount moved to Google's voice -- it claimed
+        // the device's pitch and rate shape the reading. The card now reuses this row's constant, so
+        // the two surfaces cannot drift apart, and the false sentence is gone.
+        val sheet = sourceOf("ui/components/VoiceCustomizationSheet.kt")
+        assertTrue(
+            "the preview card stopped reusing the row's tail, so the sheet and the row can say " +
+                "different things about where a spoken amount comes from",
+            sheet.contains("VoiceSheetRowTailFa"),
+        )
+        assertFalse(
+            "the preview card still claims the handset's pitch and rate shape a spoken amount, which " +
+                "stopped being true when the amount moved to Google's online voice",
+            sheet.contains(FA_FALSE_PITCH_CLAIM),
+        )    }
 
     /**
      * A SOURCE-SHAPE guard, not a behavioural one, and it is worth saying so plainly: it reads the main
@@ -183,6 +198,9 @@ class ManualScreenVoiceRouteTest {
         AMOUNT_MARKERS.any { text.contains(it) }
 
     private companion object {
+        /** The sentence the preview card carried before 2026-10-19, spliced from git HEAD. */
+        const val FA_FALSE_PITCH_CLAIM = " \u0628\u0631\u0627\u0628\u0631 \u062e\u0648\u0627\u0646\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f."
+
         const val CLOUD_ROUTE = "viewModel.speechHelper.speakCloudFirst"
         const val DEVICE_ROUTE = "speechHelper.speakWithChime"
         const val REFUSAL_RENDER = "voiceReadingMessageFa(readingOutcome)"

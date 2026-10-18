@@ -850,7 +850,7 @@ private fun VoiceSheetRow(
  * "amount" from `CloudReadingLabelFa`, "over the internet" and the separating semicolon from
  * `SpeechHelper.kt` (`RecogniserRouteUnknownFa`).
  */
-private const val VoiceSheetRowTailFa =
+internal const val VoiceSheetRowTailFa =
     "\u0632\u0646\u06af\u0020\u0622\u0632\u0645\u0627\u06cc\u0634\u0020\u0631\u0648\u06cc\u0020\u0627\u06cc\u0646\u0020\u062f\u0633\u062a\u06af\u0627\u0647\u0020\u067e\u062e\u0634\u0020\u0645\u06cc\u200c\u0634\u0648\u062f\u061b\u0020\u0645\u0628\u0644\u063a\u0020\u0627\u0632\u0020\u0631\u0627\u0647\u0650\u0020\u0627\u06cc\u0646\u062a\u0631\u0646\u062a\u0020\u062e\u0648\u0627\u0646\u062f\u0647\u0020\u0645\u06cc\u200c\u0634\u0648\u062f."
 
 @Composable

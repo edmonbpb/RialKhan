@@ -1,5 +1,6 @@
 package com.rialkhan.app.ui.components
 
+import com.rialkhan.app.ui.screens.VoiceSheetRowTailFa
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -275,8 +276,7 @@ fun VoiceCustomizationSheet(
                     backgroundColor = palette.surfaceVariant.copy(alpha = 0.55f),
                 ) {
                     Text(
-                        text = "پیش‌نمایش: مبلغ با زیروبمی ${formatVoiceValue(pitchValue)} و سرعت " +
-                            "${formatVoiceValue(rateValue)} برابر خوانده می‌شود.",
+                        text = VoicePreviewLabelFa + VoiceSheetRowTailFa,
                         fontSize = fs(13),
                         color = palette.onSurface,
                         lineHeight = fs(20),
@@ -360,3 +360,11 @@ internal fun formatVoiceValue(value: Float, decimals: Int = 2): String =
 
 private fun clampTo(value: Float, range: ClosedFloatingPointRange<Float>): Float =
     if (value < range.start) range.start else if (value > range.endInclusive) range.endInclusive else value
+
+/*
+ * 2026-10-19, measured on the owner's handset: this card claimed the handset's pitch and rate
+ * shape a spoken amount, which stopped being true the moment the amount moved to Google's online
+ * voice. It now says what the settings row says, by reusing that row's own constant, so the two
+ * surfaces cannot drift apart. The label below is the word this file already wrote for this card.
+ */
+internal const val VoicePreviewLabelFa = "پیش‌نمایش: "

@@ -143,7 +143,9 @@ docs/ISSUES.md anUnchangedHeightContributesNothing declared-absent: the citing c
 docs/ISSUES.md atTheTopANegativeShiftAlsoStaysPut declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
 docs/ISSUES.md ffa55f4b8b2329c46da4b911cb8df439 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
-docs/ISSUES.md HEAD external: git-object -- the git ref `HEAD`, named while describing a revert, not a symbol
+# RETIRED 2026-10-19: the `docs/ISSUES.md` adjudication for the bare word `HEAD` excuses nothing
+# today -- every occurrence of that word resolves on its own, so the waiver is idle and would be a
+# standing wildcard for a future finding. Nothing in this round touched it; it went idle on its own.
 docs/ISSUES.md Connection quotation: "Connection was reset" -- the citing sentence names this only to say the thing about it
 docs/ISSUES.md Unresolved quotation: "Unresolved reference" -- the citing sentence names this only to say the thing about it
 docs/ISSUES.md finishGoogleSignIn quotation: "neither of which exists in any file" -- the citing sentence names this only to say the thing about it
