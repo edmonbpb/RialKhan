@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.rialkhan.app.ui.components.DefaultQuickAmounts
 import com.rialkhan.app.ui.components.FloatingFinancialIsland
 import com.rialkhan.app.ui.components.QuickAmountRow
+import com.rialkhan.app.util.voiceReadingMessageFa
 
 private const val MAX_DIGITS = 15
 
@@ -128,6 +129,13 @@ fun ManualInputScreen(
     val isInputRial by viewModel.isInputRial.collectAsStateWithLifecycle()
     val conversionResult by viewModel.manualConversionResult.collectAsStateWithLifecycle()
     val inputError by viewModel.manualInputError.collectAsStateWithLifecycle()
+
+    // The 2026-10-18 voice contract — what the last read-aloud attempt ended as. The island only owns
+    // the play control; the answer a refusal owes the reader is this screen's to show, and the words
+    // are already written in `CloudVoicePlayer.kt` (`voiceReadingMessageFa`), the same flow the scan
+    // card reads. Nothing here composes a new sentence and nothing is left unspoken-but-quiet: a
+    // reading that did not happen lands as text under the amount.
+    val readingOutcome by viewModel.speechHelper.readingOutcome.collectAsStateWithLifecycle()
 
     val unitLabel = if (isInputRial) "ریال" else "تومان"
 
@@ -388,11 +396,30 @@ fun ManualInputScreen(
                 // DESIGN_SYSTEM.md §4.3 -- the island replaces the old static result card on this screen.
                 FloatingFinancialIsland(
                     result = conversionResult,
-                    // PRD.md §4.4 — chime-first, like every other spoken reading in the app: the two
-                    // frequencies are the cue that a reading is about to start.
-                    onSpeak = { viewModel.speechHelper.speakWithChime(it) },
+                    // The 2026-10-18 voice contract, item A1 -- this app is online-only, so a figure is
+                    // never voiced by the handset's own engine. The amount goes to
+                    // `SpeechHelper.speakCloudFirst`, the route `ScanScreen` already uses: Google's
+                    // voice, fetched with the key this user typed in Settings. The two-frequency cue
+                    // promised by PRD.md §4.4 is not lost -- `speakCloudFirst` hands a fetched take to
+                    // `playCloudReading`, and that still plays the chime first. `ManualScreenVoiceRouteTest`
+                    // pins this wiring, because the old `speakWithChime` here survived every check
+                    // this repository had.
+                    onSpeak = { text -> viewModel.speechHelper.speakCloudFirst(text) },
                     onShare = { text -> shareText(text, "اشتراک‌گذاری مبلغ") },
                 )
+
+                // The 2026-10-18 voice contract, item A2 -- the reason a reading did not happen, shown
+                // where it was asked for. `voiceReadingMessageFa` answers `null` for the outcomes that
+                // owe nothing (nothing attempted, stopped, played, or accepted by a device with no cloud
+                // voice wired in), and a sentence for every refusal: no key, a blocked region, no
+                // connection, a rejected request, an empty take, a dead player. The banner sits inside
+                // the measured cluster above, so it cannot shove the keypad off the screen.
+                voiceReadingMessageFa(readingOutcome)?.let { reason ->
+                    NoticeBanner(
+                        text = reason,
+                        tone = NoticeTone.Blocked,
+                    )
+                }
 
                 // B-50: one result card, not two. FloatingFinancialIsland hides itself when there is
                 // no result (AnimatedVisibility(visible = result != null)), so this prompt is the only

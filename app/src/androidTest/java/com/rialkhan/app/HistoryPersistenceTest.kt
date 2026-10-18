@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
  * its own delete button is pressed.
  *
  * The note field exists in `ManualInputScreen` as it was read for this suite
- * (`ManualInputScreen.kt:485`, its own `label`), so the «یادداشت: …» line is asserted rather than left as a TODO: the
+ * (`ManualInputScreen.kt`, the field labelled «یادداشت (اختیاری)», its own `label`), so the «یادداشت: …» line is asserted rather than left as a TODO: the
  * note is written by `saveCurrentConversionToHistory` through `historyNoteOrNull`
  * (MainViewModel.kt) and printed from the row's `notes` at HistoryScreen.kt:551.
  *
@@ -60,7 +60,7 @@ class HistoryPersistenceTest {
         /** ManualInputScreen.kt:233 — the `text` that says the manual converter is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
-        /** The amount field's `label`: ManualInputScreen.kt:337. */
+        /** The amount field's `label`: `ManualInputScreen.kt` (the field labelled «تایپ یا چسباندن مبلغ»). */
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
         /** ManualInputScreen.kt — the note field's `label`, which becomes the row's `notes`. */

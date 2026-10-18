@@ -11,8 +11,8 @@
 | 1 | `PersianNumberUtil` (Rial/Toman conversions) | ≥5 cases | ≥5 cases | ✓ | ✓ |
 | 2 | `PersianNumberUtil` (Words up to Quadrillions) | ≥5 cases | ≥5 cases | ✓ | ✓ |
 | 3 | `PersianNumberUtil` (Numeral conversions) | ≥5 cases | ≥5 cases | ✓ | ✓ |
-| 4 | `ReceiptOcrProcessor` (Card & Date filtering) | ≥5 cases | ≥5 cases | ✓ | ✓ |
-| 5 | `ReceiptOcrProcessor` (Scoring & Candidates) | ≥5 cases | ≥5 cases | ✓ | ✓ |
+| 4 | `ReceiptOcrProcessor` (حذف 2026-10-19) (Card & Date filtering) | ≥5 cases | ≥5 cases | ✓ | ✓ |
+| 5 | `ReceiptOcrProcessor` (حذف 2026-10-19) (Scoring & Candidates) | ≥5 cases | ≥5 cases | ✓ | ✓ |
 | 6 | `AppNetworkManager` & DNS/Ping Resolver | ≥5 cases | ≥5 cases | ✓ | ✓ |
 | 7 | Room Database & Persistence | ≥5 cases | ≥5 cases | ✓ | ✓ |
 | 8 | UI Design System & 8 Themes | ≥5 cases | ≥5 cases | ✓ | ✓ |

@@ -6,7 +6,7 @@
 - **UI Framework**: Jetpack Compose (BOM 2024.09.02) with Material 3, Dynamic Persian Typography (Vazirmatn, Markazi, Rubik), 8 Visual Themes (Light Ergonomic / Dark OLED).
 - **Local Persistence**: Room Database 2.6.1 (`HistoryItemEntity`, `ChatMessageEntity`, Reactive DAOs with Kotlin Coroutines/Flow).
 - **Core Math Engine**: `PersianNumberUtil` with 64-bit `Long` precision, Rial-to-Toman conversion with half-toman handling, full Persian wording up to Quadrillions, numeral conversions (Latin, Arabic, Persian), 3-digit comma separation.
-- **Offline ML Kit OCR**: `ReceiptOcrProcessor` utilizing Google ML Kit Text Recognition with regex filters for 16-digit cards, dates, IBANs, multi-candidate selection, and confidence scoring (+40 label, +30 unit, +20 font size).
+- **Offline ML Kit OCR**: `ReceiptOcrProcessor` (حذف 2026-10-19) utilizing Google ML Kit Text Recognition with regex filters for 16-digit cards, dates, IBANs, multi-candidate selection, and confidence scoring (+40 label, +30 unit, +20 font size).
 - **Anti-Sanction Network**: `AppNetworkManager` with custom UDP/TCP port 53 DNS resolver (`CustomServerDns` supporting Shecan, Electro, 403, Cloudflare with 10-minute cache) -- **measured 2026-10-15:** `CustomServerDns` has zero hits in this tree and is no longer a name here; the resolver that ships is `AntiSanctionDns` (`app/src/main/java/com/rialkhan/app/data/network/AntiSanctionDns.kt:17` `open class AntiSanctionDns`), and the provider list lives in `DnsConfig` beside it., SOCKS5/HTTP Proxy routing, and Direct connection.
 - **AI & Voice Services**: `GeminiChatService` -- **measured 2026-10-15:** `GeminiChatService` has zero hits here too -- it was never a name in this tree; the client that ships is `GeminiClient` (`app/src/main/java/com/rialkhan/app/data/network/GeminiClient.kt:445` `class GeminiClient`). targeting `gemini-2.5-flash` with transparent live ping probe (reporting genuine HTTP 403 sanction status with red indicator), 2-way voice assistant (Android TTS & SpeechRecognizer).
 - **Single Task & OS Protection**: `launchMode="singleTask"` and `taskAffinity=""` in `AndroidManifest.xml` to prevent cloning and dual-messenger issues.
@@ -44,7 +44,7 @@
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
 | M1 | Infrastructure & Persistence | Gradle Kotlin DSL setup, Room Database entities & DAOs, AndroidManifest configs | none | DELIVERED |
-| M2 | Core Calculation & OCR | `PersianNumberUtil`, numeral/word converters, `ReceiptOcrProcessor` with filters & scoring | M1 | DELIVERED |
+| M2 | Core Calculation & OCR | `PersianNumberUtil`, numeral/word converters, `ReceiptOcrProcessor` (حذف 2026-10-19) with filters & scoring | M1 | DELIVERED |
 | M3 | Anti-Sanction Network & AI | `AntiSanctionDns` (this cell named `CustomServerDns`, which has zero hits in the tree), `AppNetworkManager`, real Gemini ping probe via `GeminiClient` (this cell named `GeminiChatService`, zero hits here too), 2-way voice | M1 | DELIVERED |
 | M4 | Design System & UI Engine | 8 themes Dark/Light, `GlassCard`, `FloatingFinancialIsland`, Persian typography, RTL layout | M1 | DELIVERED |
 | M5 | Jetpack Compose Application Screens | ScanScreen, ManualInputScreen, AssistantScreen, HistoryScreen, SettingsScreen, App Navigation | M2, M3, M4 | DELIVERED |

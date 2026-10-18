@@ -12,12 +12,10 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,10 +68,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.mapper.toHistoryItemEntity
 import com.rialkhan.app.data.model.ConversionResult
-import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.vision.AmountUnit
-import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptReading
 import com.rialkhan.app.domain.vision.VisionScanResult
 import com.rialkhan.app.domain.vision.VisionUnavailableReason
@@ -105,16 +100,16 @@ import kotlinx.coroutines.withContext
 /**
  * PRD.md §4.1 / SPEC.md §2.1 / TEST_PLAN.md §2.1 — the receipt screen, driven by the vision engine.
  *
- * One engine call per frame: [MainViewModel.onVisionImage] owns the whole line, including the ML Kit
- * fallback, so this screen never asks two engines for the same picture. It only renders what comes
- * back, and every branch of [VisionScanResult] renders something readable — a missing key, a blocked
- * connection, a malformed model answer and a plain "no amount" each say why in Persian, with the
- * reading engine named out loud and a way to start clean again.
+ * One engine call per frame: [MainViewModel.onVisionImage] owns the whole line, so this screen never
+ * asks two engines for the same picture. It only renders what comes back, and every branch of
+ * [VisionScanResult] renders something readable — a missing key, a blocked connection, a malformed
+ * model answer and a plain "no amount" each say why in Persian, with the reading engine named out
+ * loud and a way to start clean again.
  *
- * The candidate list is no longer the primary decision (PRD.md §4.1 «حذف اعداد متفرقه و کاندیدا»);
- * it stays only where the offline engine really is unsure, because there it is what keeps the
- * screen usable. Nothing here claims accurate Persian OCR offline: [ReceiptVisionScanner]'s own
- * `limitationsFa` are printed instead of an accuracy promise.
+ * There is exactly one engine on this screen and it is the cloud one. A refused or malformed answer
+ * carries no figure of its own ([reportedReading] returns the model's reading or null), so the card
+ * says why the answer is missing and shows no number beside it. Nothing here claims accurate OCR on
+ * the phone: [ReceiptVisionScanner]'s own `limitationsFa` are printed instead of an accuracy promise.
  *
  * The 760.dp body cap is applied by `MainActivity` (SPEC.md §4.1), so every block here is
  * `fillMaxWidth()` and centred inside that cap rather than capping again.
@@ -132,15 +127,12 @@ fun ScanScreen(
     val isVisionScanning by viewModel.isVisionScanning.collectAsStateWithLifecycle()
     val visionResult by viewModel.visionResult.collectAsStateWithLifecycle()
     val ocrResult by viewModel.ocrResult.collectAsStateWithLifecycle()
-    val selectedCandidate by viewModel.selectedCandidate.collectAsStateWithLifecycle()
-    val conversionResult by viewModel.manualConversionResult.collectAsStateWithLifecycle()
     // What the last read-aloud attempt ended as. The card renders a sentence from it whenever the
     // reading did not happen, so a silent refusal cannot look like a press that did nothing.
     val readingOutcome by viewModel.speechHelper.readingOutcome.collectAsStateWithLifecycle()
 
     var torchOn by remember { mutableStateOf(false) }
     var isPreparingImage by remember { mutableStateOf(false) }
-    var isListingLocalNumbers by remember { mutableStateOf(false) }
 
     /**
      * T-11 — PRD.md §4.1 promised camera scanning, but nothing in the app ever asked for CAMERA:
@@ -155,9 +147,8 @@ fun ScanScreen(
     val cameraAction = cameraPermissionActionOf(cameraGranted, cameraRationaleAvailable)
 
     /**
-     * The frame the last capture produced. The offline case needs it a second time: the vision
-     * scanner returns the local *amount* but not the local *rival numbers*, and the candidate list
-     * has to come from the same engine that produced the amount.
+     * The frame the last capture produced, kept beside the result so the stored picture is the picture
+     * that produced this number at the sensor's detail rather than at the model's 1200px ceiling.
      */
     var lastFrame by remember { mutableStateOf<Bitmap?>(null) }
     // The capture's own JPEG bytes, kept beside the frame so the stored picture is the picture that
@@ -165,27 +156,19 @@ fun ScanScreen(
     var lastArchive by remember { mutableStateOf<ByteArray?>(null) }
 
     val reading = visionResult?.reportedReading()
-    val candidates = ocrResult?.allCandidates.orEmpty()
-
-    // TEST_PLAN.md §2.1 — rivals are hidden on a decisive reading and surface only for the local
-    // engine, which genuinely is not sure between the numbers it found.
-    val showCandidates = reading?.engine == ReadingEngine.LocalMlKit && candidates.size > 1
 
     /**
      * T-4 — the unit the engines could not decide, and the user's answer to exactly that question.
      * «نامشخص» is not «ریال»: nothing is multiplied, and nothing is stored, until someone says which
-     * unit this receipt was printed in. Reset with the reading (and with a new picked number), so an
-     * answer given for one receipt cannot leak into the next one.
+     * unit this receipt was printed in. Reset with the reading, so an answer given for one receipt
+     * cannot leak into the next one.
      */
-    var declaredUnitToman by remember(reading, selectedCandidate) { mutableStateOf<Boolean?>(null) }
+    var declaredUnitToman by remember(reading) { mutableStateOf<Boolean?>(null) }
 
-    val headline = remember(reading, selectedCandidate, conversionResult, showCandidates, declaredUnitToman, visionResult) {
+    val headline = remember(reading, declaredUnitToman) {
         buildScanHeadline(
             reading = reading,
-            picked = if (showCandidates) selectedCandidate else null,
-            pickedConversion = conversionResult,
             declaredUnitToman = declaredUnitToman,
-            visionResult = visionResult,
         )
     }
 
@@ -202,25 +185,9 @@ fun ScanScreen(
         // no capture bytes, so it clears them: keeping the previous shot's archive would attach a
         // photo to a row that never saw it.
         lastArchive = archiveJpeg
-        // A re-scan starts clean: the stale candidate list goes before the new reading arrives.
+        // A re-scan starts clean: any reading left on the state goes before the new one arrives.
         viewModel.onOcrResult(null)
         viewModel.onVisionImage(bitmap, rotationDegrees)
-    }
-
-    LaunchedEffect(visionResult) {
-        val frame = lastFrame
-        val local = reading?.takeIf { it.engine == ReadingEngine.LocalMlKit }
-        if (frame == null || local == null || local.alternativeNumberCount == 0 || candidates.isNotEmpty()) {
-            return@LaunchedEffect
-        }
-        isListingLocalNumbers = true
-        try {
-            viewModel.onOcrResult(viewModel.ocrProcessor.processBitmap(frame))
-        } catch (error: Exception) {
-            snackbarHostState.showSnackbar(LocalNumberListFailedFa)
-        } finally {
-            isListingLocalNumbers = false
-        }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -290,7 +257,6 @@ fun ScanScreen(
      */
     val cameraActive = !isVisionScanning &&
         !isPreparingImage &&
-        !isListingLocalNumbers &&
         visionResult == null &&
         ocrResult == null
 
@@ -346,7 +312,6 @@ fun ScanScreen(
                 // reading rather than only once the reading is off the fold.
                 if (isVisionScanning) BusyStrip(BusyVisionReadingFa)
                 if (isPreparingImage) BusyStrip(BusyPreparingImageFa)
-                if (isListingLocalNumbers) BusyStrip(BusyLocalNumbersFa)
 
                 Spacer(modifier = Modifier.height(Space.X2L))
 
@@ -355,12 +320,8 @@ fun ScanScreen(
                         result = result,
                         reading = reading,
                         headline = headline,
-                        showCandidates = showCandidates,
-                        candidates = candidates,
-                        selected = selectedCandidate,
                         declaredUnitToman = declaredUnitToman,
                         onUnitChosen = { declaredUnitToman = it },
-                        onSelectCandidate = { viewModel.selectCandidate(it) },
                         // T-14 — PRD §4.4 says chime-first for every spoken reading, and the manual
                         // screen already does exactly that. The scan path called the bare `speak()`, so
                         // the two frequencies that tell a blind or distracted user «a reading is about to
@@ -381,11 +342,10 @@ fun ScanScreen(
                             val amount = headline ?: return@Button
                             // T-4 — an undecided unit is not a savable reading. The stored row would
                             // carry a Rial figure the machine never earned, and history is where a
-                            // ten-times error keeps being read aloud.
-                            // The same lock covers a figure that only exists because the cloud answer
-                            // was refused: it stays on screen and stays labelled, but the local
-                            // fallback's number is not a number the cloud engine stood behind.
-                            if (amount.unitNeedsAChoice || amount.cameFromARefusedReading) return@Button
+                            // ten-times error keeps being read aloud. It is the only reason left: a
+                            // refused answer reports no figure at all, so there is nothing here to
+                            // save that the cloud engine did not stand behind.
+                            if (amount.unitNeedsAChoice) return@Button
                             scope.launch {
                                 // The frame the scanner just read is stored beside the row, at the same
                                 // 1200 px the vision model saw, so the picture in Drive is the picture
@@ -405,9 +365,7 @@ fun ScanScreen(
                                 snackbarHostState.showSnackbar(SavedToHistoryFa)
                             }
                         },
-                        enabled = headline != null &&
-                            !headline.unitNeedsAChoice &&
-                            !headline.cameFromARefusedReading,
+                        enabled = headline != null && !headline.unitNeedsAChoice,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
@@ -444,9 +402,9 @@ fun ScanScreen(
                     torchOn = torchOn,
                     onTorchChanged = { torchOn = it },
                     // The helper hands over an upright frame, so the residual rotation is zero and
-                    // both the model and the local engine see the same picture the user saw. The
-                    // capture's own JPEG rides through the same single entry point as the frame, so
-                    // the stored picture and the reading always come from one shutter press.
+                    // the model sees exactly the picture the user saw. The capture's own JPEG rides
+                    // through the same single entry point as the frame, so the stored picture and the
+                    // reading always come from one shutter press.
                     onCaptured = { bitmap, archiveJpeg ->
                         readFrame(bitmap, rotationDegrees = 0, archiveJpeg = archiveJpeg)
                     },
@@ -627,12 +585,8 @@ private fun VisionOutcome(
     result: VisionScanResult,
     reading: ReceiptReading?,
     headline: ScanHeadline?,
-    showCandidates: Boolean,
-    candidates: List<OcrCandidate>,
-    selected: OcrCandidate?,
     declaredUnitToman: Boolean?,
     onUnitChosen: (Boolean) -> Unit,
-    onSelectCandidate: (OcrCandidate) -> Unit,
     onSpeak: (String) -> Unit,
     speakNoticeFa: String?,
     onGoTo: (AppScreen) -> Unit,
@@ -649,9 +603,8 @@ private fun VisionOutcome(
             NoticeBanner(text = failure.headerFa, tone = failure.tone)
             failure.messageFa?.let { NoticeBanner(text = it, tone = NoticeTone.Idle) }
             failure.detailFa?.let { NoticeBanner(text = it, tone = NoticeTone.Warn) }
-            if (reading != null) {
-                NoticeBanner(text = FallbackReadingFa, tone = NoticeTone.Warn)
-            }
+            // No second figure is printed under a failure: a refused or malformed answer reports no
+            // reading of its own, so the card says why the answer is missing and stops there.
             val label = failure.actionFa
             val target = failure.actionTarget
             if (label != null && target != null) {
@@ -671,11 +624,9 @@ private fun VisionOutcome(
                 lineHeight = fs(21),
                 modifier = Modifier.fillMaxWidth(),
             )
-            // TEST_PLAN.md §2.3 — the offline dead end still shows what it did see, and says plainly
-            // that the offline engine reads Latin glyphs and can miss a Persian amount entirely.
-            if (result.engine == ReadingEngine.LocalMlKit) {
-                NoticeBanner(text = OfflineLimitationFa, tone = NoticeTone.Warn)
-            }
+            // A plain miss is the model's own answer, so the card names the engine that gave it and
+            // shows whatever text came back. There is no second reading to disclaim: one engine,
+            // one answer.
             if (result.rawText.isNotBlank()) {
                 RawTextPanel(title = RawTextTitleFa, text = result.rawText)
             }
@@ -726,16 +677,6 @@ private fun VisionOutcome(
         reading?.let { receipt ->
             (receipt.limitationsFa + unverifiedFieldCaveatsFa(receipt))
                 .takeIf { it.isNotEmpty() }?.let { LimitationsPanel(it) }
-        }
-
-        if (showCandidates) {
-            SectionCard(title = CandidatesTitleFa, subtitle = CandidatesNoteFa) {
-                CandidateChips(
-                    candidates = candidates,
-                    selected = selected,
-                    onSelect = onSelectCandidate,
-                )
-            }
         }
 
         ScreenButton(label = RescanFa, onClick = onRescan)
@@ -979,71 +920,7 @@ private fun ScreenButton(label: String, onClick: () -> Unit) {
 }
 
 /**
- * The fallback affordance, kept for the offline engine only (PRD.md §4.1). Every chip is at least
- * [MinTouchTarget] tall and the number wraps rather than clips, because this list is what keeps an
- * offline scan usable when the machine is not sure.
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun CandidateChips(
-    candidates: List<OcrCandidate>,
-    selected: OcrCandidate?,
-    onSelect: (OcrCandidate) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalThemeColors.current
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Space.Small),
-        verticalArrangement = Arrangement.spacedBy(Space.Small),
-    ) {
-        candidates.forEach { candidate ->
-            val isSelected = selected == candidate
-            Column(
-                modifier = Modifier
-                    .heightIn(min = MinTouchTarget)
-                    .clip(RoundedCornerShape(Radius.Medium))
-                    .background(
-                        if (isSelected) palette.primary else palette.surface.copy(alpha = 0.5f),
-                    )
-                    .border(
-                        1.dp,
-                        if (isSelected) palette.primary else palette.outline.copy(alpha = 0.4f),
-                        RoundedCornerShape(Radius.Medium),
-                    )
-                    .clickable { onSelect(candidate) }
-                    .padding(horizontal = Space.Medium, vertical = Space.Small),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    // B-22 — the paper decides its own group separator: FORMATTED_AMOUNT_REGEX
-                    // (ReceiptOcrProcessor.kt:46) admits U+002C, U+060C and a space, and `formattedText`
-                    // is that span verbatim, so displaying it puts a mark the app never chose on a money
-                    // figure — and toPersianGrouping maps U+002C only, so two of the three styles stay
-                    // non-Persian. The chip shows the amount the parser read instead. Display only: the
-                    // candidate amount, its unit, the score and the selection are untouched.
-                    text = PersianNumberUtil.toPersianAmount(candidate.amount),
-                    fontSize = fs(14),
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) palette.onPrimary else palette.onSurface,
-                    lineHeight = fs(20),
-                )
-                candidate.label?.takeIf { it.isNotBlank() }?.let { label ->
-                    Text(
-                        text = label,
-                        fontSize = fs(10),
-                        color = if (isSelected) palette.onPrimary.copy(alpha = 0.85f)
-                        else palette.onSurfaceVariant,
-                        lineHeight = fs(14),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * The one amount the screen announces: the model's decision, or the number the user picked.
+ * The one amount the screen announces: the model's decision.
  *
  * [unitIsUndecided] is the honest third state — the engine did not name the unit — and
  * [unitNeedsAChoice] adds the user's silence to it. While that holds, [conversion] is only the
@@ -1058,54 +935,13 @@ private data class ScanHeadline(
     val notesFa: String,
     val unitIsUndecided: Boolean,
     val unitNeedsAChoice: Boolean,
-    /**
-     * True when this figure exists only because the cloud answer was REFUSED and the local fallback
-     * filled the gap. The figure stays on screen and stays labelled by the engine that produced it;
-     * what must not happen is a save, because history is where a ten-times error gets read aloud later.
-     */
-    val cameFromARefusedReading: Boolean = false,
     val environmentalObstacle: String? = null,
 )
 
 private fun buildScanHeadline(
     reading: ReceiptReading?,
-    picked: OcrCandidate?,
-    pickedConversion: ConversionResult?,
     declaredUnitToman: Boolean?,
-    visionResult: VisionScanResult?,
 ): ScanHeadline? = when {
-    picked != null && pickedConversion != null -> {
-        val reportedUnitFa = picked.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
-        val reportedIsToman = reportedUnitFa?.contains(TomanUnitFa) == true
-        val reportedIsRial = reportedUnitFa?.contains(RialUnitFa) == true
-        // A candidate with no unit word is an undecided candidate: [MainViewModel.selectCandidate]
-        // folds that null into Rial, so the Toman answer is applied to the printed number here and
-        // the stored row is the one the user actually confirmed.
-        val unitWasReported = reportedIsToman || reportedIsRial
-        val unitIsToman = if (unitWasReported) reportedIsToman else declaredUnitToman == true
-        val conversion = if (!unitWasReported && unitIsToman) {
-            PersianNumberUtil.convertRialToToman(picked.amount * 10L)
-        } else {
-            pickedConversion
-        }
-        ScanHeadline(
-            conversion = conversion,
-            labelFa = HeadlinePickedFa,
-            engineLabelFa = ReadingEngine.LocalMlKit.labelFa,
-            unitBadgeFa = unitBadgeFa(reportedUnitFa, if (unitWasReported) null else declaredUnitToman),
-            reportedUnitNoticeFa = when {
-                unitWasReported && unitIsToman -> TomanReportedNoticeFa
-                unitWasReported -> null
-                else -> chosenUnitNotice(declaredUnitToman)
-            },
-            notesFa = "$HistoryNotesPrefixFa$OfflineEngineLabelFa" +
-                declaredUnitNote(unitWasReported, declaredUnitToman),
-            unitIsUndecided = !unitWasReported,
-            unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
-            cameFromARefusedReading = visionResult?.headlineCameFromARefusal() == true,
-        )
-    }
-
     reading != null -> {
         val unitWasReported = !reading.unitIsUnknown
         val unitIsToman = if (unitWasReported) reading.amountMayBeToman else declaredUnitToman == true
@@ -1127,7 +963,6 @@ private fun buildScanHeadline(
             },
             unitIsUndecided = !unitWasReported,
             unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
-            cameFromARefusedReading = visionResult?.headlineCameFromARefusal() == true,
             environmentalObstacle = reading.environmentalObstacle,
         )
     }
@@ -1157,30 +992,20 @@ private fun declaredUnitNote(unitWasReported: Boolean, declaredUnitToman: Boolea
 }
 
 /**
- * SPEC.md §2.1 — the reading shown as the decisive amount: the model's own, or the local engine's
- * when the model failed and the scanner carried a fallback. A fallback stays labelled by its engine
- * so the screen never says "Google read this" about a local number.
+ * SPEC.md §2.1 — the reading shown as the decisive amount: the model's own, and nothing else.
+ *
+ * A refused or blocked answer reports null. That is the whole rule and it is not negotiable: the app
+ * is online-only, so a number nobody could earn on the device must never reach a human dressed as a
+ * receipt amount. The reason the answer is missing stays on screen — [failureFa] prints it.
+ *
+ * `internal` rather than `private` so a JVM test can hold this rule instead of a comment about it.
  */
-private fun VisionScanResult.reportedReading(): ReceiptReading? = when (this) {
+internal fun VisionScanResult.reportedReading(): ReceiptReading? = when (this) {
     is VisionScanResult.Recognised -> reading
-    is VisionScanResult.VisionUnavailable -> (localFallback as? VisionScanResult.Recognised)?.reading
-    is VisionScanResult.MalformedModelOutput -> (localFallback as? VisionScanResult.Recognised)?.reading
+    is VisionScanResult.VisionUnavailable -> null
+    is VisionScanResult.MalformedModelOutput -> null
     is VisionScanResult.NoAmountFound -> null
 }
-
-/**
- * True when the number on screen is not the cloud's own reading but the local fallback the scanner
- * carried after REFUSING the model's figure. The figure itself stays on screen and stays labelled by
- * its own engine; what must not happen is a save, because history is where a ten-times error gets read
- * aloud later. Sliced on its own, this is the whole rule: no headline from a refusal is savable.
- *
- * Only [VisionScanResult.MalformedModelOutput] counts as a refusal. [VisionScanResult.VisionUnavailable]
- * does NOT: no key and no network refused nothing, there simply was no answer, and locking those would
- * dead-end an offline scan the user can still read correctly from the local engine. Caught by the
- * read-only review of 76ff99c, which found the first version of this rule too broad.
- */
-private fun VisionScanResult.headlineCameFromARefusal(): Boolean =
-    this is VisionScanResult.MalformedModelOutput && reportedReading() != null
 
 /**
  * [ReceiptReading.amountRial] is the number the engine *reported*, deliberately un-converted. A
@@ -1361,15 +1186,12 @@ internal fun cameraPermissionNoticeFa(action: CameraPermissionAction): String = 
 private const val TomanUnitFa = "تومان"
 private val RialUnitFa = AmountUnit.Rial.labelFa
 private val UnknownUnitFa = AmountUnit.Unknown.labelFa
-private const val OfflineEngineLabelFa = "موتور آفلاین محدود دستگاه"
 private const val HistoryNotesPrefixFa = "خوانش رسید — "
 
 private const val BusyVisionReadingFa = "در حال خوانش رسید با بینایی ماشین…"
 private const val BusyPreparingImageFa = "در حال آماده‌سازی تصویر…"
-private const val BusyLocalNumbersFa = "در حال شمردن اعداد دیگر با موتور آفلاین…"
 private const val BusyAlreadyReadingFa = "خوانش پیشین هنوز تمام نشده است؛ یک لحظه صبر کنید."
 private const val GalleryDecodeFailedFa = "تصویر انتخاب‌شده باز نشد؛ ممکن است فایل خراب باشد."
-private const val LocalNumberListFailedFa = "فهرست اعدادِ موتور آفلاین هم گرفته نشد."
 private const val SavedToHistoryFa = "مبلغ در تاریخچه ذخیره شد"
 
 // T-11 — مجوز دوربین. سه حالت دارد: مجوز داده شده که دکمه‌ای نمی‌خواهد، حالتی که سیستم هنوز
@@ -1389,7 +1211,6 @@ private const val IdleHintFa =
     "پس از گرفتنِ عکس یا انتخابِ تصویر، مبلغ اصلی رسید همین‌جا اعلام می‌شود."
 
 private const val HeadlineMainFa = "مبلغ اصلی رسید"
-private const val HeadlinePickedFa = "مبلغ منتخب شما"
 private const val EngineLabelFa = "موتور خوانش"
 private const val ReportedUnitFa = "واحدِ گزارش‌شده"
 private const val TomanReportedNoticeFa =
@@ -1444,18 +1265,6 @@ internal fun unverifiedFieldCaveatsFa(reading: ReceiptReading): List<String> =
             UnverifiedFieldNotInAnswerFa.replace("\u00ab\u00bb", "\u00ab" + it + "\u00bb")
         }
     }
-
-private const val CandidatesTitleFa = "یک عدد را خودتان انتخاب کنید"
-private const val CandidatesNoteFa =
-    "موتور آفلاین علاوه بر مبلغ منتخب چند عدد دیگر هم دیده است و هیچ‌کدام قطعی نیست؛ " +
-        "این فهرست فقط برای همان حالت آفلاین مانده است."
-
-private const val OfflineLimitationFa =
-    "موتور آفلاین دستگاه خط فارسی را نمی‌شناسد و تنها گروه‌های رقم لاتین را از تصویر برمی‌دارد؛ " +
-        "پس عددی که می‌آید ممکن است شمارهٔ پیگیری یا تاریخی دیگر باشد، نه مبلغ تراکنش."
-
-private const val FallbackReadingFa =
-    "بینایی ماشین نتیجهٔ قطعی نداد؛ مبلغ زیر را موتور آفلاین دستگاه خوانده است."
 
 private const val VisionUnavailableHeaderFa = "بینایی ماشین قابل مشاوره نبود"
 private const val MalformedHeaderFa = "مدل پاسخ داد ولی قالب خروجی قابل قبول نبود"

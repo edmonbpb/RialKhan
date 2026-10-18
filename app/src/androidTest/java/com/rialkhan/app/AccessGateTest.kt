@@ -113,7 +113,7 @@ class AccessGateTest {
         /** SettingsScreen.kt — `SettingsTabs[3]`, the inner tab that carries the backup cards. */
         const val TAB_BACKUP = "پشتیبان‌گیری"
 
-        /** SettingsScreen.kt:738 — the `title` of the «Drive and Google account» card. */
+        /** `SettingsScreen.kt` (`BackupTab`) — the `title` of the «Drive and Google account» card. */
         const val DRIVE_CARD = "حساب گوگل و Drive"
 
         /** SettingsScreen.kt — the `title` of the local-backup card, which needs no account. */

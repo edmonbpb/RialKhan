@@ -41,7 +41,6 @@ import com.rialkhan.app.data.repository.ChatRepositoryImpl
 import com.rialkhan.app.data.repository.HistoryRepository
 import com.rialkhan.app.data.repository.HistoryRepositoryImpl
 import com.rialkhan.app.domain.engine.PersianNumberUtil
-import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import com.rialkhan.app.domain.vision.VisionScanResult
@@ -110,7 +109,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * needs no second instance.
      */
     private val speechClient = GeminiSpeechClient(networkManager)
-    val ocrProcessor = ReceiptOcrProcessor()
 
     private val prefsManager = ThemePreferencesManager(application)
     private val apiKeyManager = UserApiKeyManager(application)
@@ -204,11 +202,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedCandidate = MutableStateFlow<OcrCandidate?>(null)
     val selectedCandidate: StateFlow<OcrCandidate?> = _selectedCandidate.asStateFlow()
 
-    // Gemini vision state (SPEC.md §2.1). The scanner reuses the same geminiClient and the same
-    // local OCR processor, so a receipt has one key, one proxy route and one offline engine.
+    // Gemini vision state (SPEC.md §2.1). The scanner reuses the same geminiClient, so a receipt has
+    // one key and one proxy route.
     private val visionScanner = ReceiptVisionScanner(
         geminiClient = geminiClient,
-        ocrProcessor = ocrProcessor,
     )
 
     private val _visionResult = MutableStateFlow<VisionScanResult?>(null)
@@ -620,22 +617,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _manualConversionResult.value = PersianNumberUtil.convertRialToToman(reading.rial)
             }
         }
-    }
-
-    fun speakCurrentAmount() {
-        val result = _manualConversionResult.value ?: return
-        // PRD.md §4.4 — the automatic reading is chime-first, so SpeechHelper.speakAmount (no cue)
-        // cannot be used here. The wording below is that function's, kept identical so the sentence
-        // a user hears does not change; only the short chime in front of it is new.
-        speechHelper.speakWithChime(amountReadingFa(result.rialAmount))
-    }
-
-    /** Mirrors `SpeechHelper.speakAmount`: words, never digits, and Toman whenever it is exact. */
-    private fun amountReadingFa(rialAmount: Long): String {
-        val wholeToman = rialAmount % 10L == 0L
-        val value = if (wholeToman) rialAmount / 10L else rialAmount
-        return PersianNumberUtil.numberToPersianWords(value) +
-            if (wholeToman) " تومان" else " ریال"
     }
 
     fun saveCurrentConversionToHistory(notes: String? = null) {
@@ -1300,10 +1281,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- receipt vision ---------------------------------------------------
 
     /**
-     * SPEC.md §2.1 — the full line for one camera or gallery frame: the Gemini vision model first
-     * with the key the user already owns, then the local ML Kit engine as its fallback. The result
-     * lands in [visionResult] as-is; a failure is never folded into a zero amount, and no amount is
-     * pushed into the manual field from here — that is the screen's call to make.
+     * SPEC.md §2.1 — the full line for one camera or gallery frame: the Gemini vision model with the
+     * key the user already owns, and nothing else. The result lands in [visionResult] as-is; a
+     * failure is never folded into a zero amount, and no amount is pushed into the manual field from
+     * here — that is the screen's call to make.
      */
     fun onVisionImage(bitmap: Bitmap, rotationDegrees: Int = 0) {
         if (_isVisionScanning.value) return
@@ -1350,7 +1331,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
-/** The unit word `ReceiptOcrProcessor` and the vision model both report for a Toman figure. */
+/** The unit word the vision model reports for a Toman figure. */
 private const val TomanUnitFa = "تومان"
 
 /** T-2 / T-4 — a candidate whose receipt never named a unit; the figure cannot be scaled. */

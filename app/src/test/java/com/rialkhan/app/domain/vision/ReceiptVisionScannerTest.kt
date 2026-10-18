@@ -1,14 +1,11 @@
 package com.rialkhan.app.domain.vision
 
-import com.rialkhan.app.data.model.OcrCandidate
-import com.rialkhan.app.data.model.OcrResult
 import com.rialkhan.app.data.network.AntiSanctionDns
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.probeFailureLabelFa
 import com.rialkhan.app.domain.engine.PersianNumberUtil
-import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -18,10 +15,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * آزمون‌های واحد موتور بینایی رسید (TEST_PLAN.md §2، SPEC.md §2.1).
+ * Unit tests of the receipt vision engine (TEST_PLAN.md 2, SPEC.md 2.1).
  *
- * فقط بخش‌های خالص پوشش داده می‌شوند: قفس‌زدن JSON، پارس، اعتبارسنجی مبلغ، شاخهٔ پاسخ بی‌قالب و
- * برچسب فال‌بک محلی. هیچ شبکه، هیچ Bitmap و هیچ Mockito در کار نیست — همین‌ها روی JVM خالی می‌روند.
+ * Only the pure parts are covered: JSON fencing, parsing, amount validation, the
+ * un-formattable answer branch and the per-reason wording. There is no network, no
+ * Bitmap and no Mockito here, which is what lets these run on a bare JVM.
  */
 class ReceiptVisionScannerTest {
 
@@ -335,22 +333,6 @@ class ReceiptVisionScannerTest {
             AmountUnit.Rial,
             ReceiptVisionScanner.decideAmountUnit(null, "150000000", "همان مبلغ به $rialWord"),
         )
-    }
-
-    /** فال‌بکِ محلی هم واحدِ بی‌شاهد را «نامشخص» می‌گوید، نه ریال. */
-    @Test
-    fun localEngineWithoutAUnitWordIsUnknownNotRial() {
-        val bare = OcrCandidate(amount = 150_000L, formattedText = "150,000", confidence = 90)
-        assertNull("کاندیدای بی‌واحد نباید واحدی ادعا کند", bare.currencyUnit)
-
-        val reading = assertRecognised(
-            ReceiptVisionScanner.localReadingFrom(OcrResult(primaryCandidate = bare, rawText = "فاکتور"))
-        )
-        assertEquals(ReceiptVisionScanner.UNKNOWN_UNIT_FA, reading.reportedUnitFa)
-        assertEquals(AmountUnit.Unknown, reading.reportedUnit)
-        assertTrue(reading.unitIsUnknown)
-        assertFalse("هیچ ضربی بی‌صدا انجام نمی‌شود", reading.amountMayBeToman)
-        assertEquals(150_000L, reading.amountRial)
     }
 
     /** پلِ سازگاری: خوانشِ قدیمیِ بدونِ واحد، نامشخص است و نه ریال. */
@@ -703,172 +685,6 @@ class ReceiptVisionScannerTest {
         assertEquals(messages.size, messages.distinct().size)
     }
 
-    // ---- ۸: فال‌بک محلی با برچسب محدودیتِ خطِ لاتین -------------------------------------------
-
-    @Test
-    fun localEngineAmountIsLabelledLimitedNotHighAccuracy() {
-        val receipt = """
-            فروشنده: Shop 7
-            Card: 6037-9918-1234-5678
-            Amount: 2,500,000 Rials
-            Date: 1403/07/12
-        """.trimIndent()
-
-        val result = ReceiptVisionScanner.localReadingFrom(ReceiptOcrProcessor().processText(receipt))
-        val reading = assertRecognised(result)
-
-        assertEquals(ReadingEngine.LocalMlKit, reading.engine)
-        assertEquals(2500000L, reading.amountRial)
-        assertTrue("موتور آفلاین باید محدودیت خود را در داده بگوید", reading.limitationsFa.isNotEmpty())
-        assertTrue(
-            "صراحت: recognizer بومی خط لاتین است",
-            reading.limitationsFa.any { it.contains("لاتین") && it.contains("فارسی") },
-        )
-        // Replaces a containsAll of the list against the constant it was built from: that could only
-        // redden if the constant itself shrank. These three assert what a reader checks on the card:
-        // the printed list starts with exactly the constant's sentences in order, both engine tokens
-        // survive on the printed lines, and no line is blank.
-        assertTrue(
-            "محدودیت‌های چاپ‌شده باید با همان جمله‌های ثابتِ اسکنر و به همان ترتیب شروع شوند",
-            reading.limitationsFa.size >= ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA.size &&
-                reading.limitationsFa.take(ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA.size) ==
-                ReceiptVisionScanner.LOCAL_ENGINE_LIMITATIONS_FA,
-        )
-        assertTrue(
-            "محدودیت‌های چاپ‌شده باید هر دو نشانه‌ی موتور را داشته باشند: یک سطر با ML Kit و یک سطر با ASCII",
-            reading.limitationsFa.any { it.contains("ML Kit") } &&
-                reading.limitationsFa.any { it.contains("ASCII") },
-        )
-        assertTrue(
-            "محدودیت‌های چاپ‌شده نباید سطرِ خالی داشته باشند",
-            reading.limitationsFa.none { it.isBlank() },
-        )
-        assertTrue(ReadingEngine.LocalMlKit.labelFa.contains("لاتین"))
-        assertFalse(ReadingEngine.GeminiVision.labelFa.contains("محدود"))
-    }
-
-    @Test
-    fun localEngineReportsAmbiguityInsteadOfHidingIt() {
-        val invoice = """
-            فروشگاه شهروند
-            مبلغ خرید: 15,000,000 ریال
-            تخفیف: 2,000,000 ریال
-            مالیات: 1,170,000 ریال
-            مبلغ قابل پرداخت: 14,170,000 ریال
-        """.trimIndent()
-
-        val reading = assertRecognised(
-            ReceiptVisionScanner.localReadingFrom(ReceiptOcrProcessor().processText(invoice))
-        )
-        assertEquals(14170000L, reading.amountRial)
-        assertTrue("اگر چند عدد هست، باید در داده باشد", reading.alternativeNumberCount > 0)
-        assertTrue(
-            "برچسب ابهام هم کنار محدودیت بیاید",
-            reading.limitationsFa.any { it.contains("قطعی نیست") },
-        )
-    }
-
-    @Test
-    fun localEngineWithNoNumberAtAllIsNoAmountFoundNotAnEmptySuccess() {
-        val emptyScan = OcrResult(primaryCandidate = null, rawText = "فروشگاه بدون هیچ رقمی")
-        val result = ReceiptVisionScanner.localReadingFrom(emptyScan)
-
-        val deadEnd = result as? VisionScanResult.NoAmountFound
-        assertNotNull("نباید هیچ مبلغی ساخته می‌شد", deadEnd)
-        assertEquals(ReadingEngine.LocalMlKit, deadEnd!!.engine)
-        assertEquals("فروشگاه بدون هیچ رقمی", deadEnd.rawText)
-        assertTrue(deadEnd.detailFa.isNotBlank())
-    }
-
-    @Test
-    fun localEngineNeverSilentlyDividesATomanAmount() {
-        val candidate = OcrCandidate(amount = 150000L, formattedText = "150,000", confidence = 90, currencyUnit = "تومان")
-        val reading = assertRecognised(
-            ReceiptVisionScanner.localReadingFrom(OcrResult(primaryCandidate = candidate, rawText = "فاکتور"))
-        )
-        assertEquals(150000L, reading.amountRial)
-        assertEquals("تومان", reading.reportedUnitFa)
-        assertTrue(reading.amountMayBeToman)
-    }
-
-    // ---- ۸ب: شمارشِ رقیب و شاهدِ خام، همان‌طور که کاربر می‌خواند -------------------------------
-
-    /**
-     * B-27 — شمارشِ عددهای رقیب از قیفِ نمایشی می‌گذرد.
-     *
-     * این سطر از `limitationsFa` به `LimitationsPanel` در `ScanScreen.kt` می‌رسد، پس رقمِ آن
-     * چیزی است که کاربر روی صفحه می‌بیند. `rivals` یک `Int` خام بود، یعنی «3 عدد دیگر» در پیغامی
-     * که بقیه‌اش فارسی است، با رقمِ لاتین چاپ می‌شد.
-     */
-    @Test
-    fun theRivalCountIsWrittenInTheSameGlyphsAsTheAmount() {
-        val rival = OcrCandidate(amount = 20_000L, formattedText = "20,000", confidence = 70)
-        val scan = OcrResult(
-            primaryCandidate = OcrCandidate(amount = 2_500_000L, formattedText = "2,500,000", confidence = 90),
-            alternatives = List(3) { rival },
-            rawText = "فاکتور",
-        )
-
-        val line = assertRecognised(ReceiptVisionScanner.localReadingFrom(scan)).limitationsFa
-            .single { it.contains("قطعی نیست") }
-
-        assertTrue("شمارش از قیف نگذشته -> $line", line.contains(PersianNumberUtil.toPersianAmount(3L)))
-        assertFalse("رقمِ لاتین در جملهٔ فارسی مانده -> $line", line.any { it in '0'..'9' })
-        assertEquals("قیف باید سه را با رقمِ فارسی بنویسد", "\u06F3", PersianNumberUtil.toPersianAmount(3L))
-    }
-
-    /** شمارشِ دورقمی هم از همان قیف می‌گذرد؛ اگر نگذرد، سطر دو جور رقم کنار هم می‌گیرد. */
-    @Test
-    fun aTwoDigitRivalCountIsNotLeftInLatinFiguresEither() {
-        val rival = OcrCandidate(amount = 20_000L, formattedText = "20,000", confidence = 70)
-        val scan = OcrResult(
-            primaryCandidate = OcrCandidate(amount = 2_500_000L, formattedText = "2,500,000", confidence = 90),
-            alternatives = List(12) { rival },
-            rawText = "فاکتور",
-        )
-
-        val line = assertRecognised(ReceiptVisionScanner.localReadingFrom(scan)).limitationsFa
-            .single { it.contains("قطعی نیست") }
-
-        assertTrue("دورقمیِ شمارش از قیف نگذشته -> $line", line.contains(PersianNumberUtil.toPersianAmount(12L)))
-        assertFalse("رقمِ لاتین در جملهٔ فارسی مانده -> $line", line.any { it in '0'..'9' })
-    }
-
-    /** شاخهٔ بی‌رقیب هیچ سطرِ ابهامی نمی‌سازد؛ شمارشِ صفر، «صفر عدد دیگر» نیست. */
-    @Test
-    fun anUncontestedLocalReadBuildsNoRivalLine() {
-        val scan = OcrResult(
-            primaryCandidate = OcrCandidate(amount = 2_500_000L, formattedText = "2,500,000", confidence = 90),
-            rawText = "فاکتور",
-        )
-        val reading = assertRecognised(ReceiptVisionScanner.localReadingFrom(scan))
-
-        assertEquals(0, reading.alternativeNumberCount)
-        assertFalse(reading.limitationsFa.any { it.contains("قطعی نیست") })
-    }
-
-    /**
-     * B-27 — شاهدِ خامِ سیستم می‌ماند، ولی بندِ فارسی را نمی‌شکافد.
-     *
-     * خودِ `fallbackToLocal` این رشته را می‌سازد و به یک `Bitmap` و یک فراخوانیِ معلق نیاز دارد، پس
-     * روی JVM باز نیست؛ اینجا همان شکلِ جمله پین می‌شود: یک جملهٔ فارسیِ یکپارچه، و متنِ انگلیسیِ
-     * جدا و داخل پرانتز پس از آن. نه متنِ موتور حذف می‌شود نه چیزی به‌جای آن نوشته می‌شود — آن تنها
-     * چیزی است که می‌گوید چه افتاد.
-     */
-    @Test
-    fun theLocalEngineFailureKeepsTheRawWitnessInItsOwnParentheses() {
-        val english = "ML Kit model download failed: connection closed"
-        val shown = ReceiptVisionScanner.localEngineFailureFa(english)
-
-        assertTrue("شاهدِ خام دست‌نخورده نمانده -> $shown", shown.contains(english))
-        assertTrue("پاسخ با پرانتز بسته نمی‌شود -> $shown", shown.endsWith(")"))
-        val persianClause = shown.substringBefore('(')
-        assertFalse(
-            "واژهٔ انگلیسی وسطِ بندِ فارسی نشسته -> $persianClause",
-            persianClause.any { it.isLetter() && it.code < 0x0080 },
-        )
-    }
-
     // ---- ۹: پرامپت، قرارداد SPEC §2.1 بند ۲ و ۳ را می‌برد ------------------------------------
 
     @Test
@@ -1097,9 +913,8 @@ class ReceiptVisionScannerTest {
     @Test
     fun crashShapedNoAmountFoundCarriesNoEnvironmentalObstacleFact() {
         // R2.3 / R2.5 item 5 — the exact shape MainViewModel builds when any exception escapes the
-        // pipeline (and the offline engine, and localReadingFrom's no-amount miss, build the same
-        // defaulted field): the obstacle fact is absent, so the UI can no longer render a crash as
-        // "your photo is blurry" by sniffing detailFa.
+        // pipeline. The obstacle fact is absent, because the field is left at its default, so the UI
+        // can no longer render a crash as "your photo is blurry" by sniffing detailFa.
         val crash = VisionScanResult.NoAmountFound(
             engine = ReadingEngine.GeminiVision,
             detailFa = "بینایی ماشین اجرا نشد: java.lang.IllegalStateException",
@@ -1127,7 +942,14 @@ class ReceiptVisionScannerTest {
         val malformed = result as VisionScanResult.MalformedModelOutput
         assertEquals("متن خام مدل باید همان ورودی بماند", raw, malformed.raw)
         assertTrue("رد شدن باید دلیل داشته باشد", !malformed.problemFa.isNullOrBlank())
-        assertNull("هیچ مبلغی در شاخهٔ ردشده ساخته نمی‌شود", malformed.localFallback)
+    // The owner ruled on 2026-10-18 that this app reads receipts from Google only: when that
+    // answer is refused or malformed there is no second engine to fall back to, so the result
+    // type must not grow a field that could hold a figure again. That is the rule now held here.
+    assertTrue(
+        "the rejected branch grew a fallback field again — receipts are read from the online model only",
+        VisionScanResult.MalformedModelOutput::class.java.declaredFields
+            .none { it.name.contains("allback", ignoreCase = true) },
+    )
         return malformed
     }
 }

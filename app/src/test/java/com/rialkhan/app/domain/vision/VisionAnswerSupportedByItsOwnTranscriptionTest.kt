@@ -97,7 +97,7 @@ import org.junit.Test
  *
  * Every Persian string this file compares against is written as codepoint escapes so the file stays
  * pure ASCII, as the contract requires. The escapes were sliced from the strings already on disk -
- * the receipt prompt in `ReceiptVisionScanner.kt`, the unit words in `ReceiptOcrProcessor.kt`, the
+ * the receipt prompt in `ReceiptVisionScanner.kt`, the unit words in `ReceiptVisionScanner.kt`, the
  * shop word in the existing vision test - never retyped from memory. Refusals are asserted against
  * [ReceiptVisionScanner.amountNotInTranscriptionProblemFa], the function production builds them with,
  * plus escaped fragments that pin the codepoints a reworded sentence would have to keep.

@@ -288,16 +288,25 @@ fun geminiGenerateContentUrl(model: String): String = "$GEMINI_PROBE_ENDPOINT/$m
  *
  * A sanction is refused by the same laundering gate [isModelUnavailableResponse] applies: a page about
  * the caller's region must never read as "just busy", because that would spend a wait budget on a block
- * and then say the servers were the problem.
+ * and then say the servers were the problem. A quota the user's own key has spent is refused by that
+ * gate for the same reason: [quotaFinishedOf] answers true for the documented 429 that carries
+ * `RESOURCE_EXHAUSTED`, so no wait is spent on a key that has nothing left in it, and no screen is told
+ * the servers were the problem.
  */
 fun isBusyServerError(code: Int, body: String): Boolean =
-    !isGeoSanctionResponse(body) && (code == 429 || code == 500 || code == 503)
+    !isGeoSanctionResponse(body) && !quotaFinishedOf(body) && (code == 429 || code == 500 || code == 503)
 
-/** B-49 — the two fixed waits, in order: two seconds, then eight. A third retry is not scheduled. */
-val BUSY_RETRY_FIXED_WAIT_MILLIS = listOf(2_000L, 8_000L)
+/**
+ * The fixed waits, in order. The owner's ask this round is several tries rather than two, so the
+ * schedule grows inside the same per-lane budgets: on a chat turn 2+4+8 = 14 seconds still fits the
+ * fifteen-second wall and the fourth wait does not, while a scan's thirty-second wall takes all
+ * four. Nothing here says which lane stops where -- that is [busyRetryWaitMillis]'s budget check,
+ * which is what one place decides it.
+ */
+val BUSY_RETRY_FIXED_WAIT_MILLIS = listOf(2_000L, 4_000L, 8_000L, 12_000L)
 
-/** B-49 — two retries after the first post, so one turn posts at most three times. */
-const val BUSY_RETRY_MAX_RETRIES = 2
+/** How many times a busy answer may be posted again after the first post. */
+const val BUSY_RETRY_MAX_RETRIES = 4
 
 /** B-49 — the wall the waits hit for an ordinary chat turn, in milliseconds. */
 const val BUSY_RETRY_BUDGET_TEXT_MILLIS = 15_000L
@@ -394,8 +403,15 @@ fun busyServersFa(code: Int, attempts: String): String =
  * a body the Gemini API layer never wrote gets the shared edge-page sentence, and [attempts] is the only
  * detail handed to it — never the body. Null means the body was a documented error object, whose own
  * `error.message` the caller may still quote.
+ *
+ * The first arm is this round's own: the user's key with no quota left is asked before busyness, because
+ * that answer usually arrives as the same 429 and it ends the round rather than being waited on. The
+ * date in its sentence is Google's own and comes out of the body; the clock is read here only to turn a
+ * relative retry instruction into a moment, and [quotaFinishedFa] takes it as an argument so a test never
+ * needs one.
  */
 fun refusalSentenceFa(code: Int, body: String, attempts: String): String? = when {
+    quotaFinishedOf(body) -> quotaFinishedFa(code, body, attempts, System.currentTimeMillis())
     isBusyServerError(code, body) -> busyServersFa(code, attempts)
     !isGeminiApiJsonErrorBody(body) -> geminiRefusalOutsideApiLayerFa(code, attempts)
     else -> null

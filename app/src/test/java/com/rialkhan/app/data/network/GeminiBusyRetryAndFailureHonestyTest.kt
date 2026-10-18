@@ -111,6 +111,13 @@ class GeminiBusyRetryAndFailureHonestyTest {
     /**
      * B-49 itself. Four of eight calls came back 503 and the app never posted twice; this is the case
      * that fails on the old code, and it fails on the count rather than on a promise in a comment.
+     *
+     * The owner's own number is several tries, so the round here is four waits: the server answers
+     * busy four times and is posted to five times before it answers at all. The clock handed to the
+     * loop always reads zero, so not one millisecond of real waiting happens and the four waits are
+     * exactly what the fake sleeper recorded -- a wait taken off a clock would show up here as a
+     * different list or as no list at all. The wall that ends a real turn is pinned separately, by
+     * the two budgets, because with a frozen clock nothing here can reach them.
      */
     @Test
     fun aBusyFiftyThreeIsPostedAgainAndTheWaitsComeFromTheFakeNotTheClock() = runTest {
@@ -124,16 +131,20 @@ class GeminiBusyRetryAndFailureHonestyTest {
             clock = { 0L },
         ) {
             posts++
-            if (posts < 3) {
+            if (posts < 5) {
                 RawCall(code = 503, body = busyBody)
             } else {
                 RawCall(code = 200, body = """{"candidates":[]}""")
             }
         }
 
-        assertEquals("the busy server got one post and no second try -- this is B-49", 3, posts)
-        assertEquals("the round is the three answers, in the order they arrived", 3, answers.size)
-        assertEquals("the waits are the fixed schedule: two seconds, then eight", listOf(2_000L, 8_000L), waits)
+        assertEquals("the busy server got one post and no second try -- this is B-49", 5, posts)
+        assertEquals("the round is the five answers, in the order they arrived", 5, answers.size)
+        assertEquals(
+            "the waits are the fixed schedule: two, then four, eight and twelve seconds",
+            listOf(2_000L, 4_000L, 8_000L, 12_000L),
+            waits,
+        )
         assertEquals(
             "what the user is told comes off the last answer, not off the busy one",
             200,
@@ -143,8 +154,9 @@ class GeminiBusyRetryAndFailureHonestyTest {
 
     /**
      * The half that keeps the fix from becoming "wait forever": a server that never stops being busy ends
-     * the round at three posts and hands the busy answer on, so the turn fails honestly instead of
-     * hanging. Raising `BUSY_RETRY_MAX_RETRIES`, or dropping the cap test, reddens this.
+     * the round at five posts and hands the busy answer on, so the turn fails honestly instead of
+     * hanging. The clock is frozen here, so what ends the round is the try count and nothing else.
+     * Raising `BUSY_RETRY_MAX_RETRIES`, or dropping the cap test, reddens this.
      */
     @Test
     fun aServerThatStaysBusyEndsTheRoundInsteadOfHangingTheTurn() = runTest {
@@ -161,8 +173,12 @@ class GeminiBusyRetryAndFailureHonestyTest {
             RawCall(code = 503, body = busyBody)
         }
 
-        assertEquals("one turn may post three times at most: the first try and two retries", 3, posts)
-        assertEquals(listOf(2_000L, 8_000L), waits)
+        assertEquals("one turn may post five times at most: the first try and four retries", 5, posts)
+        assertEquals(
+            "the round stops after the whole schedule, in order",
+            listOf(2_000L, 4_000L, 8_000L, 12_000L),
+            waits,
+        )
         assertEquals("the round ended on a different answer than the one the user gets", 503, answers.last().code)
     }
 
@@ -202,9 +218,14 @@ class GeminiBusyRetryAndFailureHonestyTest {
 
     /**
      * The two walls, measured rather than described: fifteen seconds of waiting for a text turn, thirty
-     * for a receipt scan, which already holds the longer socket budget of T-30. The same eight-second
-     * wait fits one and not the other, and that is the difference between a chat that answers and a scan
-     * that hangs.
+     * for a receipt scan, which already holds the longer socket budget of T-30. The wait that stops a
+     * chat turn is not the wait that stops a scan -- it is the same wait asked of a lane that has
+     * already spent more of its wall -- and that is the difference between a chat that answers and a
+     * scan that hangs.
+     *
+     * Read off `busyRetryWaitMillis` as it is written: a wait is refused only when elapsed + wait runs
+     * *past* the lane's wall, so a wait that lands exactly on the wall still goes. The fourth wait is
+     * twelve seconds, and that is what the two lanes disagree about.
      */
     @Test
     fun aTextTurnStopsWaitingAtFifteenSecondsAndAReceiptScanAtThirty() {
@@ -213,28 +234,33 @@ class GeminiBusyRetryAndFailureHonestyTest {
         assertEquals("a receipt scan may wait thirty seconds, not fifteen",
             30_000L, BUSY_RETRY_BUDGET_VISION_MILLIS)
         assertEquals(
-            "the last wait that still fits a text turn is refused",
+            "the first wait still fits a chat turn that has already spent thirteen of its fifteen",
             2_000L,
             busyRetryWaitMillis(503, busyBody, GeminiClient.DEFAULT_MODEL, 0, 13_000L, null, carriesImage = false),
         )
         assertNull(
-            "eight more seconds past thirteen would put a chat turn over its own wall",
+            "four more seconds past thirteen would put a chat turn over its own wall",
             busyRetryWaitMillis(503, busyBody, GeminiClient.DEFAULT_MODEL, 1, 13_000L, null, carriesImage = false),
         )
         assertEquals(
-            "the same wait fits the scan's budget, and the scan is the turn measured at 40s of answering",
-            8_000L,
+            "the same four seconds fit the scan's lane, and the scan is the turn measured at 40s of answering",
+            4_000L,
             busyRetryWaitMillis(503, busyBody, GeminiClient.DEFAULT_MODEL, 1, 13_000L, null, carriesImage = true),
         )
+        assertEquals(
+            "and the twelve-second wait still fits a chat turn that has spent only three so far",
+            12_000L,
+            busyRetryWaitMillis(503, busyBody, GeminiClient.DEFAULT_MODEL, 3, 3_000L, null, carriesImage = false),
+        )
         assertNull(
-            "and the scan's own wall is thirty seconds of waiting",
-            busyRetryWaitMillis(503, busyBody, GeminiClient.DEFAULT_MODEL, 1, 23_000L, null, carriesImage = true),
+            "but it does not fit a scan that has already spent nineteen of its thirty",
+            busyRetryWaitMillis(503, busyBody, GeminiClient.DEFAULT_MODEL, 3, 19_000L, null, carriesImage = true),
         )
     }
 
     /**
      * The order the brief asks for, and the reason it is written into the policy rather than left to the
-     * caller: an id Google says it does not have is answered with another id, never with three waits on
+     * caller: an id Google says it does not have is answered with another id, never with a wait spent on
      * the same dead one. Both questions are asked of the same body, so a 404 or a naming 403 has to leave
      * [busyRetryWaitMillis] with nothing scheduled while [isModelUnavailableResponse] still says yes.
      */

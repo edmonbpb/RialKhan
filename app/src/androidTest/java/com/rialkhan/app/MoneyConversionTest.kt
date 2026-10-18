@@ -74,7 +74,7 @@ class MoneyConversionTest {
         /** ManualInputScreen.kt — the text standing where the equivalent appears while the field is empty. */
         const val NO_AMOUNT_PLACEHOLDER = "برای مشاهده معادل، ابتدا مبلغی وارد کنید"
 
-        /** ManualInputScreen.kt:337 — the type/paste field's `label`, the one input path that does not clamp. */
+        /** `ManualInputScreen.kt` (the field labelled «تایپ یا چسباندن مبلغ») — its `label`, the one input path that does not clamp. */
         const val AMOUNT_FIELD_LABEL = "تایپ یا چسباندن مبلغ"
 
         /** FloatingFinancialIsland.kt:159 — the residue `text`, split around the figure it prints. */
@@ -140,7 +140,7 @@ class MoneyConversionTest {
 
         // The echo of the field is in the unit the field is in — Rial — and it is built from the same
         // parsed number the converter was handed (`ManualInputScreen.kt:149`, printed by the
-        // `AmountFigure` at `ManualInputScreen.kt:254`), so it is the Rial side of the relation rather
+        // `AmountFigure` at `ManualInputScreen.kt` (`AmountFigure`)), so it is the Rial side of the relation rather
         // than a second copy of this class's own arithmetic.
         val rialFigure = persianAmount(rial)
         val typedRial = figureOnScreen(rialFigure, "the Rial the keypad typed")
@@ -181,8 +181,8 @@ class MoneyConversionTest {
 
     /**
      * T-1 / T-9 — an eighteen-digit amount keeps every digit. The keypad clamps at the
-     * `MAX_DIGITS` of `ManualInputScreen.kt:92`, so the long figure arrives through the field,
-     * which is documented not to truncate a paste (`ManualInputScreen.kt:328`) — the same road a
+     * `MAX_DIGITS` of `ManualInputScreen.kt`, so the long figure arrives through the field,
+     * which is documented not to truncate a paste (in `ManualInputScreen.kt`, above the field labelled «تایپ یا چسباندن مبلغ») — the same road a
      * figure copied out of an SMS takes.
      */
     @Test

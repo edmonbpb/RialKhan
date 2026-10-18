@@ -7,7 +7,7 @@
 ---
 
 ## معرفی پروژه
-«ریال‌خوان» یک اپلیکیشن کامپوز بومی اندروید با معماری تمیز (Clean Architecture + MVVM) است که برای حل همیشگی معضل سردرگمی میان **ریال** و **تومان**، و رفع خطای خواندن صفرهای فاکتورهای کارتخوان (POS)، رسیدهای بانکی و چک‌های صیادی ساخته شده است.
+«ریال‌خوان» یک اپلیکیشن کامپوز بومی اندروید با معماری تمیز (Clean Architecture + MVVM) است که برای حل همیشگی معضل سردرگمی میان **ریال** و **تومان**، و رفع خطای خواندن صفرهای فاکتورهای کارتخوان (POS)، رسیدهای بانکی ساخته شده است.
 
 این نرم‌افزار به **بینایی ماشین هوش مصنوعی گوگل (Gemini Vision)** وصل می‌شود، یک موتور آفلاین **محدود** (Google ML Kit، خط لاتین) به‌عنوان فال‌بک دارد، سامانهٔ ضدتحریم DNS و پروکسی در خودش جای داده است، مبلغ را با حروف فارسی و پس از یک زنگ تأیید می‌خواند، و پشتیبان رمزنگاری‌شدهٔ محلی می‌سازد.
 
@@ -27,7 +27,7 @@
 
 ## قابلیت‌های برجسته
 - **بینایی ماشین Gemini Vision:** از مدل یک مبلغ قطعی می‌خواهد و شمارهٔ کارت، پیگیری، مرجع، RRN/STAN، تاریخ و موجودی را صریحاً رد می‌کند؛ متن خام رسید خط‌به‌خط با دکمهٔ کپی نمایش می‌یابد. **دقت متن فارسی تنها روی همین مسیر است.**
-- **موتور آفلاین صادق:** در نبود کلید یا اینترنت سوییچ می‌شود، ولی خط فارسی را نمی‌خواند و فقط گروه‌های رقم لاتین را برمی‌دارد؛ همان سه محدودیت را هم روی نتیجه‌اش می‌نویسد (`ReceiptVisionScanner.kt`, `LOCAL_ENGINE_LIMITATIONS_FA`).
+- **موتور آفلاین صادق:** در نبود کلید یا اینترنت سوییچ می‌شود، ولی خط فارسی را نمی‌خواند و فقط گروه‌های رقم لاتین را برمی‌دارد؛ همان سه محدودیت را هم روی نتیجه‌اش می‌نویسد (`ReceiptVisionScanner.kt`, `LOCAL_ENGINE_LIMITATIONS_FA` (حذف 2026-10-19)).
 - **تبدیل دستی و حروفی:** شمارشگر زندهٔ صفرها، کلیدهای میانبر افزودن صفر با سقف `Long.MAX_VALUE`، نگارش رسمی بانکی تا کوینتیلیون، «نیم تومان (پنج ریال)» (کارت پیش‌فاکتور با تخفیف و ارزش افزودهٔ عددصحیح در B-50، 2026-10-10 حذف شد؛ برنامهٔ امروز هیچ تخفیف یا مالیاتی نمی‌سازد و «مبلغ قابل پرداخت» جداگانه ذخیره نمی‌کند).
 - **سنتز صوتی با زنگ تأیید:** آکورد ۸۰۰Hz و ۱۰۵۰Hz با هالهٔ اکو پیش از خوانش مبلغ، تنظیم زیروبمی و سرعت، و خوانش از **حروف** نه رقم‌ها.
 - **کاملاً واکنش‌گرا:** بدنه در `760.dp` و نوار ناوبری در `640.dp` محدود و وسط‌چین؛ هدف لمسی `48.dp` یک توکن مرکزی است (`MainActivity.kt` = `ContentMaxWidth` + `BottomBarMaxWidth`; `Dimens.kt:25` = `MinTouchTarget`).
@@ -48,7 +48,7 @@
 - **زبان و رابط:** Kotlin 2.2.10، Jetpack Compose (BOM 2024.09.00)، Material 3، Room 2.7.0 با KSP، CameraX 1.5.0، ML Kit `text-recognition:16.0.1`، OkHttp 4.10.0، Gson 2.11.0
 - **ابزار بیلد:** Gradle با Kotlin DSL؛ پلاگین `com.android.application` نسخهٔ `9.1.1` و افزونهٔ `secrets` که `.env` را به `BuildConfig` می‌نگارد (`app/build.gradle.kts:1-6, 66-70`)
 - **کلید API:** `.env` (در `.gitignore`) با `GEMINI_API_KEY`؛ الگوی `AIza…` و الگوی نوین `AQ…` هر دو پذیرفته می‌شوند و کلید با Keystore مهر می‌شود (`UserApiKeyManager.kt:30-59`)
-- **پشتهٔ آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`، و یک ردیفِ جدا برای خودِ دستگاه: **9 فایل و 16 متد** در `app/src/androidTest/java/com/rialkhan/app/` (`AccessGateTest`، `MoneyConversionTest`، `HistoryPersistenceTest`، `CopyBadgeExpiryTest`، `DriveSendResultTest`، `ChimeTrackInitProbeTest`، `LocalOcrAgainstTheOwnerReceipts`، + دو فایل کمکی `AppStateReset` و `UiScroll`) که با `adb shell am instrument` روی Samsung SM-A155F اجرا می‌شوند — **نه** با `:app:connectedDebugAndroidTest`، چون گریدل در پایانِ اجرا بستۀ `.rkdev` را از گوشی برمی‌دارد و دادهٔ واقعیِ کاربر را با خودش می‌بَرد (این در همین مخزن اندازه گرفته شده). **Robolectric در `app/build.gradle.kts:229` = `testImplementation(libs.robolectric)` اعلام شده ولی هیچ تستی از آن استفاده نمی‌کند** (نامش تنها در کامنت‌ها می‌آید، یازده فایل)؛ «استک تست = Robolectric» گفتن درست نیست.
+- **پشتهٔ آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`، و یک ردیفِ جدا برای خودِ دستگاه: **9 فایل و 13 متد** در `app/src/androidTest/java/com/rialkhan/app/` (`AccessGateTest`، `MoneyConversionTest`، `HistoryPersistenceTest`، `CopyBadgeExpiryTest`، `DriveSendResultTest`، `ChimeTrackInitProbeTest`، `SignOutFollowsTheCardTest`، + دو فایل کمکی `AppStateReset` و `UiScroll`) که با `adb shell am instrument` روی Samsung SM-A155F اجرا می‌شوند — **نه** با `:app:connectedDebugAndroidTest`، چون گریدل در پایانِ اجرا بستۀ `.rkdev` را از گوشی برمی‌دارد و دادهٔ واقعیِ کاربر را با خودش می‌بَرد (این در همین مخزن اندازه گرفته شده). **Robolectric در `app/build.gradle.kts` (`libs.robolectric`) = `testImplementation(libs.robolectric)` اعلام شده ولی هیچ تستی از آن استفاده نمی‌کند** (نامش تنها در کامنت‌ها می‌آید، یازده فایل)؛ «استک تست = Robolectric» گفتن درست نیست.
 - **آزمون‌های واحد:** **۶۶ کلاس** با **۸۲۱ متد** در `app/src/test/java/com/rialkhan/app/`. شمارش و نتیجه از خودِ `app/build/test-results/testDebugUnitTest/*.xml` در اجرای ۲۰۲۶-۱۰-۱۴ گرفته شد: `failures=0 errors=0 skipped=0`. فهرست کامل کلاس‌ها در بند ۵ `TEST_PLAN.md`.
 
 ## فرمان‌ها (با wrapper)

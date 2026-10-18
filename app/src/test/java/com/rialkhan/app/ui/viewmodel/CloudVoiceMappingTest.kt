@@ -11,7 +11,7 @@ import org.junit.Test
 
 /**
  * The one bridge between what Google answered and what the scan card is allowed to say
- * (`cloudVoiceAudioOf`, `MainViewModel.kt:1734`).
+ * (`cloudVoiceAudioOf`, in `MainViewModel.kt`).
  *
  * The Kotlin compiler guarantees this `when` covers every `SpeechResult`, so it cannot silently drop
  * a case — but it has no opinion at all about WHICH case went to WHICH arrow. Swapping

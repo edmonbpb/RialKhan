@@ -91,6 +91,7 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ApiKeyValidation
 import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AuthMethod
+import com.rialkhan.app.util.CloudReadingLabelFa
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.LockChoice
 import com.rialkhan.app.util.SpeechHelper
@@ -812,7 +813,8 @@ private fun VoiceSheetRow(
                     color = palette.onSurface,
                 )
                 Text(
-                    text = "زیروبمی ${formatVoiceValue(pitch, decimals = 1)} و سرعت ${formatVoiceValue(rate, decimals = 1)} — زنگ آزمایش و خوانش نمونه",
+                    text = "زیروبمی ${formatVoiceValue(pitch, decimals = 1)} و سرعت ${formatVoiceValue(rate, decimals = 1)} — " +
+                        VoiceSheetRowTailFa,
                     fontSize = fs(11),
                     color = palette.onSurfaceVariant,
                     lineHeight = fs(16),
@@ -829,6 +831,30 @@ private fun VoiceSheetRow(
 }
 
 /* ------------------------------ tab 4: backup ----------------------------- */
+
+/**
+ * The 2026-10-18 voice contract, item A3 -- the voice-sheet row's own tail.
+ *
+ * It has to keep two sounds apart, because the register's row for this round says the sheet's sample
+ * button was being read as the amount reading: the sample goes through the handset's own engine
+ * ([SpeechHelper.speakWithChime]) and stays there by the owner's decision recorded in
+ * `docs/PROBLEMS_PLAN.md` -- it is the one control that tells a person what THIS phone's voice sounds
+ * like -- while a spoken figure goes through [SpeechHelper.speakCloudFirst] and is what the
+ * amount-reading label names. The row now says both.
+ *
+ * Written as codepoint escapes so the line stays pure ASCII: this repository's tooling has been
+ * measured corrupting Persian on write, the same reason `CloudVoicePlayer.kt` (`CloudReadingLabelFa`)
+ * is escapes, and `ManualScreenVoiceRouteTest` judges these bytes rather than trusting them. Every
+ * fragment is spliced from the file that already owns it -- the chime-and-sample pair from this file's
+ * previous wording, "with" from `VoiceCustomizationSheet.kt` (its preview card), "the text-to-speech
+ * engine on this device" from `SpeechHelper.kt` (`voiceAvailabilityMessage`), "over the internet" from
+ * the same file (`RecogniserRouteUnknownFa`) -- and the amount-reading label is not retyped here at
+ * all, it is [CloudReadingLabelFa].
+ */
+private const val VoiceSheetRowTailFa =
+    "\u0632\u0646\u06af \u0622\u0632\u0645\u0627\u06cc\u0634 \u0648 \u062e\u0648\u0627\u0646\u0634 \u0646\u0645\u0648\u0646\u0647\u060c \u0628\u0627 \u0645\u0648\u062a\u0648\u0631 \u06af\u0641\u062a\u0627\u0631 \u0631\u0648\u06cc \u0627\u06cc\u0646 \u062f\u0633\u062a\u06af\u0627\u0647\u061b " +
+        CloudReadingLabelFa +
+        " \u0627\u0632 \u0631\u0627\u0647\u0650 \u0627\u06cc\u0646\u062a\u0631\u0646\u062a."
 
 @Composable
 private fun BackupTab(viewModel: MainViewModel) {

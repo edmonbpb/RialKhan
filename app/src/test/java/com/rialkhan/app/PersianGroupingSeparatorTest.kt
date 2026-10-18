@@ -152,10 +152,10 @@ class PersianGroupingSeparatorTest {
     /**
      * The OCR chip prints this rule, applied to the value the parser read — not the paper's string.
      *
-     * `PersianNumberUtil.toPersianAmount(candidate.amount)` (was `:943`, then `:947`) builds the chip from `candidate.amount`, a `Long`.
-     * It used to print `candidate.formattedText`, which is the receipt's own grouped span handed over
-     * verbatim (`ReceiptOcrProcessor.kt`'s `formattedText = candidateStr`), so the mark arrived from outside the app and no
-     * display-side mapping could vouch for it — that is B-22, pinned by
+     * `PersianNumberUtil.toPersianAmount(candidate.amount)` builds the chip from `candidate.amount`, a
+     * `Long`. It used to print `candidate.formattedText`, which is the receipt's own grouped span handed
+     * over verbatim from the offline reader that no longer exists in this app, so the mark arrived from
+     * outside and no display-side mapping could vouch for it — that is B-22, pinned by
      * [theOcrChipIsOneStringForEveryPaperSeparatorStyle]. The site is inline in a composable and cannot
      * be rendered from a JVM test without Android, so this pins the string it now produces for the
      * measured figure, proves a comma-grouped paper still displays exactly what it displayed before,
@@ -178,8 +178,8 @@ class PersianGroupingSeparatorTest {
     /**
      * B-22 — the separator style is the paper's choice, so it may not reach a money figure.
      *
-     * `FORMATTED_AMOUNT_REGEX` (`ReceiptOcrProcessor.kt:46`) admits U+002C, U+060C and a space between
-     * the groups, while `toPersianGrouping` (`PersianNumberUtil.kt:121`) maps U+002C alone: printing the
+     * `PersianNumberUtil.parseAmount` reads a figure written with U+002C, U+060C or a space between
+     * the groups, while `PersianNumberUtil.toPersianGrouping` maps U+002C alone: printing the
      * paper's string through the funnel left «۲،۵۰۰،۰۰۰» and «۲ ۵۰۰ ۰۰۰» on screen with a mark the app
      * never chose, and only the ASCII style was pinned. Printing `candidate.amount` removes the paper
      * from the picture — one amount in, one string out, for all three styles.
@@ -189,8 +189,8 @@ class PersianGroupingSeparatorTest {
         // The three separators as code points, so a bidi-aware editor cannot mis-set a fixture.
         val paperStyles = listOf(',', '\u060C', ' ').map { mark -> "2${mark}500${mark}000" }
 
-        // The `FORMATTED_AMOUNT_REGEX` branch of `ReceiptOcrProcessor.kt` strips these marks and reads the digits, so all
-        // three papers really are the same amount, and only the same amount, reaches the candidate.
+        // Whatever the paper's style, the parser strips the marks and reads the digits, so all three
+        // papers really are the same amount, and only the same amount, reaches the candidate.
         paperStyles.forEach { paper -> assertEquals(2_500_000L, PersianNumberUtil.parseAmount(paper)) }
 
         val chips = paperStyles.map { paper ->

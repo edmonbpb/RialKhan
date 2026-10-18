@@ -148,13 +148,6 @@ class SpeechHelper(context: Context) {
         }
     }
 
-    /** Speaks a Rial amount by converting it to Persian words first. */
-    fun speakAmount(rialAmount: Long, utteranceId: String = "amount") {
-        val wholeToman = rialAmount % 10L == 0L
-        val value = if (wholeToman) rialAmount / 10L else rialAmount
-        speak(PersianNumberUtil.numberToPersianWords(value) + if (wholeToman) " تومان" else " ریال", utteranceId)
-    }
-
     fun speak(text: String, utteranceId: String = "speech") {
         if (text.isBlank()) return
         if (!ttsReady) {

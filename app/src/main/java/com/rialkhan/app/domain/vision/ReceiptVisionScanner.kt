@@ -4,52 +4,45 @@ import android.graphics.Bitmap
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
-import com.rialkhan.app.data.model.OcrResult
 import com.rialkhan.app.data.network.AntiSanctionDns
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.probeFailureLabelFa
 import com.rialkhan.app.domain.engine.PersianNumberUtil
-import com.rialkhan.app.domain.ocr.ReceiptOcrProcessor
 import com.rialkhan.app.util.ImageEncoder
+import kotlin.math.abs
 
 /**
- * موتور بینایی ماشین رسید (SPEC.md §2.1، PRD.md §4.1، TEST_PLAN.md §2).
+ * The receipt reading engine, and the only one: Google Cloud Vision.
  *
- * تصویر رسید را به Gemini Vision می‌فرستد و همان «یک مبلغ مقتدر» را می‌خواهد که سند محصول
- * تعریف کرده است: تنها مبلغ اصلی تراکنش، به‌همراه متن کامل و خط‌به‌خط فارسی رسید. هیچ فهرست
- * کاندیدای مبهمی به کاربر نشان داده نمی‌شود؛ جریان چندکاندیداییِ قدیم فقط به‌عنوان فال‌بک محلی
- * و با برچسب صریح «محدود» باقی مانده است.
+ * One frame goes to the model and the model answers or it does not. This product is online-only,
+ * so there is no second engine on this device: a refused, blocked or malformed answer carries
+ * its own reason and no figure of its own.
  *
- * محدودیت شناخته‌شده‌ای که این کلاس صادقانه در خودِ داده می‌نویسد: recognizer بومی ML Kit روی
- * دستگاه خط لاتین را می‌خواند. پس مسیر آفلاین هرگز «OCR دقیق فارسی» نیست؛ حداکثر گروه‌های رقم
- * ASCII را از تصویر بیرون می‌کشد و خطوط فارسی رسید را از دست می‌دهد. این جمله در
- * [LOCAL_ENGINE_LIMITATIONS_FA] می‌آید و UI موظف است همان را نمایش دهد، نه ادعای دقت.
+ * Parsing and validation stay apart ([parseModelJson], [decideAmountUnit],
+ * [classifyVisionFailure]) so each is testable on a bare JVM: no Bitmap, no network.
  *
- * پارس و اعتبارسنجی از تصویر جدا نگه داشته شده‌اند ([parseModelJson]، [decideAmountUnit]،
- * [localReadingFrom]، [classifyVisionFailure]) تا روی JVM خالص، بدون Bitmap و بدون شبکه، تست شوند.
- *
- * واحدِ مبلغ صادقانه سه حالت دارد ([AmountUnit]): ریال، تومان، و نامشخص
- * ([UNKNOWN_UNIT_FA]). هیچ شاخه‌ای «واحد نبود» را «ریال بود» گزارش نمی‌کند؛ آن را فراخوان باید
- * از کاربر بپرسد.
+ * The currency unit has three honest answers ([AmountUnit]): Rial, Toman, and unknown
+ * ([UNKNOWN_UNIT_FA]). No branch turns "no unit was named" into "Rial"; the caller must ask.
  */
 class ReceiptVisionScanner(
     private val geminiClient: GeminiClient,
-    private val ocrProcessor: ReceiptOcrProcessor = ReceiptOcrProcessor(),
     private val gson: Gson = Gson(),
     private val defaultModel: String = GeminiClient.DEFAULT_MODEL,
-) : AutoCloseable {
+) {
 
     /**
-     * خط لوله کامل SPEC.md §2.1 از تصویر دوربین: فشرده‌سازی ۱۲۰۰ پیکسلی، پرسش از مدل،
-     * اعتبارسنجی پاسخ، و در نبودِ کلید/اینترنت/پاسخ خوش‌ساخت — فال‌بک محلی.
+     * The whole line for one camera or gallery frame: the 1200 px downscale, the question asked of
+     * the model, and the validation of its answer.
+     *
+     * A refused, blocked or malformed answer ends here, carrying the reason. Nothing on the device
+     * re-reads the picture afterwards, so no figure can appear that the model did not stand behind.
      */
     suspend fun scan(
         apiKey: String,
         bitmap: Bitmap,
         rotationDegrees: Int = 0,
-        allowLocalFallback: Boolean = true,
         model: String = defaultModel,
     ): VisionScanResult {
         val encoded = ImageEncoder.bitmapToBase64(bitmap)
@@ -57,46 +50,38 @@ class ReceiptVisionScanner(
             return VisionScanResult.VisionUnavailable(
                 reason = VisionUnavailableReason.ImageUnavailable,
                 detailFa = "تصویر رسید به Base64 تبدیل نشد (سقف مجاز ${PersianNumberUtil.toPersianAmount(VISION_MAX_EDGE.toLong())} پیکسل).",
-                localFallback = localFallbackOrNull(bitmap, rotationDegrees, allowLocalFallback),
             )
         }
         return scanEncoded(
             apiKey = apiKey,
             imageBase64 = encoded,
-            fallbackBitmap = bitmap,
-            rotationDegrees = rotationDegrees,
-            allowLocalFallback = allowLocalFallback,
             model = model,
         )
     }
 
     /**
-     * همان خط لوله برای تصویری که از پیش رمزگذاری شده (مثلاً از گالری با [ImageEncoder.uriToBase64]).
+     * The same line for a picture that is already encoded (the gallery, say).
      *
-     * GeminiClient متن خام مدل را پس می‌دهد و هیچ `generationConfig.responseMimeType` باز نمی‌کند،
-     * پس قید قالب تنها در پرامپت خواسته می‌شود و این تابع پیش از پارس، هر قفس کد را محتاطانه می‌زاید.
+     * GeminiClient hands back the model's raw text and opens no `generationConfig.responseMimeType`,
+     * so the format is asked for in the prompt alone and every code fence is stripped here before
+     * parsing.
      */
     suspend fun scanEncoded(
         apiKey: String,
         imageBase64: String?,
         imageMimeType: String = "image/jpeg",
-        fallbackBitmap: Bitmap? = null,
-        rotationDegrees: Int = 0,
-        allowLocalFallback: Boolean = true,
         model: String = defaultModel,
     ): VisionScanResult {
         if (apiKey.isBlank()) {
             return VisionScanResult.VisionUnavailable(
                 reason = VisionUnavailableReason.NoApiKey,
                 detailFa = "کلید API جِمینای معتبری ذخیره نشده است؛ بینایی ماشین اصلاً درخواست نفرستاد.",
-                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
             )
         }
         if (imageBase64.isNullOrBlank()) {
             return VisionScanResult.VisionUnavailable(
                 reason = VisionUnavailableReason.ImageUnavailable,
                 detailFa = "هیچ تصویری برای بینایی ماشین در دسترس نبود.",
-                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
             )
         }
 
@@ -107,69 +92,27 @@ class ReceiptVisionScanner(
             imageMimeType = imageMimeType,
             model = model,
         )) {
-            is GeminiResult.Success -> onModelText(
-                answer, fallbackBitmap, rotationDegrees, allowLocalFallback,
-            )
+            is GeminiResult.Success -> onModelText(answer)
 
             // یک خطا هرگز به مبلغ صفر یا ساختگی تبدیل نمی‌شود؛ دلیلش همان‌جا می‌ماند.
             is GeminiResult.Error -> VisionScanResult.VisionUnavailable(
                 reason = classifyVisionFailure(answer.errorMessage, answer.isSanctionBlocked, answer.httpCode),
                 detailFa = answer.errorMessage,
-                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
             )
         }
     }
 
-    /**
-     * مسیر فال‌بک (SPEC.md §2.1.5): موتور محلی ML Kit. نتیجه با [ReadingEngine.LocalMlKit] و
-     * محدودیت صریح [LOCAL_ENGINE_LIMITATIONS_FA] برچسب می‌خورد تا هیچ‌گاه «خوانش دقیق فارسی» جا بزند.
-     */
-    suspend fun fallbackToLocal(bitmap: Bitmap, rotationDegrees: Int = 0): VisionScanResult =
-        try {
-            localReadingFrom(ocrProcessor.processBitmap(bitmap, rotationDegrees))
-        } catch (error: Exception) {
-            VisionScanResult.NoAmountFound(
-                engine = ReadingEngine.LocalMlKit,
-                detailFa = localEngineFailureFa(error.localizedMessage ?: error.message ?: "بدون جزئیات"),
-            )
-        }
-
-    override fun close() {
-        ocrProcessor.close()
-    }
-
-    private suspend fun onModelText(
-        answer: GeminiResult.Success,
-        fallbackBitmap: Bitmap?,
-        rotationDegrees: Int,
-        allowLocalFallback: Boolean,
-    ): VisionScanResult {
+    private fun onModelText(answer: GeminiResult.Success): VisionScanResult {
         val parsed = parseModelAnswer(answer, gson)
         return when (parsed) {
             is VisionScanResult.Recognised -> VisionScanResult.Recognised(
                 parsed.reading.copy(modelUsed = answer.modelUsed, usageTokens = answer.usageTokens)
             )
 
-            // T-21 — the model answered in a shape SPEC.md §2.1 بند ۳ forbids. The field for a local
-            // reading already existed and defaulted to null, so the UI branch that renders a fallback
-            // was dead code: the user got «parse failed» with the ML Kit engine never tried, even
-            // though the bitmap was still in hand. The offline path promised by this file's own KDoc
-            // now runs on exactly the branch where the cloud answer is unusable.
-            is VisionScanResult.MalformedModelOutput -> parsed.copy(
-                localFallback = localFallbackOrNull(fallbackBitmap, rotationDegrees, allowLocalFallback),
-            )
-
+            // T-21 — the model answered in a shape SPEC.md §2.1 clause 3 forbids, and that is
+            // the whole outcome: the raw text stays for diagnosis and no figure is invented for it.
             else -> parsed
         }
-    }
-
-    private suspend fun localFallbackOrNull(
-        bitmap: Bitmap?,
-        rotationDegrees: Int,
-        allowLocalFallback: Boolean,
-    ): VisionScanResult? = when {
-        !allowLocalFallback || bitmap == null -> null
-        else -> fallbackToLocal(bitmap, rotationDegrees)
     }
 
     companion object {
@@ -189,7 +132,7 @@ class ReceiptVisionScanner(
         /**
          * واژهٔ سومِ واحد. جایی که هیچ شاهدی نیست، خوانش «ریال» نمی‌شود؛ «نامشخص» می‌شود و UI باید
          * بپرسد. یک املا در کل برنامه، از همین‌جا (واژه‌های «ریال» و «تومان» در
-         * [ReceiptOcrProcessor] می‌آیند تا دو موتور یک چیز را دو جور ننویسند).
+         * [ReceiptVisionScanner] می‌آیند تا دو موتور یک چیز را دو جور ننویسند).
          */
         const val UNKNOWN_UNIT_FA = "نامشخص"
 
@@ -230,23 +173,104 @@ class ReceiptVisionScanner(
 {"raw_text":"سوپرمارکت باران\nتاریخ: ۱۴۰۳/۰۷/۱۲\nمبلغ قابل پرداخت: ۱,۵۰۰,۰۰۰ ریال","amount_rial":1500000,"store_name":"سوپرمارکت باران","tracking_code":"1234567890","date_time":"۱۴۰۳/۰۷/۱۲ ۱۴:۳۰","environmental_obstacle":null}
 """.trimIndent()
 
-        /** برچسب‌هایی که UI باید کنار نتیجهٔ محلی نشان دهد؛ هیچ‌کدام ادعای دقت نمی‌کند. */
-        val LOCAL_ENGINE_LIMITATIONS_FA: List<String> = listOf(
-            "موتور محلی ML Kit روی این دستگاه خط لاتین را می‌خواند؛ متن فارسی و عربی رسید به‌طور قابل‌اتکایی خوانده نمی‌شود.",
-            "موتور محلی تنها گروه‌های رقم ASCII را از تصویر برمی‌دارد، پس مبلغ ممکن است شمارهٔ پیگیری یا عدد دیگری باشد نه مبلغ تراکنش.",
-            "این خروجی با برچسب «موتور آفلاین محدود دستگاه» نمایش داده می‌شود، نه به‌عنوان OCR دقیق فارسی.",
-        )
+        // واحدهای پول، دو دستهٔ معنایی و جدا. تفکیک عمداً معنایی است نه الفبایی: «Toman» و «TMN»
+        // لاتین‌اند ولی تومان‌اند، و هم‌دسته کردنِ آن‌ها با «غیرتومان» یک مبلغِ لاتین‌برچسبِ تومان را
+        // ریال می‌کرد — یعنی همان عدد، ده‌برابر کوچک‌تر، با کاملِ اطمینان.
+        val TOMAN_UNIT_TOKENS = listOf("تومان", "Toman", "Tomans", "TMN")
+        val RIAL_UNIT_TOKENS = listOf("ریال", "Rial", "Rials", "RLS", "IRR")
+
+        /** همان دو واژه‌ای که واحدِ خوانش می‌گیرد می‌گیرد؛ سومین حالت `null` (نامشخص) است. */
+        const val TOMAN_UNIT_FA = "تومان"
+        const val RIAL_UNIT_FA = "ریال"
 
         /**
-         * جملهٔ شکستِ موتور محلی: یک جملهٔ فارسیِ پایدار، و پس از آن شاهدِ خامِ سیستم، جدا و داخل
-         * پرانتز — همان شکلی که `GeminiClient` برای خطای مسیر می‌زند.
+         * نزدیک‌ترین واژهٔ واحدِ پول به این رقم، و تنها همین را می‌گوید.
          *
-         * متنِ انگلیسیِ موتور نه حذف می‌شود نه ترجمه؛ تنها چیزی است که می‌گوید چه افتاد. اما وسطِ
-         * جملهٔ فارسی نمی‌نشیند، چون صفحه‌خوان وسطِ یک بند زبان را عوض می‌کند و کاربر به‌جای
-         * توضیح، چند واژهٔ بی‌ترجمه را تمامِ پاسخ می‌بیند.
+         * قاعده، به همین سادگی و بی‌هیچ تقدمِ ساختگی:
+         *  ۱) خطی که رقم در آن است (`anchorLineIndex`) از همهٔ خطوط نزدیک‌تر است؛
+         *  ۲) در همان خط، واژه‌ای که به رقم نزدیک‌تر است برنده است؛
+         *  ۳) دو واژهٔ متفاوت در یک فاصله (مثلاً «ریال» در خط بالا و «تومان» در خط پایین) → `null`؛
+         *  ۴) هیچ واژه‌ای نبود → `null`.
+         *
+         * `null` یعنی واحد نامشخص، و مصرف‌کننده موظف است بپرسد؛ نبودِ شاهد هرگز «ریال» خوانده
+         * نمی‌شود. مسیر بینایی ماشین هم همین واژه‌نامه و همین قاعدۀ «نزدیک‌ترین» را از متنِ رسید
+         * می‌پرسد ([ReceiptVisionScanner.decideAmountUnit]) تا دو موتور یک‌جا حرف نزنند — این یک
+         * تابع خالصِ واژه‌ای است، نه باهوش‌تر کردنِ موتور آفلاین.
          */
-        internal fun localEngineFailureFa(rawDetail: String): String =
-            "موتور محلی هم به نتیجه نرسید ($rawDetail)"
+        fun nearestUnitIn(amountText: String, lines: List<String>, anchorLineIndex: Int = 0): String? {
+            if (lines.isEmpty()) return null
+            val anchor = anchorLineIndex.coerceIn(0, lines.lastIndex)
+            val hits = mutableListOf<UnitHit>()
+            lines.forEachIndexed { index, line ->
+                // فاصلۀ خط: خودِ خطِ رقم صفر و هر خطِ دیگر به اندازۀ فاصلۀ خطی‌اش. فاصلۀ نویسه‌ای
+                // تنها در خطِ رقم معنا دارد، پس برای همسایه‌ها مقدارِ منفی می‌رود و بی‌اثر می‌ماند.
+                val isAnchorLine = index == anchor
+                val amountIndex = if (isAnchorLine) amountIndexIn(line, amountText) else -1
+                collectUnitHits(line, if (isAnchorLine) 0 else abs(index - anchor), amountIndex, hits)
+            }
+            if (hits.isEmpty()) return null
+            val best = hits.minWithOrNull(
+                compareBy<UnitHit> { it.lineDistance }.thenBy { it.charDistance }
+            ) ?: return null
+            val tied = hits.filter { it.lineDistance == best.lineDistance && it.charDistance == best.charDistance }
+                .map { it.unit }
+                .distinct()
+            return if (tied.size == 1) tied.first() else null
+        }
+
+        private fun amountIndexIn(line: String, amountText: String): Int {
+            val direct = line.indexOf(amountText)
+            if (direct >= 0) return direct
+            // رقم‌های رسید ممکن است فارسی باشند و `formattedText` لاتین؛ نرمال‌سازی نویسه‌به‌نویسه است،
+            // پس همان خانۀ رقم در رشتهٔ نرمال هم‌جاست. پیدا نشد → منفی، فاصلۀ نویسه‌ای بی‌اثر می‌شود.
+            return PersianNumberUtil.toEnglishDigits(line).indexOf(amountText)
+        }
+
+        private fun collectUnitHits(line: String, lineDistance: Int, amountIndex: Int, into: MutableList<UnitHit>) {
+            if (line.isEmpty()) return
+            for (unit in TOMAN_UNIT_TOKENS) collectUnitHitsOf(line, unit, TOMAN_UNIT_FA, lineDistance, amountIndex, into)
+            for (unit in RIAL_UNIT_TOKENS) collectUnitHitsOf(line, unit, RIAL_UNIT_FA, lineDistance, amountIndex, into)
+        }
+
+        private fun collectUnitHitsOf(
+            line: String,
+            token: String,
+            unit: String,
+            lineDistance: Int,
+            amountIndex: Int,
+            into: MutableList<UnitHit>,
+        ) {
+            var from = 0
+            while (true) {
+                val at = line.indexOf(token, from, ignoreCase = true)
+                if (at < 0) return
+                if (isWholeWord(line, at, token)) {
+                    into += UnitHit(lineDistance, if (amountIndex < 0) 0 else abs(at - amountIndex), unit)
+                }
+                from = at + token.length
+            }
+        }
+
+        /**
+         * واژهٔ لاتین باید واژهٔ کامل باشد: «MATERIAL» با «Rial» هم‌خوانی بی‌ربط می‌گیرد و واحدِ ساختگی
+         * به رقم می‌چسباند. واژه‌های فارسی این قید را نمی‌گیرند، چون مرزواژۀ `\b` روی خطِ فارسی در
+         * جاوا قابل‌اتکا نیست و «ریال» را هم می‌تواند رد کند.
+         */
+        private fun isWholeWord(line: String, at: Int, token: String): Boolean {
+            if (!token.all { it.code < 128 }) return true
+            val before = line.getOrNull(at - 1)
+            val after = line.getOrNull(at + token.length)
+            return !isLatinAlnum(before) && !isLatinAlnum(after)
+        }
+
+        private fun isLatinAlnum(c: Char?): Boolean = c != null && c.code < 128 && c.isLetterOrDigit()
+
+    /** یک شاهدِ واحد: فاصلۀ خطی، فاصلۀ نویسه‌ای در خطِ رقم، و خودِ واحد. */
+    private data class UnitHit(
+        val lineDistance: Int,
+        val charDistance: Int,
+        val unit: String
+    )
 
         /** دلیل هر رد شدنِ بینایی ماشین، به فارسی؛ تا هیچ شکستی به موفقیت خالی بدل نشود. */
         val UNAVAILABLE_MESSAGES_FA: Map<VisionUnavailableReason, String> = mapOf(
@@ -628,8 +652,8 @@ class ReceiptVisionScanner(
                 // "1,500,000 Rial (150,000 Toman)" layout for the wrong reason -- measured
                 // 2026-10-15 by the fixture written for it.
                 val lineNamesUnit =
-                    ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) } ||
-                        ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) }
+                    TOMAN_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) } ||
+                        RIAL_UNIT_TOKENS.any { witnessLine.contains(it, ignoreCase = true) }
                 // R2.1 rule 3 — the words arm is priced by THIS line's own currency word, on the same
                 // two token lists [unitBesideRun] reads and looked up on the same normalised line the
                 // digit arm sees (B-81's one-mechanism rule), so words and digits cannot drift into
@@ -678,7 +702,7 @@ class ReceiptVisionScanner(
          * B-75 — the unit word printed beside this run, on the one line the run was cut from, or `null`
          * when that line names no unit or names either word TWICE (B-80: presence decides, because the
          * helper itself answers the nearer of two, which a measured fixture caught vouching for a claim
-         * ten times the printed figure). [ReceiptOcrProcessor.nearestUnitIn] is handed the
+         * ten times the printed figure). [nearestUnitIn] is handed the
          * line as its whole window on purpose: given the full transcription it walks outward by line
          * distance, and a Toman word some lines away would then vouch for a figure the paper never
          * priced in Toman — the exact thing this check exists to stop. Same two-word vocabulary and the
@@ -691,12 +715,12 @@ class ReceiptVisionScanner(
             // to be nearer. Feeding "amount payable: 150,000 <toman> (<rial> for the tax)" at
             // 1,500,000 through the shipped parser vouched for the tenth arm that way. A line that
             // prices its figure twice is ambiguous paper, and an ambiguous line is not a witness.
-            val seesToman = ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
-            val seesRial = ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            val seesToman = TOMAN_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            val seesRial = RIAL_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
             if (seesToman && seesRial) return null
-            return when (ReceiptOcrProcessor.nearestUnitIn(run, listOf(line), 0)) {
-                ReceiptOcrProcessor.TOMAN_UNIT_FA -> AmountUnit.Toman
-                ReceiptOcrProcessor.RIAL_UNIT_FA -> AmountUnit.Rial
+            return when (nearestUnitIn(run, listOf(line), 0)) {
+                TOMAN_UNIT_FA -> AmountUnit.Toman
+                RIAL_UNIT_FA -> AmountUnit.Rial
                 else -> null
             }
         }
@@ -711,8 +735,8 @@ class ReceiptVisionScanner(
          * ambiguous paper prices neither arm, the B-80 rule kept.
          */
         private fun lineVerbalUnit(line: String): AmountUnit? {
-            val seesToman = ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
-            val seesRial = ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            val seesToman = TOMAN_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
+            val seesRial = RIAL_UNIT_TOKENS.any { line.contains(it, ignoreCase = true) }
             return when {
                 seesToman && seesRial -> AmountUnit.Unknown
                 seesToman -> AmountUnit.Toman
@@ -885,7 +909,7 @@ class ReceiptVisionScanner(
          *     نیست؛ برنده کردنِ یکی به‌خاطر ترتیبِ فهرست، حدس است.
          *  ۴) اگر هیچ‌کدام نگفتند — که حالتِ همیشگی است، چون پرامپت در شک کلید را نمی‌خواهد —
          *     `raw_text` و برچسبِ مبلغ جست‌وجو می‌شوند و نزدیک‌ترین واژهٔ واحد به رقم برنده است
-         *     ([ReceiptOcrProcessor.nearestUnitIn]، همان واژه‌نامهٔ هر دو موتور). دو شاهدِ هم‌فاصله
+         *     ([nearestUnitIn]، همان واژه‌نامهٔ هر دو موتور). دو شاهدِ هم‌فاصله
          *     یا هیچ شاهد → [AmountUnit.Unknown].
          *
          * خالص و تست‌شدنی روی JVM خالی؛ نه شبکه، نه تصویر.
@@ -913,8 +937,8 @@ class ReceiptVisionScanner(
          */
         private fun unitWordOf(text: String?): AmountUnit? {
             if (text.isNullOrBlank()) return null
-            val toman = ReceiptOcrProcessor.TOMAN_UNIT_TOKENS.any { text.contains(it, ignoreCase = true) }
-            val rial = ReceiptOcrProcessor.RIAL_UNIT_TOKENS.any { text.contains(it, ignoreCase = true) }
+            val toman = TOMAN_UNIT_TOKENS.any { text.contains(it, ignoreCase = true) }
+            val rial = RIAL_UNIT_TOKENS.any { text.contains(it, ignoreCase = true) }
             return when {
                 toman && rial -> null
                 toman -> AmountUnit.Toman
@@ -958,14 +982,14 @@ class ReceiptVisionScanner(
             } else {
                 listOf(listOfNotNull(amountLabel, rawText.takeIf { it.isNotBlank() }).joinToString(" "))
             }
-            val word = ReceiptOcrProcessor.nearestUnitIn(
+            val word = nearestUnitIn(
                 amountText = anchorToken ?: amountText,
                 lines = window,
                 anchorLineIndex = if (anchor >= 0) anchor else 0,
             )
             return when (word) {
-                ReceiptOcrProcessor.TOMAN_UNIT_FA -> AmountUnit.Toman
-                ReceiptOcrProcessor.RIAL_UNIT_FA -> AmountUnit.Rial
+                TOMAN_UNIT_FA -> AmountUnit.Toman
+                RIAL_UNIT_FA -> AmountUnit.Rial
                 else -> AmountUnit.Unknown
             }
         }
@@ -976,47 +1000,6 @@ class ReceiptVisionScanner(
 
         /** خانۀ یک عدد در خط: رقم‌ها با جداکننده‌های فارسی و لاتینِ هزارگان و ممیز. */
         private val AMOUNT_DIGIT_RUN = Regex("""\d[\d.,،٬٫]*\d+|\d+""")
-
-        /**
-         * نتیجهٔ موتور محلی را برچسب می‌زند. فراخوان باید بداند این خوانش «موتور محدود آفلاین» است،
-         * نه دقت بینایی ماشین: recognizer لاتین است و متن فارسی رسید را از دست می‌دهد.
-         */
-        fun localReadingFrom(ocrResult: OcrResult): VisionScanResult {
-            val primary = ocrResult.primaryCandidate
-                ?: return VisionScanResult.NoAmountFound(
-                    engine = ReadingEngine.LocalMlKit,
-                    detailFa = "موتور آفلاین محلی هم هیچ مبلغی در تصویر پیدا نکرد.",
-                    rawText = ocrResult.rawText,
-                )
-
-            val rivals = ocrResult.alternatives.size
-            val limitations = LOCAL_ENGINE_LIMITATIONS_FA.toMutableList()
-            if (rivals > 0) {
-                limitations += "موتور محلی علاوه بر مبلغ منتخب به ${PersianNumberUtil.toPersianAmount(rivals.toLong())} عدد دیگر هم رسید؛ انتخاب یکی از آن‌ها قطعی نیست."
-            }
-
-            val unitFa = primary.currencyUnit?.trim()?.takeIf { it.isNotEmpty() }
-            // موتور محلی هم دیگر «ریال» پیش‌فرض ندارد: واحدی که از مجاورت رقم پیدا نشده، نامشخص
-            // است و UI باید همان را بپرسد.
-            val unit = AmountUnit.fromUnitWord(unitFa)
-            return VisionScanResult.Recognised(
-                ReceiptReading(
-                    amountRial = primary.amount,
-                    rawText = ocrResult.rawText,
-                    storeName = null,
-                    trackingCode = ocrResult.filteredTrackingCodes.firstOrNull(),
-                    dateTime = ocrResult.filteredDates.firstOrNull(),
-                    engine = ReadingEngine.LocalMlKit,
-                    modelUsed = null,
-                    usageTokens = 0,
-                    reportedUnitFa = unit.labelFa,
-                    amountMayBeToman = unit == AmountUnit.Toman,
-                    limitationsFa = limitations,
-                    alternativeNumberCount = rivals,
-                    reportedUnit = unit,
-                )
-            )
-        }
 
         /**
          * پیام خطای GeminiClient را به دلیل دسته‌بندی می‌کند. تحریم همیشه اول است و هرگز به
@@ -1070,15 +1053,13 @@ class ReceiptVisionScanner(
     }
 }
 
-/** از کدام موتور آمده است — همان برچسبی که UI باید صادقانه نمایش دهد. */
+/** Which engine produced a result — the label the screen must show honestly. */
 enum class ReadingEngine {
-    GeminiVision,
-    LocalMlKit;
+    GeminiVision;
 
     val labelFa: String
         get() = when (this) {
             GeminiVision -> "بینایی ماشین گوگل"
-            LocalMlKit -> "موتور آفلاین محدود دستگاه (ML Kit — خط لاتین)"
         }
 }
 
@@ -1118,16 +1099,16 @@ enum class AmountUnit {
     /** واژه‌ای که کاربر می‌بیند: همان سه‌واژه‌ای که در سراسر برنامه چاپ می‌شود. */
     val labelFa: String
         get() = when (this) {
-            Rial -> ReceiptOcrProcessor.RIAL_UNIT_FA
-            Toman -> ReceiptOcrProcessor.TOMAN_UNIT_FA
+            Rial -> ReceiptVisionScanner.RIAL_UNIT_FA
+            Toman -> ReceiptVisionScanner.TOMAN_UNIT_FA
             Unknown -> ReceiptVisionScanner.UNKNOWN_UNIT_FA
         }
 
     companion object {
         /** واژهٔ واحدِ گزارش‌شدهٔ موتور محلی: همان دو املا، و هر چیز دیگر یعنی نامشخص. */
         fun fromUnitWord(unitWord: String?): AmountUnit = when (unitWord?.trim()) {
-            ReceiptOcrProcessor.TOMAN_UNIT_FA -> Toman
-            ReceiptOcrProcessor.RIAL_UNIT_FA -> Rial
+            ReceiptVisionScanner.TOMAN_UNIT_FA -> Toman
+            ReceiptVisionScanner.RIAL_UNIT_FA -> Rial
             else -> Unknown
         }
 
@@ -1182,21 +1163,16 @@ data class ReceiptReading(
 /**
  * هر نتیجه‌ای که این موتور واقعاً می‌تواند بدهد. هیچ شکستی به موفقیت خالی تبدیل نمی‌شود: نبودِ
  * کلید، نبودِ شبکه، تحریم، پاسخ بی‌قالب و نبودِ مبلغ، هر کدام شاخهٔ خودشان را دارند.
- *
- * [VisionScanResult.VisionUnavailable] و [VisionScanResult.MalformedModelOutput] وقتی موتور محلی
- * مبلغی یافت، همان نتیجه را در [localFallback] نگه می‌دارند — ولی شاخهٔ بیرونی همان شکستِ بینایی
- * ماشین می‌ماند تا UI دروغ «خوانش هوشمند گوگل» را نگویید.
  */
 sealed class VisionScanResult {
 
-    /** مدل (یا موتور محلی وقتی مستقیم صدا زده شود) یک مبلغ را قطعی گزارش کرد. */
+    /** The model reported one decisive amount. */
     data class Recognised(val reading: ReceiptReading) : VisionScanResult()
 
     /** بینایی ماشین قابل مشاوره نبود: کلید نبود، شبکه نبود، یا گوگل تحریم کرد. */
     data class VisionUnavailable(
         val reason: VisionUnavailableReason,
         val detailFa: String,
-        val localFallback: VisionScanResult? = null,
     ) : VisionScanResult() {
         /** پیام کوتاه و ثابت همان دلیل؛ [detailFa] حرفِ خودِ گوگل است. */
         val messageFa: String get() = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA[reason] ?: detailFa
@@ -1206,7 +1182,6 @@ sealed class VisionScanResult {
     data class MalformedModelOutput(
         val raw: String,
         val problemFa: String? = null,
-        val localFallback: VisionScanResult? = null,
     ) : VisionScanResult()
 
     /** هیچ مبلغی گرفته نشد. پایانِ صادقانهٔ مسیر، نه مبلغ صفر. */

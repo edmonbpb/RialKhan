@@ -15,16 +15,16 @@ import java.io.File
  * DATA beside the sentence, never by sniffing keywords out of [VisionScanResult.NoAmountFound.detailFa].
  *
  * The defect this pins: `MainViewModel` builds a `NoAmountFound` whose detailFa is
- * "the vision engine did not run: …" for ANY exception thrown inside the pipeline, and the offline
- * engine builds one whose detailFa is its own "found no amount" sentence. Both are complaints about
- * the app or about a plain miss, not about the picture — yet both used to land on the photo-quality
- * card, telling the owner his camera was bad when the code crashed. That guess is gone; the card is
- * chosen by `environmentalObstacleFa != null` alone.
+ * "the vision engine did not run: …" for ANY exception thrown inside the pipeline. A crash is a
+ * complaint about the app, not about the picture — yet it used to land on the photo-quality card,
+ * telling the owner his camera was bad when the code crashed. That guess is gone; the card is chosen
+ * by `environmentalObstacleFa != null` alone, and now that the app is cloud-only no second engine is
+ * left that could fill that field with a complaint of its own.
  *
  * The Persian here is never typed by hand (this host corrupts it silently): every sentence is sliced
- * out of the production source that owns it — the two headers and the advice line from `ScanScreen.kt`,
- * the crash prefix from `MainViewModel.kt`, the offline miss from `ReceiptVisionScanner.kt` — and its
- * codepoints are checked, so a mangled read fails instead of judging a broken needle. The behaviour
+ * out of the production source that owns it — the two headers and the advice line from `ScanScreen.kt`
+ * and the crash prefix from `MainViewModel.kt` — and its codepoints are checked, so a mangled read
+ * fails instead of judging a broken needle. The behaviour
  * itself is the witness: [failureFa] is really called, and it must pick the right one of two headers
  * that are proven to be different strings.
  */
@@ -66,41 +66,6 @@ class ScanObstacleCardTest {
     }
 
     // ================================================================
-    // No obstacle: a crash and an offline miss both keep the plain header.
-    // ================================================================
-    @Test
-    fun aCrashIsNotRenderedAsAComplaintAboutThePhoto() {
-        // Exactly what MainViewModel.onVisionImage builds for any exception: crash prefix + the
-        // exception's own text, with the obstacle field left at its default null.
-        val crashSentence = crashPrefix + "java.lang.IllegalStateException: resolver returned nothing"
-        val card = VisionScanResult.NoAmountFound(
-            engine = ReadingEngine.GeminiVision,
-            detailFa = crashSentence,
-        ).failureFa().require("a NoAmountFound always produces a card")
-
-        assertEquals(noAmountHeader, card.headerFa)
-        assertNotEquals("a crash must not steal the photo-quality header",
-            lowQualityHeader, card.headerFa)
-        assertEquals("the crash reason itself must stay on screen", crashSentence, card.messageFa)
-        assertNull("no advice about pictures may be added to a crash", card.detailFa)
-        assertEquals(NoticeTone.Blocked, card.tone)
-    }
-
-    @Test
-    fun theOfflineEnginesOwnMissKeepsThePlainHeader() {
-        val offlineSentence = VisionScanResult.NoAmountFound(
-            engine = ReadingEngine.LocalMlKit,
-            detailFa = offlineMissSentence,
-        ).failureFa().require("a NoAmountFound always produces a card")
-
-        assertEquals(noAmountHeader, offlineSentence.headerFa)
-        assertNotEquals("an offline miss must not be read as a photo complaint",
-            lowQualityHeader, offlineSentence.headerFa)
-        assertEquals(offlineMissSentence, offlineSentence.messageFa)
-        assertNull(offlineSentence.detailFa)
-    }
-
-    // ================================================================
     // The two headers are two different sentences, or the tests above prove nothing.
     // ================================================================
     @Test
@@ -109,7 +74,6 @@ class ScanObstacleCardTest {
         assertPersianProse(noAmountHeader, "plain no-amount header")
         assertPersianProse(lowQualityDetail, "photo-quality advice")
         assertPersianProse(crashPrefix, "crash prefix")
-        assertPersianProse(offlineMissSentence, "offline miss sentence")
         assertNotEquals(lowQualityHeader.codepoints(), noAmountHeader.codepoints())
     }
 
@@ -122,7 +86,6 @@ class ScanObstacleCardTest {
     private companion object {
         val scanSource = textOf("ui/screens/ScanScreen.kt")
         val viewModelSource = textOf("ui/viewmodel/MainViewModel.kt")
-        val scannerSource = textOf("domain/vision/ReceiptVisionScanner.kt")
 
         val lowQualityHeader = quotedAfter(scanSource, scanSource.startAfter(
             "private const val LowQualityImageHeaderFa = ", "ui/screens/ScanScreen.kt"))
@@ -132,8 +95,6 @@ class ScanObstacleCardTest {
             "private const val LowQualityImageDetailFa =", "ui/screens/ScanScreen.kt"))
         val crashPrefix = quotedAfter(viewModelSource, viewModelSource.startAfter(
             "detailFa = ", "ui/viewmodel/MainViewModel.kt"))
-        val offlineMissSentence = quotedAfter(scannerSource, scannerSource.startAfter(
-            "fun localReadingFrom(ocrResult: OcrResult)", "domain/vision/ReceiptVisionScanner.kt"))
     }
 }
 

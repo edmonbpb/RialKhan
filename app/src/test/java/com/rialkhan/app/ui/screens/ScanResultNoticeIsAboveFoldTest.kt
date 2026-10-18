@@ -1,9 +1,14 @@
 package com.rialkhan.app.ui.screens
 
+import com.rialkhan.app.domain.vision.ReceiptReading
+import com.rialkhan.app.domain.vision.ReadingEngine
+import com.rialkhan.app.domain.vision.VisionScanResult
+import com.rialkhan.app.domain.vision.VisionUnavailableReason
 import com.rialkhan.app.ui.components.receiptCameraFrameHeightDp
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -122,9 +127,17 @@ class ScanResultNoticeIsAboveFoldTest {
     }
 
     // ================================================================
-    // The save gate: two reasons refuse a figure, not one.
+    // The save gate: one reason refuses a figure, and it is the undecided unit.
     // ================================================================
 
+    /**
+     * What the gate still has to refuse. The second reason this case used to pin — "this figure
+     * came from a refused answer" — died with the on-device engine: it existed only to stop
+     * the fallback's own number from being saved. Nothing on the phone reads a receipt any more,
+     * so no such figure can be built at all, and the gate's other term is now the honest one — there
+     * has to be a headline before there is anything to save. That a refusal carries no figure at
+     * all is pinned by [aRefusedAnswerCarriesNoFigureAndTheNextCaptureIsNotLocked] below.
+     */
     @Test
     fun theSaveButtonStaysLockedWhileEitherReasonHolds() {
         val gate = saveEnabledExpression()
@@ -135,11 +148,9 @@ class ScanResultNoticeIsAboveFoldTest {
             gate.contains("unitNeedsAChoice"),
         )
         assertTrue(
-            "the save button's enabled expression does not ask whether the figure came from a refused " +
-                "cloud answer: that figure is the local engine's fallback, and saving it writes a " +
-                "number the cloud engine never stood behind into history, where it is read aloud " +
-                "later. The expression reads: $gate",
-            gate.contains("cameFromARefusedReading"),
+            "the save button's enabled expression no longer asks whether a headline exists at all, so " +
+                "an answer that produced no figure would still hand the owner a button to press: $gate",
+            gate.contains("headline != null"),
         )
     }
 
@@ -151,118 +162,80 @@ class ScanResultNoticeIsAboveFoldTest {
             "the save click's early return no longer refuses an undecided unit: $guard",
             guard.contains("unitNeedsAChoice"),
         )
-        assertTrue(
-            "the save click's early return no longer refuses a figure that came from a refused cloud " +
-                "answer, so the button still swallows the press while doing nothing and the user is " +
-                "left with a lit button and no row: $guard",
+        assertFalse(
+            "the save click's early return has grown a second condition naming a refusal flag the app " +
+                "no longer carries, so the press could be swallowed while the button stayed lit and the " +
+                "owner was left with no row: $guard",
             guard.contains("cameFromARefusedReading"),
         )
     }
 
-    @Test
-    fun theRefusalLockIsOffUntilARefusalActuallyFillsTheFigure() {
-        val declaration = scanHeadlineDeclaration()
-
-        assertTrue(
-            "ScanHeadline no longer carries a cameFromARefusedReading flag, so neither the button nor " +
-                "the click has a second reason to read; the declaration reads: $declaration",
-            declaration.contains("cameFromARefusedReading"),
-        )
-        assertTrue(
-            "the refusal lock no longer defaults to false, so a plain local reading \u2014 one the " +
-                "user typed or the on-device engine read with its unit named \u2014 would inherit the " +
-                "cloud refusal and become unsavable: $declaration",
-            Regex("""val\s+cameFromARefusedReading\s*:\s*Boolean\s*=\s*false""").containsMatchIn(declaration),
-        )
-    }
-
-    @Test
-    fun onlyAFallbackAfterARefusalRaisesTheLock() {
-        val rule = refusalRule()
-
-        assertTrue(
-            "the refusal rule no longer names the refused cloud answer as the thing it keys on, so it " +
-                "can no longer be told apart from an offline scan that never reached the cloud at all: " +
-                rule,
-            rule.contains("VisionScanResult.MalformedModelOutput"),
-        )
-        assertTrue(
-            "the refusal rule still folds a VisionUnavailable result into a refusal, so a scan that " +
-                "was merely offline loses its save button on the local engine's own number: $rule",
-            !rule.contains("VisionScanResult.VisionUnavailable"),
-        )
-        assertTrue(
-            "the refusal rule no longer requires that something was actually read \u2014 the local " +
-                "fallback's number has to be the one on screen before the figure is a refusal: $rule",
-            rule.contains("reportedReading() != null"),
-        )
-
-        // Both branches, counted by regex and read branch by branch: a picked figure after a refusal is
-        // the same refused reading wearing another number, and leaving that branch on the class default
-        // is how a ten-times error walks into history wearing a savable button.
-        val builder = buildScanHeadlineBody()
-        val open = builder.indexOf(PICKED_BRANCH_OPEN)
-        val plain = builder.indexOf(PLAIN_BRANCH_OPEN)
-        val end = builder.indexOf("else -> null")
-        assertTrue(
-            "buildScanHeadline no longer carries its two headline branches where this guard expects " +
-                "them (picked candidate at $open, plain reading at $plain, tail at $end), so the branch " +
-                "count below would be judging the wrong code: $builder",
-            open >= 0 && plain > open && end > plain,
-        )
-        val branches = listOf(
-            "picked-candidate" to builder.substring(open, plain),
-            "plain-reading" to builder.substring(plain, end),
-        )
-        val settings = Regex("""cameFromARefusedReading\s*=""")
-            .findAll(builder)
-            .map {
-                builder.substring(it.range.last, builder.indexOf('\n', it.range.last).coerceAtLeast(0)).trim()
-            }
-            .toList()
-        assertEquals(
-            "the refusal lock must be raised in BOTH headline branches \u2014 the plain reading branch and " +
-                "the branch that builds a figure the user picked from the rival list after a refusal \u2014 " +
-                "so a tapped number cannot be saved while the reading it came from cannot; found " +
-                "${settings.size} assignments for ${branches.size} branches: $settings",
-            branches.size,
-            settings.size,
-        )
-        for ((name, branch) in branches) {
-            assertTrue(
-                "the $name branch builds a figure without reading the refusal flag off the scan result, " +
-                    "so the number it shows is savable however the cloud answered: $branch",
-                Regex("""cameFromARefusedReading\s*=[^\n]*headlineCameFromARefusal""").containsMatchIn(branch),
-            )
-        }
-    }
-
     /**
-     * The control arm of the case above, written on its own so the widening cannot hide behind it: the
-     * reason a fallback exists offline is that the cloud was never reached, not that it refused. Lock
-     * that figure and the owner loses a readable receipt they just photographed. Asserted against the
-     * rule, never against a line, so a reformat cannot make it pass by moving the text elsewhere.
+     * The intent behind the two cases this file used to keep for that second reason: a figure the
+     * owner is about to save must never be a number the cloud never stood behind. That used to be a
+     * lock on a flag, because the local engine could hand the screen a figure beside a refusal.
+     * Cloud-only there is no second engine left to produce one, so the rule sits one step earlier in
+     * the line: a refused, blocked or amountless answer reports no reading at all, so there is
+     * nothing for the gate to lock and the next capture starts from nothing to save.
+     *
+     * Putting a fallback figure back needs a second branch in [buildScanHeadline] as well as a flag,
+     * which is why both are read here rather than the flag alone.
      */
     @Test
-    fun anOfflineScanWithALocalFallbackStaysSavable() {
-        val rule = refusalRule()
+    fun aRefusedAnswerCarriesNoFigureAndTheNextCaptureIsNotLocked() {
+        for (refusal in listOf(
+            VisionScanResult.MalformedModelOutput(raw = "cut off mid-string"),
+            VisionScanResult.VisionUnavailable(
+                reason = VisionUnavailableReason.NoConnectivity,
+                detailFa = "no route to host",
+            ),
+            VisionScanResult.NoAmountFound(
+                engine = ReadingEngine.GeminiVision,
+                detailFa = "the answer held no amount",
+            ),
+        )) {
+            assertNull("a refused answer reported a figure of its own: $refusal", refusal.reportedReading())
+        }
 
-        assertTrue(
-            "the refusal rule no longer keys on the malformed cloud answer, so nothing in it says an " +
-                "offline VisionUnavailable result with a local fallback was spared: $rule",
-            rule.contains("VisionScanResult.MalformedModelOutput"),
+        val recognised = VisionScanResult.Recognised(reading = aModelReading())
+        assertEquals("the model's own reading is no longer what a whole answer reports",
+            recognised.reading, recognised.reportedReading())
+
+        val builder = buildScanHeadlineBody()
+        assertEquals(
+            "buildScanHeadline must build the headline in exactly one branch, the one holding a " +
+                "reading; a second branch is where a figure out of a refusal would come back: $builder",
+            1,
+            builder.split(PLAIN_BRANCH_OPEN).size - 1,
         )
-        assertTrue(
-            "the refusal rule still treats VisionUnavailable as a refusal, so an offline scan that fell " +
-                "back locally is locked even though no cloud answer was ever refused: $rule",
-            !rule.contains("VisionScanResult.VisionUnavailable"),
+        assertEquals(
+            "buildScanHeadline's `when` no longer ends in a null when there is no reading, so a result " +
+                "with nothing to report could reach the save button: $builder",
+            1,
+            builder.split("else -> null").size - 1,
         )
-        assertTrue(
-            "the refusal rule no longer asks whether the local fallback actually produced a figure, so " +
-                "an offline scan with nothing to save would be locked as if it were a refusal: $rule",
-            rule.contains("reportedReading() != null"),
+        assertFalse(
+            "buildScanHeadline's body names a VisionScanResult, so a refused answer could reach the " +
+                "headline and be saved off the screen: $builder",
+            builder.contains("VisionScanResult"),
         )
     }
+
+    /** The model's own reading, standing in for a whole answer. Latin so nothing here is Persian prose. */
+    private fun aModelReading(): ReceiptReading = ReceiptReading(
+        amountRial = 1_500_000L,
+        rawText = "Shop seven, total 1500000",
+        storeName = "Shop 7",
+        trackingCode = null,
+        dateTime = null,
+        engine = ReadingEngine.GeminiVision,
+        modelUsed = "gemini-2.5-flash",
+        usageTokens = 0,
+        reportedUnitFa = null,
+        amountMayBeToman = false,
+        limitationsFa = emptyList(),
+        alternativeNumberCount = 0,
+    )
 
     // ================================================================
     // The fold rule, by height — the register's "measure by layout height, not by one device".
@@ -556,27 +529,7 @@ class ScanResultNoticeIsAboveFoldTest {
         return guard!!
     }
 
-    /** The parameter list of the private headline data class. */
-    private fun scanHeadlineDeclaration(): String {
-        val code = sourceOf(SCAN_SCREEN).readText()
-        val open = code.indexOf("private data class ScanHeadline(")
-        assertTrue("no ScanHeadline declaration in $SCAN_SCREEN", open >= 0)
-        return code.substring(open).substringBefore("\n)").substringAfter('\n')
-    }
-
-    /** The private extension that decides whether a headline came from a refused cloud answer. */
-    private fun refusalRule(): String {
-        val code = sourceOf(SCAN_SCREEN).readText()
-        val open = code.indexOf("private fun VisionScanResult.headlineCameFromARefusal(): Boolean =")
-        assertTrue("no refusal rule on VisionScanResult in $SCAN_SCREEN", open >= 0)
-        // The rule is the signature line and the one condition under it; the line after them is
-        // empty. The earlier slice stopped at a doubled backslash-n, which never occurs in this
-        // CRLF file, so it ran into the NEXT function's KDoc and judged the prose around the
-        // rule instead of the rule -- a test reading its own explanation.
-        return code.substring(open).lineSequence().takeWhile { it.isNotBlank() }.joinToString("\n").trim()
-    }
-
-    /** The whole `buildScanHeadline` body: both branches that build a headline. */
+    /** The whole `buildScanHeadline` body: its one branch, and the null it falls back to. */
     private fun buildScanHeadlineBody(): String {
         val code = sourceOf(SCAN_SCREEN).readText()
         val open = code.indexOf("private fun buildScanHeadline(")
@@ -659,8 +612,7 @@ class ScanResultNoticeIsAboveFoldTest {
         /** The banner a failed scan prints first — the thing the press is supposed to leave in view. */
         const val FAILURE_BANNER = "NoticeBanner(text = failure.headerFa, tone = failure.tone)"
 
-        /** The two arms of buildScanHeadline's `when`, named so a rearm keeps the branch count honest. */
-        const val PICKED_BRANCH_OPEN = "picked != null && pickedConversion != null ->"
+        /** buildScanHeadline's one arm, named so a rearm cannot slip a second branch in beside it. */
         const val PLAIN_BRANCH_OPEN = "reading != null ->"
 
         const val NOTICE_BANNER_DECL = "fun NoticeBanner("

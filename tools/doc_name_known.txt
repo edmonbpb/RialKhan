@@ -206,3 +206,69 @@ TASKS.md VoiceCustomizationBottomSheet declared-absent: line 7 lists it among th
 docs/ISSUES.md AppIdentityBlock declared-absent: the B-90 cell now carries the absence words itself (deleted 2026-10-17 with the sign-in screen), measured 2026-10-17
 docs/ISSUES.md guestDoorOpensTheTabsInOneTap declared-absent: the B-9 line now carries the absence words itself (deleted 2026-10-17 with the sign-in screen), measured 2026-10-17
 # RETIRED 2026-10-17: the five entries just above this line were deleted rather than kept. Their citing lines left the tree with the sign-in gate (SPEC.md 3.3, TASKS.md 6.1, TEST_PLAN.md 3.1), so each had become inert -- a live wildcard excusing a future finding at an address nothing cites now.
+
+# The on-device reading engine and its companions went out of the tree on
+# 2026-10-19, on the owner's order that this app is online-only (a refused or
+# malformed cloud answer now says why and shows no figure). Every name below is
+# adjudicated as declared-absent, and the gate checks that each citing line really
+# carries the absence word before this waiver excuses anything.
+PRD.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+PRD.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+PRD.md TextRecognizerOptions declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+PRD.md showCandidates declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+PROJECT.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+README.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+# RETIRED 2026-10-19: the README adjudication for `LocalOcrAgainstTheOwnerReceipts` is gone with
+# the citation. The README now lists the instrumented classes that exist, and that class is no
+# longer among them, so the waiver excuses nothing today and would silently excuse a new finding
+# tomorrow. The class and its file were deleted on 2026-10-19 with the on-device reading engine.
+SPEC.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+SPEC.md RAW_AMOUNT_REGEX declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+SPEC.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+SPEC.md TextRecognizerOptions declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+SPEC.md processText declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+SPEC.md processVisionText declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+SPEC.md showCandidates declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TASKS.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TASKS.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TASKS.md mlkit declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TEST_INFRA.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TEST_PLAN.md LocalMlKit declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TEST_PLAN.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TEST_PLAN.md localFallback declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+TEST_PLAN.md showCandidates declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md AMOUNT_KEYWORDS declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md FORMATTED_AMOUNT_REGEX declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md FallbackReadingFa declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md LONG_DIGIT_RUN declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md LocalOcrAgainstTheOwnerReceipts declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md OfflineLimitationFa declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md ProbeOutcome declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md REQUIRED_LABELS declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md candidateAmounts declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md decodedBounds declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md describeOne declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md engineAnswered declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md engineJoinedText declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md everyImageProducedAReportAndNoReportLeakedALongDigitRun declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md fallbackToLocal declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md localEngineFailureFa declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md localFallback declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md pixelsReadable declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md pixelsRoute declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md probeAndHoldToTheFloor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md processBitmap declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/ISSUES.md runProbe declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md AMOUNT_KEYWORDS declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md CandidatesTitleFa declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md LocalOcrAgainstTheOwnerReceipts declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md candidateAmounts declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md engineAnswered declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md fallbackToLocal declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md pixelsReadable declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md pixelsRoute declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+docs/STEPS.md processBitmap declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so

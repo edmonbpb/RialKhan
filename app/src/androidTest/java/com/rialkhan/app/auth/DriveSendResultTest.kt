@@ -113,7 +113,7 @@ class DriveSendResultTest {
         const val DRIVE_SEND = "ارسال به Drive"
 
         /**
-         * SettingsScreen.kt:725 — the dismiss TextButton, composed only inside `outcome?.let { } `, so its
+         * `SettingsScreen.kt` (`clearBackupMessage`) — the dismiss TextButton, composed only inside `outcome?.let { } `, so its
          * presence is the structural proof that a `SyncOutcome` reached the screen whatever its wording.
          * The deleted sign-in screen was the only other carrier of these words
          * (no-login-gate-contract-2026-10-17), so this label has one site now; the count is still of nodes
@@ -387,7 +387,7 @@ class DriveSendResultTest {
      * centre of that rectangle is (0,0): the press is accepted and lands at the top-left corner. So
      * every candidate is measured and only a rectangle with a real width and height may become the tap
      * point. The unmerged label is a legitimate candidate rather than a guess — it is the `Text` inside
-     * the very `TextButton` that carries the click action (SettingsScreen.kt:852-862), so its centre is
+     * the very `TextButton` that carries the click action (`SettingsScreen.kt` (`clearBackupMessage`)), so its centre is
      * inside that button.
      */
     private fun findPressTarget(clickable: SemanticsMatcher): PressTarget? {

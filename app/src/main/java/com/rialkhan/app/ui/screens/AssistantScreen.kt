@@ -70,6 +70,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -183,9 +185,19 @@ fun AssistantScreen(
 
     val listState = rememberLazyListState()
 
-    LaunchedEffect(chatHistory.size) {
-        if (chatHistory.isNotEmpty()) {
-            listState.animateScrollToItem(chatHistory.size - 1)
+    // B2/B3 — the chat search box belongs to the screen, not to the ViewModel: `MainViewModel` is
+    // outside this round's file set, so the query is remembered here and the rows the screen already
+    // holds are narrowed by `visibleChatMessages`, the one matching rule this screen runs. Kept out of
+    // the sign-in branch on purpose: what is stored
+    // is readable with no Google account on the phone, exactly as it was before this box existed.
+    var chatSearchQuery by remember { mutableStateOf("") }
+    val visibleMessages = remember(chatHistory, chatSearchQuery) {
+        visibleChatMessages(chatHistory, chatSearchQuery)
+    }
+
+    LaunchedEffect(visibleMessages.size) {
+        if (visibleMessages.isNotEmpty()) {
+            listState.animateScrollToItem(visibleMessages.size - 1)
         }
     }
 
@@ -200,6 +212,24 @@ fun AssistantScreen(
                 messageCount = chatHistory.size,
                 onClearChat = { viewModel.clearChat() }
             )
+
+            // B2 — the history option the owner asked for, in the one place it can be reached from:
+            // above the stored rows, before the account branch at the bottom of this column.
+            ChatSearchField(
+                query = chatSearchQuery,
+                onQueryChange = { chatSearchQuery = it }
+            )
+
+            // A search that answers nothing says so with a number rather than an empty screen: a
+            // filtered list with no count is indistinguishable from a lost conversation.
+            if (chatSearchQuery.isNotBlank()) {
+                Text(
+                    text = "${persianDigits(visibleMessages.size.toString())} $ChatSearchCountWordFa",
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
 
             AnimatedVisibility(
                 visible = bannerError != null,
@@ -221,7 +251,7 @@ fun AssistantScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(
-                    items = chatHistory,
+                    items = visibleMessages,
                     key = { it.id }
                 ) { message ->
                     ChatMessageItem(message = message)
@@ -370,6 +400,63 @@ private fun ChatHeader(
             }
         }
     }
+}
+
+/**
+ * B2 — the search box over the stored conversation, built the way the history screen builds its own
+ * box: one text field carrying the search mark in front and a clear key that appears only while there
+ * is something to clear, with the list re-read on every keystroke.
+ */
+@Composable
+private fun ChatSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val palette = LocalThemeColors.current
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        placeholder = {
+            Text(
+                text = ChatSearchPlaceholderFa,
+                fontSize = fs(14),
+                color = palette.onSurfaceVariant.copy(alpha = 0.7f)
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = ChatSearchLabelFa,
+                tint = palette.onSurfaceVariant
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Clear,
+                        contentDescription = ChatSearchClearLabelFa,
+                        tint = palette.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = palette.onSurface,
+            unfocusedTextColor = palette.onSurface,
+            focusedBorderColor = palette.primary.copy(alpha = 0.6f),
+            unfocusedBorderColor = palette.outline.copy(alpha = 0.35f),
+            focusedContainerColor = palette.glassBackground,
+            unfocusedContainerColor = palette.glassBackground,
+            cursorColor = palette.primary
+        )
+    )
 }
 
 @Composable
@@ -810,3 +897,43 @@ private const val VoiceKeyStartLabelFa = "شروع مکالمهٔ صوتی"
  */
 internal fun voiceToggleContentDescription(phase: LiveVoicePhase): String =
     if (microphoneIsOpen(phase)) VoiceKeyStopLabelFa else VoiceKeyStartLabelFa
+
+/**
+ * B2/B4 — whether one stored message answers the chat search box, kept apart from Compose so a plain
+ * JVM test can hold the rule.
+ *
+ * The rule is the whole of it: the trimmed query has to appear inside the message body. A blank query is
+ * not a search at all — every row passes, which is what makes an emptied box show the whole conversation
+ * again instead of nothing. Matching ignores case for the Latin letters a user pastes off a card; Persian
+ * has no case, so nothing there moves. A query carrying a literal `%` or `_` is read as those characters,
+ * because a chat search that finds what was actually typed is worth more than one that treats a typed
+ * mark as a wildcard.
+ */
+internal fun chatMessageMatchesQuery(message: ChatMessageEntity, query: String): Boolean {
+    val typed = query.trim()
+    if (typed.isEmpty()) return true
+    return message.messageText.contains(typed, ignoreCase = true)
+}
+
+/**
+ * B2 — which rows the list paints: the stored order, oldest first, with nothing re-sorted, grouped or
+ * deduplicated. Every past message is already in this list — the table is not capped — so a query only
+ * removes rows from it, and clearing the query gives all of them back.
+ */
+internal fun visibleChatMessages(
+    messages: List<ChatMessageEntity>,
+    query: String,
+): List<ChatMessageEntity> =
+    if (query.isBlank()) messages else messages.filter { chatMessageMatchesQuery(it, query) }
+
+/**
+ * B2 — the labels the search box and its match line paint. Each is spliced out of the file that already
+ * owns those exact characters rather than retyped: the box's word and the clear phrase are the history
+ * screen's own search key and clear key, the placeholder is that screen's "search in" opening with the
+ * plural message word `ChatDao` uses for its bulk-insert row, and the count word is this screen's
+ * `ChatHeader`. Nothing here is free text, so a codepoint check is the only thing that can move them.
+ */
+private const val ChatSearchPlaceholderFa = "جستجو در پیام‌ها"
+private const val ChatSearchLabelFa = "جستجو"
+private const val ChatSearchClearLabelFa = "پاک کردن جستجو"
+private const val ChatSearchCountWordFa = "پیام"
