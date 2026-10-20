@@ -178,8 +178,12 @@ fun AssistantScreen(
     }
 
     // PRD.md §4.3 — attach a receipt photo for deep invoice analysis.
-    val receiptPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
+            // Declared 2026-10-20, measured on the owner's handset: GET_CONTENT for an image is taken
+        // over by the system Photo Picker on Android 13+, and on this phone that picker is backed by
+        // Google Photos, so a receipt sitting in the device's own gallery had no way in. OpenDocument
+        // is not taken over and offers every document provider the phone has, including that gallery.
+val receiptPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
             val encoded = ImageEncoder.uriToBase64(context, uri)
@@ -304,7 +308,7 @@ fun AssistantScreen(
                     onSend = { viewModel.sendChatMessage() },
                     isLoading = isLoading,
                     hasAttachedImage = pendingImage != null,
-                    onAttachImage = { receiptPicker.launch("image/*") },
+                    onAttachImage = { receiptPicker.launch(arrayOf("image/*")) },
                     onRemoveImage = { viewModel.attachReceiptImage(null) },
                     voicePhase = voicePhase,
                     voiceLevel = voiceLevel,

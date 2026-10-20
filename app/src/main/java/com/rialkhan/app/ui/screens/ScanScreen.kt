@@ -190,8 +190,12 @@ fun ScanScreen(
         viewModel.onVisionImage(bitmap, rotationDegrees)
     }
 
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
+            // Declared 2026-10-20, measured on the owner's handset: GET_CONTENT for an image is taken
+        // over by the system Photo Picker on Android 13+, and on this phone that picker is backed by
+        // Google Photos, so a receipt sitting in the device's own gallery had no way in. OpenDocument
+        // is not taken over and offers every document provider the phone has, including that gallery.
+val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         if (isVisionScanning || isPreparingImage) {
@@ -435,7 +439,7 @@ fun ScanScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = MinTouchTarget)
-                        .clickable { galleryLauncher.launch("image/*") },
+                        .clickable { galleryLauncher.launch(arrayOf("image/*")) },
                     backgroundColor = palette.glassBackground,
                     borderColor = palette.glassBorder,
                 ) {
