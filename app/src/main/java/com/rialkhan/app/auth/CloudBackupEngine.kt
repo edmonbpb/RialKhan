@@ -10,6 +10,7 @@ import com.rialkhan.app.data.network.AppNetworkManager
 import java.io.File
 import java.io.IOException
 import javax.crypto.SecretKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -227,7 +228,10 @@ class CloudBackupEngine(
             }
         }
 
-        return@withContext try {
+        // The commit of this transaction is the point of no return: until it closes the tables still
+        // hold what this device had, and once it closes the rows are the incoming ones, so a throw
+        // from either side of that line is a different promise to the user.
+        try {
             database.withTransaction {
                 database.historyDao().clearAll()
                 database.chatDao().clearAll()
@@ -235,6 +239,13 @@ class CloudBackupEngine(
                 database.historyDao().insertAll(payload.history)
                 database.chatDao().insertAll(payload.chat)
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return@withContext SyncOutcome.Failed("$RESTORE_FAILED_DATA_KEPT_FA: ${error.localizedMessage}")
+        }
+
+        return@withContext try {
             mediaStore.clearAll()
             var images = 0
             downloaded.forEach { (media, jpeg, driveId) ->
@@ -271,8 +282,10 @@ class CloudBackupEngine(
                     media = database.receiptMediaDao().getAll().first(),
                 ),
             )
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            SyncOutcome.Failed("بازیابی ناموفق بود و داده‌های فعلی حفظ شدند: ${error.localizedMessage}")
+            SyncOutcome.Failed("$RESTORE_FAILED_DATA_REPLACED_FA: ${error.localizedMessage}")
         }
     }
 
@@ -531,6 +544,12 @@ class CloudBackupEngine(
         const val CLOUD_COPY_IS_NEWER_FA =
             "نسخهٔ این حساب در Drive از آخرین بکاپِ این گوشی تازه‌تر است؛ برای نگه‌داشتنِ فایلِ " +
                 "گوشیِ دیگر، هیچ چیزی فرستاده نشد."
+
+        const val RESTORE_FAILED_DATA_KEPT_FA =
+            "\u0628\u0627\u0632\u06cc\u0627\u0628\u06cc\u0020\u0646\u0627\u0645\u0648\u0641\u0642\u0020\u0628\u0648\u062f\u0020\u0648\u0020\u062f\u0627\u062f\u0647\u200c\u0647\u0627\u06cc\u0020\u0641\u0639\u0644\u06cc\u0020\u062d\u0641\u0638\u0020\u0634\u062f\u0646\u062f"
+
+        const val RESTORE_FAILED_DATA_REPLACED_FA =
+            "\u0628\u0627\u0632\u06cc\u0627\u0628\u06cc\u0020\u06a9\u0627\u0645\u0644\u0020\u0646\u0634\u062f\u0020\u0648\u0020\u062f\u0627\u062f\u0647\u200c\u0647\u0627\u06cc\u0020\u0641\u0639\u0644\u06cc\u0020\u062c\u0627\u06cc\u06af\u0632\u06cc\u0646\u0020\u0634\u062f\u0647\u200c\u0627\u0646\u062f"
     }
 }
 

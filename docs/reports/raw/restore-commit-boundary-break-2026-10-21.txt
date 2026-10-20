@@ -1,0 +1,72 @@
+# Restore commit-boundary break — evidence
+
+Measured 2026-10-21 on this host, by the controller. No device was used; this is the JVM lane plus a
+source-shape guard.
+
+## What was broken and why
+
+Both restore routes wrapped the destructive Room transaction AND the work that runs after it in one
+`catch (error: Exception)`, and that catch printed «بازیابی ناموفق بود و داده‌های فعلی حفظ شدند» —
+restore failed, your current data was kept. Once the transaction commits the device already holds the
+incoming rows, so for any throw past that line the sentence was the opposite of what happened. The
+same catch swallowed `CancellationException`, so a torn-down coroutine reported a lost restore too.
+
+PROBLEMS_PLAN.md item 24, the bullet reading «جملۀ شکست می‌گوید», recorded this on 2026-10-16 as not
+fixable by wording. It was still open on disk when read here on 2026-10-21.
+
+## The two sites
+
+| route | file | function | post-commit work that moved |
+|---|---|---|---|
+| cloud | `auth/CloudBackupEngine.kt` | `restore` | `mediaStore.clearAll()`, the `downloaded.forEach` attach loop, `backupFingerprintOf(...)` |
+| local file | `auth/GoogleDriveSyncManager.kt` | `importPayload` | `mediaStore.reconcileWith(...)` |
+
+Both were live: `MainViewModel.restoreBackupLocally()` reaches the local route through
+`restoreFromLocalFile()` -> `importPayload`, and the cloud route is reached from the same screen.
+Neither Persian sentence was pinned by any test before this round (grep for the literal under
+`app/src/test` and `app/src/androidTest` returned nothing), so changing them broke nothing.
+
+## What the guards hold
+
+`RestoreCommitBoundaryGuardTest` and `LocalRestoreCommitBoundaryGuardTest`, three cases each, reading
+the owning source file the way `PreRestoreSnapshotPruningTest` already does:
+
+1. the sentence promising untouched data guards only the region that ends at the commit, and every
+   post-commit statement sits behind the replaced sentence instead;
+2. each region rethrows `CancellationException` ahead of its general catch, and the rethrow branch
+   builds no `SyncOutcome` of its own;
+3. both sentences are exactly the codepoint escapes the contract gave, checked from both directions.
+
+Case 3 is the one that catches a hand-typed Persian character. Both sentences exist in the sources
+only as `\u` escapes; the raw literal that GoogleDriveSyncManager.kt carried inline is gone.
+
+## The deliberate break, and what it reddened
+
+Break applied to each site separately: move its post-commit work back inside the `try` whose `catch`
+keeps the untouched-data promise.
+
+| site | break applied and confirmed on disk | result | restored |
+|---|---|---|---|
+| cloud | sentinel present, healthy line absent | `3 tests completed, 1 failed` — exactly `theSentenceThatPromisesUntouchedDataGuardsOnlyTheRegionThatEndsAtTheCommit` | byte-exact, sha256 `b0b8a9976d012dcb` |
+| local | sentinel present, healthy line absent | `3 tests completed, 1 failed` — exactly the same case name | byte-exact, sha256 `4af8857cac398ee0` |
+
+The other two cases stayed green under each break, so the boundary case is measuring placement and
+not merely failing because the file changed.
+
+## Two false readings corrected while getting here
+
+- A first attempt reported the break as GREEN. It was not a hollow guard: the break script wrote the
+  source without `fsync` and invoked `gradlew.bat` from a Python subprocess, which does not run here.
+  The build step moved to the controller's own shell and every write became fsynced and re-read.
+- `GoogleDriveSyncManager.kt` is CRLF and `CloudBackupEngine.kt` is LF, so an LF needle matched one
+  file and not the other. The script now reads the file's own line ending first; the assert that
+  refuses to break a file whose healthy shape it cannot find is what turned that into a visible error
+  instead of a silent no-op.
+- A 6-second `testDebugUnitTest` after the restore was a build-cache restore, not an execution. The
+  numbers below come from a forced `--rerun-tasks` run.
+
+## Base after the restore
+
+`./gradlew.bat testDebugUnitTest --rerun-tasks` — BUILD SUCCESSFUL in 4m.
+79 result files, 914 tests, 0 failures, 0 errors, 0 skipped, mtime spread 0.09 s (one run).
+The lane was 908 tests before this delivery; the six added cases are the two guards.
