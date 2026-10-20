@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -253,6 +254,11 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
 
     Scaffold(
         topBar = { RialKhanTopBar() },
+        // The keyboard covers the bottom system inset, so reserving it a second time under the
+        // composer left 135px of nothing between the input box and the keyboard (measured on the
+        // SM-A155F: composer bottom y=1048, keyboard top y=1186). Only while the keyboard is up.
+        contentWindowInsets =
+            if (imeIsVisible) WindowInsets(0.dp, 0.dp, 0.dp, 0.dp) else WindowInsets.safeDrawing,
         bottomBar = {
             // The keyboard is measured at 1152px of the 2340px screen and the navigation strip is a
             // further 360px that the keyboard now covers. Reserving both leaves the chat list 63px
