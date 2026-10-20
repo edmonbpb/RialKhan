@@ -128,6 +128,22 @@ class AppLockManager {
     }
 
     companion object {
+
+        /**
+         * True while the app waits for a result from an external picker it launched itself
+         * (SAF/OpenDocument). Measured on the owner's handset 2026-10-20: that picker puts the
+         * activity through onStop, the lock rose over the scan flow, and a gallery pick was
+         * interrupted. A picker is part of our own flow, not a background excursion, so the lock
+         * gate stands down for exactly this round trip and for nothing else.
+         */
+        @Volatile
+        private var externalPickerInFlight = false
+
+        fun beginExternalPicker() { externalPickerInFlight = true }
+
+        fun endExternalPicker() { externalPickerInFlight = false }
+
+        fun isWaitingForExternalPicker(): Boolean = externalPickerInFlight
         const val AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
 

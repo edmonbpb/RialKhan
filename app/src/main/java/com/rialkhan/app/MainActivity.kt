@@ -136,7 +136,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && viewModel.preferences.value.appLockEnabled) {
+        if (!isChangingConfigurations &&
+            !AppLockManager.isWaitingForExternalPicker() &&
+            viewModel.preferences.value.appLockEnabled
+        ) {
             viewModel.lockApp()
         }
     }

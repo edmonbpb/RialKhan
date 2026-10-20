@@ -1,5 +1,6 @@
 package com.rialkhan.app.ui.screens
 
+import com.rialkhan.app.util.AppLockManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -185,6 +186,7 @@ fun AssistantScreen(
 val receiptPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
+        AppLockManager.endExternalPicker()
         if (uri != null) scope.launch(Dispatchers.IO) {
             val encoded = ImageEncoder.uriToBase64(context, uri)
             withContext(Dispatchers.Main) { viewModel.attachReceiptImage(encoded) }
@@ -308,7 +310,10 @@ val receiptPicker = rememberLauncherForActivityResult(
                     onSend = { viewModel.sendChatMessage() },
                     isLoading = isLoading,
                     hasAttachedImage = pendingImage != null,
-                    onAttachImage = { receiptPicker.launch(arrayOf("image/*")) },
+                    onAttachImage = {
+                        AppLockManager.beginExternalPicker()
+                        receiptPicker.launch(arrayOf("image/*"))
+                    },
                     onRemoveImage = { viewModel.attachReceiptImage(null) },
                     voicePhase = voicePhase,
                     voiceLevel = voiceLevel,

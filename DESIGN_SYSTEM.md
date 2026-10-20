@@ -39,7 +39,7 @@
 | :--- | :--- | :--- |
 | **Compact (گوشی)** | تا `600.dp` (مثلاً ۴۱۲dp) | زیر هر دو سقف است، پس چیدمان دست‌نخورده می‌ماند (`MainActivity.kt` `ContentMaxWidth`) |
 | **Medium / تاشو** | `480.dp` تا `720.dp` | داشبورد از `480.dp` سه‌ستونه و از `720.dp` چهارستونه می‌شود (`BentoGridDashboard.kt:60-62, 100-106`) |
-| **Expanded (تبلت/دسکتاپ)** | بیش از سقف‌ها | بدنه در `760.dp` و نوار پایین در `640.dp` محدود و وسط‌چین می‌ماند (`MainActivity.kt:159-162, 139-147, 367-368` `ContentMaxWidth` + `BottomBarMaxWidth`) |
+| **Expanded (تبلت/دسکتاپ)** | بیش از سقف‌ها | بدنه در `760.dp` و نوار پایین در `640.dp` محدود و وسط‌چین می‌ماند (`MainActivity.kt` (`ContentMaxWidth`, `BottomBarMaxWidth`)) |
 
 - روی `NavigationBar` هیچ `height(...)` گذاشته نمی‌شود: Material خودش حداقل `80.dp` را برای خودِ نوار و برای هر گزینه می‌گیرد و فاصلهٔ نوار ناوبری سیستم در پایین هم به آن افزوده می‌شود، پس ارتفاع نوار روی گوشی تست با سه کلید `128.dp` است. دلیل این است که `height(76.dp)` پیشین کوتاه‌تر از همان `80.dp` بود: کادر هر گزینه `28.dp` می‌ماند و برچسب از کادر لمسی خودش بیرون می‌آید، یعنی لمس روی برچسب پاسخ نمی‌دهد و فقط آیکون کار می‌کند (`MainActivity.kt`).
 - RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt` `LocalLayoutDirection`)، خودِ دروازه، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:261` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).

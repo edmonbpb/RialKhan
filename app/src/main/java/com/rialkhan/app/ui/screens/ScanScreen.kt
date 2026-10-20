@@ -1,5 +1,6 @@
 package com.rialkhan.app.ui.screens
 
+import com.rialkhan.app.util.AppLockManager
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -197,6 +198,7 @@ fun ScanScreen(
 val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
+        AppLockManager.endExternalPicker()
         if (uri == null) return@rememberLauncherForActivityResult
         if (isVisionScanning || isPreparingImage) {
             scope.launch { snackbarHostState.showSnackbar(BusyAlreadyReadingFa) }
@@ -439,7 +441,7 @@ val galleryLauncher = rememberLauncherForActivityResult(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = MinTouchTarget)
-                        .clickable { galleryLauncher.launch(arrayOf("image/*")) },
+                        .clickable { AppLockManager.beginExternalPicker(); galleryLauncher.launch(arrayOf("image/*")) },
                     backgroundColor = palette.glassBackground,
                     borderColor = palette.glassBorder,
                 ) {
