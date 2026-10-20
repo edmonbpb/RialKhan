@@ -222,7 +222,9 @@ val receiptPicker = rememberLauncherForActivityResult(
             modifier = modifier
                 .fillMaxSize()
                 .background(palette.backgroundGradient)
-                .imePadding()
+            // No `imePadding()` here: with `adjustResize` the window is already shortened by the
+            // keyboard, so padding it again pushed the message list to zero height and slid the
+            // input bar up under the search box (measured on the handset 2026-10-20).
         ) {
             ChatHeader(
                 messageCount = chatHistory.size,
