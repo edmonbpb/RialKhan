@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.data.local.entity.ChatMessageEntity
-import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GoogleSignInControl
 import com.rialkhan.app.ui.components.persianAmount
@@ -222,9 +221,6 @@ val receiptPicker = rememberLauncherForActivityResult(
             modifier = modifier
                 .fillMaxSize()
                 .background(palette.backgroundGradient)
-            // No `imePadding()` here: with `adjustResize` the window is already shortened by the
-            // keyboard, so padding it again pushed the message list to zero height and slid the
-            // input bar up under the search box (measured on the handset 2026-10-20).
         ) {
             ChatHeader(
                 messageCount = chatHistory.size,
@@ -401,14 +397,6 @@ private fun ChatHeader(
             Text(
                 text = "${persianDigits(messageCount.toString())} پیام",
                 fontSize = fs(12),
-                color = palette.onSurfaceVariant
-            )
-            // T-12 — the memory cap is a promise the user reads, not an internal detail: this number
-            // is the same constant `assembleConversationContents` trims to, so the sentence cannot
-            // outlive the behaviour it describes.
-            Text(
-                text = "دستیار ${persianDigits(CHAT_HISTORY_MESSAGE_CAP.toString())} پیام اخیر را به خاطر می‌سپارد",
-                fontSize = fs(11),
                 color = palette.onSurfaceVariant
             )
         }
@@ -765,7 +753,10 @@ private fun ChatInputBar(
 ) {
     val palette = LocalThemeColors.current
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // The keyboard inset is paid for here and not on the screen's outer Column: on the Column it
+    // shortened every sibling, which collapsed the message list to nothing and moved the whole
+    // composer off the glass (measured on the SM-A155F 2026-10-21).
+    Column(modifier = Modifier.fillMaxWidth().imePadding()) {
         if (hasAttachedImage) {
             Row(
                 modifier = Modifier

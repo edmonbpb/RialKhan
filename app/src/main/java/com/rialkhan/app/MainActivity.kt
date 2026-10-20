@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -44,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -213,6 +216,10 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
     }
     val palette = LocalThemeColors.current
 
+    // Read from the same inset `imePadding()` consumes, so the strip below and the composer cannot
+    // disagree about whether the keyboard is up.
+    val imeIsVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
     // One-time security suggestion: shown once when the lock is off, never suggested before, and at
     // least one auth method is usable on this device. Both buttons set the flag, so it appears at
     // most once (first launch or first Google login, whichever comes first).
@@ -247,16 +254,20 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
     Scaffold(
         topBar = { RialKhanTopBar() },
         bottomBar = {
-            // SPEC.md §4.1 — the bar carries its own, narrower limit and stays centred, so it is
-            // still reachable with one thumb on a tablet rather than stretched edge to edge.
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                RialKhanBottomBar(
-                    currentScreen = currentScreen,
-                    onScreenSelected = { screen -> viewModel.setScreen(screen) },
-                )
+            // The keyboard is measured at 1152px of the 2340px screen and the navigation strip is a
+            // further 360px that the keyboard now covers. Reserving both leaves the chat list 63px
+            // tall (measured on the SM-A155F: header, search box and composer filled the window and
+            // every stored message fell out of view), so the strip is put away while typing.
+            if (!imeIsVisible) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RialKhanBottomBar(
+                        currentScreen = currentScreen,
+                        onScreenSelected = { screen -> viewModel.setScreen(screen) },
+                    )
+                }
             }
         },
     ) { paddingValues ->

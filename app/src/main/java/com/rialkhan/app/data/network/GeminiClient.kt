@@ -89,15 +89,15 @@ const val GEMINI_ROLE_USER = "user"
 /** Gemini's own word for an assistant turn; "assistant" is not a role this endpoint recognises. */
 const val GEMINI_ROLE_MODEL = "model"
 
-/** T-12 — the cap the assistant screen prints: the last ten stored messages, i.e. five pairs. */
-const val CHAT_HISTORY_MESSAGE_CAP = 10
+/** T-12 — how many stored turns may ride along in one request. Not printed on the screen any more. */
+const val CHAT_HISTORY_MESSAGE_CAP = 200
 
 /**
  * T-12 — roughly how much remembered text may ride along in one request. A long chat of pasted
  * receipts would otherwise grow every send forever (T-18 is about the money side of that). Going
  * over it sheds the oldest remembered turns, and never fails the request.
  */
-const val CHAT_HISTORY_CHAR_BUDGET = 8_000
+const val CHAT_HISTORY_CHAR_BUDGET = 60_000
 
 /**
  * Pure: keeps the newest remembered turns and nothing else. Unknown roles and blank text go first,

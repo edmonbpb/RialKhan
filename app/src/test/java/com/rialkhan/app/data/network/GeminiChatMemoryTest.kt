@@ -28,15 +28,17 @@ class GeminiChatMemoryTest {
 
         val remembered = contents.texts().dropLast(1)
 
+        // 2026-10-21 — the owner removed the ten-message memory limit, so a conversation shorter
+        // than the cap now rides along whole: nothing is dropped from a thirty-row chat.
         assertEquals(
-            "the ten newest rows, oldest first, then the message being sent now",
-            (20 until 30).map { "row-$it" } + CURRENT,
+            "every stored row, oldest first, then the message being sent now",
+            (0 until 30).map { "row-$it" } + CURRENT,
             contents.texts(),
         )
-        assertEquals(CHAT_HISTORY_MESSAGE_CAP, remembered.size)
-        assertFalse(
-            "a remembered turn older than the cap must not ride along: $remembered",
-            remembered.any { it == "row-19" },
+        assertEquals(30, remembered.size)
+        assertTrue(
+            "a row inside the cap must ride along: $remembered",
+            remembered.any { it == "row-0" },
         )
     }
 
@@ -47,14 +49,7 @@ class GeminiChatMemoryTest {
         val roles = contents.map { it.role }
 
         assertEquals(
-            listOf(
-                GEMINI_ROLE_USER, GEMINI_ROLE_MODEL,
-                GEMINI_ROLE_USER, GEMINI_ROLE_MODEL,
-                GEMINI_ROLE_USER, GEMINI_ROLE_MODEL,
-                GEMINI_ROLE_USER, GEMINI_ROLE_MODEL,
-                GEMINI_ROLE_USER, GEMINI_ROLE_MODEL,
-                GEMINI_ROLE_USER,
-            ),
+            (0 until 15).flatMap { listOf(GEMINI_ROLE_USER, GEMINI_ROLE_MODEL) } + GEMINI_ROLE_USER,
             roles,
         )
         assertEquals(
