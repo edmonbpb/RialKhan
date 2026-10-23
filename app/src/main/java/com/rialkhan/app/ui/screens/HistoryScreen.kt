@@ -98,6 +98,9 @@ fun HistoryScreen(
     val historyList by viewModel.historyList.collectAsStateWithLifecycle()
     val searchQuery by viewModel.historySearchQuery.collectAsStateWithLifecycle()
     val typeFilter by viewModel.historyTypeFilter.collectAsStateWithLifecycle()
+    // A search or type filter narrows `historyList`; an empty narrowed list does not mean the
+    // device has saved nothing, and the header and empty state must not say that it does.
+    val filtersActive = searchQuery.isNotBlank() || typeFilter != null
 
     val context = LocalContext.current
     var showClearAllDialog by remember { mutableStateOf(false) }
@@ -130,8 +133,11 @@ fun HistoryScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (historyList.isEmpty()) "هنوز چیزی ذخیره نشده است"
-                        else "${persianDigits(historyList.size.toString())} مورد ذخیره شده",
+                        text = when {
+                            historyList.isNotEmpty() -> "${persianDigits(historyList.size.toString())} مورد ذخیره شده"
+                            filtersActive -> "چیزی با این جستجو یا فیلتر پیدا نشد"
+                            else -> "هنوز چیزی ذخیره نشده است"
+                        },
                         fontSize = fs(13),
                         color = palette.onSurfaceVariant
                     )
@@ -241,7 +247,7 @@ fun HistoryScreen(
 
             // List or Empty state
             if (historyList.isEmpty()) {
-                HistoryEmptyState(modifier = Modifier.fillMaxWidth())
+                HistoryEmptyState(filtersActive = filtersActive, modifier = Modifier.fillMaxWidth())
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -711,7 +717,7 @@ private fun ReceiptPictureDialog(
 }
 
 @Composable
-private fun HistoryEmptyState(modifier: Modifier = Modifier) {    val palette = LocalThemeColors.current
+private fun HistoryEmptyState(filtersActive: Boolean, modifier: Modifier = Modifier) {    val palette = LocalThemeColors.current
     GlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -740,7 +746,7 @@ private fun HistoryEmptyState(modifier: Modifier = Modifier) {    val palette = 
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "تاریخچه خالی است",
+                text = if (filtersActive) "چیزی پیدا نشد" else "تاریخچه خالی است",
                 fontSize = fs(17),
                 fontWeight = FontWeight.Bold,
                 color = palette.onSurface,
@@ -748,7 +754,11 @@ private fun HistoryEmptyState(modifier: Modifier = Modifier) {    val palette = 
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "مبالغ تبدیل‌شده را ذخیره کنید تا اینجا نمایش داده شوند. می‌توانید جستجو کنید یا بر اساس اسکن و دستی فیلتر کنید.",
+                text = if (filtersActive) {
+                    "عبارتِ جستجو یا فیلتر را تغییر دهید؛ موارد ذخیره‌شده پاک نشده‌اند."
+                } else {
+                    "مبالغ تبدیل‌شده را ذخیره کنید تا اینجا نمایش داده شوند. می‌توانید جستجو کنید یا بر اساس اسکن و دستی فیلتر کنید."
+                },
                 fontSize = fs(13),
                 color = palette.onSurfaceVariant,
                 textAlign = TextAlign.Center,

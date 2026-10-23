@@ -308,7 +308,11 @@ fun classifyGeminiProbe(
     return when {
         code == 200 -> GeminiHealthStatus.Connected(
             latencyMs = latencyMs,
-            message = "فهرست مدل‌های جِمینا با کد ۲۰۰ پس داده شد؛ مسیر باز و بدون تحریم است ($measured).",
+            // This probe is a GET on the model list. On 2026-10-23 the list answered 200 from an
+            // Iranian IP while generateContent answered 403 HTML from the same device, so the
+            // sentence may not claim "no sanctions" for the calls the app actually makes.
+            message = "فهرست مدل‌های جِمینا با کد ۲۰۰ پس داده شد؛ این آزمایش فقط خواندنِ فهرست را " +
+                "سنجید، نه تولیدِ محتوا. اسکن و گفتگو باید جدا جواب بدهند ($measured).",
             verdict = GeminiProbeVerdict.ModelsListed,
         )
 
