@@ -673,6 +673,8 @@ private fun UnitToggleChip(
 
     Box(
         modifier = modifier
+            // X1.3 — the chip measured ~40dp tall, under the 48dp minimum touch target.
+            .heightIn(min = MinTouchTarget)
             .clip(CircleShape)
             .background(containerColor)
             .clickable(
@@ -730,6 +732,7 @@ private fun Keypad(
                         onClick = { onDigit(digit) },
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = MinTouchTarget)
                             .aspectRatio(1.6f)
                     )
                 }
@@ -745,6 +748,7 @@ private fun Keypad(
                 tint = Color(0xFFE57373),
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = MinTouchTarget)
                     .aspectRatio(1.6f)
             ) {
                 Icon(
@@ -761,6 +765,7 @@ private fun Keypad(
                 onClick = { onDigit("0") },
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = MinTouchTarget)
                     .aspectRatio(1.6f)
             )
 
@@ -770,6 +775,7 @@ private fun Keypad(
                 onClick = { onDigit("00") },
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = MinTouchTarget)
                     .aspectRatio(1.6f)
             )
 
@@ -778,6 +784,7 @@ private fun Keypad(
                 tint = palette.primary,
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = MinTouchTarget)
                     .aspectRatio(1.6f)
             ) {
                 Icon(

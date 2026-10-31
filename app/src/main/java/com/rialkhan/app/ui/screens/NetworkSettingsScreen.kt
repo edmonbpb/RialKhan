@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rialkhan.app.data.network.DnsLatencyResult
 import com.rialkhan.app.data.network.DnsMode
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.network.ProxyType
@@ -43,6 +44,7 @@ import com.rialkhan.app.ui.components.RadioDot
 import com.rialkhan.app.ui.components.SectionCard
 import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.StatusBadge
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
@@ -97,7 +99,7 @@ fun NetworkSettingsScreen(viewModel: MainViewModel) {
                 DnsRow(
                     mode = mode,
                     isSelected = prefs.dnsMode == mode,
-                    latencyMs = latencies[mode]?.takeIf { it.isSuccess }?.latencyMs,
+                    latency = latencies[mode],
                     onSelect = { viewModel.selectDnsMode(mode) },
                 )
             }
@@ -170,7 +172,7 @@ fun NetworkSettingsScreen(viewModel: MainViewModel) {
 private fun DnsRow(
     mode: DnsMode,
     isSelected: Boolean,
-    latencyMs: Long?,
+    latency: DnsLatencyResult?,
     onSelect: () -> Unit,
 ) {
     val palette = LocalThemeColors.current
@@ -200,8 +202,23 @@ private fun DnsRow(
                     lineHeight = fs(15),
                 )
             }
-            latencyMs?.let { ms ->
-                StatusBadge(title = "${ms}ms", isActive = ms < 900, activeColor = palette.successColor)
+            latency?.let { result ->
+                if (result.isSuccess) {
+                    StatusBadge(
+                        title = "${persianDigits(result.latencyMs.toString())} میلی‌ثانیه",
+                        isActive = result.latencyMs < 900,
+                        activeColor = palette.successColor
+                    )
+                } else {
+                    // X1.2 — a probe that ran and failed used to render nothing, which looked
+                    // exactly like a server nobody had measured yet.
+                    StatusBadge(
+                        title = "ناموفق",
+                        isActive = false,
+                        activeColor = palette.errorColor,
+                        inactiveColor = palette.errorColor
+                    )
+                }
             }
         }
     }
@@ -310,7 +327,7 @@ private fun ProxySection(
 private fun HealthPanel(health: GeminiHealthStatus) {
     val (text, tone) = when (health) {
         is GeminiHealthStatus.Connected ->
-            "${health.message} — تأخیر ${health.latencyMs}ms" to NoticeTone.Ok
+            "${health.message} — تأخیر ${persianDigits(health.latencyMs.toString())} میلی‌ثانیه" to NoticeTone.Ok
 
         is GeminiHealthStatus.SanctionBlocked -> health.message to NoticeTone.Blocked
         is GeminiHealthStatus.Error -> health.message to NoticeTone.Blocked

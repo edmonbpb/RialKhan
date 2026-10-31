@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -96,6 +97,9 @@ fun HistoryScreen(
     val palette = LocalThemeColors.current
 
     val historyList by viewModel.historyList.collectAsStateWithLifecycle()
+    // X1.1 — `historyList` is an empty list until Room answers, so this is what tells the first
+    // frame apart from a device that really has nothing saved.
+    val historyLoaded by viewModel.historyLoaded.collectAsStateWithLifecycle()
     val searchQuery by viewModel.historySearchQuery.collectAsStateWithLifecycle()
     val typeFilter by viewModel.historyTypeFilter.collectAsStateWithLifecycle()
     // A search or type filter narrows `historyList`; an empty narrowed list does not mean the
@@ -131,16 +135,20 @@ fun HistoryScreen(
                         fontWeight = FontWeight.Bold,
                         color = palette.onBackground
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = when {
-                            historyList.isNotEmpty() -> "${persianDigits(historyList.size.toString())} مورد ذخیره شده"
-                            filtersActive -> "چیزی با این جستجو یا فیلتر پیدا نشد"
-                            else -> "هنوز چیزی ذخیره نشده است"
-                        },
-                        fontSize = fs(13),
-                        color = palette.onSurfaceVariant
-                    )
+                    // X1.1 — until Room answers, this line would be a claim about an unanswered
+                    // question, so the header carries only its title for that first frame.
+                    if (historyLoaded) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = when {
+                                historyList.isNotEmpty() -> "${persianDigits(historyList.size.toString())} مورد ذخیره شده"
+                                filtersActive -> "چیزی با این جستجو یا فیلتر پیدا نشد"
+                                else -> "هنوز چیزی ذخیره نشده است"
+                            },
+                            fontSize = fs(13),
+                            color = palette.onSurfaceVariant
+                        )
+                    }
                 }
                 if (historyList.isNotEmpty()) {
                     // TASKS.md §5.4 — the documented text export of the visible list.
@@ -246,10 +254,25 @@ fun HistoryScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // List or Empty state
-            if (historyList.isEmpty()) {
-                HistoryEmptyState(filtersActive = filtersActive, modifier = Modifier.fillMaxWidth())
-            } else {
-                LazyColumn(
+            when {
+                // X1.1 — no empty-state card and no count until the first Room answer arrives.
+                !historyLoaded -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(32.dp),
+                        color = palette.primary,
+                        strokeWidth = 3.dp
+                    )
+                }
+
+                historyList.isEmpty() -> HistoryEmptyState(
+                    filtersActive = filtersActive,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
