@@ -115,7 +115,11 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // W5 — the shipped APK is shrunk: the keep rules for this app's two reflective edges (Gson for
+      // the Drive document and the Gemini JSON, Room for the local tables) live in
+      // `proguard-rules.pro`, and resource shrinking drops what the kept code no longer references.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.findByName("release")
       // An empty field is what makes «no key ships» true rather than a claim: the app falls back to

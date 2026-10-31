@@ -1,21 +1,39 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# R8 rules for release builds.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Release ships shrunk (`app/build.gradle.kts`, release build type), and this app has two reflective
+# edges: Gson, for the Gemini JSON shapes and for the Drive backup document, and Room, for the local
+# tables. Every rule below is tied to one of those edges. Library consumer rules are not copied here:
+# Gson, Room, OkHttp, Firebase Auth, Credential Manager, Camera and Biometric each ship theirs inside
+# their AAR/jar, so no blanket `-keep class com.google.**` belongs in this file.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Reflective readers rebuild generic types and annotation values from the class file, so these
+# attributes must survive shrinking: Gson resolves List<T> element types from Signature and the wire
+# names from annotations, while InnerClasses/EnclosingMethod keep nested model types readable.
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# ---- Gson: the Gemini request/response models ----
+# `data.network.**` holds every shape this app writes to or reads from Google's JSON. Gson walks the
+# fields reflectively and takes collection element types from their signatures; a renamed or dropped
+# member turns a 200 answer into "no text" at runtime instead of a parsed result.
+-keep class com.rialkhan.app.data.network.** { *; }
+-keepclassmembers class com.rialkhan.app.data.network.** { <fields>; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# The receipt parser's answer body, built reflectively in ReceiptVisionScanner.parseModelJson.
+-keep class com.rialkhan.app.domain.vision.GeminiReceiptPayload { *; }
+
+# ---- Gson: the Drive backup document and the rows inside it ----
+# BackupPayload is what a push writes and a restore reads; its generic lists only survive through
+# the Signature attribute kept above.
+-keep class com.rialkhan.app.auth.BackupPayload { *; }
+
+# These entities are members of that document, and unlike the network models their fields carry no
+# @SerializedName: the field names ARE the JSON keys of every backup already in a user's Drive.
+# Losing a name makes old documents unreadable and new ones foreign to an older build.
+-keep class com.rialkhan.app.data.local.entity.** { *; }
+-keepclassmembers class com.rialkhan.app.data.local.entity.** { <fields>; }
+
+# ---- Room ----
+# Room loads the generated `AppDatabase_Impl` from a class name built at runtime, and the generated
+# DAO implementations sit beside the interfaces in these packages. The database class lives here as
+# well, with the hand-written migration it registers, so the package keep covers both lookups.
+-keep class com.rialkhan.app.data.local.** { *; }
