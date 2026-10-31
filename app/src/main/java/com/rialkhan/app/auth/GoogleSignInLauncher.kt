@@ -551,7 +551,7 @@ internal fun firebaseFailedFa(error: Throwable): String =
 
 /** B-42 — the owner's own sentence, word for word: only the owner knows which words the person
  * is expected to recognise, so nothing here may re-word it or add a clause. */
-private const val TURN_ON_TUNNEL_FA = "تونل یا فیلترشکن خود را روشن کنید و دوباره تلاش کنید."
+private const val TURN_ON_TUNNEL_FA = "اتصال به گوگل برقرار نشد. اگر فیلترشکن روشن است، خروجیِ آن را عوض کن؛ وگرنه روشنش کن و دوباره تلاش کن."
 
 /** B-42 — the advice, and only for a blocked transport page: an empty string for every other
  * Firebase failure, which the one sentence above must never decorate. */

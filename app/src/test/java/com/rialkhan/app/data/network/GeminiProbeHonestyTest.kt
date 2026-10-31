@@ -96,7 +96,7 @@ class GeminiProbeHonestyTest {
     private val notFromApiLayerFa = "\u0646\u0631\u0633\u06cc\u062f\u0647 \u0627\u0633\u062a"
 
     /** B-42 — the one action row B-42 asks this sentence to name, carried as codepoints sliced off production. */
-    private val tunnelActionFa = "\u062a\u0648\u0646\u0644/\u0641\u06cc\u0644\u062a\u0631\u0634\u06a9\u0646 \u062e\u0648\u062f \u0631\u0627 \u0631\u0648\u0634\u0646 \u06a9\u0646"
+    private val tunnelActionFa = "\u0627\u06af\u0631\u0020\u0641\u06cc\u0644\u062a\u0631\u0634\u06a9\u0646\u0020\u0631\u0648\u0634\u0646\u0020\u0627\u0633\u062a\u0020\u062e\u0631\u0648\u062c\u06cc\u0650\u0020\u0622\u0646\u0020\u0631\u0627\u0020\u0639\u0648\u0636\u0020\u06a9\u0646"
 
     /** Connectivity is not proven. */
     private val connectivityNotProvenFa = "\u0627\u062b\u0628\u0627\u062a \u0646\u0634\u062f\u0647"
