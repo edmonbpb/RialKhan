@@ -33,3 +33,6 @@ credentials.env
 # python gate scripts leave bytecode beside themselves; one stale copy was tracked until 2026-10-11
 __pycache__/
 *.pyc
+
+ocrlab/src/main/assets/ocr/
+.venv*/
