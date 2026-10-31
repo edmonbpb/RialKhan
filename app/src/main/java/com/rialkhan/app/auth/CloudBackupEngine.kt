@@ -7,6 +7,7 @@ import com.rialkhan.app.data.local.AppDatabase
 import com.rialkhan.app.data.local.entity.ReceiptMediaEntity
 import com.rialkhan.app.data.media.ReceiptMediaStore
 import com.rialkhan.app.data.network.AppNetworkManager
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 import java.io.File
 import java.io.IOException
 import javax.crypto.SecretKey
@@ -228,6 +229,12 @@ class CloudBackupEngine(
             }
         }
 
+        if (missing > 0) {
+            return@withContext SyncOutcome.Failed(
+                "بازیابی انجام نشد: ${PersianNumberUtil.toPersianDisplay(missing.toString())} عکس در پشتیبان نیست؛ چیزی روی این گوشی تغییر نکرد."
+            )
+        }
+
         // The commit of this transaction is the point of no return: until it closes the tables still
         // hold what this device had, and once it closes the rows are the incoming ones, so a throw
         // from either side of that line is a different promise to the user.
@@ -246,7 +253,8 @@ class CloudBackupEngine(
         }
 
         return@withContext try {
-            mediaStore.clearAll()
+            // A restore may add a picture, never delete one it did not bring back: a file whose own
+            // row is gone is left on disk for the housekeeping path instead of being destroyed here.
             var images = 0
             downloaded.forEach { (media, jpeg, driveId) ->
                 if (mediaStore.attach(media.historyId, jpeg, media.width, media.height) != null) {

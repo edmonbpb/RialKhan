@@ -73,6 +73,39 @@ class RestoreCommitBoundaryGuardTest {
     }
 
     /**
+     * A restore may add a picture, never delete one it did not bring back.
+     *
+     * The kept sentence this file's first case protects promises the device's data survived a failed
+     * restore. The same promise has to hold on the success path, and it did not while the picture work
+     * opened by wiping the device's own receipt files: a manifest picture the cloud could not hand
+     * back was destroyed locally by the very attempt to restore it. The second half pins the abort
+     * that keeps that promise honest — a missing picture stops the restore before the point of no
+     * return, so nothing is replaced and nothing is deleted.
+     */
+    @Test
+    fun theRestoreNeverDeletesAPictureItDidNotBringBack() {
+        val restore = restoreSource()
+        val (_, post) = regionsOf(restore)
+
+        assertFalse(
+            "the restore deletes the device's own receipt files, so a picture the backup does not " +
+                "hold is destroyed by the attempt to restore it",
+            restore.contains("mediaStore.clearAll()"),
+        )
+        val abort = exactlyOne(restore, "if (missing > 0)")
+        val commit = exactlyOne(restore, COMMIT_MARKER)
+        assertTrue(
+            "a picture missing from the backup has to stop the restore before the transaction, or " +
+                "the rows are replaced around files the cloud never had",
+            abort < commit,
+        )
+        assertTrue(
+            "the pictures the cloud did bring back are still attached after the commit",
+            post.contains("downloaded.forEach"),
+        )
+    }
+
+    /**
      * A cancelled coroutine is not a failed restore. Each of the two regions rethrows
      * `CancellationException` ahead of its general `catch`, so tearing the caller down propagates
      * instead of being reported as a restore that lost or replaced data.
@@ -231,7 +264,6 @@ class RestoreCommitBoundaryGuardTest {
 
         /** Everything the restore does after the commit, which must never sit behind the kept sentence. */
         val POST_COMMIT_STATEMENTS = listOf(
-            "mediaStore.clearAll()",
             "downloaded.forEach",
             "backupFingerprintOf(",
             "SyncOutcome.CloudRestored(",
