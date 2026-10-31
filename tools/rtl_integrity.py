@@ -200,7 +200,7 @@ def findings_in(line):
 
 # `.qoder` holds other sessions' worktrees: 16,547 files and 234 findings on 2026-10-11, all of them
 # someone else's checkout, which made a repo-wide run unattributable and took it past two minutes.
-SKIP_DIRS = {".git", ".gradle", "build", ".kotlin", "node_modules", ".idea", "tmp", ".qoder"}
+SKIP_DIRS = {".git", ".gradle", "build", ".kotlin", "node_modules", ".idea", "tmp", ".qoder", "ocrlab"}
 SUFFIXES = {".kt", ".kts", ".java", ".xml", ".md", ".json", ".txt", ".html"}
 
 
@@ -318,7 +318,7 @@ def main(argv):
         elif root.is_dir():
             files.extend(
                 p for p in root.rglob("*")
-                if p.is_file() and not any(part in SKIP_DIRS for part in p.parts)
+                if p.is_file() and not any(part in SKIP_DIRS or part.startswith(".venv") for part in p.parts)
                 and p.suffix in SUFFIXES
             )
     findings = 0
