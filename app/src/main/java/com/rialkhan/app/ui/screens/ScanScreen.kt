@@ -153,11 +153,12 @@ fun ScanScreen(
     /**
      * The frame the last capture produced, kept beside the result so the stored picture is the picture
      * that produced this number at the sensor's detail rather than at the model's 1200px ceiling.
+     *
+     * W2 — it lives in the view model now, together with the capture's own JPEG bytes: as a `remember`
+     * here, a rotation or a tab switch dropped both while the save button kept offering to file the row.
      */
-    var lastFrame by remember { mutableStateOf<Bitmap?>(null) }
-    // The capture's own JPEG bytes, kept beside the frame so the stored picture is the picture that
-    // produced this number at the sensor's detail rather than at the model's 1200px ceiling.
-    var lastArchive by remember { mutableStateOf<ByteArray?>(null) }
+    val lastFrame by viewModel.lastScanFrame.collectAsStateWithLifecycle()
+    val lastArchive by viewModel.lastScanArchive.collectAsStateWithLifecycle()
 
     val reading = visionResult?.reportedReading()
 
@@ -165,9 +166,10 @@ fun ScanScreen(
      * T-4 — the unit the engines could not decide, and the user's answer to exactly that question.
      * «نامشخص» is not «ریال»: nothing is multiplied, and nothing is stored, until someone says which
      * unit this receipt was printed in. Reset with the reading, so an answer given for one receipt
-     * cannot leak into the next one.
+     * cannot leak into the next one — and owned by the view model (W2), so a rotation keeps both the
+     * reading and its answer together.
      */
-    var declaredUnitToman by remember(reading) { mutableStateOf<Boolean?>(null) }
+    val declaredUnitToman by viewModel.scanDeclaredUnitToman.collectAsStateWithLifecycle()
 
     val headline = remember(reading, declaredUnitToman) {
         buildScanHeadline(
@@ -184,12 +186,12 @@ fun ScanScreen(
             scope.launch { snackbarHostState.showSnackbar(BusyAlreadyReadingFa) }
             return
         }
-        lastFrame = bitmap
-        // The stored picture has to be the picture that produced this reading. A gallery pick carries
-        // no capture bytes, so it clears them: keeping the previous shot's archive would attach a
-        // photo to a row that never saw it.
-        lastArchive = archiveJpeg
-        // A re-scan starts clean: any reading left on the state goes before the new one arrives.
+        // W2 — the frame and the capture's own bytes go to the view model, which is what makes them
+        // survive a rotation or a tab switch. A gallery pick carries no capture bytes, so it clears
+        // them: keeping the previous shot's archive would attach a photo to a row that never saw it.
+        viewModel.setLastScanFrame(bitmap, archiveJpeg)
+        // A re-scan starts clean: any reading and unit answer left on the state go before the new one.
+        viewModel.setScanDeclaredUnitToman(null)
         viewModel.onOcrResult(null)
         viewModel.onVisionImage(bitmap, rotationDegrees)
     }
@@ -330,17 +332,26 @@ val galleryLauncher = rememberLauncherForActivityResult(
                         reading = reading,
                         headline = headline,
                         declaredUnitToman = declaredUnitToman,
-                        onUnitChosen = { declaredUnitToman = it },
+                        onUnitChosen = { viewModel.setScanDeclaredUnitToman(it) },
                         // T-14 — PRD §4.4 says chime-first for every spoken reading, and the manual
                         // screen already does exactly that. The scan path called the bare `speak()`, so
                         // the two frequencies that tell a blind or distracted user «a reading is about to
                         // start» were missing on the one screen where the amount arrives unexpectedly.
                         onSpeak = { text -> viewModel.speechHelper.speakCloudFirst(text) },
                         speakNoticeFa = voiceReadingMessageFa(readingOutcome),
-                        onGoTo = { screen -> viewModel.setScreen(screen) },
+                        // X2.1 — the no-key banner lands on Settings with the key wizard already open,
+                        // not on a bare settings page the person has to hunt through.
+                        onGoTo = { screen ->
+                            if (screen == AppScreen.SETTINGS) viewModel.requestKeyWizard()
+                            viewModel.setScreen(screen)
+                        },
                         onRescan = {
                             viewModel.clearVisionResult()
                             viewModel.onOcrResult(null)
+                            // W2 — clearing the result also drops the frame and its unit answer, so
+                            // the next scan can never file this receipt's photo under its own row.
+                            viewModel.setLastScanFrame(null, null)
+                            viewModel.setScanDeclaredUnitToman(null)
                         },
                     )
 
