@@ -31,8 +31,13 @@ import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.Space
 import com.rialkhan.app.ui.theme.fs
 import com.rialkhan.app.util.AppLockManager
+import kotlinx.coroutines.delay
 
 private const val KeyPageUrl = "https://aistudio.google.com/apikey"
+
+/** How long the return trip waits for input focus, in 200 ms steps: about two seconds in total. */
+private const val ClipboardPickupAttempts = 10
+private const val ClipboardPickupDelayMs = 200L
 
 // The approved plan's section 3, copied character-for-character; the codepoint check in the
 // wave-1 contract guards the Persian yeh/kaf and forbids the Arabic teh marbuta.
@@ -48,6 +53,7 @@ private const val VpnLineFa = "اگر از ایران وصل می‌شوی، ف�
 
 /** The VIEW intent had no answering activity; the person gets the address to type instead. */
 private const val NoBrowserFa = "مرورگری روی این گوشی پیدا نشد. آدرس aistudio.google.com/apikey را در مرورگر خودت باز کن."
+private const val ClipboardEmptyFa = "چیزی در حافظهٔ کپی نبود. در صفحهٔ گوگل دکمهٔ Copy را بزن یا کلید را در فیلد پایین وارد کن."
 
 /**
  * The free-key walkthrough for the API-key card: four steps, a button that opens the AI Studio key
@@ -103,8 +109,37 @@ fun KeyWizardCard(
     }
 
     // The one automatic read: the browser trip this card started has just ended.
+    //
+    // Not read on the event itself: measured on the phone on 2026-10-31, ON_RESUME fires before the
+    // window holds input focus, and a clipboard read from an unfocused app answers null on Android
+    // 13+, so the first version silently picked up nothing and the person had to press the manual
+    // button. The read is retried for about two seconds, which is how long the focus takes to land.
+    var pendingReturnPickup by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (awaitingBrowser) takeFromClipboard()
+        if (awaitingBrowser) {
+            awaitingBrowser = false
+            pendingReturnPickup = true
+        }
+    }
+    LaunchedEffect(pendingReturnPickup) {
+        if (!pendingReturnPickup) return@LaunchedEffect
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        repeat(ClipboardPickupAttempts) {
+            val clip = manager?.primaryClip
+            val text = if (clip != null && clip.itemCount > 0) {
+                clip.getItemAt(0).coerceToText(context).toString().trim()
+            } else {
+                ""
+            }
+            if (text.isNotBlank()) {
+                pendingReturnPickup = false
+                onCandidate(text)
+                return@LaunchedEffect
+            }
+            delay(ClipboardPickupDelayMs)
+        }
+        pendingReturnPickup = false
+        browserError = ClipboardEmptyFa
     }
 
     Column(
