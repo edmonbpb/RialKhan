@@ -66,6 +66,7 @@ import com.rialkhan.app.auth.messageFa
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GoogleSignInControl
+import com.rialkhan.app.ui.components.KeyWizardCard
 import com.rialkhan.app.ui.components.NoticeBanner
 import com.rialkhan.app.ui.components.NoticeTone
 import com.rialkhan.app.ui.components.RadioDot
@@ -649,6 +650,19 @@ private fun AssistantTab(
         title = "کلید API جِمینای",
         subtitle = "مدل gemini-2.5-flash با کلید خود شما؛ روی همین دستگاه رمزنگاری و ذخیره می‌شود.",
     ) {
+        // Wave 1 — the free-key walkthrough sits above the manual field: a person with no key should
+        // meet "get one" before "paste one". The field's own behaviour is untouched.
+        val keyWizardText by viewModel.keyWizardStatusText.collectAsStateWithLifecycle()
+        val keyWizardError by viewModel.keyWizardStatusIsError.collectAsStateWithLifecycle()
+        val keyWizardSignal by viewModel.keyWizardExpandSignal.collectAsStateWithLifecycle()
+        KeyWizardCard(
+            hasStoredKey = hasUserKey,
+            expandSignal = keyWizardSignal,
+            statusText = keyWizardText,
+            statusIsError = keyWizardError,
+            onCandidate = { viewModel.checkAndSaveGeminiKey(it) },
+        )
+
         OutlinedTextField(
             // Never seeded with the packaged key: readKey() falls back to BuildConfig.GEMINI_API_KEY,
             // so showing that here would put the owner's key in the field and the first keystroke

@@ -33,6 +33,7 @@ import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.network.GeminiHistoryTurn
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.GeminiSpeechClient
+import com.rialkhan.app.data.network.KeyProbeResult
 import com.rialkhan.app.data.network.ProxyType
 import com.rialkhan.app.data.network.SpeechResult
 import com.rialkhan.app.data.network.keyRemovedVerdictVoidedFa
@@ -235,6 +236,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) { all: List<HistoryItemEntity>, query: String, typeFilter: String? ->
         all.filter { historyRowMatches(it, query, typeFilter) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * X1.1 — `historyList` starts as an empty list, which on screen reads the same as a history
+     * Room has not answered about yet. This says whether the first answer has arrived, so the
+     * screen can show a spinner rather than claim «empty» for the first frame.
+     */
+    val historyLoaded: StateFlow<Boolean> = historyRepository.allHistory
+        .map { true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     // Chat / assistant state
     val chatHistory: StateFlow<List<ChatMessageEntity>> = chatRepository.allMessages
@@ -878,6 +888,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _geminiHealth.value = geminiHealthAfterKeyRemoval(_geminiHealth.value, removedKey)
     }
 
+    // ---- api key wizard (W2) ---------------------------------------------
+
+    private val _keyWizardStatusText = MutableStateFlow<String?>(null)
+    val keyWizardStatusText: StateFlow<String?> = _keyWizardStatusText.asStateFlow()
+
+    private val _keyWizardStatusIsError = MutableStateFlow(false)
+    val keyWizardStatusIsError: StateFlow<Boolean> = _keyWizardStatusIsError.asStateFlow()
+
+    private val _keyWizardExpandSignal = MutableStateFlow(0)
+    val keyWizardExpandSignal: StateFlow<Int> = _keyWizardExpandSignal.asStateFlow()
+
+    /** A banner elsewhere asks the settings key card to open; every press is a new value to react to. */
+    fun requestKeyWizard() {
+        _keyWizardExpandSignal.value += 1
+    }
+
+    fun clearKeyWizardStatus() {
+        _keyWizardStatusText.value = null
+        _keyWizardStatusIsError.value = false
+    }
+
+    /**
+     * W2 — the pasted key is proved against Google *before* it is stored: the models list answers 200
+     * for a route that refuses `generateContent` (measured on the phone on 2026-10-23), so only a real
+     * answer may turn into «saved». Storage stays [setGeminiApiKey]'s job on the [KeyProbeResult.Ok]
+     * arm alone, which keeps one path for trimming, validation, masking and the encrypted write, and
+     * keeps a key Google refused out of the store. The key itself never enters a status string — only
+     * [GeminiKeyFormat.mask] does.
+     */
+    fun checkAndSaveGeminiKey(raw: String) {
+        val cleaned = normalizePastedKey(raw)
+        if (GeminiKeyFormat.validate(cleaned) !is ApiKeyValidation.Valid) {
+            _keyWizardStatusIsError.value = true
+            _keyWizardStatusText.value = KEY_WIZARD_NOT_A_KEY_FA
+            return
+        }
+        viewModelScope.launch {
+            _keyWizardStatusIsError.value = false
+            _keyWizardStatusText.value = KEY_WIZARD_CHECKING_FA
+            when (withContext(Dispatchers.IO) { geminiClient.probeKey(cleaned) }) {
+                KeyProbeResult.Ok -> {
+                    setGeminiApiKey(cleaned)
+                    _keyWizardStatusText.value = keyWizardAcceptedFa(GeminiKeyFormat.mask(cleaned))
+                    _keyWizardStatusIsError.value = false
+                }
+
+                KeyProbeResult.InvalidKey -> keyWizardRefused(KEY_WIZARD_INVALID_KEY_FA)
+                KeyProbeResult.PathRefused -> keyWizardRefused(KEY_WIZARD_PATH_REFUSED_FA)
+                KeyProbeResult.Quota -> keyWizardRefused(KEY_WIZARD_QUOTA_FA)
+                KeyProbeResult.Unreachable -> keyWizardRefused(KEY_WIZARD_UNREACHABLE_FA)
+            }
+        }
+    }
+
+    private fun keyWizardRefused(sentenceFa: String) {
+        _keyWizardStatusText.value = sentenceFa
+        _keyWizardStatusIsError.value = true
+    }
+
     // ---- assistant --------------------------------------------------------
 
     fun onChatInputChanged(text: String) {
@@ -1314,6 +1383,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _visionResult.value = null
     }
 
+    // ---- scan card state (W2) ---------------------------------------------
+
+    /**
+     * W2 — the frame, its own capture bytes and the unit answer used to be `remember`ed inside
+     * `ScanScreen`, so a rotation or a tab switch dropped the photo while the save button still
+     * offered to file the row: the row was stored with no picture and the snackbar said it was saved.
+     * They live beside [visionResult] now, so the picture that produced the reading outlives the screen.
+     */
+    private val _lastScanFrame = MutableStateFlow<Bitmap?>(null)
+    val lastScanFrame: StateFlow<Bitmap?> = _lastScanFrame.asStateFlow()
+
+    private val _lastScanArchive = MutableStateFlow<ByteArray?>(null)
+    val lastScanArchive: StateFlow<ByteArray?> = _lastScanArchive.asStateFlow()
+
+    private val _scanDeclaredUnitToman = MutableStateFlow<Boolean?>(null)
+    val scanDeclaredUnitToman: StateFlow<Boolean?> = _scanDeclaredUnitToman.asStateFlow()
+
+    fun setLastScanFrame(frame: Bitmap?, archive: ByteArray?) {
+        _lastScanFrame.value = frame
+        _lastScanArchive.value = archive
+    }
+
+    fun setScanDeclaredUnitToman(value: Boolean?) {
+        _scanDeclaredUnitToman.value = value
+    }
+
     /**
      * T-24 — the screen calls this when the assistant leaves the composition, and [onCleared] calls it
      * on teardown. A request that nobody is waiting for still costs the key's quota.
@@ -1643,6 +1738,30 @@ internal fun apiKeyStoreDecision(value: String): ApiKeyStoreDecision = when {
     GeminiKeyFormat.validate(value) is ApiKeyValidation.Valid -> ApiKeyStoreDecision.STORE
     else -> ApiKeyStoreDecision.KEEP_STORED
 }
+
+/**
+ * W2 — a key copied off a wrapped line arrives with spaces or newlines inside it, and
+ * [GeminiKeyFormat.validate] refuses any whitespace outright, so the paste is cleaned first.
+ * Dropping whitespace is the whole rule: it cannot turn a sentence into a key, and [GeminiKeyFormat]
+ * still decides what a key is. Android-free so the JVM test can hold the newline case.
+ */
+internal fun normalizePastedKey(raw: String): String = raw.filter { !it.isWhitespace() }
+
+// W2 — the key wizard's status sentences, copied from the approved plan (section ۳) character for
+// character. The success sentence's example key sits between [KEY_WIZARD_ACCEPTED_PREFIX_FA] and
+// [KEY_WIZARD_ACCEPTED_SUFFIX_FA], and the mask is what goes there.
+internal const val KEY_WIZARD_CHECKING_FA = "کلید را دیدم؛ دارم امتحانش می‌کنم…"
+internal const val KEY_WIZARD_ACCEPTED_PREFIX_FA = "کلید پذیرفته و ذخیره شد کلیدِ شما ("
+internal const val KEY_WIZARD_ACCEPTED_SUFFIX_FA = ")."
+internal const val KEY_WIZARD_NOT_A_KEY_FA = "چیزی که در حافظهٔ کپی هست شبیه کلید نیست. برگرد به صفحهٔ گوگل و دکمهٔ Copy را بزن."
+internal const val KEY_WIZARD_INVALID_KEY_FA = "گوگل این کلید را نپذیرفت. مطمئن شو کلیدِ کامل را کپی کرده‌ای."
+internal const val KEY_WIZARD_PATH_REFUSED_FA = "گوگل این مسیرِ اینترنت را نپذیرفت. فیلترشکن را روشن کن یا خروجیِ دیگری انتخاب کن."
+internal const val KEY_WIZARD_QUOTA_FA = "سهمیهٔ رایگانِ این کلید همین حالا پر است. چند دقیقه بعد دوباره امتحان کن."
+internal const val KEY_WIZARD_UNREACHABLE_FA = "به گوگل نرسیدیم. اینترنت را بسنج و دوباره امتحان کن."
+
+/** The plan's success sentence, with [GeminiKeyFormat.mask] standing where its example key stood. */
+internal fun keyWizardAcceptedFa(mask: String): String =
+    "$KEY_WIZARD_ACCEPTED_PREFIX_FA$mask$KEY_WIZARD_ACCEPTED_SUFFIX_FA"
 
 /**
  * B-37 — the one rule the «test the key with a live probe» press obeys: no key, no probe.

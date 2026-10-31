@@ -458,6 +458,28 @@ internal data class RawCall(
     val retryAfterSeconds: Long? = null,
 )
 
+/** W2 — what a real `generateContent` probe of one pasted key came back as. */
+enum class KeyProbeResult { Ok, InvalidKey, PathRefused, Quota, Unreachable }
+
+/** True when a body is the documented `{"error":…}` object rather than an edge/HTML refusal page. */
+private fun looksLikeGeminiJson(body: String?): Boolean {
+    val trimmed = body?.trim().orEmpty()
+    return trimmed.startsWith("{") && trimmed.contains("\"error\"")
+}
+
+/**
+ * W2 — pure, so a JVM test can hold every branch without a socket. The 403 arm is the ambiguous one:
+ * the API layer's own JSON refuses the key, an HTML page refuses the route (measured on the phone on
+ * 2026-10-23: `GET /models` answered 200 while `generateContent` answered a 403 HTML page).
+ */
+fun classifyKeyProbe(httpCode: Int, body: String?): KeyProbeResult = when (httpCode) {
+    200 -> KeyProbeResult.Ok
+    400, 401 -> KeyProbeResult.InvalidKey
+    403 -> if (looksLikeGeminiJson(body)) KeyProbeResult.InvalidKey else KeyProbeResult.PathRefused
+    429 -> KeyProbeResult.Quota
+    else -> KeyProbeResult.Unreachable
+}
+
 class GeminiClient(
     private val networkManager: AppNetworkManager,
     private val gson: Gson = Gson()
@@ -482,6 +504,12 @@ class GeminiClient(
         const val VISION_READ_TIMEOUT_SECONDS = 120L
         const val VISION_WRITE_TIMEOUT_SECONDS = 120L
 
+        /** W2 — the whole probe, so a key wizard can never hang on a slow or refused route. */
+        const val KEY_PROBE_TIMEOUT_SECONDS = 20L
+
+        /** W2 — the whole probe prompt: one word, because the point is the status line, not an answer. */
+        private const val KEY_PROBE_TEXT = "OK"
+
         val FINANCIAL_SYSTEM_INSTRUCTION = """
 شما دستیار هوشمند اپلیکیشن «ریال‌خوان» هستید و با کاربر گفت‌وگو می‌کنید.
 ۱. به همان پرسشی که کاربر پرسیده، مستقیم و کوتاه پاسخ بده. با سلام، معرفیِ خودت یا فهرستِ توانایی‌ها شروع نکن؛ مگر اینکه کاربر خودش از تو بخواهد خودت را معرفی کنی.
@@ -499,6 +527,49 @@ class GeminiClient(
     /** Of those ids, only the ones advertising `generateContent`. */
     suspend fun listModelsForGeneration(apiKey: String): List<String> = withContext(Dispatchers.IO) {
         fetchModels(apiKey).models.modelIds(GEMINI_GENERATE_CONTENT_METHOD)
+    }
+
+    /**
+     * W2 — a real POST, deliberately not the models list: `GET /v1beta/models` answered 200 while
+     * `generateContent` answered a 403 HTML page for the same refused path on the owner's phone
+     * (2026-10-23), so a list check is exactly the false green this probe exists to refuse.
+     *
+     * One short text part and one token out, no system instruction and no image, so checking a key
+     * costs the smallest request this endpoint accepts. Every non-200 body is read because the 403
+     * arm has to tell the API's JSON refusal from the edge's HTML page; a socket failure or the
+     * short [KEY_PROBE_TIMEOUT_SECONDS] wall is [KeyProbeResult.Unreachable], never a verdict on the key.
+     */
+    suspend fun probeKey(apiKey: String): KeyProbeResult = withContext(Dispatchers.IO) {
+        val json = gson.toJson(
+            GeminiRequestBody(
+                contents = listOf(GeminiContent(parts = listOf(GeminiPart.TextPart(KEY_PROBE_TEXT)))),
+                generationConfig = GenerationConfig(temperature = 0.0, maxOutputTokens = 1),
+            )
+        )
+        val request = Request.Builder()
+            .url(geminiGenerateContentUrl(DEFAULT_MODEL))
+            .post(json.toRequestBody(GEMINI_JSON_MEDIA_TYPE))
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "RialKhan-Android/1.0")
+            .apply { if (apiKey.isNotBlank()) header(GEMINI_API_KEY_HEADER, apiKey) }
+            .build()
+        val call = try {
+            networkManager.getClient()
+                .newBuilder()
+                .callTimeout(KEY_PROBE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+                .newCall(request)
+                .execute()
+        } catch (error: java.io.IOException) {
+            return@withContext KeyProbeResult.Unreachable
+        }
+        call.use { response ->
+            if (response.code == 200) {
+                KeyProbeResult.Ok
+            } else {
+                classifyKeyProbe(response.code, response.body?.string())
+            }
+        }
     }
 
     suspend fun generateResponse(
