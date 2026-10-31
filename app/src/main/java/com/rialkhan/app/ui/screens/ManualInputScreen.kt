@@ -125,6 +125,9 @@ fun ManualInputScreen(
     // history. The `notes` column has existed since the first schema; no screen ever wrote it.
     var noteText by remember { mutableStateOf("") }
 
+    // One save in flight owns the button: without this a double tap writes the same row twice.
+    var isSaving by remember { mutableStateOf(false) }
+
     val inputText by viewModel.manualInputText.collectAsStateWithLifecycle()
     val isInputRial by viewModel.isInputRial.collectAsStateWithLifecycle()
     val conversionResult by viewModel.manualConversionResult.collectAsStateWithLifecycle()
@@ -526,13 +529,23 @@ fun ManualInputScreen(
 
             Button(
                 onClick = {
-                    viewModel.saveCurrentConversionToHistory(noteText)
-                    noteText = ""
+                    if (isSaving) return@Button
+                    isSaving = true
                     scope.launch {
+                        val id = try {
+                            viewModel.saveCurrentConversionToHistory(noteText)
+                        } finally {
+                            isSaving = false
+                        }
+                        if (id <= 0L) {
+                            snackbarHostState.showSnackbar("ذخیره نشد؛ دوباره تلاش کنید.")
+                            return@launch
+                        }
+                        noteText = ""
                         snackbarHostState.showSnackbar("مبلغ در تاریخچه ذخیره شد")
                     }
                 },
-                enabled = conversionResult != null,
+                enabled = conversionResult != null && !isSaving,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

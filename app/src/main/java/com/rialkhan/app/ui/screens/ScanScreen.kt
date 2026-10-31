@@ -93,6 +93,7 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ImageEncoder
 import com.rialkhan.app.util.voiceReadingMessageFa
 import java.io.ByteArrayInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -134,6 +135,8 @@ fun ScanScreen(
 
     var torchOn by remember { mutableStateOf(false) }
     var isPreparingImage by remember { mutableStateOf(false) }
+    // One save in flight owns the button: without this a double tap writes the same row twice.
+    var isSaving by remember { mutableStateOf(false) }
 
     /**
      * T-11 — PRD.md §4.1 promised camera scanning, but nothing in the app ever asked for CAMERA:
@@ -352,26 +355,36 @@ val galleryLauncher = rememberLauncherForActivityResult(
                             // refused answer reports no figure at all, so there is nothing here to
                             // save that the cloud engine did not stand behind.
                             if (amount.unitNeedsAChoice) return@Button
+                            if (isSaving) return@Button
+                            isSaving = true
                             scope.launch {
-                                // The frame the scanner just read is stored beside the row, at the same
-                                // 1200 px the vision model saw, so the picture in Drive is the picture
-                                // that produced this number — not a second, differently-cropped encode.
-                                viewModel.persistHistoryItem(
-                                    amount.conversion.toHistoryItemEntity(
-                                        type = HistoryItemEntity.TYPE_SCAN,
-                                        receiptType = HistoryItemEntity.RECEIPT_TYPE_RECEIPT,
-                                        notes = amount.notesFa,
-                                        rawInput = amount.conversion.rialAmount.toString(),
-                                    ),
-                                    frame = lastFrame,
-                                    archiveJpeg = lastArchive,
-                                )
-                                // The field is fed the Rial figure itself, never a formatted string.
-                                viewModel.setManualAmountFromRial(amount.conversion.rialAmount)
-                                snackbarHostState.showSnackbar(SavedToHistoryFa)
+                                try {
+                                    // The frame the scanner just read is stored beside the row, at the same
+                                    // 1200 px the vision model saw, so the picture in Drive is the picture
+                                    // that produced this number — not a second, differently-cropped encode.
+                                    viewModel.persistHistoryItem(
+                                        amount.conversion.toHistoryItemEntity(
+                                            type = HistoryItemEntity.TYPE_SCAN,
+                                            receiptType = HistoryItemEntity.RECEIPT_TYPE_RECEIPT,
+                                            notes = amount.notesFa,
+                                            rawInput = amount.conversion.rialAmount.toString(),
+                                        ),
+                                        frame = lastFrame,
+                                        archiveJpeg = lastArchive,
+                                    )
+                                    // The field is fed the Rial figure itself, never a formatted string.
+                                    viewModel.setManualAmountFromRial(amount.conversion.rialAmount)
+                                    snackbarHostState.showSnackbar(SavedToHistoryFa)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    snackbarHostState.showSnackbar("ذخیره نشد؛ دوباره تلاش کنید.")
+                                } finally {
+                                    isSaving = false
+                                }
                             }
                         },
-                        enabled = headline != null && !headline.unitNeedsAChoice,
+                        enabled = headline != null && !headline.unitNeedsAChoice && !isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),

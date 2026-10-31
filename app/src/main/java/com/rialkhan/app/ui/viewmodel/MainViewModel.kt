@@ -619,17 +619,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveCurrentConversionToHistory(notes: String? = null) {
-        val res = _manualConversionResult.value ?: return
-        viewModelScope.launch {
-            historyRepository.insertItem(
-                res.toHistoryItemEntity(
-                    type = HistoryItemEntity.TYPE_MANUAL,
-                    notes = historyNoteOrNull(notes),
-                    rawInput = _manualInputText.value,
-                ),
-            )
-        }
+    // Suspend and return the id so the button can wait for the row and only then claim success;
+    // 0 means there was nothing to save.
+    suspend fun saveCurrentConversionToHistory(notes: String? = null): Long {
+        val res = _manualConversionResult.value ?: return 0L
+        return historyRepository.insertItem(
+            res.toHistoryItemEntity(
+                type = HistoryItemEntity.TYPE_MANUAL,
+                notes = historyNoteOrNull(notes),
+                rawInput = _manualInputText.value,
+            ),
+        )
     }
 
 
