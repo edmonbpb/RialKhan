@@ -271,7 +271,11 @@ private fun SecurityTab(
 ) {
     val palette = LocalThemeColors.current
     val context = LocalContext.current
-    val lockAvailable = remember(context) { AppLockManager.isAuthenticationAvailable(context) }
+    // The same test the app's real lock gate uses (MainActivity), so this switch cannot promise an
+    // unlocked app that the gate would still refuse.
+    val lockAvailable = remember(prefs.appLockMethod) {
+        AppLockManager.choiceUsable(context, lockChoiceOf(prefs.appLockMethod))
+    }
 
     SectionCard(
         title = "امنیت و قفل برنامه",
@@ -294,7 +298,9 @@ private fun SecurityTab(
             )
         }
         Text(
-            text = if (!lockAvailable)
+            text = if (prefs.appLockEnabled && !lockAvailable)
+                "روشِ انتخابیِ قفل روی این گوشی کار نمی‌کند؛ قفل فعلاً اعمال نمی‌شود. روش را عوض کنید یا قفل صفحهٔ گوشی را تنظیم کنید."
+            else if (!lockAvailable)
                 "هیچ قفل یا اثر انگشتی روی گوشی تنظیم نشده است؛ ابتدا در تنظیمات اندروید قفل صفحه را فعال کنید"
             else if (prefs.appLockEnabled)
                 "هنگام باز شدن برنامه، تأیید هویت بیومتریک یا رمز گوشی خواسته می‌شود"

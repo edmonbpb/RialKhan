@@ -55,7 +55,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.screens.AssistantScreen
 import com.rialkhan.app.ui.screens.HistoryScreen
@@ -138,6 +141,13 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Coming back to the foreground means the picker interaction is over, so the flag must not
+        // outlive it; a picker that never returned would otherwise keep the app unlocked for good.
+        AppLockManager.endExternalPicker()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations &&
@@ -208,12 +218,16 @@ fun LockScreen(onUnlockClick: () -> Unit) {
 fun RialKhanMainApp(viewModel: MainViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     // B-53 -- the automatic Drive lane is a `WhileSubscribed` flow on purpose: it runs exactly while
-    // this composition is alive and stops when the app leaves the foreground, which is the only
-    // lifecycle reach this screen has without adding a scheduling dependency. Without a collector
-    // here the tick never runs at all and the switch in the backup tab would be a control that does
-    // nothing -- so the subscription lives at app scope, not inside one tab.
-    LaunchedEffect(Unit) {
-        viewModel.autoBackupTick.collect { }
+    // this composition is alive. A composition survives `onStop`, so a bare collector here kept the
+    // tick firing in the background; collecting only in `STARTED` is what actually stops it when the
+    // app leaves the foreground. Without a collector the tick never runs at all and the switch in the
+    // backup tab would be a control that does nothing -- so the subscription lives at app scope, not
+    // inside one tab.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.autoBackupTick.collect { }
+        }
     }
     val palette = LocalThemeColors.current
 
