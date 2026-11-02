@@ -162,7 +162,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 2 -> AssistantTab(
                     prefs = prefs,
                     viewModel = viewModel,
-                    onOpenVoiceSheet = viewModel::showVoiceSheet,
                 )
                 3 -> BackupTab(viewModel = viewModel)
                 else -> SecurityTab(prefs = prefs, viewModel = viewModel)
@@ -619,7 +618,6 @@ private fun SettingLine(label: String, value: String) {
 private fun AssistantTab(
     prefs: com.rialkhan.app.util.AppPreferences,
     viewModel: MainViewModel,
-    onOpenVoiceSheet: () -> Unit,
 ) {
     val palette = LocalThemeColors.current
     val context = LocalContext.current
@@ -752,99 +750,6 @@ private fun AssistantTab(
         }
 
         HealthSummary(health)
-    }
-
-    SectionCard(title = "صدای دستیار") {
-        var rate by remember(prefs.voiceRate) { mutableStateOf(prefs.voiceRate) }
-        Text("سرعت بیان: ${formatVoiceValue(rate, decimals = 1)} برابر", fontSize = fs(13), color = palette.onSurface)
-        SliderRow(value = rate, onValueChange = { rate = it }, onCommit = { viewModel.setVoiceRate(it) })
-
-        VoiceSheetRow(
-            pitch = prefs.voicePitch,
-            rate = prefs.voiceRate,
-            onOpen = onOpenVoiceSheet,
-        )
-    }
-}
-
-/**
- * The range is [SpeechHelper]'s own, not a hand-picked window. A slider offering 0.6f..1.6f while
- * the engine clamps to [SpeechHelper.MinRate]..[SpeechHelper.MaxRate] could display a value the
- * engine then silently rewrote, and could never reach the fast end at all. The same reasoning gives
- * the row its 48dp floor: Material's slider track is far thinner than a thumb.
- */
-@Composable
-private fun SliderRow(value: Float, onValueChange: (Float) -> Unit, onCommit: (Float) -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MinTouchTarget),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.material3.Slider(
-            value = value.coerceIn(SpeechHelper.MinRate, SpeechHelper.MaxRate),
-            onValueChange = onValueChange,
-            valueRange = SpeechHelper.MinRate..SpeechHelper.MaxRate,
-            onValueChangeFinished = { onCommit(value) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-/**
- * PRD.md §4.4 — the door to the voice panel. The two live numbers are printed on the row itself, so
- * the current setting is readable without opening anything.
- */
-@Composable
-private fun VoiceSheetRow(
-    pitch: Float,
-    rate: Float,
-    onOpen: () -> Unit,
-) {
-    val palette = LocalThemeColors.current
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MinTouchTarget),
-        shape = RoundedCornerShape(Radius.Medium),
-        accentBorderColor = palette.primary,
-        onClick = onOpen,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Space.Medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                contentDescription = null,
-                tint = palette.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(Space.Medium))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "صدای گوینده",
-                    fontSize = fs(14),
-                    fontWeight = FontWeight.Bold,
-                    color = palette.onSurface,
-                )
-                Text(
-                    text = "زیروبمی ${formatVoiceValue(pitch, decimals = 1)} و سرعت ${formatVoiceValue(rate, decimals = 1)} — " +
-                        VoiceSheetRowTailFa,
-                    fontSize = fs(11),
-                    color = palette.onSurfaceVariant,
-                    lineHeight = fs(16),
-                )
-            }
-            Text(
-                text = "باز کردن",
-                fontSize = fs(12),
-                fontWeight = FontWeight.Bold,
-                color = palette.primary,
-            )
-        }
     }
 }
 
