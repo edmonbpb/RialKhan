@@ -2,7 +2,11 @@ package com.rialkhan.app.ui.viewmodel
 
 import android.app.Activity
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rialkhan.app.auth.CloudBackupEngine
@@ -915,7 +919,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * answer may turn into «saved». Storage stays [setGeminiApiKey]'s job on the [KeyProbeResult.Ok]
      * arm alone, which keeps one path for trimming, validation, masking and the encrypted write, and
      * keeps a key Google refused out of the store. The key itself never enters a status string — only
-     * [GeminiKeyFormat.mask] does.
+     * [GeminiKeyFormat.mask] does. S-01's clipboard wipe rides the same arm, on the cleaned key that
+     * was really stored: the wizard read it out of a buffer every other app can see.
      */
     fun checkAndSaveGeminiKey(raw: String) {
         val cleaned = normalizePastedKey(raw)
@@ -930,6 +935,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (withContext(Dispatchers.IO) { geminiClient.probeKey(cleaned) }) {
                 KeyProbeResult.Ok -> {
                     setGeminiApiKey(cleaned)
+                    clearClipboardIfKey(cleaned)
                     _keyWizardStatusText.value = keyWizardAcceptedFa(GeminiKeyFormat.mask(cleaned))
                     _keyWizardStatusIsError.value = false
                 }
@@ -939,6 +945,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 KeyProbeResult.Quota -> keyWizardRefused(KEY_WIZARD_QUOTA_FA)
                 KeyProbeResult.Unreachable -> keyWizardRefused(KEY_WIZARD_UNREACHABLE_FA)
             }
+        }
+    }
+
+    /**
+     * S-01 — a key the app has just consumed must not stay in a buffer every other app can read.
+     *
+     * Only the clip that literally holds this key is touched: anything else in there is the person's
+     * own copying, and this wizard is the one place a key ever arrives from the clipboard.
+     */
+    private fun clearClipboardIfKey(key: String) {
+        val app = getApplication<Application>()
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(app)?.toString()?.trim() ?: return
+        if (text != key) return
+        // `clearPrimaryClip` is API 33 and this app's floor is 24, so older releases get an empty clip.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clipboard.clearPrimaryClip()
+        } else {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
         }
     }
 

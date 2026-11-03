@@ -1,6 +1,7 @@
 package com.rialkhan.app
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
@@ -103,6 +104,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // S-02 — the app-switcher thumbnail and any screenshot would show amounts and receipt text.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
 
         setContent {
             val themeMode by viewModel.currentTheme.collectAsStateWithLifecycle()
