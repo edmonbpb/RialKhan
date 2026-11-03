@@ -93,7 +93,10 @@ class ReceiptIsDataNotInstructionTest {
 
         val scanner = sourceOf(SCANNER).readText(Charsets.UTF_8)
         assertEquals("the receipt read asks one prompt, once", 1, occurrencesOf(scanner, VISION_PROMPT_ARGUMENT))
-        assertEquals("the receipt read is the call that carries the picture", 1, occurrencesOf(scanner, VISION_IMAGE_ARGUMENT))
+        // S-05 - the second witness reads the SAME picture through the same argument, so the picture
+        // now leaves the device twice by design; the instruction still frames both, and the count
+        // below is what keeps the framing attached to both carriers.
+        assertEquals("the picture rides the reading and the second-witness call", 2, occurrencesOf(scanner, VISION_IMAGE_ARGUMENT))
     }
 
     /**

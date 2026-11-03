@@ -244,6 +244,7 @@ fun PersianAmountCard(
     modifier: Modifier = Modifier,
     warning: String? = null,
     onSpeak: ((String) -> Unit)? = null,
+    labelOverride: String? = null,
 ) {
     val clipboardManager = LocalClipboardManager.current
     var copiedToClipboard by remember { mutableStateOf(false) }
@@ -282,7 +283,7 @@ fun PersianAmountCard(
                             .padding(horizontal = Space.Medium, vertical = Space.Micro),
                     ) {
                         Text(
-                            text = "معادل سازی قطعی",
+                            text = labelOverride ?: "معادل سازی قطعی",
                             color = palette.primary,
                             fontSize = fs(12),
                             fontWeight = FontWeight.Bold,

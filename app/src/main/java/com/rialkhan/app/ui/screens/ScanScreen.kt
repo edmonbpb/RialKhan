@@ -74,6 +74,7 @@ import com.rialkhan.app.domain.vision.AmountUnit
 import com.rialkhan.app.domain.vision.ReceiptReading
 import com.rialkhan.app.domain.vision.VisionScanResult
 import com.rialkhan.app.domain.vision.VisionUnavailableReason
+import com.rialkhan.app.domain.vision.WitnessState
 import com.rialkhan.app.ui.camera.ReceiptCameraPreview
 import com.rialkhan.app.ui.camera.uprightedBy
 import com.rialkhan.app.ui.components.GlassCard
@@ -171,10 +172,18 @@ fun ScanScreen(
      */
     val declaredUnitToman by viewModel.scanDeclaredUnitToman.collectAsStateWithLifecycle()
 
-    val headline = remember(reading, declaredUnitToman) {
+    /**
+     * S-05 — the user's answer to the manual-confirmation question the engine cannot answer alone.
+     * Keyed to the reading, so a new scan or a rescan starts the question over, and nothing here
+     * leaks a confirmation given for one receipt into the next one.
+     */
+    var amountConfirmed by remember(reading) { mutableStateOf(false) }
+
+    val headline = remember(reading, declaredUnitToman, amountConfirmed) {
         buildScanHeadline(
             reading = reading,
             declaredUnitToman = declaredUnitToman,
+            amountConfirmed = amountConfirmed,
         )
     }
 
@@ -333,6 +342,7 @@ val galleryLauncher = rememberLauncherForActivityResult(
                         headline = headline,
                         declaredUnitToman = declaredUnitToman,
                         onUnitChosen = { viewModel.setScanDeclaredUnitToman(it) },
+                        onConfirmAmount = { amountConfirmed = true },
                         // T-14 — PRD §4.4 says chime-first for every spoken reading, and the manual
                         // screen already does exactly that. The scan path called the bare `speak()`, so
                         // the two frequencies that tell a blind or distracted user «a reading is about to
@@ -366,6 +376,9 @@ val galleryLauncher = rememberLauncherForActivityResult(
                             // refused answer reports no figure at all, so there is nothing here to
                             // save that the cloud engine did not stand behind.
                             if (amount.unitNeedsAChoice) return@Button
+                            // S-05 — a witness the user has not confirmed yet is not a savable reading
+                            // either; the confirm row above owns the unlock.
+                            if (amount.needsConfirmation) return@Button
                             if (isSaving) return@Button
                             isSaving = true
                             scope.launch {
@@ -395,7 +408,8 @@ val galleryLauncher = rememberLauncherForActivityResult(
                                 }
                             }
                         },
-                        enabled = headline != null && !headline.unitNeedsAChoice && !isSaving,
+                        enabled = headline != null && !headline.unitNeedsAChoice &&
+                            !headline.needsConfirmation && !isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
@@ -617,6 +631,7 @@ private fun VisionOutcome(
     headline: ScanHeadline?,
     declaredUnitToman: Boolean?,
     onUnitChosen: (Boolean) -> Unit,
+    onConfirmAmount: () -> Unit,
     onSpeak: (String) -> Unit,
     speakNoticeFa: String?,
     onGoTo: (AppScreen) -> Unit,
@@ -673,6 +688,12 @@ private fun VisionOutcome(
             speakNoticeFa?.let { notice ->
                 NoticeBanner(text = notice, tone = NoticeTone.Blocked)
             }
+            // S-05 — the two readings disagreed: the figure is named uncertain here and the badge on
+            // the amount card says so too. The rescan control below stays the way out; nothing here
+            // invents a second path.
+            if (amount.witnessState == WitnessState.DualDisagree) {
+                NoticeBanner(text = WitnessDisagreeNoticeFa, tone = NoticeTone.Warn)
+            }
             SectionCard(
                 title = amount.labelFa,
                 subtitle = "$EngineLabelFa: ${amount.engineLabelFa}",
@@ -683,7 +704,15 @@ private fun VisionOutcome(
                     palette = palette,
                     warning = amount.reportedUnitNoticeFa,
                     onSpeak = onSpeak,
+                    labelOverride = when (amount.witnessState) {
+                        WitnessState.DualDisagree -> WitnessDisagreeBadgeFa
+                        WitnessState.NeedsManualConfirm -> WitnessConfirmBadgeFa
+                        else -> null
+                    },
                 )
+                if (amount.needsConfirmation) {
+                    AmountConfirmRow(onConfirm = onConfirmAmount, onReject = onRescan)
+                }
                 // T-4 — an undecided unit is asked, not assumed, and the answer stays changeable.
                 // Until it is answered the figure below is the printed number only, and the save
                 // control stays out of reach.
@@ -796,6 +825,61 @@ private fun UnitChoiceButton(
             textAlign = TextAlign.Center,
             lineHeight = fs(19),
         )
+    }
+}
+
+/**
+ * S-05 — the manual confirmation row for a reading that arrived above the 50-million-Rial threshold.
+ * The question is asked in Persian with two answers: confirming clears the gate and the save button
+ * unlocks, refusing acts like a rescan and the whole reading goes.
+ */
+@Composable
+private fun AmountConfirmRow(onConfirm: () -> Unit, onReject: () -> Unit) {
+    val palette = LocalThemeColors.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Space.Small),
+    ) {
+        NoticeBanner(text = AmountConfirmQuestionFa, tone = NoticeTone.Warn)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.Small),
+        ) {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f).heightIn(min = MinTouchTarget),
+                shape = RoundedCornerShape(Radius.Medium),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary,
+                ),
+            ) {
+                Text(
+                    text = AmountConfirmYesFa,
+                    fontSize = fs(13),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    lineHeight = fs(19),
+                )
+            }
+            Button(
+                onClick = onReject,
+                modifier = Modifier.weight(1f).heightIn(min = MinTouchTarget),
+                shape = RoundedCornerShape(Radius.Medium),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.surface.copy(alpha = 0.55f),
+                    contentColor = palette.onSurface,
+                ),
+            ) {
+                Text(
+                    text = AmountConfirmNoFa,
+                    fontSize = fs(13),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    lineHeight = fs(19),
+                )
+            }
+        }
     }
 }
 
@@ -966,11 +1050,16 @@ private data class ScanHeadline(
     val unitIsUndecided: Boolean,
     val unitNeedsAChoice: Boolean,
     val environmentalObstacle: String? = null,
+    // S-05 — the witness state rides along so the card can name it, and [needsConfirmation] is the
+    // save gate: a disagreed or above-threshold reading stays locked until the user answers.
+    val witnessState: WitnessState = WitnessState.Single,
+    val needsConfirmation: Boolean = false,
 )
 
 private fun buildScanHeadline(
     reading: ReceiptReading?,
     declaredUnitToman: Boolean?,
+    amountConfirmed: Boolean = false,
 ): ScanHeadline? = when {
     reading != null -> {
         val unitWasReported = !reading.unitIsUnknown
@@ -994,6 +1083,11 @@ private fun buildScanHeadline(
             unitIsUndecided = !unitWasReported,
             unitNeedsAChoice = !unitWasReported && declaredUnitToman == null,
             environmentalObstacle = reading.environmentalObstacle,
+            witnessState = reading.witnessState,
+            needsConfirmation = (
+                reading.witnessState == WitnessState.DualDisagree ||
+                    reading.witnessState == WitnessState.NeedsManualConfirm
+                ) && !amountConfirmed,
         )
     }
 
@@ -1260,6 +1354,18 @@ private const val UnitChoiceRialFa = "رسید ریال بود"
 private const val ChosenUnitFa = "واحدِ انتخابیِ شما"
 private const val UnitChosenNoteFa = " — واحد با انتخاب شما: "
 private const val SaveNeedsUnitFa = "برای ذخیره، اول واحدِ رسید را مشخص کنید"
+
+// S-05 — دو شاهد. یا دو خوانش با هم یکی نیستند، یا مبلغ از سقفِ پرسشِ دستی گذشته و باید خودِ کاربر
+// آن را تأیید کند؛ تا وقتی یکی از این دو برقرار است، ذخیره بسته می‌ماند و کارت «قطعی» نمی‌گوید.
+private const val WitnessDisagreeBadgeFa = "نامطمئن"
+private const val WitnessConfirmBadgeFa = "نیازمند تأیید"
+private const val WitnessDisagreeNoticeFa =
+    "دو خوانشِ مستقل روی این رسید به یک عدد نرسیدند؛ این مبلغ قطعی نیست. برای نتیجهٔ مطمئن، از " +
+        "دکمهٔ «پاک کردن نتیجه و اسکن دوباره» استفاده کنید."
+private const val AmountConfirmQuestionFa =
+    "این مبلغ از ۵۰ میلیون ریال بیشتر است؛ لطفاً درستی آن را خودتان تأیید کنید."
+private const val AmountConfirmYesFa = "تأیید می‌کنم"
+private const val AmountConfirmNoFa = "رد می‌کنم"
 
 private const val RawTextTitleFa = "متن خام رسید"
 private const val ModelRawTitleFa = "متن خام پاسخ مدل"

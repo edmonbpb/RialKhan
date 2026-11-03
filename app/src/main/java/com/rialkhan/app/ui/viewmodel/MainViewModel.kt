@@ -49,6 +49,7 @@ import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import com.rialkhan.app.domain.vision.VisionScanResult
+import com.rialkhan.app.domain.vision.WitnessState
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.theme.AppThemeMode
 import com.rialkhan.app.ui.theme.DayNightMode
@@ -1387,10 +1388,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _visionResult.value = null
         viewModelScope.launch {
             _visionResult.value = try {
-                visionScanner.scan(
-                    apiKey = _geminiApiKey.value,
-                    bitmap = bitmap,
-                    rotationDegrees = rotationDegrees,
+                applyManualConfirmThreshold(
+                    visionScanner.scan(
+                        apiKey = _geminiApiKey.value,
+                        bitmap = bitmap,
+                        rotationDegrees = rotationDegrees,
+                    ),
                 )
             } catch (error: Exception) {
                 // An exception inside the pipeline is still a failed reading, not a silent success.
@@ -1402,6 +1405,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _isVisionScanning.value = false
         }
+    }
+
+    /**
+     * S-05 — مبلغِ بالای آستانه، هر چه شاهدهایش گفته باشند، پیش از نمایش «قطعی» و ذخیره باید
+     * تأییدِ دستیِ خودِ کاربر را بگیرد. پس‌پردازشِ همان نتیجه است؛ مسیرِ بینایی ماشین دست‌نخورده.
+     */
+    private fun applyManualConfirmThreshold(result: VisionScanResult): VisionScanResult {
+        val recognised = result as? VisionScanResult.Recognised ?: return result
+        val reading = recognised.reading
+        if (reading.witnessState == WitnessState.NeedsManualConfirm) return result
+        if (reading.amountRial > ReceiptVisionScanner.MANUAL_CONFIRM_THRESHOLD_RIAL) {
+            return recognised.copy(reading = reading.copy(witnessState = WitnessState.NeedsManualConfirm))
+        }
+        return result
     }
 
     /** Lets the screen fall back to its idle state once a reading has been consumed. */

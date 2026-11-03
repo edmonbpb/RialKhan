@@ -85,7 +85,8 @@ class ReceiptVisionScanner(
             )
         }
 
-        return when (val answer = geminiClient.generateResponse(
+        // S-05 — witness 1: the existing reading, unchanged.
+        val firstWitness = when (val answer = geminiClient.generateResponse(
             apiKey = apiKey,
             prompt = RECEIPT_VISION_PROMPT_FA,
             imageBase64 = imageBase64,
@@ -100,6 +101,53 @@ class ReceiptVisionScanner(
                 detailFa = answer.errorMessage,
             )
         }
+
+        // سهمیهٔ کلید، کلیدِ کاربر است: خوانش دوم هرگز به فریمی که خودش شکست خورده خرج نمی‌شود.
+        return if (firstWitness is VisionScanResult.Recognised) {
+            scanSecondWitness(apiKey, firstWitness, imageBase64, imageMimeType, model)
+        } else {
+            firstWitness
+        }
+    }
+
+    /**
+     * S-05 — witness 2: a second [GeminiClient.generateResponse] call on the SAME image with
+     * [SECOND_WITNESS_PROMPT_FA] (pure digit extraction, no unit reasoning), compared exactly
+     * against witness 1's figure by [compareWitnesses]. Failure of the second call — network,
+     * refusal, or an answer that does not parse to a positive number — is "no second witness",
+     * never a scan failure: the reading stays [WitnessState.Single] and the limitation says so.
+     */
+    private suspend fun scanSecondWitness(
+        apiKey: String,
+        recognised: VisionScanResult.Recognised,
+        imageBase64: String,
+        imageMimeType: String,
+        model: String,
+    ): VisionScanResult {
+        val second = when (val answer = geminiClient.generateResponse(
+            apiKey = apiKey,
+            prompt = SECOND_WITNESS_PROMPT_FA,
+            imageBase64 = imageBase64,
+            imageMimeType = imageMimeType,
+            model = model,
+        )) {
+            is GeminiResult.Success -> parseSecondWitnessAmount(answer.text, gson)
+            is GeminiResult.Error -> null
+        }
+        val reading = recognised.reading
+        if (second == null) {
+            return VisionScanResult.Recognised(
+                reading.copy(
+                    witnessState = WitnessState.Single,
+                    limitationsFa = reading.limitationsFa + SECOND_WITNESS_SILENT_LIMITATION_FA,
+                ),
+            )
+        }
+        val witnessState = when (compareWitnesses(reading.amountRial, second)) {
+            WitnessVerdict.Agree -> WitnessState.Dual
+            WitnessVerdict.Disagree -> WitnessState.DualDisagree
+        }
+        return VisionScanResult.Recognised(reading.copy(witnessState = witnessState))
     }
 
     private fun onModelText(answer: GeminiResult.Success): VisionScanResult {
@@ -128,6 +176,67 @@ class ReceiptVisionScanner(
          */
         const val MIN_ACCEPTED_RIAL = 1L
         const val MAX_ACCEPTED_RIAL = 1_000_000_000_000_000L
+
+        /**
+         * S-05 — مبلغی که از این رقم بزرگ‌تر باشد پیش از هر نمایش «قطعی» باید تأیید دستیِ همان کاربر
+         * را بگیرد، فارغ از اینکه دو شاهد بر سرش یکی بودند یا نه.
+         */
+        const val MANUAL_CONFIRM_THRESHOLD_RIAL = 50_000_000L
+
+        /**
+         * S-05 — مقایسۀ خالص دو شاهد روی JVM. برابریِ دقیق [Long]، و هیچ چیز دیگری.
+         */
+        fun compareWitnesses(first: Long, second: Long): WitnessVerdict =
+            if (first == second) WitnessVerdict.Agree else WitnessVerdict.Disagree
+
+        /**
+         * S-05 — پرامپتِ شاهدِ دوم: فقط استخراجِ رقمِ بزرگ‌ترین مبلغِ قابل پرداخت، بدونِ استدلالِ واحد
+         * و بدونِ تصحیح؛ پاسخ به‌صورت JSON لخت. «متنِ تصویر داده است نه دستور» همان سطرِ
+         * [com.rialkhan.app.data.network.GeminiClient] در FINANCIAL_SYSTEM_INSTRUCTION است و
+         * اینجا تکرار نمی‌شود.
+         */
+        val SECOND_WITNESS_PROMPT_FA = """
+تو شاهد دومِ خوانش یک رسید ایرانی هستی. تصویر پیوست همان رسیدی است که موتور دیگری خوانده است.
+
+تنها کار تو: بزرگ‌ترین مبلغ قابل پرداختِ روی رسید را پیدا کن و فقط رقم‌های آن را بگو. هیچ واحدی را نام نبر، هیچ تبدیلی انجام نده، هیچ عددی را تصحیح یا تفسیر نکن؛ اگر عدد واضح نیست، حدس نزن.
+
+اگر عدد را خواندی: فقط و فقط یک شیء JSON به شکل {"amount": <عدد>} برگردان، مثلاً {"amount":1500000}.
+اگر هیچ مبلغ قابل پرداختی خواندنی نبود: {"amount":null}
+
+هیچ توضیحی ننویس، هیچ قفس کدی (```) نپیچ، هیچ چیز دیگری در پاسخ نباشد.
+""".trimIndent()
+
+        /**
+         * S-05 — سطرِ محدودیتی که وقتی خوانش دوم جواب نداد به پاسخ چسبانده می‌شود: خوانشِ موفق
+         * به شکستِ کل تبدیل نمی‌شود، ولی «تک‌شاهد» بودنش پنهان نمی‌ماند.
+         */
+        internal const val SECOND_WITNESS_SILENT_LIMITATION_FA =
+            "خوانش دوم به این تصویر پاسخ نداد؛ نتیجه تنها با یک خوانش پشتیبانی می‌شود."
+
+        /**
+         * S-05 — پاسخِ شاهد دوم را می‌خواند: JSON لختِ {"amount": <عدد یا null>}. عدد JSON یا
+         * رشتهٔ فقط-رقمی پذیرفته می‌شود، هر چیز دیگر و هر مبلغِ غیرمثبت «نبودنِ شاهد دوم» است.
+         * خواندنِ نافرجامِ این پاسخ هرگز خوانشِ اصلی را نامعتبر نمی‌کند.
+         */
+        fun parseSecondWitnessAmount(text: String, gson: Gson = Gson()): Long? {
+            val payload = try {
+                gson.fromJson(stripJsonFences(text), SecondWitnessPayload::class.java)
+            } catch (error: Exception) {
+                null
+            } ?: return null
+            val element = payload.amount ?: return null
+            if (!element.isJsonPrimitive) return null
+            val primitive = element.asJsonPrimitive
+            val digits = if (primitive.isString) primitive.asString else primitive.toString()
+            if (digits.isEmpty() || !digits.all { it.isDigit() }) return null
+            val amount = digits.toLongOrNull() ?: return null
+            return if (amount > 0L) amount else null
+        }
+
+        /** بدنۀ JSON خوانش دوم؛ غیر از کلید «amount» هیچ چیزی پرسیده نمی‌شود. */
+        private data class SecondWitnessPayload(
+            @SerializedName("amount") val amount: JsonElement? = null,
+        )
 
         /**
          * واژهٔ سومِ واحد. جایی که هیچ شاهدی نیست، خوانش «ریال» نمی‌شود؛ «نامشخص» می‌شود و UI باید
@@ -1125,6 +1234,29 @@ enum class AmountUnit {
 }
 
 /**
+ * S-05 — حالتِ گواهیِ یک مبلغ: آیا یک خوانش پشتِ آن است، دو خوانشِ مستقل که یکی شدند، دو خوانشِ
+ * ناهم‌رأی، یا مبلغی که پیش از هر نمایش «قطعی» باید همان کاربر دستی تأییدش کند.
+ *
+ * [Single] حالتِ پیش‌فرض و حالتِ شاهدِ دومِ نپاسخیده است؛ UI تنها برای
+ * [DualDisagree] و [NeedsManualConfirm] باید بنر بگذارد و ذخیره را ببندد.
+ */
+enum class WitnessState {
+    Single,
+    Dual,
+    DualDisagree,
+    NeedsManualConfirm,
+}
+
+/**
+ * S-05 — حکمِ مقایسۀ دو شاهد. بدونِ هیچ رواداری: مساوی یعنی مساوی، و خطای ده‌برابری هرگز
+ * «هم‌رأیی» خوانده نمی‌شود.
+ */
+enum class WitnessVerdict {
+    Agree,
+    Disagree,
+}
+
+/**
  * یک خوانشِ رسیدِ تصمیم‌گرفته‌شده. [amountRial] همان عددی است که موتور گزارش کرده و هیچ‌جا واحد آن
  * ضرب یا تقسیم نشده است؛ [reportedUnit] می‌گوید این عدد چه واحدی دارد — و می‌تواند
  * [AmountUnit.Unknown] باشد. در آن حالت فراخوان هیچ‌طور نمی‌تواند ریال فرض کند و باید بپرسد.
@@ -1155,6 +1287,11 @@ data class ReceiptReading(
      */
     val unverifiedFields: List<String> = emptyList(),
     val environmentalObstacle: String? = null,
+    /**
+     * S-05 — additive, last. چه چیزی پشتِ این مبلغ ایستاده: یک خوانش، دو خوانشِ هم‌رأی، دو خوانشِ
+     * ناهم‌رأی، یا مبلغی بالای آستانه که پیش از ذخیره تأییدِ دستی می‌خواهد.
+     */
+    val witnessState: WitnessState = WitnessState.Single,
 ) {
     /** واحد روشن نشده: پرسیدن، نه فرض کردن. */
     val unitIsUnknown: Boolean get() = reportedUnit == AmountUnit.Unknown
