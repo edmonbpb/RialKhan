@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -33,14 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.rialkhan.app.data.network.DnsLatencyResult
-import com.rialkhan.app.data.network.DnsMode
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.network.ProxyType
-import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.NoticeBanner
 import com.rialkhan.app.ui.components.NoticeTone
-import com.rialkhan.app.ui.components.RadioDot
 import com.rialkhan.app.ui.components.SectionCard
 import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.StatusBadge
@@ -61,7 +56,6 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
 fun NetworkSettingsScreen(viewModel: MainViewModel) {
     val palette = LocalThemeColors.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
-    val latencies by viewModel.dnsLatencies.collectAsStateWithLifecycle()
     val health by viewModel.geminiHealth.collectAsStateWithLifecycle()
 
     Column(
@@ -91,55 +85,6 @@ fun NetworkSettingsScreen(viewModel: MainViewModel) {
             )
         }
 
-        SectionCard(
-            title = "انتخاب سرور دی‌ان‌اس",
-            subtitle = "با انتخاب هر سرور، یک پروب زنده به جِمینای ارسال می‌شود.",
-        ) {
-            DnsMode.entries.forEach { mode ->
-                DnsRow(
-                    mode = mode,
-                    isSelected = prefs.dnsMode == mode,
-                    latency = latencies[mode],
-                    onSelect = { viewModel.selectDnsMode(mode) },
-                )
-            }
-            TextButton(
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-                onClick = { viewModel.benchmarkDnsServers() },
-            ) {
-                Icon(Icons.Rounded.Refresh, null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(Space.Small))
-                Text("سنجش مجدد تأخیر همهٔ سرورها", color = palette.primary, fontSize = fs(13))
-            }
-        }
-
-        if (prefs.dnsMode == DnsMode.CUSTOM) {
-            var primary by remember { mutableStateOf(prefs.customDnsPrimary) }
-            var secondary by remember { mutableStateOf(prefs.customDnsSecondary) }
-            SectionCard(title = "دی‌ان‌اس دستی") {
-                OutlinedTextField(
-                    value = primary,
-                    onValueChange = { primary = it },
-                    label = { Text("IP سرور اصلی") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = secondary,
-                    onValueChange = { secondary = it },
-                    label = { Text("IP سرور ذخیره") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    modifier = Modifier.heightIn(min = MinTouchTarget),
-                    onClick = { viewModel.setCustomDns(primary, secondary) },
-                ) {
-                    Text("ذخیره و اعمال", color = palette.primary, fontSize = fs(13))
-                }
-            }
-        }
-
         ProxySection(
             proxyEnabled = prefs.proxyEnabled,
             host = prefs.proxyHost,
@@ -163,62 +108,6 @@ fun NetworkSettingsScreen(viewModel: MainViewModel) {
                 Icon(Icons.Rounded.Refresh, null, tint = palette.primary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(Space.Small))
                 Text("اجرای پروب واقعی", color = palette.primary, fontSize = fs(13))
-            }
-        }
-    }
-}
-
-@Composable
-private fun DnsRow(
-    mode: DnsMode,
-    isSelected: Boolean,
-    latency: DnsLatencyResult?,
-    onSelect: () -> Unit,
-) {
-    val palette = LocalThemeColors.current
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MinTouchTarget),
-        shape = RoundedCornerShape(Radius.Medium),
-        subtle = !isSelected,
-        accentBorderColor = if (isSelected) palette.primary else palette.outline,
-        onClick = onSelect,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Space.Medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioDot(selected = isSelected)
-            Spacer(modifier = Modifier.width(Space.Medium))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(mode.titleFa, fontSize = fs(14), fontWeight = FontWeight.Bold, color = palette.onSurface)
-                Text(
-                    text = mode.descriptionFa,
-                    fontSize = fs(11),
-                    color = palette.onSurfaceVariant,
-                    lineHeight = fs(15),
-                )
-            }
-            latency?.let { result ->
-                if (result.isSuccess) {
-                    StatusBadge(
-                        title = "${persianDigits(result.latencyMs.toString())} میلی‌ثانیه",
-                        isActive = result.latencyMs < 900,
-                        activeColor = palette.successColor
-                    )
-                } else {
-                    // X1.2 — a probe that ran and failed used to render nothing, which looked
-                    // exactly like a server nobody had measured yet.
-                    StatusBadge(
-                        title = "ناموفق",
-                        isActive = false,
-                        activeColor = palette.errorColor,
-                        inactiveColor = palette.errorColor
-                    )
-                }
             }
         }
     }

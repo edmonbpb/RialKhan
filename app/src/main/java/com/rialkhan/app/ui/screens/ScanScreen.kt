@@ -1212,11 +1212,6 @@ private fun VisionUnavailableReason.remedy(): Pair<AppScreen, String>? = when (t
     VisionUnavailableReason.NoApiKey -> AppScreen.SETTINGS to OpenSettingsFa
     VisionUnavailableReason.SanctionBlocked -> AppScreen.NETWORK to OpenNetworkFa
     VisionUnavailableReason.NoConnectivity -> AppScreen.NETWORK to OpenNetworkFa
-
-    // B-45 — a silent resolver is fixed on the same screen that owns the resolver choice, so this
-    // reuses the NoConnectivity pair: same target, same button label, no new user action and no new
-    // string. The sentence above it is what differs, and that is the whole point of the row.
-    VisionUnavailableReason.DnsBlocked -> AppScreen.NETWORK to OpenNetworkFa
     VisionUnavailableReason.RequestRejected -> null
     VisionUnavailableReason.ServerUnavailable -> null
     VisionUnavailableReason.ImageUnavailable -> null

@@ -31,7 +31,7 @@ import org.junit.Test
  * uses), and the callable cases before them run the rule rather than read it.
  *
  * [theRouteProbeStillRunsKeyless] is the other half of the row and the reason the rule takes
- * `requireKey` at all: four call sites share this probe, three of them route measurements whose
+ * `requireKey` at all: the probe is shared with route measurements whose
  * keyless answer SPEC.md §5.3 reads as evidence on purpose, and a guard that swallowed those would
  * have traded one dishonest banner for three dead buttons — B-4 in a new coat.
  *
@@ -171,13 +171,12 @@ class GeminiProbeNoKeyGuardTest {
     }
 
     /**
-     * The regression this row would otherwise have created: the probe is shared by four call sites,
-     * and three of them ask the ROUTE question — the network tab's real-probe row and the
-     * `selectDnsMode` re-measure take it from the parameter's default, the settings ping row says so
-     * by name — whose keyless answer SPEC.md §5.3 documents as evidence (400, 404 and a 403 that names
-     * no region all prove the path is open). On a keyless release build that is the one measurement a
-     * sanctioned user still needs, so a `requireKey = false` press must reach the socket exactly as it
-     * always did. Making the guard unconditional, or flipping the default, reddens this test.
+     * The regression this row would otherwise have created: the probe is shared by the key test and
+     * the route callers — the network tab's real-probe row and the settings ping row — whose keyless
+     * answer SPEC.md §5.3 documents as evidence (400, 404 and a 403 that names no region all prove
+     * the path is open). On a keyless release build that is the one measurement a sanctioned user
+     * still needs, so a `requireKey = false` press must reach the socket exactly as it always did.
+     * Making the guard unconditional, or flipping the default, reddens this test.
      */
     @Test
     fun theRouteProbeStillRunsKeyless() = runTest {
@@ -191,7 +190,7 @@ class GeminiProbeNoKeyGuardTest {
         assertEquals("a route probe may not be skipped for want of a key", 1, probeCalls)
         assertSame(aProbedAnswer, status)
         assertTrue(
-            "the untouched callers (NetworkSettingsScreen, selectDnsMode) rely on the default staying " +
+            "the untouched caller (NetworkSettingsScreen) relies on the default staying " +
                 "false, so a route press is not silently turned into a key test",
             codeOnly(mainViewModelSource())
                 .contains("fun testActiveGeminiConnection(requireKey: Boolean = false)"),
@@ -200,11 +199,13 @@ class GeminiProbeNoKeyGuardTest {
 
     /**
      * The default is only safe while the two route callers still take it. Nothing else in this file would
-     * notice someone editing `NetworkSettingsScreen.kt:159`'s `testActiveGeminiConnection()` or the re-measure inside
-     * `selectDnsMode` to pass `requireKey = true`: the seam stays correct, the settings buttons stay
+     * notice someone editing `NetworkSettingsScreen.kt`'s `testActiveGeminiConnection()` to pass
+     * `requireKey = true`: the seam stays correct, the settings button stays
      * correct, and all nine cases above stay green while the keyless route measurement a sanctioned
-     * user depends on (SPEC.md §5.3) quietly disappears. So those two sites are pinned by name —
-     * exactly one bare call each, and no `requireKey` argument anywhere in that screen.
+     * user depends on (SPEC.md §5.3) quietly disappears. So that site is pinned by name —
+     * exactly one bare call, and no `requireKey` argument anywhere in that screen. The ViewModel
+     * itself must keep zero bare calls: the DNS re-measure caller that used to hold one is gone, so
+     * a bare call returning there would be a new unlabelled promise.
      */
     @Test
     fun theTwoRouteCallersNobodyElseChecksStillTakeTheDefault() {
@@ -215,8 +216,8 @@ class GeminiProbeNoKeyGuardTest {
             1, countOf(network, "testActiveGeminiConnection()"))
         assertEquals("no screen but the two settings buttons may name a promise",
             0, countOf(network, "testActiveGeminiConnection(requireKey"))
-        assertEquals("selectDnsMode re-measures the route, so it must keep the default too",
-            1, countOf(model, "testActiveGeminiConnection()"))
+        assertEquals("no bare probe call may remain inside the ViewModel itself",
+            0, countOf(model, "testActiveGeminiConnection()"))
     }
 
     /**

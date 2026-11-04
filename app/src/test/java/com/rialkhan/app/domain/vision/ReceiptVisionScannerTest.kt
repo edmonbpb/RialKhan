@@ -1,6 +1,5 @@
 package com.rialkhan.app.domain.vision
 
-import com.rialkhan.app.data.network.AntiSanctionDns
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
@@ -9,7 +8,6 @@ import com.rialkhan.app.domain.engine.PersianNumberUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -380,8 +378,6 @@ class ReceiptVisionScannerTest {
 
     @Test
     fun transportFailuresStillMapToNoConnectivity() {
-        // B-45 -- DnsResolutionFailed is out of this list on purpose: a silent resolver now lands on
-        // DnsBlocked instead, which is the section below. Everything still here is a route failure.
         for (verdict in listOf(
             GeminiProbeVerdict.TimedOut,
             GeminiProbeVerdict.ConnectionFailed,
@@ -395,238 +391,6 @@ class ReceiptVisionScannerTest {
                 ReceiptVisionScanner.classifyVisionFailure(message, false),
             )
         }
-    }
-
-    // ---- B-45: a DNS-only failure stops accusing the internet --------------------------------
-    //
-    // Measured 2026-10-12: with the anti-sanction resolvers silent on port 53 while HTTPS 443 to
-    // Google was open, the scan banner still claimed the internet or the route to Google was
-    // unavailable. The chain was: GeminiClient prefixes the transport verdict label, this classifier
-    // matched that label as a connectivity marker, and the NoConnectivity sentence did the accusing.
-    //
-    // Nothing here types user-facing text. The message under test is built by the very labeller
-    // production uses, and every expected string is read out of a production constant, so no
-    // remembered copy can satisfy the assertion -- which is the point of the guard.
-
-    /** The message shape GeminiClient's transport branch really builds for a DNS-only verdict. */
-    private fun dnsOnlyTransportMessage(): String =
-        probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed) +
-            " (java.net.UnknownHostException: generativelanguage.googleapis.com)"
-
-    @Test
-    fun aDnsOnlyVerdictIsDnsBlockedAndNotTheInternetAccusation() {
-        val message = dnsOnlyTransportMessage()
-        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
-        assertEquals(
-            "a resolver that stayed silent is not proof the internet is gone",
-            VisionUnavailableReason.DnsBlocked,
-            reason,
-        )
-        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
-    }
-
-    /**
-     * The sentence the user gets for DnsBlocked must be the measured fact and may not be the outage
-     * claim -- compared against the constants, never against a copy this file retypes.
-     */
-    @Test
-    fun theDnsBlockedSentenceNamesTheResolversNotTheInternet() {
-        val dnsSentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
-            .getValue(VisionUnavailableReason.DnsBlocked)
-        val outageSentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
-            .getValue(VisionUnavailableReason.NoConnectivity)
-
-        assertNotEquals(
-            "the DNS bucket may not borrow the sentence that accuses the internet",
-            outageSentence,
-            dnsSentence,
-        )
-        assertTrue(
-            "the sentence has to be the anti-sanction headline itself, by reference",
-            dnsSentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
-        )
-        assertFalse(
-            "no internet accusation may be hiding inside it",
-            dnsSentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
-        )
-    }
-
-    // ---- B-62: the unlabelled English resolver phrase stops accusing the internet --------------
-    //
-    // B-45 took the DNS verdict out of the connectivity marker list but left one hand-typed English
-    // literal inside that list. A message shaped like the device resolver's own words, and carrying no
-    // label at all, was still matched as a route failure and still got the sentence that accuses the
-    // internet and the route to Google. That literal is now a needle for the DNS decision, which runs
-    // before this list is read. As in the section above, nothing here types user-facing text: the
-    // message is the production needle and both sentences are read out of production constants.
-
-    /**
-     * The shape that survived the previous fix: only the English phrase, no label. It must resolve to
-     * the resolver reason whose sentence names the resolvers, while a genuine route shape keeps the
-     * route reason so this cannot degenerate into "everything is a DNS problem".
-     */
-    @Test
-    fun aResolverPhraseWithNoPersianLabelIsDnsBlockedAndNotTheInternetAccusation() {
-        val message = ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN
-        assertFalse(
-            "the message has to stay unlabelled, or this case tests the wrong shape",
-            message.contains(probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed)),
-        )
-
-        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
-        assertEquals(
-            "a resolver that answered nothing is a resolver, label or no label",
-            VisionUnavailableReason.DnsBlocked,
-            reason,
-        )
-        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
-
-        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
-        assertTrue(
-            "the sentence shown for that reason is the resolver headline itself, by reference",
-            sentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
-        )
-        assertFalse(
-            "and it carries no internet accusation anywhere inside it",
-            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
-        )
-
-        // The device never emits the phrase bare: its HTTP stack appends its own connect-failure
-        // parenthetical, which is itself a connectivity marker. Two witnesses in one message, so the
-        // resolver one has to win by ordering, not by absence.
-        val twoWitnessMessage = ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN +
-            " \"generativelanguage.googleapis.com\" (failed to connect to" +
-            " generativelanguage.googleapis.com/142.250.73.106)"
-        // The parenthetical is not decoration. Take the resolver half away and the very same text
-        // is a route failure -- a verdict read out of production's marker list, not from a literal
-        // this file retypes, so the assertion goes red if that marker ever stops matching.
-        val connectOnly = twoWitnessMessage.replace(ReceiptVisionScanner.RESOLVER_SILENCE_MARKER_EN, "")
-        assertEquals(
-            "the same message minus the resolver witness is a route failure, by production's own list",
-            VisionUnavailableReason.NoConnectivity,
-            ReceiptVisionScanner.classifyVisionFailure(connectOnly, false),
-        )
-        assertEquals(
-            "the resolver witness outranks the connect-failure marker in the same message",
-            VisionUnavailableReason.DnsBlocked,
-            ReceiptVisionScanner.classifyVisionFailure(twoWitnessMessage, false),
-        )
-
-        assertEquals(
-            "a timeout is still a route failure and may not be swept into the resolver bucket",
-            VisionUnavailableReason.NoConnectivity,
-            ReceiptVisionScanner.classifyVisionFailure(
-                probeFailureLabelFa(GeminiProbeVerdict.TimedOut),
-                false,
-            ),
-        )
-    }
-
-    // ---- B-73: the app's own resolver sentence stops accusing the internet ---------------------
-    //
-    // B-45 gave the resolver needles priority over the connectivity markers and B-62 added the
-    // device's own English phrase, but the sentence this app composes for a silent resolver
-    // (AntiSanctionDns.dnsFailureMessage, built on DNS_FAILURE_HEADLINE_FA) was never one of
-    // them. A message carrying nothing else fell through to the connectivity scan, or to the
-    // refusal bucket, and the card that then accused the internet contradicted the resolver fact
-    // printed above it. Reproduced on the desk 2026-10-13 by b73-01, with every string sliced out
-    // of the source. As in the two sections above, nothing here types user-facing text: the
-    // message under test is the one production composes and every expected sentence is read out
-    // of a production constant, so no remembered copy can satisfy the assertion.
-
-    /** The bare headline: the shape the app writes when only the resolvers stayed silent. */
-    @Test
-    fun theAppsOwnDnsHeadlineAloneIsDnsBlockedAndNotTheInternetAccusation() {
-        val reason = ReceiptVisionScanner.classifyVisionFailure(
-            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
-            false,
-        )
-        assertEquals(
-            "a sentence the app wrote about its own resolvers is not a stranger to its classifier",
-            VisionUnavailableReason.DnsBlocked,
-            reason,
-        )
-        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
-
-        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
-        assertEquals(
-            "the user reads the resolver headline back, by reference to that same constant",
-            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
-            sentence,
-        )
-        assertFalse(
-            "and no internet accusation is hiding inside the sentence shown",
-            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
-        )
-    }
-
-    /**
-     * The shape the transport layer really hands over: the official transport label in front, this
-     * app's own resolver sentence inside it. The label is itself a connectivity marker, so the two
-     * witnesses race and the resolver one has to win by ordering, not by absence.
-     */
-    @Test
-    fun theAppsOwnDnsHeadlineInsideATransportMessageIsStillDnsBlocked() {
-        val transportLabel = probeFailureLabelFa(GeminiProbeVerdict.TransportError)
-        val unansweredServerIp = "178.22.122.100"
-
-        // Not decoration: take the app's own sentence away and this very text is a route failure, a
-        // verdict read out of production's marker list rather than a literal this file retypes.
-        assertEquals(
-            "the transport label alone stays a route failure, so this case cannot pass by accident",
-            VisionUnavailableReason.NoConnectivity,
-            ReceiptVisionScanner.classifyVisionFailure(transportLabel, false),
-        )
-
-        val dnsOnlyMessage = AntiSanctionDns.dnsFailureMessage(listOf(unansweredServerIp))
-        val message = "$transportLabel ($dnsOnlyMessage)"
-        assertTrue(
-            "the message production composes does carry the headline it is built from",
-            message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
-        )
-
-        val reason = ReceiptVisionScanner.classifyVisionFailure(message, false)
-        assertEquals(
-            "the app's own resolver sentence outranks the transport label it travelled under",
-            VisionUnavailableReason.DnsBlocked,
-            reason,
-        )
-        assertNotEquals(VisionUnavailableReason.NoConnectivity, reason)
-
-        val sentence = ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA.getValue(reason)
-        assertTrue(
-            "the sentence for that reason is the resolver headline itself, by reference",
-            sentence.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
-        )
-        assertFalse(
-            "so one card cannot accuse the internet in the same breath as the resolvers",
-            sentence.contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
-        )
-
-        // And the fix is not a blanket silence: when HTTPS 443 was measured closed, the same
-        // composer writes the outage sentence and no headline at all. That belongs on the route
-        // bucket, and B-78 put the outage sentence itself into the connectivity markers, so it is
-        // asserted by name here instead of only by staying out of the resolver bucket.
-        val outageMessage = AntiSanctionDns.dnsFailureMessage(
-            listOf(unansweredServerIp),
-            port443Reachable = false,
-        )
-        assertFalse(
-            "a measured-closed 443 carries no resolver headline to match on",
-            outageMessage.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA),
-        )
-        val outageReason = ReceiptVisionScanner.classifyVisionFailure(outageMessage, false)
-        assertEquals(
-            "a measured-closed 443 is a route failure, not a Google refusal of a request never sent",
-            VisionUnavailableReason.NoConnectivity,
-            outageReason,
-        )
-        assertTrue(
-            "and the sentence the user reads for it is this app's own outage sentence, by reference",
-            ReceiptVisionScanner.UNAVAILABLE_MESSAGES_FA
-                .getValue(outageReason)
-                .contains(AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA),
-        )
     }
 
     /** The fix must not turn into a blanket silence: a genuine route failure still says so. */
@@ -645,10 +409,11 @@ class ReceiptVisionScannerTest {
         }
     }
 
-    /** Priority is untouched: the sanction flag and a Google 5xx still outrank the DNS label. */
+    /** Priority is untouched: the sanction flag and a Google 5xx still outrank any wording. */
     @Test
-    fun sanctionAndServerStatusStillOutrankTheDnsLabel() {
-        val message = dnsOnlyTransportMessage()
+    fun sanctionAndServerStatusStillOutrankTheWording() {
+        val message = probeFailureLabelFa(GeminiProbeVerdict.TransportError) +
+            " (java.net.SocketTimeoutException)"
         assertEquals(
             VisionUnavailableReason.SanctionBlocked,
             ReceiptVisionScanner.classifyVisionFailure(message, true),

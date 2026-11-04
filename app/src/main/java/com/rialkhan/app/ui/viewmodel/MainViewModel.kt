@@ -27,9 +27,6 @@ import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.data.model.OcrResult
 import com.rialkhan.app.data.network.AppNetworkManager
 import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
-import com.rialkhan.app.data.network.DnsConfig
-import com.rialkhan.app.data.network.DnsLatencyResult
-import com.rialkhan.app.data.network.DnsMode
 import com.rialkhan.app.data.network.GEMINI_ROLE_MODEL
 import com.rialkhan.app.data.network.GEMINI_ROLE_USER
 import com.rialkhan.app.data.network.GeminiClient
@@ -282,9 +279,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pendingReceiptImage: StateFlow<String?> = _pendingReceiptImage.asStateFlow()
 
     // Network / anti-sanction state
-    private val _dnsLatencies = MutableStateFlow<Map<DnsMode, DnsLatencyResult>>(emptyMap())
-    val dnsLatencies: StateFlow<Map<DnsMode, DnsLatencyResult>> = _dnsLatencies.asStateFlow()
-
     private val _geminiHealth = MutableStateFlow<GeminiHealthStatus>(GeminiHealthStatus.Idle)
     val geminiHealth: StateFlow<GeminiHealthStatus> = _geminiHealth.asStateFlow()
 
@@ -433,7 +427,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
-        networkManager.updateConfig(_preferences.value.dnsConfig)
+        networkManager.updateConfig(_preferences.value.networkConfig)
         speechHelper.setRate(_preferences.value.voiceRate)
         speechHelper.setPitch(_preferences.value.voicePitch)
         // The cloud voice lane of `docs/reports/raw/cloud-voice-reading-contract-2026-10-18.md`. With
@@ -447,7 +441,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         speechHelper.cloudAudioSource = { text ->
             cloudVoiceAudioOf(speechClient.synthesize(apiKey = _geminiApiKey.value, text = text))
         }
-        benchmarkActiveDnsServer()
     }
 
     // ---- google session ---------------------------------------------------
@@ -740,26 +733,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- network ----------------------------------------------------------
 
-    fun selectDnsMode(mode: DnsMode) {
-        updatePrefs { it.copy(dnsMode = mode) }
-        applyNetworkConfig()
-        // The row the user just chose should carry its own number without asking them to press the
-        // sweep button first.
-        benchmarkActiveDnsServer()
-        testActiveGeminiConnection()
-    }
-
-    fun setCustomDns(primary: String, secondary: String) {
-        updatePrefs {
-            it.copy(
-                dnsMode = DnsMode.CUSTOM,
-                customDnsPrimary = primary.trim(),
-                customDnsSecondary = secondary.trim(),
-            )
-        }
-        applyNetworkConfig()
-    }
-
     fun updateProxy(enabled: Boolean, host: String, port: Int, type: ProxyType) {
         updatePrefs {
             it.copy(
@@ -780,40 +753,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun proxySocksAuthUnsupported(): Boolean = networkManager.proxyCredentialsUnsupported()
 
     private fun applyNetworkConfig() {
-        networkManager.updateConfig(prefsManager.current().dnsConfig)
-    }
-
-    /**
-     * B-5 — the launch probe: the one server actually in use, not all six.
-     *
-     * Six sequential lookups used to run from `init`, each with its own 2/5-second timeout, so every
-     * cold start spent tens of seconds of socket work before the network tab had a single number. The
-     * full sweep stays on that tab's button; a row the user is not using does not need a fresh
-     * measurement to render.
-     */
-    fun benchmarkActiveDnsServer() {
-        val mode = _preferences.value.dnsMode
-        viewModelScope.launch {
-            _dnsLatencies.value = _dnsLatencies.value + (mode to networkManager.testDnsLatency(mode))
-        }
-    }
-
-    fun benchmarkDnsServers() {
-        viewModelScope.launch {
-            val map = mutableMapOf<DnsMode, DnsLatencyResult>()
-            val probe = listOf(
-                DnsMode.SHECAN,
-                DnsMode.ELECTRO,
-                DnsMode.DNS_403,
-                DnsMode.RADAR,
-                DnsMode.CLOUDFLARE,
-                DnsMode.SYSTEM,
-            )
-            for (mode in probe) {
-                map[mode] = networkManager.testDnsLatency(mode)
-                _dnsLatencies.value = map.toMap()
-            }
-        }
+        networkManager.updateConfig(prefsManager.current().networkConfig)
     }
 
     /**
@@ -825,7 +765,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * [requireKey] is what separates the two promises this one function has been asked to keep. The
      * AI tab's key test passes true and must not open a socket when there is nothing to test. The
      * route probe answers false — the settings ping row passes it by name, while the network tab's
-     * real-probe row and the re-measure [selectDnsMode] runs take it from this default — because
+     * real-probe row takes it from the default — because
      * SPEC.md §5.3 deliberately reads a *keyless* answer as route evidence (400/404/403-all-but-geo
      * prove the path is open), and a sanctioned user with no key is exactly the person who needs that
      * measurement. Guarding those too would have traded one dishonest banner for three dead buttons,

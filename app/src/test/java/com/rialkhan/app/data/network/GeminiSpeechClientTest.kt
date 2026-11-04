@@ -34,9 +34,7 @@ import org.junit.Test
  * [GeminiSpeechClient] takes it for its default transport — the fake replaces that transport, so no
  * resolver, proxy or connection is ever built from it.
  *
- * No Persian is typed into this file. The resolver message is read from
- * [AntiSanctionDns.dnsFailureMessage] itself, the voice and model names are the API's own Latin
- * identifiers, and Google's refusal line is quoted with `\u0022` escapes inside the JSON rather than
+ * No Persian is typed into this file. The voice and model names are the API's own Latin identifiers, and Google's refusal line is quoted with `\u0022` escapes inside the JSON rather than
  * with hand-typed quotes, so a reworded needle cannot certify its own misspelling.
  *
  * Deliberate breaks, one per case, and which case reddens:
@@ -52,8 +50,8 @@ import org.junit.Test
  *  5. move the two local guards in [GeminiSpeechClient.synthesize] after the transport call — cases 5
  *     and 6 redden on the call counter, not on the verdict, which is the only way a "no request was
  *     made" promise can be tested at all;
- *  6. swap [classifySpeechTransportFailure]'s verdict for the resolver arm — case 8 reddens, and the
- *     connect-failure arm inside the same case reddens if resolver silence and a dead route are merged.
+ *  6. swap [classifySpeechTransportFailure]'s verdict for anything but [SpeechResult.Unreachable] —
+ *     case 8 reddens: no status arrived, so no stronger claim may be made about the route.
  */
 class GeminiSpeechClientTest {
 
@@ -235,26 +233,25 @@ class GeminiSpeechClientTest {
     }
 
     @Test
-    fun resolverSilenceIsBlockedAndADeadRouteIsUnreachable() = runTest {
-        // Written by the app's own resolver, from the constant the vision lane also quotes.
-        val resolverSilence = IOException(AntiSanctionDns.dnsFailureMessage(listOf("178.22.122.100", "8.8.8.8")))
+    fun aFailureWithNoStatusIsUnreachableWhateverTheCauseChainHolds() = runTest {
+        val nameLookupFailure = IOException("unable to resolve host")
         val plainConnectFailure = ConnectException(
             "Failed to connect to generativelanguage.googleapis.com/35.201.94.234:443",
         )
         val routeStalled = SocketTimeoutException("timeout")
         val unlabelled = IOException("something happened on the way")
 
-        assertEquals(SpeechResult.Blocked, classifySpeechTransportFailure(resolverSilence))
+        // No status ever arrived, so the honest answer is only "this call did not reach Google" —
+        // the app can no longer observe a name server and may not claim the border from a failure.
+        assertEquals(SpeechResult.Unreachable, classifySpeechTransportFailure(nameLookupFailure))
         assertEquals(SpeechResult.Unreachable, classifySpeechTransportFailure(plainConnectFailure))
         assertEquals(SpeechResult.Unreachable, classifySpeechTransportFailure(routeStalled))
-        // An exception the app cannot name is never read as a refusal by Google: Google never answered,
-        // so it never had the chance to refuse.
         assertEquals(SpeechResult.Unreachable, classifySpeechTransportFailure(unlabelled))
 
         val (transport, client) = harness(
-            SpeechRawAnswer(httpCode = null, bodyText = "", transportFailure = resolverSilence)
+            SpeechRawAnswer(httpCode = null, bodyText = "", transportFailure = nameLookupFailure)
         )
-        assertEquals(SpeechResult.Blocked, client.synthesize(fakeKey, "two thousand toman"))
+        assertEquals(SpeechResult.Unreachable, client.synthesize(fakeKey, "two thousand toman"))
         assertEquals(1, transport.calls)
     }
 

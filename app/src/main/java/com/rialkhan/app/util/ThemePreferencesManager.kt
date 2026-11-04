@@ -2,8 +2,7 @@ package com.rialkhan.app.util
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
-import com.rialkhan.app.data.network.DnsConfig
-import com.rialkhan.app.data.network.DnsMode
+import com.rialkhan.app.data.network.NetworkConfig
 import com.rialkhan.app.data.network.ProxyType
 import com.rialkhan.app.ui.theme.AppFontColorPreference
 import com.rialkhan.app.ui.theme.AppFontFamily
@@ -18,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * SPEC.md §1 — persisted user preferences.
  *
- * Before this existed the theme, skin, DNS selection and API key lived only in a ViewModel,
+ * Before this existed the theme, skin, proxy settings and API key lived only in a ViewModel,
  * so every launch silently reset them (and dropped the Gemini key the user paid for).
  */
 @Immutable
@@ -26,9 +25,6 @@ data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.GLASSMORPHISM,
     val dayNight: DayNightMode = DayNightMode.AUTO,
     val font: AppTypographyConfig = AppTypographyConfig(),
-    val dnsMode: DnsMode = DnsMode.SHECAN,
-    val customDnsPrimary: String = "",
-    val customDnsSecondary: String = "",
     val proxyEnabled: Boolean = false,
     val proxyHost: String = "127.0.0.1",
     val proxyPort: Int = 10808,
@@ -53,11 +49,8 @@ data class AppPreferences(
     /** Which [LockChoice] the user picked; stored as the enum name, an unknown value reads as AnyAvailable. */
     val appLockMethod: String = LockChoice.AnyAvailable.name,
 ) {
-    val dnsConfig: DnsConfig
-        get() = DnsConfig(
-            mode = dnsMode,
-            customPrimaryIp = customDnsPrimary,
-            customSecondaryIp = customDnsSecondary,
+    val networkConfig: NetworkConfig
+        get() = NetworkConfig(
             proxyEnabled = proxyEnabled,
             proxyHost = proxyHost,
             proxyPort = proxyPort,
@@ -91,9 +84,6 @@ class ThemePreferencesManager(context: Context) {
             size = enumOrDefault(KEY_FONT_SIZE, AppFontSize.STANDARD),
             colorPreference = enumOrDefault(KEY_FONT_COLOR, AppFontColorPreference.THEME_DEFAULT),
         ),
-        dnsMode = enumOrDefault(KEY_DNS_MODE, DnsMode.SHECAN),
-        customDnsPrimary = store.getString(KEY_DNS_CUSTOM_1, "").orEmpty(),
-        customDnsSecondary = store.getString(KEY_DNS_CUSTOM_2, "").orEmpty(),
         proxyEnabled = store.getBoolean(KEY_PROXY_ENABLED, false),
         proxyHost = store.getString(KEY_PROXY_HOST, "127.0.0.1").orEmpty(),
         proxyPort = store.getInt(KEY_PROXY_PORT, 10808),
@@ -115,9 +105,6 @@ class ThemePreferencesManager(context: Context) {
             .putString(KEY_FONT_FAMILY, prefs.font.family.name)
             .putString(KEY_FONT_SIZE, prefs.font.size.name)
             .putString(KEY_FONT_COLOR, prefs.font.colorPreference.name)
-            .putString(KEY_DNS_MODE, prefs.dnsMode.name)
-            .putString(KEY_DNS_CUSTOM_1, prefs.customDnsPrimary)
-            .putString(KEY_DNS_CUSTOM_2, prefs.customDnsSecondary)
             .putBoolean(KEY_PROXY_ENABLED, prefs.proxyEnabled)
             .putString(KEY_PROXY_HOST, prefs.proxyHost)
             .putInt(KEY_PROXY_PORT, prefs.proxyPort)
@@ -167,9 +154,6 @@ class ThemePreferencesManager(context: Context) {
         private const val KEY_FONT_FAMILY = "font_family"
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_FONT_COLOR = "font_color"
-        private const val KEY_DNS_MODE = "dns_mode"
-        private const val KEY_DNS_CUSTOM_1 = "dns_custom_1"
-        private const val KEY_DNS_CUSTOM_2 = "dns_custom_2"
         private const val KEY_PROXY_ENABLED = "proxy_enabled"
         private const val KEY_PROXY_HOST = "proxy_host"
         private const val KEY_PROXY_PORT = "proxy_port"

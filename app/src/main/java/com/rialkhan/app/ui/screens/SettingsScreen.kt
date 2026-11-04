@@ -564,7 +564,6 @@ private fun NetworkTab(viewModel: MainViewModel) {
         title = "سامانهٔ ضدتحریم",
         subtitle = "وضعیت فعلی و دسترسی به تنظیمات پیشرفته",
     ) {
-        SettingLine(label = "روش عبور", value = prefs.dnsMode.titleFa)
         SettingLine(
             label = "پروکسی",
             value = if (prefs.proxyEnabled) "${prefs.proxyType.titleFa} ${prefs.proxyHost}:${prefs.proxyPort}" else "غیرفعال",

@@ -66,7 +66,6 @@ const val SPEECH_DETAIL_MAX_CHARS: Int = 240
  * What one cloud reading ended as. Six cases, and each one says something different to the person
  * holding the phone — that is the point of keeping them apart: a missing key, a sanction, a dead
  * route and "Google answered but sent no audio" need different actions, and the silent no-op on the
- * scan result (`SpeechHelper.kt` `speak`, register B-53) is the defect being closed.
  */
 sealed class SpeechResult {
 
@@ -80,11 +79,9 @@ sealed class SpeechResult {
     object NoKey : SpeechResult()
 
     /**
-     * The route is blocked at the border, in one of the two ways this app can prove it: a body naming
-     * the caller's location (measured wording lives in [isGeoSanctionResponse]), or the anti-sanction
-     * resolver answering nothing — [AntiSanctionDns.DNS_FAILURE_HEADLINE_FA], referenced and never
-     * copied, exactly as the vision lane treats it. Not the same claim as [Unreachable]: a silent
-     * name server says nothing about the internet (docs/ISSUES.md B-45).
+     * Google's own body named the caller's location (measured wording lives in
+     * [isGeoSanctionResponse]). A transport failure is never this: the app can no longer observe a
+     * name server, so it cannot claim the border — that reading is [Unreachable]'s.
      */
     object Blocked : SpeechResult()
 
@@ -324,22 +321,12 @@ fun classifySpeechAnswer(
 }
 
 /**
- * Pure: a failure with no status behind it, sorted by the classifier this app already trusts —
- * [classifyProbeFailure] walks the cause chain because OkHttp buries the real reason one or two levels
- * down, and its resolver needles are [AntiSanctionDns.DNS_FAILURE_HEADLINE_FA] plus the two device
- * phrases, never a keyword list invented here (B-45, B-62, B-73 all filed against exactly that).
- *
- * Resolver silence means "the border, not Google": [SpeechResult.Blocked]. Everything else it reports —
- * socket refused, TLS broke, timeout, an exception the app cannot name — means only that this call never
- * reached a status line: [SpeechResult.Unreachable]. An unlabelled exception is never read as a refusal
- * by Google, because Google never got the chance to refuse. A sanction found in a *body* is a different
- * reading and belongs to [classifySpeechAnswer], which is the only place a body exists to be read.
+ * Pure: a failure with no status behind it. No status ever arrived, so the only thing this app can
+ * honestly say is that this call never reached Google — [SpeechResult.Unreachable], whatever the cause
+ * chain holds. A sanction found in a *body* is a different reading and belongs to
+ * [classifySpeechAnswer], which is the only place a body exists to be read.
  */
-fun classifySpeechTransportFailure(error: Throwable): SpeechResult =
-    when (classifyProbeFailure(error)) {
-        GeminiProbeVerdict.DnsResolutionFailed -> SpeechResult.Blocked
-        else -> SpeechResult.Unreachable
-    }
+fun classifySpeechTransportFailure(error: Throwable): SpeechResult = SpeechResult.Unreachable
 
 // ---- the cache body -------------------------------------------------------------------------------
 
@@ -360,8 +347,7 @@ private val SPEECH_JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaTy
 
 /**
  * The route every other Gemini call in this app already takes: the shared client from
- * [AppNetworkManager.getClient], which installs the anti-sanction resolver for **every** host at
- * `AppNetworkManager.kt:464-491`. Building a bare `OkHttpClient` here would put this call outside the
+ * [AppNetworkManager.getClient]. Building a bare `OkHttpClient` here would put this call outside the
  * route the owner's handset needs, silently and only in production.
  *
  * The key travels in [GEMINI_API_KEY_HEADER] and never as a `?key=` query parameter, for the reason

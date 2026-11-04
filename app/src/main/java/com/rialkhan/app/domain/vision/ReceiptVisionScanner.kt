@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
-import com.rialkhan.app.data.network.AntiSanctionDns
 import com.rialkhan.app.data.network.GeminiClient
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
@@ -383,10 +382,6 @@ class ReceiptVisionScanner(
 
         /** دلیل هر رد شدنِ بینایی ماشین، به فارسی؛ تا هیچ شکستی به موفقیت خالی بدل نشود. */
         val UNAVAILABLE_MESSAGES_FA: Map<VisionUnavailableReason, String> = mapOf(
-            // B-45 — silent resolvers, worded by the only constant that is allowed to say so. Not an
-            // internet claim: the HTTPS 443 probe may well have been open when this was produced.
-            VisionUnavailableReason.DnsBlocked to
-                AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
             VisionUnavailableReason.NoApiKey to
                 "کلید API جِمینا ذخیره نشده است؛ برای خوانش دقیق رسید آن را در تنظیمات وارد کنید.",
             VisionUnavailableReason.NoConnectivity to
@@ -407,14 +402,6 @@ class ReceiptVisionScanner(
 
         // برچسب‌های خطای انتقالی که GeminiClient در پیام می‌گذارد؛ از همان تابع رسمی می‌آیند تا
         // هیچ‌گاه با متن دست‌نویسِ دیگری هم‌خوانی نیفتد.
-        // B-45 — DnsResolutionFailed is deliberately NOT in this list. A resolver that stayed silent
-        // on port 53 says nothing about the internet, and as long as it sat here it dragged the
-        // DNS-only case onto the NoConnectivity sentence, which accuses the internet and the route to
-        // Google. classifyVisionFailure decides DnsBlocked from that label before it ever reads this
-        // list, so the verdict has nowhere else to go.
-        // B-62 — the hand-typed English resolver phrase left in this list by that delivery is gone as
-        // well: a message carrying it without any label was still being read as a route failure. It
-        // now feeds the same DNS decision below, which runs before this list is ever consulted.
         private val CONNECTIVITY_MARKERS: List<String> = listOf(
             GeminiProbeVerdict.TimedOut,
             GeminiProbeVerdict.ConnectionFailed,
@@ -431,45 +418,7 @@ class ReceiptVisionScanner(
             "socket",
             "ssl",
             "tls",
-            // B-78 — the outage sentence this app composes for itself when HTTPS 443 was measured closed
-            // (AntiSanctionDns.dnsFailureMessage with port443Reachable = false) is built from this constant
-            // and is referenced here by name, never copied. It was not a needle at all, so that headline-less
-            // message matched nothing and fell through to RequestRejected: the card blamed Google for
-            // refusing a vision request that was never sent.
-            // PORT_53_SILENT_DETAIL_FA is deliberately NOT added next to it. It states resolver silence,
-            // which is a different fact from a dead route, so as a connectivity needle it would accuse the
-            // internet of any message carrying only that detail — the very accusation B-45 and B-62 were
-            // filed to stop. DNS_BLOCKED_MARKERS is consulted before this list, so leaving it out cannot
-            // push a resolver message in here either. Do not add it "for symmetry": it would silently move
-            // the closed B-73 case into this bucket.
-            AntiSanctionDns.INTERNET_OUTAGE_CLAIM_FA,
         )
-
-        /**
-         * B-62 — the device's own English words for a resolver that answered nothing, kept as a needle
-         * rather than as a connectivity marker. Internal so the guard can reference it instead of
-         * retyping it; a message built only from this phrase must land on the resolver bucket.
-         */
-        internal const val RESOLVER_SILENCE_MARKER_EN: String = "unable to resolve host"
-
-        /**
-         * B-45 — the label GeminiClient prefixes onto a DNS-only transport failure, plus the English
-         * resolver phrase above: two of the three witnesses that name resolution failed. Built from
-         * the same official labeller the markers in the list above come from, so the classifier and
-         * the client cannot drift apart, and no user-facing text is authored here.
-         * B-73 — the third witness is this app's own headline for a silent resolver, referenced as
-         * AntiSanctionDns.DNS_FAILURE_HEADLINE_FA and never copied. dnsFailureMessage() builds the
-         * transport failure out of that constant and UNAVAILABLE_MESSAGES_FA shows it for the very
-         * bucket this list decides, so a message carrying it is a message the app wrote itself: the
-         * classifier that sorts it may not treat its own wording as a stranger. Left out, that
-         * message fell through to the connectivity markers and the user was told the internet was
-         * down, which is the accusation B-45 and B-62 were filed to stop.
-         */
-        private val DNS_BLOCKED_MARKERS: List<String> = listOf(
-            probeFailureLabelFa(GeminiProbeVerdict.DnsResolutionFailed),
-            RESOLVER_SILENCE_MARKER_EN,
-            AntiSanctionDns.DNS_FAILURE_HEADLINE_FA,
-        ).map { it.lowercase() }
 
         // ---- توابع خالص: بدون تصویر، بدون شبکه، تست‌شدنی روی JVM خالی -------------------------
 
@@ -1130,15 +1079,6 @@ class ReceiptVisionScanner(
             val message = messageFa?.lowercase()?.trim().orEmpty()
             if (message.isEmpty()) return VisionUnavailableReason.RequestRejected
 
-            // B-45 — decided before the connectivity markers, and not by them: the resolver needles are
-            // the only witness a name lookup failed, and that is a different fact from "the internet
-            // is gone". Sanction and the 5xx status above keep priority exactly as they were.
-            // B-62 — both needles answer here, so an unlabelled English resolver phrase can never fall
-            // through to the marker scan and pick up the internet accusation.
-            if (DNS_BLOCKED_MARKERS.any { marker -> message.contains(marker) }) {
-                return VisionUnavailableReason.DnsBlocked
-            }
-
             val isConnectivity = CONNECTIVITY_MARKERS.any { marker -> message.contains(marker.lowercase()) }
             return if (isConnectivity) {
                 VisionUnavailableReason.NoConnectivity
@@ -1182,15 +1122,6 @@ enum class VisionUnavailableReason {
     /** T-30 — Google itself said it cannot serve this right now (a 5xx). */
     ServerUnavailable,
     ImageUnavailable,
-
-    /**
-     * B-45 — the resolvers the anti-sanction route picked never answered on port 53. This is NOT
-     * [NoConnectivity]: on the measured network the same failure sat next to an open HTTPS port 443,
-     * so nothing here proves the internet or the route to Google is gone. The sentence is
-     * [AntiSanctionDns.DNS_FAILURE_HEADLINE_FA] by reference, never a copy, because that constant is
-     * the one place this fact is allowed to be worded.
-     */
-    DnsBlocked,
 }
 
 /**

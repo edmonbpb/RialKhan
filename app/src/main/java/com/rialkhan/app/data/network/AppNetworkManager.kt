@@ -7,7 +7,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.logging.HttpLoggingInterceptor
 import java.net.ConnectException
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.SocketTimeoutException
@@ -267,7 +266,7 @@ fun keyRemovedVerdictVoidedFa(): String =
 fun probeFailureLabelFa(verdict: GeminiProbeVerdict): String = when (verdict) {
     GeminiProbeVerdict.TimedOut -> "مهلت زمانی پروب به پایان رسید"
     GeminiProbeVerdict.ConnectionFailed -> "سوکت به سرور باز نشد"
-    GeminiProbeVerdict.DnsResolutionFailed -> "نام میزبان با دی‌ان‌اس انتخابی resolve نشد"
+    GeminiProbeVerdict.DnsResolutionFailed -> "نام میزبان resolve نشد"
     GeminiProbeVerdict.TlsFailed -> "دست‌دادن TLS شکست خورد"
     GeminiProbeVerdict.ServerRefusal -> "سرور گوگل خطای سمت خود را پس داد"
     GeminiProbeVerdict.RequestRejected -> "گوگل درخواست را رد کرد"
@@ -399,16 +398,12 @@ fun classifyProbeFailure(error: Throwable): GeminiProbeVerdict {
         }
         val message = cursor.message?.lowercase()
         if (message != null) {
-            // B-78 — the third witness is this app's own resolver headline, referenced as
-            // AntiSanctionDns.DNS_FAILURE_HEADLINE_FA and never copied: dnsFailureMessage() wraps it in a
-            // plain IOException that production throws, and the English device phrases alone did not see
-            // it. Left out, the health card called that exception a generic transport error while the
-            // vision path already called the very same exception resolver silence — two verdicts for one
-            // exception, and the generic one is what decides the "change your route" action. `.lowercase()`
-            // above is identity on Persian, so the needle still matches the lowered message.
+            // The former third witness was this app's own resolver headline, and that resolver is
+            // gone: nothing in the app writes a Persian headline into a lookup failure anymore. The
+            // two English device phrases are all that can be said here, and a name-lookup failure is
+            // then reported as what it is - the request did not reach Google - and nothing more.
             if (message.contains("unable to resolve host") ||
-                message.contains("failed to resolve") ||
-                message.contains(AntiSanctionDns.DNS_FAILURE_HEADLINE_FA)
+                message.contains("failed to resolve")
             ) {
                 return GeminiProbeVerdict.DnsResolutionFailed
             }
@@ -434,58 +429,46 @@ fun classifyGeminiProbeFailure(error: Throwable, latencyMs: Long): GeminiHealthS
     )
 }
 
-data class DnsLatencyResult(
-    val mode: DnsMode,
-    val latencyMs: Long,
-    val isSuccess: Boolean,
-    val resolvedIp: String? = null
-)
-
-class AppNetworkManager(
-    private var dnsConfig: DnsConfig = DnsConfig(),
-    /**
-     * The resolver this client and [testDnsLatency] both ask, injectable so a test can prove the
-     * measurement takes the same two hops `AntiSanctionDns.lookup` takes without opening a socket. The
-     * default is the class's own resolver built from [dnsConfig], so every existing call site that
-     * writes `AppNetworkManager()` is unaffected. [updateConfig] still configures the instance that is
-     * in use, injected or not.
-     */
-    val antiSanctionDns: AntiSanctionDns = AntiSanctionDns(dnsConfig),
-) {
+class AppNetworkManager(private var networkConfig: NetworkConfig = NetworkConfig()) {
 
     private var okHttpClient: OkHttpClient = buildClient()
 
     fun getClient(): OkHttpClient = okHttpClient
 
-    fun updateConfig(newConfig: DnsConfig) {
-        this.dnsConfig = newConfig
-        antiSanctionDns.updateConfig(newConfig)
+    fun updateConfig(newConfig: NetworkConfig) {
+        this.networkConfig = newConfig
         this.okHttpClient = buildClient()
     }
 
-    fun getCurrentConfig(): DnsConfig = dnsConfig
+    fun getCurrentConfig(): NetworkConfig = networkConfig
 
+    /**
+     * The client is built without a resolver of its own on purpose. The anti-sanction DNS module was
+     * deleted on the owner's instruction of 2026-11-05 because it broke tunnels that already worked:
+     * measured on his own handset with a working Germany tunnel up, the app still failed, and the
+     * only thing standing between the app and Google was our own resolver. OkHttp therefore falls
+     * back to the operating system's name resolution, which is what a working tunnel provides.
+     */
     private fun buildClient(): OkHttpClient {
         val builder = OkHttpClient.Builder()
-            .dns(antiSanctionDns)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
 
-        if (dnsConfig.proxyEnabled && dnsConfig.proxyHost.isNotBlank()) {
-            val type = when (dnsConfig.proxyType) {
+        if (networkConfig.proxyEnabled && networkConfig.proxyHost.isNotBlank()) {
+            val type = when (networkConfig.proxyType) {
                 ProxyType.HTTP -> Proxy.Type.HTTP
                 ProxyType.SOCKS5 -> Proxy.Type.SOCKS
             }
-            val proxy = Proxy(type, InetSocketAddress(dnsConfig.proxyHost, dnsConfig.proxyPort))
+            val proxy = Proxy(type, InetSocketAddress(networkConfig.proxyHost, networkConfig.proxyPort))
             builder.proxy(proxy)
 
             // OkHttp only performs proxy authentication for HTTP proxies. A SOCKS5 tunnel has
             // no place to put credentials, so the client-side authenticator is deliberately
             // left unset rather than pretending the handshake succeeded.
-            if (dnsConfig.hasProxyCredentials && dnsConfig.proxyType == ProxyType.HTTP) {
+            if (networkConfig.hasProxyCredentials && networkConfig.proxyType == ProxyType.HTTP) {
                 builder.proxyAuthenticator { _, response ->
-                    val credential = Credentials.basic(dnsConfig.proxyUser, dnsConfig.proxyPass)
+                    val credential = Credentials.basic(networkConfig.proxyUser, networkConfig.proxyPass)
                     response.request.newBuilder().header("Proxy-Authorization", credential).build()
                 }
             }
@@ -496,62 +479,7 @@ class AppNetworkManager(
 
     /** True when the saved proxy needs credentials that this client cannot present. */
     fun proxyCredentialsUnsupported(): Boolean =
-        dnsConfig.hasProxyCredentials && dnsConfig.proxyType == ProxyType.SOCKS5
-
-    suspend fun testDnsLatency(mode: DnsMode): DnsLatencyResult = withContext(Dispatchers.IO) {
-        val testHostname = "generativelanguage.googleapis.com"
-        val start = System.currentTimeMillis()
-
-        if (mode == DnsMode.SYSTEM) {
-            return@withContext try {
-                val addresses = okhttp3.Dns.SYSTEM.lookup(testHostname)
-                val duration = System.currentTimeMillis() - start
-                DnsLatencyResult(mode, duration, true, addresses.firstOrNull()?.hostAddress)
-            } catch (e: Exception) {
-                val duration = System.currentTimeMillis() - start
-                DnsLatencyResult(mode, duration, false, null)
-            }
-        }
-
-        val ips = when (mode) {
-            DnsMode.CUSTOM -> listOfNotNull(
-                dnsConfig.customPrimaryIp.takeIf { it.isNotBlank() },
-                dnsConfig.customSecondaryIp.takeIf { it.isNotBlank() }
-            )
-            else -> listOfNotNull(mode.primaryIp, mode.secondaryIp)
-        }
-
-        if (ips.isEmpty()) {
-            return@withContext DnsLatencyResult(mode, 0, false, null)
-        }
-
-        for (ip in ips) {
-            // The same two hops AntiSanctionDns.lookup makes, in the same order: UDP first, then TCP
-            // on the SAME server. Measuring UDP alone called a working resolver failed on exactly the
-            // carrier network this resolver is written for — a firewall that drops UDP 53 while letting
-            // TCP 53 through — so the settings screen and the app disagreed about the same network.
-            // `lookup` itself is untouched; this screen now asks it the same two questions.
-            val viaUdp = try {
-                antiSanctionDns.queryUdpDns(testHostname, ip, timeoutMs = 2500)
-            } catch (_: Exception) {
-                emptyList<InetAddress>()
-            }
-            val addresses = viaUdp.ifEmpty {
-                try {
-                    antiSanctionDns.queryTcpDns(testHostname, ip, timeoutMs = 2500)
-                } catch (_: Exception) {
-                    emptyList<InetAddress>()
-                }
-            }
-            if (addresses.isNotEmpty()) {
-                val duration = System.currentTimeMillis() - start
-                return@withContext DnsLatencyResult(mode, duration, true, addresses.first().hostAddress)
-            }
-        }
-
-        val duration = System.currentTimeMillis() - start
-        DnsLatencyResult(mode, duration, false, null)
-    }
+        networkConfig.hasProxyCredentials && networkConfig.proxyType == ProxyType.SOCKS5
 
     suspend fun checkGeminiConnectivity(apiKey: String = ""): GeminiHealthStatus = withContext(Dispatchers.IO) {
         // SPEC.md §5.3 — always probe the documented model list endpoint. Without a key Google
