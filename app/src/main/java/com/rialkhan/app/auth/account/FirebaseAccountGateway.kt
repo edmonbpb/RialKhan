@@ -49,6 +49,15 @@ class FirebaseAccountGateway : AccountGateway {
         return runCatching {
             val result = auth.createUserWithEmailAndPassword(email.trim(), password).awaitResult()
             val user = result.user ?: return@runCatching AccountState.Failed(INVALID_CREDENTIALS_FA)
+            // A fresh account is unverified and the pending screen it lands on says the link WAS sent —
+            // so this call site must mail it, not leave the promise to the resend button. Measured on the
+            // owner's handset 2026-11-06: without this line, no first mail arrived and the sentence was
+            // false until «دوباره فرستادن ایمیل» was tapped
+            // (docs/reports/raw/verified-email-lane-on-handset-2026-11-06.txt). The mail's own failure is
+            // swallowed here on purpose: the account EXISTS and the resend button is the recovery for a
+            // mail that failed, so reporting a failed registration over a sent mail would be the opposite
+            // lie.
+            runCatching { user.sendEmailVerification().awaitResult() }
             // A brand-new account answers with the service's own verification flag rather than an assumed
             // one: in practice a fresh account is unverified and the gate stays shut on the pending screen,
             // but the rule is the service's answer and not a constant written here.

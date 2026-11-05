@@ -1,0 +1,77 @@
+# The register-sends-mail fix, falsified and measured — 2026-11-06
+
+## What this closes
+
+The defect recorded in `verified-email-lane-on-handset-2026-11-06.txt`: `register` never asked the
+service to mail the verification link, so the pending screen's sentence «پیوند تأیید … فرستاده شد»
+was false on a FIRST registration, and the mail only arrived after «دوباره فرستادن ایمیل» was tapped.
+
+## Who wrote what
+
+- **The test existed before the fix.** `app/src/test/java/com/rialkhan/app/auth/account/RegisterSendsVerificationTest.kt`
+  was already on disk (untracked, mtime 23:45 of the prior day) — most likely authored by a parallel
+  session. I did not write it; I found it, read it, and ran it.
+- The test is a structural one, and it is honest about the hollow-test risk: its first case searches
+  the BODY of `fun register(` alone, brace-matched, so `sendVerification`'s own call cannot satisfy
+  it; its second case pins the resend path STILL carrying its call, which is what proves the scoping.
+- Ran it against the unfixed gateway: **red** (`registerSendsTheVerificationMailItself`, 1 failure of
+  2) — exactly the defect, before any change was made.
+
+## The fix
+
+`FirebaseAccountGateway.register` now mails the link immediately after the account is created:
+
+```kotlin
+runCatching { user.sendEmailVerification().awaitResult() }
+```
+
+wrapped in its own `runCatching` on purpose: the account EXISTS at that point, and the resend button
+is the recovery for a mail that failed — reporting a failed registration over a sent mail would be
+the opposite lie.
+
+## Falsification
+
+A deliberate break removed that call from `register`'s body only (leaving `sendVerification`
+untouched). The suite reddened on exactly `registerSendsTheVerificationMailItself` — 1 failure of 2 —
+while `theResendPathStillSendsTooSoTheIsolationIsReal` stayed green, proving the body-scoping is real.
+(The first break attempt used a nonexistent method and died in compilation rather than in the test —
+a compile error is not a red test, so it was discarded and the break was redone in compilable form.)
+Restored byte-for-byte: md5 `8538a3b75dfbf2a25458a4d5e8aa8b7c` before and after.
+
+## Lane
+
+89 files, **992 tests, 0 failures, 0 errors, 0 skipped**, one run (mtime spread 0.1s).
+`tools/rtl_integrity.py` on the gateway: 0 findings.
+
+## Measured on the handset — the mail with NO resend pressed
+
+Registered a SECOND alias (`sbedmon+rialkhan2@gmail.com`) on the fixed build and tapped NOTHING but
+the submit:
+
+- The pending screen appeared with the second address in its sentence.
+- The Gmail inbox unread count moved **1732 → 1733** during the window in which the only app action
+  was that registration.
+- The conversation now reads **«noreply 2»** — two messages — and the second carries a DIFFERENT
+  `oobCode` (`ubHtKWrad…`) timestamped `Fri, Nov 6, 2026, 12:09 AM`, the moment of the second
+  registration. The first mail's code (`QRO8ggNl…`, 11:35 PM) belonged to the resend that the
+  previous round pressed.
+- So the FIRST mail of a registration now comes from registration itself. The pending screen's
+  sentence is true on first registration.
+
+(The first attempt at this measurement collapsed: a tab switch wipes the password by design, and an
+`input text` collision doubled the typed email. Both were retried on fresh state; the successful run
+carried the alias in the field, the password re-entered after the tab switch, and one submit.)
+
+## Cleanup (owner-approved earlier in this lane)
+
+- Both alias accounts (`sbedmon+rialkhan@gmail.com`, `sbedmon+rialkhan2@gmail.com`) were deleted from
+  the Firebase console, each through its own dialog naming the exact address, and a full page reload
+  then listed exactly **2 users**: `sbedmon@gmail.com` and `sbedmon1@gmail.com`.
+- The phone's test session and the remembered alias were removed from the app's private prefs; the
+  user's `rialkhan.db` / `-wal` / `-shm` untouched (sizes and mtimes unchanged); `logcat -b crash`
+  empty for this package.
+
+## State left behind
+
+The fix is in the tree; the handset is signed out and clean; the Firebase project holds only the
+owner's two real accounts.
