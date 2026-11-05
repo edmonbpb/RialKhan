@@ -62,6 +62,7 @@ import androidx.biometric.BiometricManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rialkhan.app.auth.GoogleIdentityOutcome
 import com.rialkhan.app.auth.SyncOutcome
+import com.rialkhan.app.auth.account.AccountState
 import com.rialkhan.app.auth.messageFa
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.ui.components.GlassCard
@@ -76,6 +77,7 @@ import com.rialkhan.app.ui.components.VoiceCustomizationSheet
 import com.rialkhan.app.ui.components.formatVoiceValue
 import com.rialkhan.app.ui.components.persianAmount
 import com.rialkhan.app.ui.navigation.AppScreen
+import com.rialkhan.app.ui.screens.account.AccountStrings
 import com.rialkhan.app.ui.theme.AppFontColorPreference
 import com.rialkhan.app.ui.theme.AppFontFamily
 import com.rialkhan.app.ui.theme.AppFontSize
@@ -788,6 +790,11 @@ private fun BackupTab(viewModel: MainViewModel) {
     // the banner printing the address of a session that had just been let go, with both Drive rows
     // still enabled beside it.
     val accessState by viewModel.accessState.collectAsStateWithLifecycle()
+    // The ACCOUNT session, collected beside the Drive one and answering a different question: the
+    // account lane's own gateway decides whether a signed-in account exists, while `accessState` only
+    // says whether a Google identity is held FOR THE BACKUP. The sign-out row below is drawn off this
+    // one, so a Drive session alone never offers to sign out of an account.
+    val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     // The address the live Google session holds, or null. Read rather than picked: the platform
     // account list this card used to show is not what a backup goes to any more, and choosing an
     // address the app holds no token for would only send one sync to the wrong place.
@@ -904,6 +911,17 @@ private fun BackupTab(viewModel: MainViewModel) {
             TextButton(onClick = { openLink.openUri(TERMS_OF_SERVICE_URL) }) {
                 Text(TERMS_OF_SERVICE_LABEL_FA, fontSize = fs(12), color = palette.primary)
             }
+        }
+    }
+
+    // The ACCOUNT sign-out and the DRIVE sign-out are two separate controls on purpose: the row inside
+    // the card above ends the Google session the backup needs (`signOutOfGoogle`), while this one ends
+    // the signed-in account (`signOutOfAccount`) — two different questions about the same person, and
+    // the card must not conflate them. So this row is drawn only while the ACCOUNT is signed in, never
+    // merely because a Drive session exists, and it carries its own label beside the Drive one.
+    if (accountState is AccountState.SignedIn) {
+        BackupButton(label = AccountStrings.ACCOUNT_SIGN_OUT_FA, busy = false) {
+            viewModel.signOutOfAccount()
         }
     }
 

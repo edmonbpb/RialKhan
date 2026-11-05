@@ -102,4 +102,11 @@ object AccountStrings {
 
     /** The accessibility label and the visible caption for the small progress ring while an action runs. */
     const val BUSY_LABEL_FA = "در حال انجام، کمی صبر کن"
+
+    /**
+     * The Settings card's sign-out row, shown only while the ACCOUNT is signed in. It deliberately adds
+     * «کاربری» to the plain «خروج از حساب» the Drive row carries (`GoogleSignInControl`), so the two
+     * buttons — the account session and the Drive session — read as two different actions on one screen.
+     */
+    const val ACCOUNT_SIGN_OUT_FA = "خروج کامل از حساب"
 }

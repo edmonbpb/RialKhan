@@ -101,6 +101,25 @@ Rules that ride on this shape:
 - A state of `NeedsVerification` shows `VerifyPendingScreen`. `Unavailable` must NOT lock a
   user out of an app that has worked without an account until now — the gate opens for it.
 
+## Sign-out (added 2026-11-06, after the handset round found it missing)
+
+Measured on the owner's handset on 2026-11-05: once signed in, **nothing in the UI could sign
+the person out** — `AccountController.signOut()` existed but only the pending screen's
+«back to sign-in» reached it. The only way to reach the sign-in screen was to delete the
+Firebase session files by hand. That is the defect this section closes.
+
+- `AccountController.signOut(onDone: () -> Unit = {})` gains a completion callback, because the
+  sign-out is asynchronous and the caller must re-read the session AFTER it lands, not beside
+  it. A default keeps every existing call site compiling.
+- `MainViewModel.signOutOfAccount()` is the one entry point: it signs out through the controller
+  and, in the callback, calls `refreshAccountState()`. The gate then reads
+  `NeedsVerification("")` and shows the sign-in screen — reusing the one rule rather than
+  inventing a second way to land there.
+- Settings grows a sign-out control that is shown only while the ACCOUNT is signed in
+  (`AccountState.SignedIn`), not while the Drive session exists. Those are two different
+  questions and the card must not conflate them.
+
+
 ## Persian text rule (applies to every wave that writes a string)
 
 - Write Persian only through the Write/Edit tools, then run

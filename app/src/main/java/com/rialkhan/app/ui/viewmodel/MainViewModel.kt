@@ -1463,6 +1463,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * The account lane's own way out, offered by the Settings backup card while the ACCOUNT is signed in.
+     *
+     * The callback form of [AccountController.signOut] is used rather than a bare call, because the
+     * sign-out lands on the scope LATER and the gate must re-read the session after the drop has
+     * happened, not beside it: a `refreshAccountState()` launched next to the drop could read the still
+     * live session and publish it back. The re-read is [refreshAccountState] itself — the same rule that
+     * lands a person on the sign-in screen at startup — so there is exactly one way to reach that screen
+     * and no second navigation invented here.
+     *
+     * This is the ACCOUNT session, which is a different question from [signOutOfGoogle]'s Drive session:
+     * the two never sign each other out.
+     */
+    fun signOutOfAccount() {
+        accountController.signOut { refreshAccountState() }
+    }
+
+    /**
      * T-24 — the screen calls this when the assistant leaves the composition, and [onCleared] calls it
      * on teardown. A request that nobody is waiting for still costs the key's quota.
      */

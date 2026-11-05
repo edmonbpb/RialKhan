@@ -170,13 +170,21 @@ class AccountController(
     }
 
     /**
-     * The pending screen's «back to sign-in»: drops the session so the gate stops holding a state that
-     * needs verification. It takes no callback because the gateway's own sign-out never throws and has
-     * nothing to report; the screen simply returns to the sign-in form.
+     * The way out of the account — the pending screen's «back to sign-in» and the Settings card's own
+     * sign-out both come through here: it drops the session so the gate stops holding a state that
+     * needs verification, then reports through [onDone].
+     *
+     * The callback is the reason this method cannot be a plain call: the gateway's sign-out is
+     * ASYNCHRONOUS — it lands on [scope] after this call has already returned — so a caller that must
+     * act on the signed-out session has to re-read the session AFTER the drop, never beside it, or the
+     * caller races the drop and can publish the old state back. The default keeps every existing call
+     * site compiling unchanged: the pending screen's «back to sign-in» has nothing to do after the
+     * drop and passes no callback.
      */
-    fun signOut() {
+    fun signOut(onDone: () -> Unit = {}) {
         launchSafely {
             gateway.signOut()
+            onDone()
         }
     }
 

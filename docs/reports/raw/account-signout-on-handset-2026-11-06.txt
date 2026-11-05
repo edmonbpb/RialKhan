@@ -1,0 +1,50 @@
+# The account sign-out, added and measured on the handset — 2026-11-06
+
+Device: `R58X30GS9QJ`. Build: `app-debug.apk`, installed `-r -t` (data kept).
+
+## The defect this closes
+
+Found on 2026-11-05 (`docs/reports/raw/email-lane-on-handset-2026-11-05.txt`): once signed in,
+**nothing in the UI could sign the person out**. `AccountController.signOut()` existed, but only the
+pending screen's «back to sign-in» reached it; the only way to leave the shell was to delete the
+Firebase session files by hand.
+
+## The change
+
+- `AccountController.signOut(onDone: () -> Unit = {})` — a completion callback, because the drop is
+  asynchronous and the caller must re-read the session AFTER it lands. The default keeps the pending
+  screen's existing call site compiling.
+- `MainViewModel.signOutOfAccount()` — signs out through the controller, then
+  `refreshAccountState()` in the callback. That reuses the one rule that lands on the sign-in screen
+  (`NeedsVerification("")`) rather than inventing a second route.
+- Settings: a `BackupButton` drawn only while `accountState is AccountState.SignedIn`, labelled
+  `خروج کامل از حساب`. Wording deliberately differs from the Drive card's own
+  `خروج از حساب` (`GoogleSignInControl`), because the account session and the Drive session are two
+  different questions and a person must be able to tell the two controls apart.
+
+## Evidence
+
+- **A hollow test was caught and fixed the same round.** The first ordering test had the fake record
+  into its own list while the callback recorded into another, so `["gateway","callback"]` could never
+  appear and the assertion could only fail. One shared list now carries both steps.
+- **Deliberate break:** moving `onDone()` before `gateway.signOut()` reddened exactly
+  `theCallbackFiresAfterTheGatewayCallAndNotBefore` (3 tests, 1 failure) and nothing else. Restored
+  byte-for-byte (md5 `2444ff09c81b9193047926426e36747c` before and after).
+- **JVM lane:** 990 tests, 0 failures, 0 errors, 0 skipped, one run.
+- `tools/rtl_integrity.py` on the touched files: `0 finding(s)`; U+064A/U+0643/U+0629 hand-counted 0.
+
+## Measured on the handset
+
+1. Signed in with Google (`sbedmon@gmail.com`); the shell opened.
+2. Settings → Backup tab showed **`خروج کامل از حساب`** below the Drive card.
+3. Tapping it returned the app to `ورود یا ثبت‌نام`, and none of `اسکن فیش`, `تبدیل دستی`,
+   `تاریخچه` (the main tabs) remained on screen.
+4. The Firebase store file went from 6080 bytes to **65 bytes** — emptied, naming no user.
+5. **The sign-out is durable:** after `force-stop` and a fresh launch the app stayed on the sign-in
+   screen, so no session came back.
+
+## State left behind
+
+App installed and **signed out**, sitting on the sign-in screen. No session held. The owner's
+`rialkhan.db` / `-wal` / `-shm` were unchanged throughout (same sizes and mtimes); `logcat -b crash`
+held nothing for this package.

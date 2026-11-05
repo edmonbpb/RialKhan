@@ -1,0 +1,78 @@
+# The e-mail lane and the verify screen, measured on the handset — 2026-11-05
+
+Device: `R58X30GS9QJ`. Build: `app-debug.apk`, installed `-r -t` (data kept).
+Console: the e-mail/password provider was enabled on this project the same day
+(`docs/reports/raw/google-signin-on-handset-2026-11-05.txt` records the Google half).
+
+## How the account-less state was reached
+
+The app was signed in from the Google round and there is **no control in the UI to sign out**
+(see the defect below), so the two Firebase session files were removed from the app's private
+storage directly:
+
+```
+run-as com.rialkhan.app.rkdev rm -f shared_prefs/com.google.firebase.auth.api.Store.*.xml \
+                                        shared_prefs/com.google.firebase.auth.api.crypto.*.xml
+```
+
+`rialkhan.db` / `-wal` / `-shm` were **not** touched; their sizes and mtimes were the same before
+and after every step in this file.
+
+## Measured
+
+1. **The gate fell back to the sign-in screen** after the session files were gone: `ورود یا
+   ثبت‌نام`, the two tabs, the e-mail and password fields, `مرا به خاطر بسپار`, `ورود به حساب`,
+   `گذرواژه را فراموش کرده‌ام`.
+
+2. **Registration with a well-shaped address works, and it lands on the verify screen.** A
+   throwaway `rialkhan-test-9911@example.com` / `RkTest9911aa` was submitted on the register tab
+   and the app showed:
+   - `تأیید ایمیل`
+   - `پیوند تأیید به نشانی rialkhan-test-9911@example.com فرستاده شد؛ روی پیوند در صندوق ورودی
+     بزن و سپس وضعیت را بررسی کن.`
+   - the three actions: `بررسی وضعیت تأیید`, `دوباره فرستادن ایمیل`, `بازگشت به ورود`
+
+   So the sentence carries the address that was actually typed, and the screen is the gate's, not
+   the shell's.
+
+3. **«بررسی وضعیت تأیید» is honest and does not eject the person.** Tapping it produced
+   `هنوز تأیید نشده است؛ پیوند را در صندوق ورودی باز کن و بعد دوباره بررسی کن.` and the screen
+   stayed on `تأیید ایمیل`.
+
+4. **«دوباره فرستادن ایمیل» works.** Its own notice appeared:
+   `ایمیل تأیید دوباره فرستاده شد؛ چند دقیقه صبر کن و صندوق ورودی را ببین.`
+   (The first tap missed because the notice bar above pushed the buttons down; the second tap used
+   the coordinates read from a fresh dump, which is the project's own rule.)
+
+5. **«بازگشت به ورود» returns to the sign-in form.** All three buttons were exercised.
+
+6. **The security claim, measured in the direction that matters:** signing IN with the same
+   unverified account sent the person back to `تأیید ایمیل` — **not** into the app. None of
+   `اسکن فیش`, `تبدیل دستی`, `دستیار هوشمند`, `تاریخچه`, `تنظیمات` appeared. This is the gap the
+   controller closed earlier the same day ("a session exists" != "the address is verified"), now
+   confirmed on real hardware.
+
+7. **The account was really created and really deleted.** The Firebase console listed
+   `rialkhan-test-9911@example.com` (UID `ZbkwKrqi7lUGvjhLAXmAzwg35u02`) with provider `Email`, and
+   after `Delete account` → `Delete` and a full page reload the list held only
+   `sbedmon@gmail.com` and `sbedmon1@gmail.com`. Nothing of the throwaway account remains.
+
+## The defect this round found
+
+**There is no way to sign out of the account from the UI.** `AccountController.signOut()` exists
+and is called only from `PendingVerificationGate`'s «back to sign-in»; nothing on the shell reaches
+it. A person who is signed in cannot sign out or switch accounts — which is also why this round had
+to remove the session files by hand to reach the sign-in screen. Recorded, not fixed here.
+
+## What was NOT measured
+
+- **Remember-me across a launch.** Its write happens only on a successful sign-in, and the only
+  success this round was the throwaway account which was then deleted.
+- **Password reset on the device.** The link is on the sign-in tab and was not exercised.
+- **The verified-account path into the shell for the e-mail lane** — the Google round proved the
+  shell opens on a verified session, but not by the e-mail lane specifically.
+
+## State left behind
+
+App installed and showing the sign-in screen; no session held; `logcat -b crash` held nothing for
+this package throughout. The owner's database is byte-for-byte unchanged.
