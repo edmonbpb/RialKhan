@@ -195,6 +195,23 @@ class GoogleSignInLauncher(
         }
     }
 
+    /**
+     * The Firebase half of the door, offered on its own for the account lane.
+     *
+     * `auth/account/GoogleSignInAccountSource` runs its own picker (it needs `GetGoogleIdOption` and a nonce
+     * the account-lane contract fixes) and then has a judged Google id token in hand; the Firebase session
+     * is still this class's to build, because this class is the one that imports `com.google.firebase.*` and
+     * the account lane may not. So the exchange this class already ran for the picker route is exposed here
+     * as one call rather than copied into a second file: [withFirebaseSession] is the very step
+     * [requestIdentity] reaches by itself, so the two routes build a session through one line of code.
+     *
+     * It is the same three answers as ever — [GoogleIdentityOutcome.SignedIn] only when Firebase named an
+     * address for the credential, [GoogleIdentityOutcome.Failed] with the transport's own reason otherwise,
+     * and never a throw — so a caller that has already judged the token gets no different a contract here.
+     */
+    suspend fun exchangeIdToken(idToken: String): GoogleIdentityOutcome =
+        withFirebaseSession(googleEmail = null, idToken = idToken)
+
     /** The exchange this class exists for: Google's id token in, a Firebase user out. */
     private suspend fun withFirebaseSession(
         googleEmail: String?,

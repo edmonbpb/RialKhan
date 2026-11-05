@@ -56,8 +56,10 @@ import kotlinx.coroutines.launch
  * here accepts a typed address and then announces a signed-in account.
  *
  * Once a session is held the card offers the way out instead, because [accountEmail] is that session.
- * Signing out clears it and runs the real Google/Firebase sign-out; it navigates nothing, since holding
- * no session has not been a reason to hide any part of the app since the gate was removed.
+ * Signing out clears it and runs the real Google/Firebase sign-out; it navigates nothing, because this
+ * card holds the DRIVE session, which is not the account gate: the gate reads the account lane's own
+ * gateway (docs/contracts/account-lane-contract.md, 2026-11-05), so dropping the backup session leaves
+ * the person signed in to their account and on the screen they were on.
  */
 @Composable
 internal fun GoogleSignInControl(

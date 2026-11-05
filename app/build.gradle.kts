@@ -23,6 +23,29 @@ val packagedGeminiKey: String = rootProject.file(".env").takeIf { it.isFile }
     ?.trim('"')
     .orEmpty()
 
+// The account lane's Google door reads its web client id from `BuildConfig`, so the id is build
+// configuration rather than a literal in a Kotlin file. It is derived from the very
+// `app/google-services.json` the `com.google.gms.google-services` plugin reads to generate
+// `R.string.default_web_client_id`, so the two Google doors in this app are configured from one file and
+// cannot disagree about which client id they speak for. With no file, or one naming no client, the field is
+// empty — and an empty field is what makes the lane's door report itself unconfigured instead of tapping
+// into nothing. Read here, not from `R`, because a build script cannot see generated resources.
+val googleWebClientId: String = project.file("google-services.json")
+    .takeIf { it.isFile }
+    ?.let { file ->
+        runCatching {
+            // Anchored to the `oauth_client` array, not "the first client_id in the file": this file
+            // is edited by hand in the Google console, and a bare first-match would start returning an
+            // unrelated client's id the day another one is added above this block — a wrong id here
+            // disables the door silently or, worse, points it at somebody else's client. With no
+            // `oauth_client` block at all the field stays empty and the door reports itself unconfigured.
+            Regex("\"oauth_client\"\\s*:\\s*\\[\\s*\\{[^}]*?\"client_id\"\\s*:\\s*\"([^\"]+)\"")
+                .find(file.readText())?.groupValues?.get(1)
+        }.getOrNull()
+    }
+    ?.takeIf { it.isNotBlank() }
+    .orEmpty()
+
 android {
   namespace = "com.rialkhan.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -125,6 +148,7 @@ android {
       // An empty field is what makes «no key ships» true rather than a claim: the app falls back to
       // whatever the person typed in Settings, and with nothing typed the AI sections say so.
       buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+      buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
     debug {
       // Keeps this build beside any other RialKhan install on a test phone: a distinct package,
@@ -132,6 +156,7 @@ android {
       applicationIdSuffix = ".rkdev"
       signingConfig = signingConfigs.getByName("debugConfig")
       buildConfigField("String", "GEMINI_API_KEY", "\"$packagedGeminiKey\"")
+      buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
   }
   compileOptions {

@@ -1,0 +1,83 @@
+# Google sign-in on the owner's handset — the fix, measured — 2026-11-05
+
+Device: `R58X30GS9QJ` (SM-A155F, Android 16). Modem `6517e41c` never targeted.
+Build: `app-debug.apk` from `:app:assembleDebug`, installed with `-r -t` (data kept).
+
+## The defect, and where it was found
+
+A tap on the Google button returned **«No credentials available»**, which reads as «you have no
+account». It was wrong, and the device's own log disproved it:
+
+```text
+CredentialManager: Remote provider response timed out for:
+  com.google.android.gms/.../credman.service.GoogleIdService
+Auth.Api.Credentials: [GetGoogleIdOperation] Operation succeeded
+CredentialProviderOutcomeListener: Cancelled by signal
+CredentialManager: Get credential errorMsg=Cancelled by signal.
+```
+
+The service never answered inside the timeout, and the framework folds that into the same
+`TYPE_NO_CREDENTIAL` a genuine miss uses. At that moment `dumpsys account` showed **two** Google
+accounts on the handset, so «no account» was measurably false.
+
+## The fix
+
+`googleDoorFailureFa(type, rawReason)` in `auth/account/AccountValidation.kt` reads the failure TYPE
+(the two constants were taken from the cached `credentials:1.5.0` artifact with `javap`, not from
+memory) and words each one for what it is:
+
+- `TYPE_NO_CREDENTIAL` -> `GOOGLE_DOOR_NO_ANSWER_FA`: says the service returned no option, says that
+  is not the same as having no account, and tells the person to try again — with the library's own
+  text kept in parentheses as a Latin witness.
+- `TYPE_INTERRUPTED` -> `GOOGLE_DOOR_INTERRUPTED_FA`: retryable, and silent about accounts.
+- any other type -> its own reason, untouched, rather than dressed in a sentence about accounts.
+- neither type nor reason -> `GOOGLE_DOOR_UNKNOWN_FA`.
+
+`GoogleSignInAccountSource.requestIdentity` now calls it with `(failure as? GetCredentialException)?.type`.
+
+## Evidence
+
+- **Deliberate break:** putting the false «no account» wording back reddened exactly
+  `aReturnedNothingPickerIsNotWordedAsAMissingAccount` (26 tests, 1 failure) and nothing else. The
+  file was restored byte-for-byte (md5 `24b31392db8968f29be33ef8134058dd` before and after).
+- **JVM lane:** 987 tests, 0 failures, 0 errors, 0 skipped, one run (mtime spread 0.0s).
+- `tools/rtl_integrity.py` on the three changed files: `0 finding(s) in 3 file(s)`.
+  Hand count of the tool's blind spot on the two Persian files: U+064A 0, U+0643 0, U+0629 0.
+- Four new JVM cases pin the rule: the no-credential wording, the interrupted wording, an unowned
+  type keeping its own reason, and the neither-type-nor-reason case.
+
+## The whole Google path, end to end, on the handset
+
+After the fix, the same button was tapped again and the flow completed:
+
+1. `com.android.credentialmanager/.CredentialSelectorActivity` opened — **the picker that had not
+   opened at all before the fix** — listing `sbedmon1@gmail.com` and `sbedmon@gmail.com`.
+2. `sbedmon@gmail.com` was chosen.
+3. `com.google.android.gms/.../AssistedSignInActivity` showed the consent page
+   («Sign in to ریال‌خوان (آزمایش)»).
+4. «Continue as edmon» was tapped.
+5. `topResumedActivity` returned to `com.rialkhan.app.rkdev/.MainActivity`, and the shell's own tabs
+   were on screen: `اسکن فیش`, `تبدیل مبلغ`, `دستیار هوشمند`, `تاریخچه`, `تنظیمات`.
+
+A real session was created: `shared_prefs/` gained
+`com.google.firebase.auth.api.Store.W0RFRkFVTFRd+…rkdev….xml` (6080 bytes) and the matching crypto
+file, both timestamped the moment of the sign-in, and the store names a
+`com.google.firebase.auth.FIREBASE_USER`. `logcat -b crash` held nothing for this package.
+
+**So the gate's own claim is measured in both directions:** with no session it held the sign-in
+screen (earlier file), and a completed Google sign-in opened the shell.
+
+## What this did NOT settle
+
+- The **`sbedmon@gmail.com` account is not on the project's test-user list** (that list holds
+  `sbedmon1@gmail.com`). Google still let this sign-in through, so that list was not the blocker it
+  looked like here — but this is one measurement, not a promise about other accounts.
+- The **e-mail/password provider is still disabled** in the Firebase project; the earlier file's
+  corrected sentence said so. That is a console setting and the owner's to change.
+- No account was created and nothing was typed into the e-mail fields this round.
+- The owner asked for the signed-in state to be **left as it is**; the app was not signed out.
+
+## State left behind
+
+App installed, signed in as `sbedmon@gmail.com`, sitting on the shell's own tabs. The user's
+`rialkhan.db` / `-wal` / `-shm` were never touched by this round (only installed over).

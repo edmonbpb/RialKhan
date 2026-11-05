@@ -1,0 +1,70 @@
+# Account lane on the owner's handset — 2026-11-05
+
+Device: `R58X30GS9QJ` (SM-A155F, Android 16, 1080x2340, density 450).
+The modem `6517e41c` was never targeted; every command carried `-s R58X30GS9QJ`.
+Build installed: `app-debug.apk` from `:app:assembleDebug`, `-r -t` (data kept).
+
+## What was done before touching the phone
+
+- Backed up `rialkhan.db` + `-wal` + `-shm` + `rialkhan_preferences.xml` to
+  `Desktop/rial-kahn-device-backup/2026-11-05/`. The first pull used `adb shell cat` and the
+  binaries came back a few bytes larger (the known `shell` corruption); they were re-pulled with
+  `exec-out` and the sizes then matched the device exactly (4096 / 61832 / 32768).
+
+## Measured on the device
+
+1. **The gate stops at the sign-in screen.** After launch, the visible texts were
+   `ورود یا ثبت‌نام`, `ورود`, `ثبت‌نام`, `نشانی ایمیل`, `گذرواژه`, `دست‌کم شش نویسه.`,
+   `مرا به خاطر بسپار`, `ورود به حساب`, `گذرواژه را فراموش کرده‌ام`. The eye toggle carried the
+   content description `نمایش گذرواژه`. The Google button was absent on the sign-in tab, as the
+   contract requires.
+
+2. **The register tab swaps the right controls.** Tapping `ثبت‌نام` (315,257) produced
+   `ساختن حساب` and `ثبت‌نام با حساب گوگل`, and both `مرا به خاطر بسپار` and
+   `گذرواژه را فراموش کرده‌ام` disappeared. The Google button reported `enabled=true`, matching a
+   readable client id in `BuildConfig.GOOGLE_WEB_CLIENT_ID`.
+
+3. **The e-mail shape rule runs before any call.** With `notanemail` / `123` the banner showed
+   `شکل ایمیل درست نیست؛ یک نشانی کامل مانند name@example.com وارد کنید.`
+
+4. **The password floor runs before any call.** With `a@b.co` / `123` the banner showed
+   `گذرواژه باید دست‌کم ۶ نویسه باشد.`
+
+5. **The gate stayed shut on a real attempt.** A sign-in with
+   `nobody-zzz-9911@example.com` / `abcdef` (a well-shaped, non-existent address) produced no
+   session, and none of `اسکن فیش`, `تبدیل دستی`, `دستیار هوشمند`, `تاریخچه`, `تنظیمات`
+   appeared in the hierarchy. `identitytoolkit.googleapis.com` answered ping from the handset, so
+   the refusal was the service's, not a dead network.
+
+6. **A real defect was found and fixed, then re-measured.** The first attempt showed
+   `هویت گوگل تأیید شد اما نشست فایربیس ساخته نشد: This operation is not allowed…` — the GOOGLE
+   door's framing, on the e-mail lane, blaming a Google verification step that never ran and
+   burying the actual cause. The fix (`emailAuthTransportFa`) gives this lane its own sentence.
+   After rebuild and reinstall, the same attempt showed
+   `درخواست انجام نشد: This operation is not allowed. This may be because the given sign-in
+   provider is disabled for this Firebase project…` — no `گوگل`, the transport's reason kept.
+   JVM lane after the fix: **983 tests, 0 failures, 0 errors, 0 skipped**, one run (mtime spread
+   0.1s). A new case, `theEmailLaneNeverBorrowsTheGoogleDoorsSentence`, pins it.
+
+## What the device proved about the owner's own setup
+
+The corrected message names it: **the e-mail/password provider is disabled in this Firebase
+project.** That is a Firebase-console setting, and it is the owner's to turn on; until it is on, a
+correct e-mail sign-in is refused by the service and the shell stays shut. This is measured, not
+assumed — the transport's own words are on the screen.
+
+## What was NOT measured
+
+- The verify-pending screen was never reached: getting there needs a real unverified account, and
+  creating one was deliberately not done on the owner's Firebase project.
+- The Google button was never tapped end-to-end: it opens the real account picker.
+- `remember me` was never confirmed to persist across a launch: its write happens only on a
+  successful sign-in, which no attempt reached.
+- No account was created, no email typed was stored (`rialkhan_account_prefs.xml` is `<map />`),
+  and the user's database is byte-for-byte untouched.
+
+## State left behind
+
+- App installed and sitting on the sign-in screen; no crash in `logcat -b crash` for the whole
+  session.
+- `rialkhan.db`, `-wal`, `-shm` unchanged (same sizes and mtimes as before the install).

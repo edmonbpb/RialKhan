@@ -43,7 +43,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +62,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.rialkhan.app.auth.account.AccountState
+import com.rialkhan.app.ui.account.AccountController
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.screens.AssistantScreen
 import com.rialkhan.app.ui.screens.HistoryScreen
@@ -67,6 +71,9 @@ import com.rialkhan.app.ui.screens.ManualInputScreen
 import com.rialkhan.app.ui.screens.NetworkSettingsScreen
 import com.rialkhan.app.ui.screens.ScanScreen
 import com.rialkhan.app.ui.screens.SettingsScreen
+import com.rialkhan.app.ui.screens.account.AccountStrings
+import com.rialkhan.app.ui.screens.account.LoginScreen
+import com.rialkhan.app.ui.screens.account.VerifyPendingScreen
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
 import com.rialkhan.app.ui.theme.Radius
@@ -82,9 +89,22 @@ import com.rialkhan.app.util.lockChoiceOf
  * Root activity: single-task by manifest (SPEC.md §6), RTL by composition, and the only place
  * that publishes the theme, day/night and typography configuration to the tree.
  *
- * There is no sign-in gate: the app boots straight into the bottom-tab shell and every section is
- * reachable with no account. Signing in to Google is a Settings-only action, taken when the Drive
- * backup needs a session.
+ * The account gate (docs/contracts/account-lane-contract.md) is read HERE, above the shell, and it is
+ * the only door: the app is one activity with an internal screen enum, so a gate that wrapped each tab
+ * separately would be a gate with six ways past it. The state comes from [MainViewModel.accountState],
+ * which is refreshed once at start from the real session, so what the gate reads is a reloaded answer
+ * rather than the last thing a screen happened to publish.
+ *
+ * The three states that open the shell, and the one that does not:
+ *  - [AccountState.SignedIn] — a verified address; the shell opens;
+ *  - [AccountState.Unavailable] — no `google-services.json` in this build, so no account can exist at
+ *    all. The shell opens, because locking a person out of an app that has worked without an account
+ *    would be a defect the contract explicitly forbids, not a security win;
+ *  - [AccountState.EmailSent] and [AccountState.Failed] — transient answers to a button, never a
+ *    session, so they hold the sign-in screen rather than opening the shell on them;
+ *  - [AccountState.NeedsVerification] with a non-blank address — the pending screen;
+ *  - [AccountState.NeedsVerification] with a BLANK address — «no account is named», which is how this
+ *    lane spells signed-out (the frozen state set has no member for it), so it shows the sign-in screen.
  */
 class MainActivity : FragmentActivity() {
 
@@ -129,6 +149,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            // One session read at start; the gate below reads the answer it publishes.
+            LaunchedEffect(Unit) {
+                viewModel.refreshAccountState()
+            }
+
             RialKhanTheme(
                 themeMode = themeMode,
                 dayNight = dayNight,
@@ -138,7 +163,7 @@ class MainActivity : FragmentActivity() {
                     if (locked) {
                         LockScreen(onUnlockClick = { showBiometricPrompt(choice) })
                     } else {
-                        RialKhanMainApp(viewModel = viewModel)
+                        AccountGate(viewModel = viewModel)
                     }
                 }
             }
@@ -161,6 +186,114 @@ class MainActivity : FragmentActivity() {
             viewModel.lockApp()
         }
     }
+}
+
+/**
+ * The account gate: decides between the sign-in screen, the «waiting for verification» screen and the
+ * shell, and it is the ONLY place that decision is made (docs/contracts/account-lane-contract.md).
+ *
+ * Holding [MainViewModel.accountResolved] false first is what keeps the gate from guessing: the session
+ * read is asynchronous, and a gate that treated «not read yet» as «signed in» would flash the shell for
+ * one frame to somebody who is about to be asked to sign in. A neutral empty frame is drawn instead.
+ *
+ * The routing is total — every [AccountState] member is placed — because a `when` with a hole is exactly
+ * the shape a future state could fall through and open the shell by omission. The blank-address rule for
+ * [AccountState.NeedsVerification] is the lane's own spelling of «signed out», documented where
+ * `AccountController.checkVerification` produces it.
+ */
+@Composable
+fun AccountGate(viewModel: MainViewModel) {
+    val state by viewModel.accountState.collectAsStateWithLifecycle()
+    val resolved by viewModel.accountResolved.collectAsStateWithLifecycle()
+    val controller = viewModel.accountController
+    var pendingEmail by remember { mutableStateOf("") }
+
+    if (!resolved) {
+        // Nothing is known yet: draw an empty frame rather than a guess in either direction.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(LocalThemeColors.current.backgroundGradient),
+        )
+        return
+    }
+
+    when (val current = state) {
+        // The two states that open the shell. A SignedIn carries a verified address; Unavailable is
+        // this build having no account service at all, which the contract forbids locking anyone out of.
+        is AccountState.SignedIn, AccountState.Unavailable ->
+            RialKhanMainApp(viewModel = viewModel)
+
+        // A pending address and every transient answer hold the sign-in screen. `Failed` and `EmailSent`
+        // are answers to a button, not sessions: opening the shell on one of them is exactly the shape
+        // that would let a half session (a verified flag with no address, which `checkVerification`
+        // reports as Failed) become a way in. They are placed with the blank-address pending state.
+        is AccountState.NeedsVerification, is AccountState.Failed, AccountState.EmailSent ->
+            if (current is AccountState.NeedsVerification && current.email.isNotBlank()) {
+                PendingVerificationGate(
+                    viewModel = viewModel,
+                    controller = controller,
+                    email = current.email.ifBlank { pendingEmail },
+                )
+            } else {
+                LoginScreen(
+                    controller = controller,
+                    // A successful sign-in speaks for itself: the session is re-read so the shell opens
+                    // on the real uid and address rather than on one this composable invented.
+                    onSignedIn = { viewModel.refreshAccountState() },
+                    onNeedsVerification = { email ->
+                        pendingEmail = email
+                        viewModel.onAccountStateChanged(AccountState.NeedsVerification(email))
+                    },
+                )
+            }
+    }
+}
+
+/**
+ * The «waiting for e-mail verification» screen, with its three actions wired to the controller.
+ *
+ * It owns the busy flag and the notice locally: both are answers to a tap, and neither is a session the
+ * gate or the shell needs to know about. [onBackToSignIn] signs the session out through the controller
+ * and re-reads it, so the gate lands on the blank-address pending state that renders the sign-in screen.
+ */
+@Composable
+private fun PendingVerificationGate(
+    viewModel: MainViewModel,
+    controller: AccountController,
+    email: String,
+) {
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    fun run(block: (onResult: (AccountState) -> Unit) -> Unit) {
+        if (busy) return
+        notice = null
+        busy = true
+        block { state ->
+            busy = false
+            when (state) {
+                is AccountState.SignedIn -> viewModel.onAccountStateChanged(state)
+                is AccountState.NeedsVerification -> notice = AccountStrings.VERIFY_STILL_UNVERIFIED_FA
+                AccountState.EmailSent -> notice = AccountStrings.VERIFY_EMAIL_SENT_FA
+                is AccountState.Failed -> notice = state.messageFa
+                AccountState.Unavailable -> notice = AccountStrings.ACCOUNT_UNAVAILABLE_FA
+            }
+        }
+    }
+
+    VerifyPendingScreen(
+        email = email,
+        onCheckStatus = { run { done -> controller.checkVerification(done) } },
+        onResendEmail = { run { done -> controller.sendVerification(done) } },
+        onBackToSignIn = {
+            controller.signOut()
+            viewModel.onAccountStateChanged(AccountState.NeedsVerification(""))
+            viewModel.refreshAccountState()
+        },
+        busy = busy,
+        notice = notice,
+    )
 }
 
 @Composable

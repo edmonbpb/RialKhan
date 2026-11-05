@@ -15,6 +15,12 @@ import com.rialkhan.app.auth.GoogleDriveSyncManager
 import com.rialkhan.app.auth.GoogleDriveTokenSource
 import com.rialkhan.app.auth.GoogleSignInLauncher
 import com.rialkhan.app.auth.SyncOutcome
+import com.rialkhan.app.auth.account.AccountGateway
+import com.rialkhan.app.auth.account.AccountState
+import com.rialkhan.app.auth.account.FirebaseAccountGateway
+import com.rialkhan.app.auth.account.GoogleSignInAccountSource
+import com.rialkhan.app.ui.account.AccountController
+import com.rialkhan.app.ui.account.PrefsRememberedEmailStore
 import com.rialkhan.app.auth.authorizeFailedFa
 import com.rialkhan.app.auth.backupFingerprintOf
 import com.rialkhan.app.data.local.AppDatabase
@@ -130,8 +136,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * are the two calls that live outside that interface.
      *
      * What a successful sign-in buys is an address, recorded by [AccessStateManager.signInWith] so the
-     * backup card can name the account a push would belong to. It buys no access to the app — there is
-     * no gate — and an address is not a permission either: the `drive.appdata` bearer token is a
+     * backup card can name the account a push would belong to. It buys no access to the app — the gate
+     * is the account lane's ([AccountGateway], added 2026-11-05), not this Drive session's — and an
+     * address is not a permission either: the `drive.appdata` bearer token is a
      * second question, asked by [GoogleDriveTokenSource] at the moment a sync spends it, and a
      * refused answer reaches the user as [SyncOutcome.Skipped] rather than as a green box.
      */
@@ -139,9 +146,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * The persisted Google session, published for the one place that shows it — the Settings backup
-     * card. It decides nothing about what the user can reach: the shell opens with no account at all
-     * (contract docs/reports/raw/no-login-gate-contract-2026-10-17.md). What it does decide is whether
-     * a Drive push has an owner, which is why the send row stays disabled while `isLoggedIn` is false.
+     * card. It decides nothing about what the user can reach: the account gate reads
+     * [AccountGateway], not this state, so a Drive sign-out does not move the person off their screen.
+     * What it does decide is whether a Drive push has an owner, which is why the send row stays
+     * disabled while `isLoggedIn` is false.
      */
     val accessState: StateFlow<AccessState> = accessManager.accessState
 
@@ -1390,6 +1398,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setScanDeclaredUnitToman(value: Boolean?) {
         _scanDeclaredUnitToman.value = value
+    }
+
+    // ---- account lane (docs/contracts/account-lane-contract.md) -----------
+
+    /**
+     * The account lane the owner asked for on 2026-11-05: e-mail/password sign-in and registration, the
+     * Google door, password reset, and the «waiting for e-mail verification» screen.
+     *
+     * [accountGateway] is the one Firebase-touching object in this lane, and it is built here rather
+     * than read off the Drive session: the Drive session answers «is a Google identity held for the
+     * backup», while this answers «is there an account and is its address verified». They are two
+     * different questions about the same person and neither may be answered from the other's state.
+     *
+     * [accountController] is a plain class, not a ViewModel, and it is handed this ViewModel's own
+     * [viewModelScope] so each callback returns on the main thread and the controller cannot outlive
+     * the screen that built it.
+     */
+    private val accountGateway: AccountGateway = FirebaseAccountGateway()
+    private val accountGoogleSource: GoogleSignInAccountSource = GoogleSignInAccountSource(
+        exchange = { idToken -> googleIdentityLauncher.exchangeIdToken(idToken) },
+    )
+    val accountController: AccountController = AccountController(
+        gateway = accountGateway,
+        googleLauncher = accountGoogleSource,
+        rememberedEmailStore = PrefsRememberedEmailStore(application),
+        scope = viewModelScope,
+    )
+
+    /**
+     * The account state the gate reads, seeded from the session Firebase already holds at startup.
+     *
+     * The first value is deliberately [AccountState.Unavailable] and not a guess: this build may carry
+     * no `google-services.json` (the contract's rule that such a package must never crash), and a
+     * composition that opened the shell on the first frame would show the app to somebody whose session
+     * has not been read yet. [refreshAccountState] replaces it as soon as the answer is known.
+     */
+    private val _accountState = MutableStateFlow<AccountState>(AccountState.Unavailable)
+    val accountState: StateFlow<AccountState> = _accountState.asStateFlow()
+
+    /** True until the first session read answers, so the gate can hold a neutral frame instead of guessing. */
+    private val _accountResolved = MutableStateFlow(false)
+    val accountResolved: StateFlow<Boolean> = _accountResolved.asStateFlow()
+
+    /**
+     * Reads the session once and publishes it: a verified session opens the shell, an unverified account
+     * sends the gate to the pending screen, no session (or no usable build) sends it to the login screen.
+     *
+     * [checkVerification] is used rather than [AccountGateway.verifiedSession] directly, so the rule for
+     * «verified flag but a blank field is not a session» runs on this path too instead of only on the
+     * pending screen's button.
+     */
+    fun refreshAccountState() {
+        accountController.checkVerification { state ->
+            _accountState.value = state
+            _accountResolved.value = true
+        }
+    }
+
+    /** The gate's own transition: a screen that was handed a different state publishes it back. */
+    fun onAccountStateChanged(state: AccountState) {
+        _accountState.value = state
+        _accountResolved.value = true
     }
 
     /**
