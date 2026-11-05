@@ -1,0 +1,63 @@
+# The verified e-mail lane and remember-me, on the handset — 2026-11-06
+
+Device: `R58X30GS9QJ`. Build: `app-debug.apk` (commit `86e9615`), installed `-r -t`.
+This closes the two items the previous witness (`password-reset-on-handset-2026-11-06.txt`) named
+as blocked on a clickable verification link.
+
+## How the link was made clickable without touching the owner's identity
+
+The register form was given the owner's **plus-alias** `sbedmon+rialkhan@gmail.com` — the same inbox,
+no new address created. Firebase delivered the verification mail there, and the link was opened in
+the internal browser (which already holds that Gmail session). The alias is a label on the existing
+mailbox, not a second account.
+
+## Measured
+
+1. **Register reaches the verify screen** with the alias address in its sentence, as before.
+
+2. **«دوباره فرستادن ایمیل» (resend) works**: it produced
+   `ایمیل تأیید دوباره فرستاده شد؛ چند دقیقه صبر کن و صندوق ورودی را ببین.` and the inbox's unread
+   count moved 1731 → 1732, so a real message was delivered.
+
+3. **The verification mail arrived** — subject `Verify your email for ریالخوان`, from `noreply`,
+   carrying a real `mode=verifyEmail` link on the project's own `firebaseapp.com` domain. Opening it
+   and pressing COMPLETE VERIFICATION answered `Your email has been verified`.
+
+4. **«بررسی وضعیت تأیید» then opened the shell.** Before the link was clicked, tapping it kept the
+   person on the verify screen. After the link was clicked, the SAME button landed on the shell:
+   `تبدیل دستی`, `اسکن فیش`, `تاریخچه`, `تنظیمات` were on screen. That is the honest half of the
+   check — it reads the service again rather than assuming, and it changes its answer only when the
+   service's answer changed.
+
+5. **A verified e-mail sign-in opens the shell.** Signed out via the settings control, signed in with
+   the alias and its password, and the shell opened. So the gate's `SignedIn` path is proven for the
+   e-mail lane and not only for Google.
+
+6. **Remember-me is stored on success.** After that sign-in, the app's own preferences held
+   `remembered_email = sbedmon+rialkhan@gmail.com` — the address only, never a password (there is no
+   field that could hold one).
+
+7. **Remember-me survives a launch.** Signed out, `force-stop`, fresh launch: the sign-in screen came
+   back with the alias address **already filled in the field**. That is the behaviour the tick
+   promises, and it was the last unmeasured item on the account lane.
+
+## A real defect found this round, not fixed here
+
+**`register` never asks the service to send the verification mail.** Reading
+`FirebaseAccountGateway.register` shows `createUserWithEmailAndPassword` followed by
+`sessionStateFor(...)` — there is no `sendEmailVerification()` call on that path. The only call site
+is `sendVerification()`, reached from the pending screen's own «resend» button. So the screen's
+sentence «پیوند تأیید به نشانی … فرستاده شد» is **not true on first registration**: the first mail in
+this run arrived only because «دوباره فرستادن ایمیل» was pressed. That is a stale-promise defect of
+the same family this project keeps fixing, and it is recorded rather than changed here.
+
+## What was NOT measured
+
+- Nothing on this list. Every item the previous witness named as blocked is measured above.
+- The account and its plus-alias remain on the project; they were not deleted this round because the
+  owner asked for the session to be left reviewable. Deleting them is one console action if wanted.
+
+## State left behind
+
+App installed, signed out, on the sign-in screen with the alias address prefilled.
+`rialkhan.db` / `-wal` / `-shm` unchanged; `logcat -b crash` empty for this package throughout.
