@@ -1,0 +1,403 @@
+package com.rialkhan.app.data.offline
+
+import com.rialkhan.app.domain.offline.GemmaModelCatalog
+import com.rialkhan.app.domain.offline.GemmaModelSpec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Timeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
+
+class GemmaModelRepositoryTest {
+
+    private lateinit var tempDir: File
+    private lateinit var modelsDir: File
+    private lateinit var storage: GemmaModelStorage
+
+    @Before
+    fun setUp() {
+        tempDir = File(System.getProperty("java.io.tmpdir"), "gemma-test-${UUID.randomUUID()}")
+        modelsDir = File(tempDir, "models")
+        modelsDir.mkdirs()
+        storage = GemmaModelStorage(modelsDir)
+    }
+
+    @After
+    fun tearDown() {
+        tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun freshDownload_writesVerifiedFileAndReportsFinalProgress() {
+        runBlocking {
+            val bytes = sampleBytes(3_000)
+            val spec = testSpec("fresh", bytes)
+            val source = RecordingSource { _, _ -> response(bytes, append = false) }
+            val engine = ModelDownloadEngine(storage, source)
+            val progress = mutableListOf<Triple<Long, Long, Int>>()
+
+            val file = engine.download(spec) { b, t, p -> progress += Triple(b, t, p) }
+
+            assertTrue(file.isFile)
+            assertEquals(storage.finalFile(spec.id), file)
+            assertArrayEquals(bytes, file.readBytes())
+            assertFalse(storage.partFile(spec.id).exists())
+            assertEquals(1, source.calls.size)
+            assertEquals(0L, source.calls.single().second)
+            assertEquals(Triple(bytes.size.toLong(), bytes.size.toLong(), 100), progress.last())
+        }
+    }
+
+    @Test
+    fun resumeDownload_requestsRemainderAndCompletesFile() {
+        runBlocking {
+            val bytes = sampleBytes(2_000)
+            val alreadyOnDisk = 700
+            val spec = testSpec("resume", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, alreadyOnDisk))
+            val source = RecordingSource { _, _ ->
+                response(bytes.copyOfRange(alreadyOnDisk, bytes.size), append = true)
+            }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val file = engine.download(spec) { _, _, _ -> }
+
+            assertEquals(alreadyOnDisk.toLong(), source.calls.single().second)
+            assertArrayEquals(bytes, file.readBytes())
+            assertFalse(storage.partFile(spec.id).exists())
+            assertTrue(storage.hasInstalled(spec.id))
+        }
+    }
+
+    @Test
+    fun serverIgnoringRange_truncatesPartAndRewritesFromStart() {
+        runBlocking {
+            val bytes = sampleBytes(1_500)
+            val existingPart = 500
+            val spec = testSpec("ignored-range", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, existingPart))
+            val source = RecordingSource { _, _ -> response(bytes, append = false) }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val file = engine.download(spec) { _, _, _ -> }
+
+            assertEquals(existingPart.toLong(), source.calls.single().second)
+            assertArrayEquals(bytes, file.readBytes())
+            assertFalse(storage.partFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun sha256Mismatch_discardsPartAndThrows() {
+        runBlocking {
+            val bytes = sampleBytes(800)
+            val spec = testSpec("bad-sha", bytes).copy(sha256 = "0".repeat(64))
+            val source = RecordingSource { _, _ -> response(bytes, append = false) }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val error = runCatching { engine.download(spec) { _, _, _ -> } }.exceptionOrNull()
+
+            assertTrue(error is ModelDownloadException)
+            assertFalse(storage.partFile(spec.id).exists())
+            assertFalse(storage.finalFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun cancellationMidDownload_keepsWrittenBytesAndPropagates() {
+        runBlocking {
+            val bytes = sampleBytes(1_000)
+            val keep = 300
+            val spec = testSpec("cancel", bytes)
+            val stream = object : InputStream() {
+                private var pos = 0
+                override fun read(): Int = throw UnsupportedOperationException("not used")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (pos >= keep) throw CancellationException("canceled in test")
+                    val count = minOf(len, keep - pos)
+                    bytes.copyInto(b, off, pos, pos + count)
+                    pos += count
+                    return count
+                }
+            }
+            val source = RecordingSource { _, _ ->
+                DownloadResponse(false, bytes.size.toLong(), stream, Closeable { })
+            }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val error = runCatching { engine.download(spec) { _, _, _ -> } }.exceptionOrNull()
+
+            assertTrue(error is CancellationException)
+            assertEquals(keep.toLong(), storage.partFile(spec.id).length())
+            assertFalse(storage.finalFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun progressIsThrottledMonotonicAndEndsAtHundredPercent() {
+        runBlocking {
+            val totalSize = 1_000
+            val chunk = 10
+            val bytes = sampleBytes(totalSize)
+            val spec = testSpec("progress", bytes)
+            val chunked = object : InputStream() {
+                private var pos = 0
+                override fun read(): Int = throw UnsupportedOperationException("not used")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (pos >= bytes.size) return -1
+                    val count = minOf(len, chunk, bytes.size - pos)
+                    bytes.copyInto(b, off, pos, pos + count)
+                    pos += count
+                    return count
+                }
+            }
+            val source = RecordingSource { _, _ ->
+                DownloadResponse(false, bytes.size.toLong(), chunked, Closeable { })
+            }
+            val engine = ModelDownloadEngine(
+                storage = storage,
+                source = source,
+                progressStepBytes = 100L,
+            )
+            val progress = mutableListOf<Triple<Long, Long, Int>>()
+
+            engine.download(spec) { b, t, p -> progress += Triple(b, t, p) }
+
+            assertTrue(progress.size < totalSize / chunk)
+            assertTrue(progress.size >= 2)
+            val reportedBytes = progress.map { it.first }
+            assertEquals(reportedBytes.sorted(), reportedBytes)
+            assertTrue(progress.all { it.second == totalSize.toLong() })
+            assertEquals(Triple(totalSize.toLong(), totalSize.toLong(), 100), progress.last())
+        }
+    }
+
+    @Test
+    fun refusalPolicy_refusesGatedAndUnknownModels() {
+        val gated = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA3N_E2B)
+        val gatedReason = downloadRefusalReasonFa(gated)
+        assertNotNull(gatedReason)
+        assertTrue(gatedReason!!.isNotBlank())
+
+        val unknownReason = downloadRefusalReasonFa(GemmaModelCatalog.byId("unknown-model-id"))
+        assertNotNull(unknownReason)
+        assertTrue(unknownReason!!.isNotBlank())
+        assertNotEquals(gatedReason, unknownReason)
+
+        runBlocking {
+            val source = RecordingSource { _, _ -> error("source must not be opened") }
+            val engine = ModelDownloadEngine(storage, source)
+            val error = runCatching { engine.download(gated) { _, _, _ -> } }.exceptionOrNull()
+            assertTrue(error is ModelDownloadException)
+            assertTrue(source.calls.isEmpty())
+        }
+
+        val outcome: DownloadRequestOutcome = DownloadRequestOutcome.Refused(unknownReason)
+        assertTrue(outcome is DownloadRequestOutcome.Refused)
+        assertEquals(unknownReason, (outcome as DownloadRequestOutcome.Refused).reasonFa)
+    }
+
+    @Test
+    fun storage_promoteDeletePartialBytesAndInstalledIds() {
+        val dir = File(tempDir, "storage-test")
+        dir.mkdirs()
+        val store = GemmaModelStorage(dir)
+
+        store.partFile("a").writeBytes(ByteArray(12) { it.toByte() })
+        assertEquals(12L, store.partialBytes("a"))
+        assertFalse(store.hasInstalled("a"))
+
+        store.promote("a")
+        assertTrue(store.hasInstalled("a"))
+        assertFalse(store.partFile("a").exists())
+        assertEquals(12L, store.finalFile("a").length())
+
+        store.partFile("b").writeBytes(ByteArray(3) { it.toByte() })
+        assertEquals(listOf("a"), store.installedIds(listOf("a", "b", "missing")))
+
+        store.partFile("a").writeBytes(ByteArray(5) { it.toByte() })
+        store.delete("a")
+        assertFalse(store.hasInstalled("a"))
+        assertFalse(store.partFile("a").exists())
+        assertEquals(0L, store.partialBytes("a"))
+
+        store.discardPart("b")
+        assertEquals(0L, store.partialBytes("b"))
+
+        val missingPromote = runCatching { store.promote("missing") }.exceptionOrNull()
+        assertTrue(missingPromote is IOException)
+    }
+
+    @Test
+    fun selection_afterDownloadAndAfterDelete() {
+        assertEquals("m1", OfflineModelSelection.afterDownload("", setOf("m1"), "m1"))
+        assertEquals("m1", OfflineModelSelection.afterDownload("gone", setOf("m1"), "m1"))
+        assertEquals(
+            "m1",
+            OfflineModelSelection.afterDownload("m1", setOf("m1", "m2"), "m2"),
+        )
+
+        assertEquals("", OfflineModelSelection.afterDelete("m1", "m1"))
+        assertEquals("m1", OfflineModelSelection.afterDelete("m1", "m2"))
+    }
+
+    @Test
+    fun okHttpSource_sendsRangeHeaderAndParses206() {
+        runBlocking {
+            val payload = sampleBytes(100)
+            val factory = FakeCallFactory { req ->
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(206)
+                    .message("Partial Content")
+                    .header("Content-Range", "bytes 100-199/200")
+                    .body(payload.toResponseBody(MEDIA_TYPE))
+                    .build()
+            }
+            val source = OkHttpDownloadSource(factory)
+
+            val response = source.open("https://example.test/model.litertlm", 100)
+
+            val request = factory.lastRequest
+            assertNotNull(request)
+            assertEquals("bytes=100-", request!!.header("Range"))
+            assertEquals("identity", request.header("Accept-Encoding"))
+            assertTrue(response.append)
+            assertEquals(200L, response.totalBytes)
+            assertArrayEquals(payload, response.input.readBytes())
+            response.close.close()
+        }
+    }
+
+    @Test
+    fun okHttpSource_parses200AsRestartAndThrowsOn404() {
+        runBlocking {
+            val payload = sampleBytes(120)
+            val factoryOk = FakeCallFactory { req ->
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(payload.toResponseBody(MEDIA_TYPE))
+                    .build()
+            }
+            val okSource = OkHttpDownloadSource(factoryOk)
+            val response = okSource.open("https://example.test/model.litertlm", 42)
+            assertFalse(response.append)
+            assertArrayEquals(payload, response.input.readBytes())
+            response.close.close()
+
+            val factory404 = FakeCallFactory { req ->
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(404)
+                    .message("Not Found")
+                    .body(ByteArray(0).toResponseBody(MEDIA_TYPE))
+                    .build()
+            }
+            val missingSource = OkHttpDownloadSource(factory404)
+            val error = runCatching {
+                missingSource.open("https://example.test/model.litertlm", 0)
+            }.exceptionOrNull()
+            assertTrue(error is IOException)
+            assertTrue(error!!.message.orEmpty().contains("404"))
+        }
+    }
+
+    private class RecordingSource(
+        private val handler: (url: String, rangeStart: Long) -> DownloadResponse,
+    ) : DownloadSource {
+        val calls = mutableListOf<Pair<String, Long>>()
+        override suspend fun open(url: String, rangeStart: Long): DownloadResponse {
+            calls += url to rangeStart
+            return handler(url, rangeStart)
+        }
+    }
+
+    private fun response(
+        bytes: ByteArray,
+        append: Boolean,
+        totalBytes: Long? = bytes.size.toLong(),
+    ): DownloadResponse = DownloadResponse(
+        append = append,
+        totalBytes = totalBytes,
+        input = ByteArrayInputStream(bytes),
+        close = Closeable { },
+    )
+
+    private fun testSpec(id: String, bytes: ByteArray): GemmaModelSpec = GemmaModelSpec(
+        id = id,
+        displayNameFa = "مدل آزمایشی",
+        familyLabel = "آزمایشی",
+        fileName = "$id.litertlm",
+        downloadUrl = "https://example.test/$id.litertlm",
+        sizeBytes = bytes.size.toLong(),
+        sha256 = sha256Hex(bytes),
+        recommendedRamGb = 1,
+    )
+
+    private fun sampleBytes(size: Int): ByteArray = ByteArray(size) { i ->
+        ((i * 31 + 17) % 251).toByte()
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { b ->
+            (b.toInt() and 0xFF).toString(16).padStart(2, '0')
+        }
+    }
+
+    private class FakeCallFactory(
+        private val handler: (Request) -> Response,
+    ) : Call.Factory {
+        var lastRequest: Request? = null
+        override fun newCall(request: Request): Call {
+            lastRequest = request
+            return FakeCall(request, handler(request))
+        }
+    }
+
+    private class FakeCall(
+        private val request: Request,
+        private val response: Response,
+    ) : Call {
+        override fun request(): Request = request
+        override fun execute(): Response = response
+        override fun enqueue(responseCallback: Callback) {
+            throw UnsupportedOperationException("not used in tests")
+        }
+        override fun cancel() = Unit
+        override fun isExecuted(): Boolean = false
+        override fun isCanceled(): Boolean = false
+        override fun timeout(): Timeout = Timeout.NONE
+        override fun clone(): Call = FakeCall(request, response)
+    }
+
+    private companion object {
+        val MEDIA_TYPE = "application/octet-stream".toMediaType()
+    }
+}

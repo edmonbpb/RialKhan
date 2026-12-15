@@ -48,6 +48,8 @@ data class AppPreferences(
     val appLockSuggestionShown: Boolean = false,
     /** Which [LockChoice] the user picked; stored as the enum name, an unknown value reads as AnyAvailable. */
     val appLockMethod: String = LockChoice.AnyAvailable.name,
+    /** شناسهٔ مدل آفلاین فعال؛ رشتهٔ خالی یعنی هیچ مدلی فعال نیست. */
+    val activeOfflineModelId: String = "",
 ) {
     val networkConfig: NetworkConfig
         get() = NetworkConfig(
@@ -96,6 +98,7 @@ class ThemePreferencesManager(context: Context) {
         appLockEnabled = store.getBoolean(KEY_APP_LOCK_ENABLED, false),
         appLockSuggestionShown = store.getBoolean(KEY_APP_LOCK_SUGGESTION, false),
         appLockMethod = store.getString(KEY_APP_LOCK_METHOD, LockChoice.AnyAvailable.name).orEmpty(),
+        activeOfflineModelId = store.getString(KEY_ACTIVE_OFFLINE_MODEL_ID, "").orEmpty(),
     )
 
     private fun write(prefs: AppPreferences) {
@@ -117,6 +120,7 @@ class ThemePreferencesManager(context: Context) {
             .putBoolean(KEY_APP_LOCK_ENABLED, prefs.appLockEnabled)
             .putBoolean(KEY_APP_LOCK_SUGGESTION, prefs.appLockSuggestionShown)
             .putString(KEY_APP_LOCK_METHOD, prefs.appLockMethod)
+            .putString(KEY_ACTIVE_OFFLINE_MODEL_ID, prefs.activeOfflineModelId)
             .apply()
     }
 
@@ -175,6 +179,9 @@ class ThemePreferencesManager(context: Context) {
 
         /** Which lock the user picked, stored as the [LockChoice] enum name. */
         const val KEY_APP_LOCK_METHOD = "app_lock_method"
+
+        /** شناسهٔ مدل آفلاین فعال برای اجرای Gemma. */
+        const val KEY_ACTIVE_OFFLINE_MODEL_ID = "active_offline_model_id"
     }
 }
 

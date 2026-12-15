@@ -1,0 +1,163 @@
+package com.rialkhan.app.data.offline
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.rialkhan.app.domain.offline.GemmaModelCatalog
+import com.rialkhan.app.domain.offline.GemmaModelSpec
+import com.rialkhan.app.util.ThemePreferencesManager
+import kotlinx.coroutines.CancellationException
+
+/**
+ * کارگر دانلود پس‌زمینهٔ مدل آفلاین با اعلان پیشرفت و ادامه‌پذیری از `.part`.
+ *
+ * پس از موفقیت، اگر مدل فعالی انتخاب نشده یا مدل فعال قبلی نصب نیست، مدل تازه را فعال می‌کند.
+ */
+class ModelDownloadWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val modelId = inputData.getString(KEY_MODEL_ID).orEmpty()
+        val spec = GemmaModelCatalog.byId(modelId)
+        val refusal = downloadRefusalReasonFa(spec)
+        if (refusal != null) {
+            return Result.failure(workDataOf(KEY_ERROR_FA to refusal))
+        }
+        val model = spec ?: return Result.failure(workDataOf(KEY_ERROR_FA to UNKNOWN_MODEL_FA))
+
+        ensureNotificationChannel()
+        val preferences = ThemePreferencesManager(applicationContext)
+        val repository = GemmaModelRepository(applicationContext, preferences)
+        var lastPercent = -1
+
+        try {
+            setForeground(createForegroundInfo(model, 0))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // اعلان پیش‌زمینه در برخی نسخه‌ها/شرایط ممکن نیست؛ دانلود بدون آن هم ادامه می‌یابد.
+        }
+
+        return try {
+            repository.performDownload(model) { bytes, total, percent ->
+                setProgressAsync(
+                    workDataOf(
+                        KEY_BYTES_DOWNLOADED to bytes,
+                        KEY_TOTAL_BYTES to total,
+                        KEY_PERCENT to percent,
+                    )
+                )
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    try {
+                        NotificationManagerCompat.from(applicationContext)
+                            .notify(NOTIFICATION_ID, buildNotification(model, percent))
+                    } catch (_: Exception) {
+                        // به‌روزرسانی اعلان اختیاری است و نباید دانلود را متوقف کند.
+                    }
+                }
+            }
+            val installed = repository.installedModelIds()
+            val currentActive = preferences.current().activeOfflineModelId
+            val nextActive = OfflineModelSelection.afterDownload(currentActive, installed, modelId)
+            if (nextActive != currentActive) {
+                preferences.update { it.copy(activeOfflineModelId = nextActive) }
+            }
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val message = e.message?.takeIf { it.isNotBlank() } ?: FALLBACK_ERROR_FA
+            Result.failure(workDataOf(KEY_ERROR_FA to message))
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = applicationContext.getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                CHANNEL_NAME_FA,
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(model: GemmaModelSpec, percent: Int) =
+        NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(NOTIFICATION_TITLE_FA)
+            .setContentText("دانلود ${model.displayNameFa} — $percent درصد")
+            .setProgress(100, percent.coerceIn(0, 100), false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+
+    private fun createForegroundInfo(model: GemmaModelSpec, percent: Int): ForegroundInfo {
+        val notification = buildNotification(model, percent)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    companion object {
+        const val KEY_MODEL_ID = "model_id"
+        const val KEY_BYTES_DOWNLOADED = "bytes_downloaded"
+        const val KEY_TOTAL_BYTES = "total_bytes"
+        const val KEY_PERCENT = "percent"
+        const val KEY_ERROR_FA = "error_fa"
+
+        const val CHANNEL_ID = "gemma_model_download"
+
+        private const val CHANNEL_NAME_FA = "دانلود مدل آفلاین"
+        private const val NOTIFICATION_ID = 4101
+        private const val NOTIFICATION_TITLE_FA = "در حال دانلود مدل آفلاین"
+        private const val FALLBACK_ERROR_FA = "دانلود مدل آفلاین با خطا روبه‌رو شد."
+        private const val UNKNOWN_MODEL_FA = "مدل آفلاین ناشناخته است."
+
+        fun workName(modelId: String): String = "gemma_model_download_$modelId"
+
+        fun enqueue(context: Context, modelId: String) {
+            val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .setInputData(workDataOf(KEY_MODEL_ID to modelId))
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                workName(modelId),
+                ExistingWorkPolicy.KEEP,
+                request,
+            )
+        }
+
+        fun cancel(context: Context, modelId: String) {
+            WorkManager.getInstance(context).cancelUniqueWork(workName(modelId))
+        }
+    }
+}
