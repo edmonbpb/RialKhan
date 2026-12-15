@@ -98,6 +98,34 @@ class VoiceNoKeyTurnNotHistoryTest {
         )
     }
 
+    /**
+     * Offline Gemma answers without a key, so a spoken turn is allowed to reach the table once the
+     * local mode is ready. Break: drop the `offlineReady` arm and the offline voice path loses memory.
+     */
+    @Test
+    fun anOfflineReadyVoiceTurnIsAllowedWithNoApiKey() {
+        assertTrue(
+            "an offline-ready spoken question with no key was refused, so offline voice leaves no history",
+            chatTurnMayBeWritten(
+                apiKey = "",
+                prompt = "how much is 1250 toman in rial",
+                isVoice = true,
+                hasImage = false,
+                offlineReady = true,
+            ),
+        )
+        assertFalse(
+            "an offline-unready spoken question with no key was written, which is B-58 (one) again",
+            chatTurnMayBeWritten(
+                apiKey = "",
+                prompt = "how much is 1250 toman in rial",
+                isVoice = true,
+                hasImage = false,
+                offlineReady = false,
+            ),
+        )
+    }
+
     // ================================================================
     // The ordering — the point of the clause, and the thing a pure function cannot prove alone.
     // ================================================================

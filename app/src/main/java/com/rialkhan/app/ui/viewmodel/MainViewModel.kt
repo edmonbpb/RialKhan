@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +33,8 @@ import com.rialkhan.app.data.media.ReceiptMediaStore
 import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.data.offline.GemmaModelRepository
+import com.rialkhan.app.data.offline.LocalGemmaClient
 import com.rialkhan.app.data.network.AppNetworkManager
 import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.data.network.GEMINI_ROLE_MODEL
@@ -50,6 +54,9 @@ import com.rialkhan.app.data.repository.ChatRepositoryImpl
 import com.rialkhan.app.data.repository.HistoryRepository
 import com.rialkhan.app.data.repository.HistoryRepositoryImpl
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.offline.AiMode
+import com.rialkhan.app.domain.offline.AiModeResolver
+import com.rialkhan.app.domain.offline.ScanEnginePreference
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import com.rialkhan.app.domain.vision.VisionScanResult
@@ -121,6 +128,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val speechClient = GeminiSpeechClient(networkManager, base64Decode = ::androidBase64Decode)
 
     private val prefsManager = ThemePreferencesManager(application)
+    private val localGemmaRepository = GemmaModelRepository(application, prefsManager)
+    private val localGemmaClient = LocalGemmaClient(
+        modelFileProvider = {
+            localGemmaRepository.installedActiveModel()?.let { localGemmaRepository.modelFile(it) }
+        },
+        cacheDirProvider = { java.io.File(application.cacheDir, "gemma") },
+        base64Decode = ::androidBase64Decode,
+    )
     private val apiKeyManager = UserApiKeyManager(application)
     val speechHelper = SpeechHelper(application)
 
@@ -527,6 +542,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updatePrefs(transform: (AppPreferences) -> AppPreferences) {
         prefsManager.update(transform)
+    }
+
+    fun setScanEnginePreference(preference: ScanEnginePreference) {
+        prefsManager.update { it.copy(scanEnginePreference = preference.name) }
+    }
+
+    /**
+     * Which engine answers the next scan or chat turn, decided from the saved preference, the active
+     * offline model, the key and the network state. Auto prefers the local model only when a model is
+     * installed and the cloud route cannot be used.
+     */
+    private fun currentAiMode(): AiMode {
+        val raw = prefsManager.current().scanEnginePreference
+        val preference = runCatching { ScanEnginePreference.valueOf(raw) }
+            .getOrNull() ?: ScanEnginePreference.Auto
+        val activeModelInstalled = localGemmaRepository.installedActiveModel() != null
+        val hasApiKey = _geminiApiKey.value.isNotBlank()
+        val networkAvailable = isNetworkAvailable()
+        return AiModeResolver.resolve(
+            preference = preference,
+            activeModelInstalled = activeModelInstalled,
+            hasApiKey = hasApiKey,
+            networkAvailable = networkAvailable,
+        )
+    }
+
+    private fun isNetworkAvailable(): Boolean = try {
+        val cm = getApplication<Application>()
+            .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val network = cm?.activeNetwork
+        val caps = if (cm != null && network != null) cm.getNetworkCapabilities(network) else null
+        caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
+    } catch (_: Throwable) {
+        false
     }
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -977,6 +1026,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * renders the stored rows instead.
      */
     private suspend fun runChatTurn(prompt: String, image: String?, isVoice: Boolean): String? {
+        val mode = currentAiMode()
         _chatError.value = null
         _isChatLoading.value = true
 
@@ -998,6 +1048,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 prompt = prompt,
                 isVoice = isVoice,
                 hasImage = image != null,
+                offlineReady = mode == AiMode.OfflineGemma,
             )
         ) {
             chatRepository.insertMessage(
@@ -1009,14 +1060,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
         }
-        val result = geminiClient.generateResponse(
-            apiKey = _geminiApiKey.value,
-            prompt = prompt.ifBlank {
-                "لطفاً تصویر این فیش یا چک را تحلیل و مبالغ ریال و تومان آن را استخراج کنید."
-            },
-            imageBase64 = image,
-            history = remembered,
-        )
+        val chatPrompt = prompt.ifBlank {
+            "لطفاً تصویر این فیش یا چک را تحلیل و مبالغ ریال و تومان آن را استخراج کنید."
+        }
+        val result = if (mode == AiMode.OfflineGemma) {
+            localGemmaClient.generateResponse(
+                apiKey = _geminiApiKey.value,
+                prompt = chatPrompt,
+                imageBase64 = image,
+                history = remembered,
+            )
+        } else {
+            geminiClient.generateResponse(
+                apiKey = _geminiApiKey.value,
+                prompt = chatPrompt,
+                imageBase64 = image,
+                history = remembered,
+            )
+        }
         _isChatLoading.value = false
         _lastAnswerTokens.value = (result as? GeminiResult.Success)?.usageTokens?.takeIf { it > 0 }
         // T-19 — a failure is a banner, never a chat row. It goes to `_chatError`, which
@@ -1335,6 +1396,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_isVisionScanning.value) return
         _isVisionScanning.value = true
         _visionResult.value = null
+        val mode = currentAiMode()
         viewModelScope.launch {
             _visionResult.value = try {
                 applyManualConfirmThreshold(
@@ -1342,12 +1404,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         apiKey = _geminiApiKey.value,
                         bitmap = bitmap,
                         rotationDegrees = rotationDegrees,
+                        gateway = if (mode == AiMode.OfflineGemma) localGemmaClient else null,
                     ),
                 )
             } catch (error: Exception) {
                 // An exception inside the pipeline is still a failed reading, not a silent success.
                 VisionScanResult.NoAmountFound(
-                    engine = ReadingEngine.GeminiVision,
+                    engine = if (mode == AiMode.OfflineGemma) ReadingEngine.OfflineGemma else ReadingEngine.GeminiVision,
                     detailFa = "بینایی ماشین اجرا نشد: " +
                         (error.localizedMessage ?: error.message ?: "خطای ناشناخته"),
                 )
@@ -1493,6 +1556,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         liveVoice.stop()
         geminiClient.cancelInFlight()
         speechHelper.shutdown()
+        localGemmaClient.close()
         super.onCleared()
     }
 }
@@ -1665,8 +1729,9 @@ internal fun chatTurnMayBeWritten(
     prompt: String,
     isVoice: Boolean,
     hasImage: Boolean,
+    offlineReady: Boolean = false,
 ): Boolean = when {
-    isVoice && apiKey.isBlank() -> false
+    isVoice && apiKey.isBlank() && !offlineReady -> false
     prompt.isBlank() && !hasImage -> false
     else -> true
 }

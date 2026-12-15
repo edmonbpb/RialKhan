@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.rialkhan.app.data.network.NetworkConfig
 import com.rialkhan.app.data.network.ProxyType
+import com.rialkhan.app.domain.offline.ScanEnginePreference
 import com.rialkhan.app.ui.theme.AppFontColorPreference
 import com.rialkhan.app.ui.theme.AppFontFamily
 import com.rialkhan.app.ui.theme.AppFontSize
@@ -50,6 +51,8 @@ data class AppPreferences(
     val appLockMethod: String = LockChoice.AnyAvailable.name,
     /** شناسهٔ مدل آفلاین فعال؛ رشتهٔ خالی یعنی هیچ مدلی فعال نیست. */
     val activeOfflineModelId: String = "",
+    /** موتور انتخابی کاربر برای اسکن و گفت‌وگو؛ نام [ScanEnginePreference] ذخیره می‌شود. */
+    val scanEnginePreference: String = ScanEnginePreference.Auto.name,
 ) {
     val networkConfig: NetworkConfig
         get() = NetworkConfig(
@@ -99,6 +102,7 @@ class ThemePreferencesManager(context: Context) {
         appLockSuggestionShown = store.getBoolean(KEY_APP_LOCK_SUGGESTION, false),
         appLockMethod = store.getString(KEY_APP_LOCK_METHOD, LockChoice.AnyAvailable.name).orEmpty(),
         activeOfflineModelId = store.getString(KEY_ACTIVE_OFFLINE_MODEL_ID, "").orEmpty(),
+        scanEnginePreference = enumOrDefault(KEY_SCAN_ENGINE, ScanEnginePreference.Auto).name,
     )
 
     private fun write(prefs: AppPreferences) {
@@ -121,6 +125,7 @@ class ThemePreferencesManager(context: Context) {
             .putBoolean(KEY_APP_LOCK_SUGGESTION, prefs.appLockSuggestionShown)
             .putString(KEY_APP_LOCK_METHOD, prefs.appLockMethod)
             .putString(KEY_ACTIVE_OFFLINE_MODEL_ID, prefs.activeOfflineModelId)
+            .putString(KEY_SCAN_ENGINE, prefs.scanEnginePreference)
             .apply()
     }
 
@@ -182,6 +187,9 @@ class ThemePreferencesManager(context: Context) {
 
         /** شناسهٔ مدل آفلاین فعال برای اجرای Gemma. */
         const val KEY_ACTIVE_OFFLINE_MODEL_ID = "active_offline_model_id"
+
+        /** موتور انتخابی کاربر برای اسکن و گفت‌وگو؛ نام [ScanEnginePreference] ذخیره می‌شود. */
+        const val KEY_SCAN_ENGINE = "scan_engine_preference"
     }
 }
 
