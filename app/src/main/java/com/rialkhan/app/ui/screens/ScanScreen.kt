@@ -1215,6 +1215,8 @@ private fun VisionUnavailableReason.remedy(): Pair<AppScreen, String>? = when (t
     VisionUnavailableReason.RequestRejected -> null
     VisionUnavailableReason.ServerUnavailable -> null
     VisionUnavailableReason.ImageUnavailable -> null
+    VisionUnavailableReason.OfflineModelMissing -> AppScreen.SETTINGS to OpenSettingsFa
+    VisionUnavailableReason.OfflineRuntimeError -> null
 }
 
 /**

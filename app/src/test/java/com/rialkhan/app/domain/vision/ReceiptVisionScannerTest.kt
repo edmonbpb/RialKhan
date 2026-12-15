@@ -1,11 +1,19 @@
 package com.rialkhan.app.domain.vision
 
+import com.rialkhan.app.data.network.AppNetworkManager
 import com.rialkhan.app.data.network.GeminiClient
+import com.rialkhan.app.data.network.GeminiHistoryTurn
 import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.probeFailureLabelFa
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.offline.AiMode
+import com.rialkhan.app.domain.offline.AiModeResolver
+import com.rialkhan.app.domain.offline.GatewayAvailability
+import com.rialkhan.app.domain.offline.ScanEnginePreference
+import com.rialkhan.app.domain.offline.VisionTextGateway
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -744,6 +752,184 @@ class ReceiptVisionScannerTest {
             .map { it.trim() }
             .filterNot { it.isEmpty() || it.startsWith("#") }
             .joinToString("\n")
+    }
+
+    // ---- ۱۲: درگاه مشترک بینایی/متنی و مسیر آفلاین -----------------------------------------
+
+    @Test
+    fun offlineGatewayReadsWithBlankApiKeyAndAsksBothWitnessesOnTheSameImage() = runBlocking {
+        val scanner = scannerWithFakeCloud()
+        val gateway = RecordingVisionGateway(
+            answers = listOf(
+                GeminiResult.Success(text = specShapedJson, modelUsed = "gemma-offline"),
+                GeminiResult.Success(text = """{"amount":1500000}"""),
+            ),
+        )
+
+        val result = scanner.scanEncoded(
+            apiKey = "",
+            imageBase64 = "encoded-image",
+            gateway = gateway,
+        )
+
+        val reading = assertRecognised(result)
+        assertEquals(ReadingEngine.OfflineGemma, reading.engine)
+        assertEquals("gemma-offline", reading.modelUsed)
+        assertEquals(1500000L, reading.amountRial)
+        assertEquals(WitnessState.Dual, reading.witnessState)
+        assertEquals(2, gateway.calls.size)
+        assertEquals(ReceiptVisionScanner.RECEIPT_VISION_PROMPT_FA, gateway.calls[0].prompt)
+        assertEquals(ReceiptVisionScanner.SECOND_WITNESS_PROMPT_FA, gateway.calls[1].prompt)
+        assertTrue(gateway.calls.all { it.imageBase64 == "encoded-image" })
+        assertTrue(gateway.calls.all { it.imageMimeType == "image/jpeg" })
+    }
+
+    @Test
+    fun offlineGatewayDisagreeingWitnessesLeaveTheReadingUncertain() = runBlocking {
+        val scanner = scannerWithFakeCloud()
+        val gateway = RecordingVisionGateway(
+            answers = listOf(
+                GeminiResult.Success(text = specShapedJson),
+                GeminiResult.Success(text = """{"amount":15000000}"""),
+            ),
+        )
+
+        val reading = assertRecognised(
+            scanner.scanEncoded(apiKey = "", imageBase64 = "encoded-image", gateway = gateway),
+        )
+
+        assertEquals(ReadingEngine.OfflineGemma, reading.engine)
+        assertEquals(WitnessState.DualDisagree, reading.witnessState)
+    }
+
+    @Test
+    fun offlineGatewaySecondWitnessErrorKeepsSingleReadingWithSilentLimitation() = runBlocking {
+        val scanner = scannerWithFakeCloud()
+        val gateway = RecordingVisionGateway(
+            answers = listOf(
+                GeminiResult.Success(text = specShapedJson),
+                GeminiResult.Error(errorMessage = "second witness failed"),
+            ),
+        )
+
+        val reading = assertRecognised(
+            scanner.scanEncoded(apiKey = "", imageBase64 = "encoded-image", gateway = gateway),
+        )
+
+        assertEquals(WitnessState.Single, reading.witnessState)
+        assertTrue(reading.limitationsFa.contains(ReceiptVisionScanner.SECOND_WITNESS_SILENT_LIMITATION_FA))
+    }
+
+    @Test
+    fun offlineGatewayPreflightUnavailableStopsBeforeAnyModelCall() = runBlocking {
+        val scanner = scannerWithFakeCloud()
+        val gateway = RecordingVisionGateway(
+            availability = GatewayAvailability(
+                reason = VisionUnavailableReason.OfflineModelMissing,
+                detailFa = "model file is not installed",
+            ),
+            answers = listOf(GeminiResult.Success(text = specShapedJson)),
+        )
+
+        val result = scanner.scanEncoded(apiKey = "", imageBase64 = "encoded-image", gateway = gateway)
+
+        val unavailable = result as VisionScanResult.VisionUnavailable
+        assertEquals(VisionUnavailableReason.OfflineModelMissing, unavailable.reason)
+        assertEquals("model file is not installed", unavailable.detailFa)
+        assertTrue("preflight must stop before any model call", gateway.calls.isEmpty())
+    }
+
+    @Test
+    fun offlineGatewayErrorReportsOfflineRuntimeError() = runBlocking {
+        val scanner = scannerWithFakeCloud()
+        val gateway = RecordingVisionGateway(
+            answers = listOf(GeminiResult.Error(errorMessage = "local runtime failed")),
+        )
+
+        val result = scanner.scanEncoded(apiKey = "", imageBase64 = "encoded-image", gateway = gateway)
+
+        val unavailable = result as VisionScanResult.VisionUnavailable
+        assertEquals(VisionUnavailableReason.OfflineRuntimeError, unavailable.reason)
+        assertEquals("local runtime failed", unavailable.detailFa)
+    }
+
+    @Test
+    fun aiModeResolverHonoursExplicitPreferencesAndAutoBoundaries() {
+        for (installed in listOf(false, true)) {
+            for (hasKey in listOf(false, true)) {
+                for (online in listOf(false, true)) {
+                    assertEquals(
+                        AiMode.OfflineGemma,
+                        AiModeResolver.resolve(ScanEnginePreference.OfflineGemma, installed, hasKey, online),
+                    )
+                    assertEquals(
+                        AiMode.OnlineGemini,
+                        AiModeResolver.resolve(ScanEnginePreference.OnlineGemini, installed, hasKey, online),
+                    )
+                    val expectedAuto = if (installed && (!hasKey || !online)) {
+                        AiMode.OfflineGemma
+                    } else {
+                        AiMode.OnlineGemini
+                    }
+                    assertEquals(
+                        "auto($installed, $hasKey, $online)",
+                        expectedAuto,
+                        AiModeResolver.resolve(ScanEnginePreference.Auto, installed, hasKey, online),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun offlineEngineLabelIsNonBlankAndDistinctFromTheCloudOne() {
+        val offline = ReadingEngine.OfflineGemma.labelFa
+        assertTrue(offline.isNotBlank())
+        assertTrue(ReadingEngine.GeminiVision.labelFa.isNotBlank())
+        assertNotEquals(ReadingEngine.GeminiVision.labelFa, offline)
+    }
+
+    @Test
+    fun parseModelJsonStillProducesGeminiVisionByDefault() {
+        val reading = assertRecognised(ReceiptVisionScanner.parseModelJson(specShapedJson))
+        assertEquals(ReadingEngine.GeminiVision, reading.engine)
+    }
+
+    private fun scannerWithFakeCloud(): ReceiptVisionScanner =
+        ReceiptVisionScanner(GeminiClient(AppNetworkManager()))
+
+    private class RecordingVisionGateway(
+        override val engine: ReadingEngine = ReadingEngine.OfflineGemma,
+        private val availability: GatewayAvailability? = null,
+        private val answers: List<GeminiResult>,
+    ) : VisionTextGateway {
+        data class Call(
+            val apiKey: String,
+            val prompt: String,
+            val imageBase64: String?,
+            val imageMimeType: String,
+            val model: String,
+            val history: List<GeminiHistoryTurn>,
+        )
+
+        val calls = mutableListOf<Call>()
+        private var next = 0
+
+        override fun preflightUnavailable(): GatewayAvailability? = availability
+
+        override suspend fun generateResponse(
+            apiKey: String,
+            prompt: String,
+            imageBase64: String?,
+            imageMimeType: String,
+            model: String,
+            history: List<GeminiHistoryTurn>,
+        ): GeminiResult {
+            calls += Call(apiKey, prompt, imageBase64, imageMimeType, model, history)
+            val answer = answers.getOrElse(next) { answers.last() }
+            next += 1
+            return answer
+        }
     }
 
     private fun assertRecognised(result: VisionScanResult): ReceiptReading {

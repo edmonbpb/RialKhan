@@ -9,6 +9,7 @@ import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.probeFailureLabelFa
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.offline.VisionTextGateway
 import com.rialkhan.app.util.ImageEncoder
 import kotlin.math.abs
 
@@ -43,6 +44,7 @@ class ReceiptVisionScanner(
         bitmap: Bitmap,
         rotationDegrees: Int = 0,
         model: String = defaultModel,
+        gateway: VisionTextGateway? = null,
     ): VisionScanResult {
         val encoded = ImageEncoder.bitmapToBase64(bitmap)
         if (encoded.isNullOrBlank()) {
@@ -55,6 +57,7 @@ class ReceiptVisionScanner(
             apiKey = apiKey,
             imageBase64 = encoded,
             model = model,
+            gateway = gateway,
         )
     }
 
@@ -70,8 +73,9 @@ class ReceiptVisionScanner(
         imageBase64: String?,
         imageMimeType: String = "image/jpeg",
         model: String = defaultModel,
+        gateway: VisionTextGateway? = null,
     ): VisionScanResult {
-        if (apiKey.isBlank()) {
+        if (gateway == null && apiKey.isBlank()) {
             return VisionScanResult.VisionUnavailable(
                 reason = VisionUnavailableReason.NoApiKey,
                 detailFa = "کلید API جِمینای معتبری ذخیره نشده است؛ بینایی ماشین اصلاً درخواست نفرستاد.",
@@ -83,27 +87,43 @@ class ReceiptVisionScanner(
                 detailFa = "هیچ تصویری برای بینایی ماشین در دسترس نبود.",
             )
         }
+        gateway?.preflightUnavailable()?.let { unavailable ->
+            return VisionScanResult.VisionUnavailable(
+                reason = unavailable.reason,
+                detailFa = unavailable.detailFa,
+            )
+        }
 
         // S-05 — witness 1: the existing reading, unchanged.
-        val firstWitness = when (val answer = geminiClient.generateResponse(
-            apiKey = apiKey,
-            prompt = RECEIPT_VISION_PROMPT_FA,
-            imageBase64 = imageBase64,
-            imageMimeType = imageMimeType,
-            model = model,
-        )) {
-            is GeminiResult.Success -> onModelText(answer)
+        val firstWitness = when (
+            val answer = if (gateway != null) {
+                gateway.generateResponse(apiKey, RECEIPT_VISION_PROMPT_FA, imageBase64, imageMimeType, model)
+            } else {
+                geminiClient.generateResponse(
+                    apiKey = apiKey,
+                    prompt = RECEIPT_VISION_PROMPT_FA,
+                    imageBase64 = imageBase64,
+                    imageMimeType = imageMimeType,
+                    model = model,
+                )
+            }
+        ) {
+            is GeminiResult.Success -> onModelText(answer, gateway?.engine ?: ReadingEngine.GeminiVision)
 
             // یک خطا هرگز به مبلغ صفر یا ساختگی تبدیل نمی‌شود؛ دلیلش همان‌جا می‌ماند.
             is GeminiResult.Error -> VisionScanResult.VisionUnavailable(
-                reason = classifyVisionFailure(answer.errorMessage, answer.isSanctionBlocked, answer.httpCode),
+                reason = if (gateway?.engine == ReadingEngine.OfflineGemma) {
+                    VisionUnavailableReason.OfflineRuntimeError
+                } else {
+                    classifyVisionFailure(answer.errorMessage, answer.isSanctionBlocked, answer.httpCode)
+                },
                 detailFa = answer.errorMessage,
             )
         }
 
         // سهمیهٔ کلید، کلیدِ کاربر است: خوانش دوم هرگز به فریمی که خودش شکست خورده خرج نمی‌شود.
         return if (firstWitness is VisionScanResult.Recognised) {
-            scanSecondWitness(apiKey, firstWitness, imageBase64, imageMimeType, model)
+            scanSecondWitness(apiKey, firstWitness, imageBase64, imageMimeType, model, gateway)
         } else {
             firstWitness
         }
@@ -122,14 +142,21 @@ class ReceiptVisionScanner(
         imageBase64: String,
         imageMimeType: String,
         model: String,
+        gateway: VisionTextGateway? = null,
     ): VisionScanResult {
-        val second = when (val answer = geminiClient.generateResponse(
-            apiKey = apiKey,
-            prompt = SECOND_WITNESS_PROMPT_FA,
-            imageBase64 = imageBase64,
-            imageMimeType = imageMimeType,
-            model = model,
-        )) {
+        val second = when (
+            val answer = if (gateway != null) {
+                gateway.generateResponse(apiKey, SECOND_WITNESS_PROMPT_FA, imageBase64, imageMimeType, model)
+            } else {
+                geminiClient.generateResponse(
+                    apiKey = apiKey,
+                    prompt = SECOND_WITNESS_PROMPT_FA,
+                    imageBase64 = imageBase64,
+                    imageMimeType = imageMimeType,
+                    model = model,
+                )
+            }
+        ) {
             is GeminiResult.Success -> parseSecondWitnessAmount(answer.text, gson)
             is GeminiResult.Error -> null
         }
@@ -149,12 +176,21 @@ class ReceiptVisionScanner(
         return VisionScanResult.Recognised(reading.copy(witnessState = witnessState))
     }
 
-    private fun onModelText(answer: GeminiResult.Success): VisionScanResult {
+    private fun onModelText(
+        answer: GeminiResult.Success,
+        engine: ReadingEngine = ReadingEngine.GeminiVision,
+    ): VisionScanResult {
         val parsed = parseModelAnswer(answer, gson)
         return when (parsed) {
             is VisionScanResult.Recognised -> VisionScanResult.Recognised(
-                parsed.reading.copy(modelUsed = answer.modelUsed, usageTokens = answer.usageTokens)
+                parsed.reading.copy(
+                    engine = engine,
+                    modelUsed = answer.modelUsed,
+                    usageTokens = answer.usageTokens,
+                )
             )
+
+            is VisionScanResult.NoAmountFound -> parsed.copy(engine = engine)
 
             // T-21 — the model answered in a shape SPEC.md §2.1 clause 3 forbids, and that is
             // the whole outcome: the raw text stays for diagnosis and no figure is invented for it.
@@ -395,6 +431,10 @@ class ReceiptVisionScanner(
                 "موقتی است؛ کمی بعد دوباره امتحان کنید — هیچ مبلغی از مدل گرفته نشد.",
             VisionUnavailableReason.ImageUnavailable to
                 "تصویر رسید آمادهٔ ارسال نشد؛ ممکن است کیفیت یا فرمت فایل مشکل داشته باشد.",
+            VisionUnavailableReason.OfflineModelMissing to
+                "مدلی برای اجرای آفلاین نصب نشده است؛ از تنظیمات هوش مصنوعی یک مدل Gemma دانلود و فعال کنید.",
+            VisionUnavailableReason.OfflineRuntimeError to
+                "اجرای مدل آفلاین Gemma روی این دستگاه ممکن نشد.",
         )
 
         private val FENCE_HEAD = Regex("""^\s*(?:```|~~~)[^\n]*\n?""")
@@ -1104,11 +1144,13 @@ class ReceiptVisionScanner(
 
 /** Which engine produced a result — the label the screen must show honestly. */
 enum class ReadingEngine {
-    GeminiVision;
+    GeminiVision,
+    OfflineGemma;
 
     val labelFa: String
         get() = when (this) {
             GeminiVision -> "بینایی ماشین گوگل"
+            OfflineGemma -> "مدل آفلاین Gemma"
         }
 }
 
@@ -1122,6 +1164,12 @@ enum class VisionUnavailableReason {
     /** T-30 — Google itself said it cannot serve this right now (a 5xx). */
     ServerUnavailable,
     ImageUnavailable,
+
+    /** No active offline model is installed on this device. */
+    OfflineModelMissing,
+
+    /** The local Gemma engine failed to run or answer on this device. */
+    OfflineRuntimeError,
 }
 
 /**
