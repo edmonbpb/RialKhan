@@ -28,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -65,6 +66,12 @@ import com.rialkhan.app.auth.SyncOutcome
 import com.rialkhan.app.auth.account.AccountState
 import com.rialkhan.app.auth.messageFa
 import com.rialkhan.app.data.network.GeminiHealthStatus
+import com.rialkhan.app.data.offline.downloadRefusalReasonFa
+import com.rialkhan.app.domain.offline.AiMode
+import com.rialkhan.app.domain.offline.DeviceAdvisory
+import com.rialkhan.app.domain.offline.OfflineModelUi
+import com.rialkhan.app.domain.offline.ScanEnginePreference
+import com.rialkhan.app.domain.offline.modelSizeGiBFa
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GoogleSignInControl
 import com.rialkhan.app.ui.components.KeyWizardCard
@@ -76,6 +83,7 @@ import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.VoiceCustomizationSheet
 import com.rialkhan.app.ui.components.formatVoiceValue
 import com.rialkhan.app.ui.components.persianAmount
+import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.screens.account.AccountStrings
 import com.rialkhan.app.ui.theme.AppFontColorPreference
@@ -103,6 +111,8 @@ import kotlinx.coroutines.launch
 
 private val SettingsTabs = listOf("ظاهر", "شبکه", "هوش مصنوعی", "پشتیبان‌گیری", "امنیت")
 
+internal const val SETTINGS_TAB_ASSISTANT = 2
+
 /**
  * TASKS.md §5.5 — the four documented settings tabs: appearance, anti-sanction network,
  * assistant/API key, and cloud backup with Google authentication.
@@ -117,6 +127,12 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val voiceSheetVisible by viewModel.voiceSheetVisible.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    val requestedTab by viewModel.requestedSettingsTab.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedTab) {
+        val tab = requestedTab ?: return@LaunchedEffect
+        if (tab in SettingsTabs.indices) selectedTab = tab
+        viewModel.consumeRequestedSettingsTab()
+    }
 
     Column(
         modifier = Modifier
@@ -751,6 +767,159 @@ private fun AssistantTab(
         }
 
         HealthSummary(health)
+    }
+
+    val offlineModels by viewModel.offlineModels.collectAsStateWithLifecycle()
+    val enginePreference by viewModel.scanEnginePreference.collectAsStateWithLifecycle()
+    val activeAiMode by viewModel.activeAiMode.collectAsStateWithLifecycle()
+    val offlineNotice by viewModel.offlineModelNotice.collectAsStateWithLifecycle()
+
+    SectionCard(
+        title = "مدل‌های آفلاین (Gemma)",
+        subtitle = "اجرای خوانش رسید و دستیار روی خود گوشی، بدون اینترنت",
+    ) {
+        Text(
+            text = "حالت هوش مصنوعی",
+            fontSize = fs(13),
+            color = palette.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+            ScanEnginePreference.entries.forEach { pref ->
+                SelectChip(
+                    label = pref.labelFa,
+                    selected = enginePreference == pref,
+                    onClick = { viewModel.setScanEnginePreference(pref) },
+                )
+            }
+        }
+        SettingLine(
+            label = "موتور فعال",
+            value = when (activeAiMode) {
+                AiMode.OnlineGemini -> "بینایی ماشین گوگل (آنلاین)"
+                AiMode.OfflineGemma -> "مدل آفلاین Gemma"
+            },
+        )
+        offlineNotice?.let { notice ->
+            NoticeBanner(text = notice, tone = NoticeTone.Warn)
+            TextButton(
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+                onClick = viewModel::clearOfflineModelNotice,
+            ) {
+                Text("متوجه شدم", fontSize = fs(13))
+            }
+        }
+        offlineModels.forEach { model ->
+            OfflineModelCard(model, viewModel)
+        }
+    }
+}
+
+@Composable
+private fun OfflineModelCard(
+    model: OfflineModelUi,
+    viewModel: MainViewModel,
+) {
+    val palette = LocalThemeColors.current
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.Medium),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Space.Medium),
+            verticalArrangement = Arrangement.spacedBy(Space.Small),
+        ) {
+            Text(
+                text = model.spec.displayNameFa,
+                fontWeight = FontWeight.Bold,
+                fontSize = fs(14),
+                color = palette.onSurface,
+            )
+            Text(
+                text = model.spec.familyLabel,
+                fontSize = fs(11),
+                color = palette.onSurfaceVariant,
+            )
+            Text(
+                text = "حجم دانلود: ${modelSizeGiBFa(model.spec.sizeBytes)}",
+                fontSize = fs(12),
+                color = palette.onSurface,
+            )
+            if (model.advisory == DeviceAdvisory.Recommended) {
+                Text(
+                    text = model.advisory.labelFa,
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant,
+                )
+            } else {
+                NoticeBanner(text = model.advisory.labelFa, tone = NoticeTone.Warn)
+            }
+            if (model.installed) {
+                Text(
+                    text = if (model.active) "مدل فعال" else "نصب‌شده",
+                    fontSize = fs(12),
+                    color = palette.successColor,
+                )
+                if (!model.active) {
+                    TextButton(
+                        modifier = Modifier.heightIn(min = MinTouchTarget),
+                        onClick = { viewModel.setActiveOfflineModel(model.spec.id) },
+                    ) {
+                        Text("انتخاب به‌عنوان مدل فعال")
+                    }
+                }
+                TextButton(
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                    onClick = { viewModel.deleteOfflineModel(model.spec.id) },
+                ) {
+                    Text("حذف", color = palette.errorColor)
+                }
+            } else if (model.spec.isDirectlyDownloadable) {
+                val download = model.download
+                if (download?.running == true) {
+                    LinearProgressIndicator(
+                        progress = { download.percent.coerceIn(0, 100) / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = palette.primary,
+                        trackColor = palette.outline.copy(alpha = 0.2f),
+                    )
+                    Text(
+                        text = "در حال دانلود: ${persianDigits(download.percent.toString())}٪",
+                        fontSize = fs(12),
+                        color = palette.onSurface,
+                    )
+                    TextButton(
+                        modifier = Modifier.heightIn(min = MinTouchTarget),
+                        onClick = { viewModel.cancelModelDownload(model.spec.id) },
+                    ) {
+                        Text("لغو")
+                    }
+                } else {
+                    val errorFa = download?.errorFa
+                    if (errorFa != null) {
+                        NoticeBanner(text = errorFa, tone = NoticeTone.Blocked)
+                    }
+                    Button(
+                        onClick = { viewModel.requestModelDownload(model.spec.id) },
+                        modifier = Modifier.heightIn(min = MinTouchTarget),
+                        shape = RoundedCornerShape(Radius.Medium),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primary,
+                            contentColor = palette.onPrimary,
+                        ),
+                    ) {
+                        Text("دانلود", fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
+                NoticeBanner(
+                    text = downloadRefusalReasonFa(model.spec)
+                        ?: "دانلود مستقیم این مدل از برنامه ممکن نیست.",
+                    tone = NoticeTone.Idle,
+                )
+            }
+        }
     }
 }
 

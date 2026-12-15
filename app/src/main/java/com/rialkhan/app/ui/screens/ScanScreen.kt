@@ -70,6 +70,7 @@ import com.rialkhan.app.data.local.entity.HistoryItemEntity
 import com.rialkhan.app.data.mapper.toHistoryItemEntity
 import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import com.rialkhan.app.domain.offline.AiMode
 import com.rialkhan.app.domain.vision.AmountUnit
 import com.rialkhan.app.domain.vision.ReceiptReading
 import com.rialkhan.app.domain.vision.VisionScanResult
@@ -133,6 +134,8 @@ fun ScanScreen(
     // What the last read-aloud attempt ended as. The card renders a sentence from it whenever the
     // reading did not happen, so a silent refusal cannot look like a press that did nothing.
     val readingOutcome by viewModel.speechHelper.readingOutcome.collectAsStateWithLifecycle()
+    val activeAiMode by viewModel.activeAiMode.collectAsStateWithLifecycle()
+    val offlineModels by viewModel.offlineModels.collectAsStateWithLifecycle()
 
     var torchOn by remember { mutableStateOf(false) }
     var isPreparingImage by remember { mutableStateOf(false) }
@@ -318,6 +321,17 @@ val galleryLauncher = rememberLauncherForActivityResult(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                ScanEngineChip(
+                    mode = activeAiMode,
+                    offlineNeedsModel = activeAiMode == AiMode.OfflineGemma &&
+                        offlineModels.none { it.active && it.installed },
+                    onOpenOfflineModels = {
+                        viewModel.requestSettingsTab(SETTINGS_TAB_ASSISTANT)
+                        viewModel.setScreen(AppScreen.SETTINGS)
+                    },
+                )
+
+                Spacer(modifier = Modifier.height(Space.Medium))
                 Spacer(modifier = Modifier.height(Space.XL))
 
                 // B-38 - the answer a press produces is composed BEFORE the viewfinder, not under
@@ -354,6 +368,10 @@ val galleryLauncher = rememberLauncherForActivityResult(
                         onGoTo = { screen ->
                             if (screen == AppScreen.SETTINGS) viewModel.requestKeyWizard()
                             viewModel.setScreen(screen)
+                        },
+                        onOpenOfflineModels = {
+                            viewModel.requestSettingsTab(SETTINGS_TAB_ASSISTANT)
+                            viewModel.setScreen(AppScreen.SETTINGS)
                         },
                         onRescan = {
                             viewModel.clearVisionResult()
@@ -571,6 +589,63 @@ private fun IdleScanCard() {
     }
 }
 
+@Composable
+private fun ScanEngineChip(mode: AiMode, offlineNeedsModel: Boolean, onOpenOfflineModels: () -> Unit) {
+    val palette = LocalThemeColors.current
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.Medium),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Space.Medium),
+            verticalArrangement = Arrangement.spacedBy(Space.Small),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.Small),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DocumentScanner,
+                    contentDescription = "موتور فعال",
+                    tint = palette.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = when (mode) {
+                        AiMode.OnlineGemini -> "بینایی ماشین گوگل (آنلاین)"
+                        AiMode.OfflineGemma -> "مدل آفلاین Gemma"
+                    },
+                    fontSize = fs(12),
+                    fontWeight = FontWeight.Medium,
+                    color = palette.onSurface,
+                )
+            }
+            if (offlineNeedsModel) {
+                Text(
+                    text = "برای اجرای آفلاین، ابتدا یک مدل Gemma را در تنظیمات دانلود کنید.",
+                    fontSize = fs(11),
+                    color = palette.onSurfaceVariant,
+                    lineHeight = fs(17),
+                )
+                TextButton(
+                    onClick = onOpenOfflineModels,
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                ) {
+                    Text(
+                        text = "دانلود مدل آفلاین",
+                        fontSize = fs(13),
+                        color = palette.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * T-11 — the control the screen never had: one real, tappable button in front of the banner. It
  * opens the system dialog while the OS is still willing to show it, and the app's own settings page
@@ -635,6 +710,7 @@ private fun VisionOutcome(
     onSpeak: (String) -> Unit,
     speakNoticeFa: String?,
     onGoTo: (AppScreen) -> Unit,
+    onOpenOfflineModels: () -> Unit,
     onRescan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -653,7 +729,11 @@ private fun VisionOutcome(
             val label = failure.actionFa
             val target = failure.actionTarget
             if (label != null && target != null) {
-                ScreenButton(label = label, onClick = { onGoTo(target) })
+                if (result is VisionScanResult.VisionUnavailable && result.reason == VisionUnavailableReason.OfflineModelMissing) {
+                    ScreenButton(label = label, onClick = onOpenOfflineModels)
+                } else {
+                    ScreenButton(label = label, onClick = { onGoTo(target) })
+                }
             }
         }
 
@@ -1215,7 +1295,7 @@ private fun VisionUnavailableReason.remedy(): Pair<AppScreen, String>? = when (t
     VisionUnavailableReason.RequestRejected -> null
     VisionUnavailableReason.ServerUnavailable -> null
     VisionUnavailableReason.ImageUnavailable -> null
-    VisionUnavailableReason.OfflineModelMissing -> AppScreen.SETTINGS to OpenSettingsFa
+    VisionUnavailableReason.OfflineModelMissing -> AppScreen.SETTINGS to OpenOfflineModelsFa
     VisionUnavailableReason.OfflineRuntimeError -> null
 }
 
@@ -1408,6 +1488,7 @@ private const val LowQualityImageDetailFa =
 private const val TechnicalDetailPrefixFa = "جزئیات فنی: "
 
 private const val OpenSettingsFa = "کلید API را در تنظیمات وارد کنید"
+private const val OpenOfflineModelsFa = "دانلود مدل آفلاین در تنظیمات"
 private const val OpenNetworkFa = "تنظیمات شبکه و تحریم را باز کنید"
 private const val ManualInputFa = "مبلغ را دستی وارد کنید"
 private const val RescanFa = "پاک کردن نتیجه و اسکن دوباره"
