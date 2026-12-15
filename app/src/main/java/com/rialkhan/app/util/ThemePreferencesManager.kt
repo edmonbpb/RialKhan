@@ -1,6 +1,7 @@
 package com.rialkhan.app.util
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import com.rialkhan.app.data.network.NetworkConfig
 import com.rialkhan.app.data.network.ProxyType
@@ -72,6 +73,17 @@ class ThemePreferencesManager(context: Context) {
 
     private val _preferences = MutableStateFlow(read())
     val preferences: StateFlow<AppPreferences> = _preferences.asStateFlow()
+
+    /**
+     * Shared-prefs sync: a download finishing in the WorkManager worker builds its own manager, so
+     * this listener republishes the persisted state into this instance's stream.
+     */
+    private val preferenceChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> _preferences.value = read() }
+
+    init {
+        store.registerOnSharedPreferenceChangeListener(preferenceChangeListener)
+    }
 
     fun current(): AppPreferences = _preferences.value
 

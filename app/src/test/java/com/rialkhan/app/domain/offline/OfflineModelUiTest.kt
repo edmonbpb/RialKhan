@@ -1,0 +1,210 @@
+package com.rialkhan.app.domain.offline
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * JVM-pure tests for the offline model UI projection plus a source guard on the shared-prefs sync
+ * that lets the download worker publish into the ViewModel's preferences instance.
+ */
+class OfflineModelUiTest {
+
+    @Test
+    fun buildOfflineModelsUiKeepsAllCatalogSpecsInOrderIncludingGatedOnes() {
+        val specs = GemmaModelCatalog.ALL
+        val ui = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = emptyList(),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+        )
+
+        assertEquals(4, ui.size)
+        assertEquals(specs.map { it.id }, ui.map { it.spec.id })
+        assertTrue(ui.any { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E2B })
+        assertTrue(ui.any { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E4B })
+        assertTrue(ui.none { it.installed })
+        assertTrue(ui.none { it.active })
+        assertTrue(ui.none { it.spec.isDirectlyDownloadable && it.download != null })
+    }
+
+    @Test
+    fun buildOfflineModelsUiFlagsInstalledAndActiveAndActiveRequiresInstalled() {
+        val specs = GemmaModelCatalog.ALL
+        val e2b = GemmaModelCatalog.ID_GEMMA4_E2B
+        val e4b = GemmaModelCatalog.ID_GEMMA4_E4B
+
+        val installedOnly = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = e2b,
+            installedIds = listOf(e2b),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+        )
+        val e2bUi = installedOnly.first { it.spec.id == e2b }
+        assertTrue(e2bUi.installed)
+        assertTrue(e2bUi.active)
+        assertTrue(installedOnly.filter { it.spec.id != e2b }.none { it.installed || it.active })
+
+        val activeNotInstalled = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = e4b,
+            installedIds = listOf(e2b),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+        )
+        val e4bUi = activeNotInstalled.first { it.spec.id == e4b }
+        assertFalse(e4bUi.installed)
+        assertFalse("active must require installed", e4bUi.active)
+    }
+
+    @Test
+    fun buildOfflineModelsUiOmitsDownloadSnapshotForInstalledModels() {
+        val specs = GemmaModelCatalog.ALL
+        val e2b = GemmaModelCatalog.ID_GEMMA4_E2B
+        val e4b = GemmaModelCatalog.ID_GEMMA4_E4B
+        val snapshot = DownloadProgressSnapshot(
+            running = true,
+            percent = 42,
+            bytesDownloaded = 42L,
+            totalBytes = 100L,
+            errorFa = null,
+        )
+
+        val ui = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = e2b,
+            installedIds = listOf(e2b),
+            advisories = emptyMap(),
+            downloads = mapOf(e2b to snapshot, e4b to snapshot),
+        )
+
+        assertNull(ui.first { it.spec.id == e2b }.download)
+        assertEquals(snapshot, ui.first { it.spec.id == e4b }.download)
+    }
+
+    @Test
+    fun buildOfflineModelsUiPassesAdvisoryThroughWithRecommendedFallback() {
+        val specs = GemmaModelCatalog.ALL
+        val e2b = GemmaModelCatalog.ID_GEMMA4_E2B
+        val e4b = GemmaModelCatalog.ID_GEMMA4_E4B
+        val gated = GemmaModelCatalog.ID_GEMMA3N_E2B
+
+        val ui = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = emptyList(),
+            advisories = mapOf(
+                e2b to DeviceAdvisory.TightRamWarning,
+                e4b to DeviceAdvisory.InsufficientDiskSpace,
+            ),
+            downloads = emptyMap(),
+        )
+
+        assertEquals(DeviceAdvisory.TightRamWarning, ui.first { it.spec.id == e2b }.advisory)
+        assertEquals(DeviceAdvisory.InsufficientDiskSpace, ui.first { it.spec.id == e4b }.advisory)
+        assertEquals(DeviceAdvisory.Recommended, ui.first { it.spec.id == gated }.advisory)
+
+        val specsById = ui.associateBy { it.spec.id }
+        assertEquals(specs.size, specsById.size)
+    }
+
+    @Test
+    fun buildOfflineModelsUiKeepsFailedErrorAndRunningPercent() {
+        val specs = GemmaModelCatalog.ALL
+        val e2b = GemmaModelCatalog.ID_GEMMA4_E2B
+        val e4b = GemmaModelCatalog.ID_GEMMA4_E4B
+        val failed = DownloadProgressSnapshot(
+            running = false,
+            percent = 0,
+            errorFa = "دانلود مدل ناموفق بود؛ دوباره تلاش کنید.",
+        )
+        val running = DownloadProgressSnapshot(
+            running = true,
+            percent = 37,
+            bytesDownloaded = 370L,
+            totalBytes = 1_000L,
+        )
+
+        val ui = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = emptyList(),
+            advisories = emptyMap(),
+            downloads = mapOf(e2b to failed, e4b to running),
+        )
+
+        val e2bDownload = ui.first { it.spec.id == e2b }.download
+        assertFalse(e2bDownload!!.running)
+        assertEquals(failed.errorFa, e2bDownload.errorFa)
+
+        val e4bDownload = ui.first { it.spec.id == e4b }.download!!
+        assertTrue(e4bDownload.running)
+        assertEquals(37, e4bDownload.percent)
+        assertNull(e4bDownload.errorFa)
+    }
+
+    @Test
+    fun scanEnginePreferenceOfMapsEveryEnumNameAndFallsBackToAuto() {
+        ScanEnginePreference.entries.forEach { preference ->
+            assertEquals(preference, scanEnginePreferenceOf(preference.name))
+        }
+        assertEquals(ScanEnginePreference.Auto, scanEnginePreferenceOf(""))
+        assertEquals(ScanEnginePreference.Auto, scanEnginePreferenceOf("   "))
+        assertEquals(ScanEnginePreference.Auto, scanEnginePreferenceOf("no-such-engine"))
+    }
+
+    @Test
+    fun modelSizeGiBFormatsWithPersianDigitsAndDecimalSeparator() {
+        assertEquals("۲٫۴۸ GB", modelSizeGiBFa(2_481_831_936L))
+        assertEquals("۳٫۴۹ GB", modelSizeGiBFa(3_486_040_064L))
+
+        val formatted = modelSizeGiBFa(2_481_831_936L)
+        assertFalse(formatted.any { it in '0'..'9' })
+        assertFalse(formatted.contains(','))
+        assertFalse(formatted.contains('.'))
+        assertTrue(formatted.endsWith(" GB"))
+    }
+
+    @Test
+    fun themePreferencesManagerSubscribesToSharedPreferenceChanges() {
+        val code = codeOf("util/ThemePreferencesManager.kt")
+        assertTrue(
+            "ThemePreferencesManager no longer registers the shared-prefs change listener",
+            code.contains("registerOnSharedPreferenceChangeListener(preferenceChangeListener)"),
+        )
+        assertTrue(
+            "the shared-prefs listener no longer republishes read() into the StateFlow",
+            code.contains("_preferences.value = read()"),
+        )
+    }
+
+    // ================================================================
+    // Helpers
+    // ================================================================
+
+    private fun codeOnly(file: File): String = file.readText().lineSequence()
+        .map { it.trim() }
+        .filterNot { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
+        .joinToString("\n")
+
+    private fun codeOf(relativePath: String): String = codeOnly(sourceOf(relativePath))
+
+    private fun sourceOf(relativePath: String): File {
+        val fromModule = File("src/main/java/com/rialkhan/app/$relativePath")
+        val fromRoot = File("app/src/main/java/com/rialkhan/app/$relativePath")
+        return when {
+            fromModule.isFile -> fromModule
+            fromRoot.isFile -> fromRoot
+            else -> throw IllegalStateException(
+                "no $relativePath under ${System.getProperty("user.dir")} — this test would " +
+                    "otherwise pass by reading nothing",
+            )
+        }
+    }
+}
