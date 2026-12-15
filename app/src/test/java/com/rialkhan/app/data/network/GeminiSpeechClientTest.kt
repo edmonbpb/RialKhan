@@ -1,5 +1,6 @@
 package com.rialkhan.app.data.network
 
+import java.io.File
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -296,5 +297,51 @@ class GeminiSpeechClientTest {
         assertTrue(cache.containsKey("c"))
         assertTrue(cache.containsKey("d"))
         assertFalse("the least recently used line must be the one gone", cache.containsKey("b"))
+    }
+
+    // ---- 11. the production wiring must not use the API 26+ decoder on API 24/25 ------------------
+
+    /**
+     * minSdk is 24, while the default decoder in [GeminiSpeechClient] uses `java.util.Base64`, which
+     * arrived in API 26. MainViewModel cannot be constructed on this host, so the wiring is read from
+     * the production source with comment lines dropped: prose describing the fix cannot satisfy it.
+     */
+    @Test
+    fun theViewModelConstructsTheSpeechClientWithTheAndroidBase64Decoder() {
+        val code = codeOnly(sourceOf("ui/viewmodel/MainViewModel.kt"))
+
+        assertEquals(
+            "MainViewModel must construct exactly one GeminiSpeechClient",
+            1,
+            countOf(code, "GeminiSpeechClient("),
+        )
+        assertEquals(
+            "MainViewModel must inject the API 24/25-safe decoder instead of the API 26 default",
+            1,
+            countOf(
+                code,
+                "GeminiSpeechClient(networkManager, base64Decode = ::androidBase64Decode)",
+            ),
+        )
+    }
+
+    private fun countOf(haystack: String, needle: String): Int = haystack.split(needle).size - 1
+
+    private fun codeOnly(file: File): String = file.readText().lineSequence()
+        .map { it.trim() }
+        .filterNot { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
+        .joinToString("\n")
+
+    private fun sourceOf(relativePath: String): File {
+        val fromModule = File("src/main/java/com/rialkhan/app/$relativePath")
+        val fromRoot = File("app/src/main/java/com/rialkhan/app/$relativePath")
+        return when {
+            fromModule.isFile -> fromModule
+            fromRoot.isFile -> fromRoot
+            else -> throw IllegalStateException(
+                "no $relativePath under ${System.getProperty("user.dir")} — this test would " +
+                    "otherwise pass by reading nothing",
+            )
+        }
     }
 }

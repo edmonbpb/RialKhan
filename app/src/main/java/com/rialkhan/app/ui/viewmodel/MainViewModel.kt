@@ -43,6 +43,7 @@ import com.rialkhan.app.data.network.GeminiSpeechClient
 import com.rialkhan.app.data.network.KeyProbeResult
 import com.rialkhan.app.data.network.ProxyType
 import com.rialkhan.app.data.network.SpeechResult
+import com.rialkhan.app.data.network.androidBase64Decode
 import com.rialkhan.app.data.network.keyRemovedVerdictVoidedFa
 import com.rialkhan.app.data.repository.ChatRepository
 import com.rialkhan.app.data.repository.ChatRepositoryImpl
@@ -117,7 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * (`GeminiSpeechClient.kt` `cache`) is why reading the same line twice spends no quota twice, and it
      * needs no second instance.
      */
-    private val speechClient = GeminiSpeechClient(networkManager)
+    private val speechClient = GeminiSpeechClient(networkManager, base64Decode = ::androidBase64Decode)
 
     private val prefsManager = ThemePreferencesManager(application)
     private val apiKeyManager = UserApiKeyManager(application)
