@@ -226,6 +226,12 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.okhttp)
 
+  // Offline Gemma — LiteRT-LM runs downloaded `.litertlm` models on device, and WorkManager keeps
+  // those multi-gigabyte downloads resumable in the background. The runtime and downloader that use
+  // these land in this feature; the entries here only put them on the classpath.
+  implementation(libs.litertlm.android)
+  implementation(libs.androidx.work.runtime.ktx)
+
   // Sign-in and the `drive.appdata` bearer token. Firebase's BoM keeps the auth library aligned
   // with whatever `google-services.json` describes; Play Services carries the account picker and the
   // Authorization API, which is the only supported way to get an app-folder token on device.
