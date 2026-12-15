@@ -44,3 +44,17 @@
 # DAO implementations sit beside the interfaces in these packages. The database class lives here as
 # well, with the hand-written migration it registers, so the package keep covers both lookups.
 -keep class com.rialkhan.app.data.local.** { *; }
+
+# ---- LiteRT-LM JNI ----
+# litertlm-android 0.20.1 ships no consumer rules, yet liblitertlm_jni.so looks up these classes by
+# exact name with FindClass and exports Java_com_google_ai_edge_litertlm_LiteRtLmJni_* symbols.
+# Keep only the JNI boundary types (and InputData's nested payloads), not the whole package: native
+# engine-init failures (e.g. GPU) must still throw LiteRtLmJniException so LocalGemmaClient can
+# fall back to CPU instead of hitting NoClassDefFoundError.
+-keep class com.google.ai.edge.litertlm.LiteRtLmJni { *; }
+-keep class com.google.ai.edge.litertlm.LiteRtLmJniException { *; }
+-keep class com.google.ai.edge.litertlm.NativeLibraryLoader { *; }
+-keep class com.google.ai.edge.litertlm.InputData { *; }
+-keep class com.google.ai.edge.litertlm.InputData$* { *; }
+-keep class com.google.ai.edge.litertlm.BenchmarkInfo { *; }
+-keep class com.google.ai.edge.litertlm.EmbeddingResponse { *; }
