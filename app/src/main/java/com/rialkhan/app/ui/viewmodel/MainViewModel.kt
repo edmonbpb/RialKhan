@@ -11,6 +11,8 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.rialkhan.app.auth.CloudBackupEngine
 import com.rialkhan.app.auth.DriveBackupProtocol
 import com.rialkhan.app.auth.GoogleDriveSyncManager
@@ -33,8 +35,10 @@ import com.rialkhan.app.data.media.ReceiptMediaStore
 import com.rialkhan.app.data.model.ConversionResult
 import com.rialkhan.app.data.model.OcrCandidate
 import com.rialkhan.app.data.model.OcrResult
+import com.rialkhan.app.data.offline.DownloadRequestOutcome
 import com.rialkhan.app.data.offline.GemmaModelRepository
 import com.rialkhan.app.data.offline.LocalGemmaClient
+import com.rialkhan.app.data.offline.ModelDownloadWorker
 import com.rialkhan.app.data.network.AppNetworkManager
 import com.rialkhan.app.data.network.CHAT_HISTORY_MESSAGE_CAP
 import com.rialkhan.app.data.network.GEMINI_ROLE_MODEL
@@ -56,7 +60,13 @@ import com.rialkhan.app.data.repository.HistoryRepositoryImpl
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.offline.AiMode
 import com.rialkhan.app.domain.offline.AiModeResolver
+import com.rialkhan.app.domain.offline.DeviceCapabilityInspector
+import com.rialkhan.app.domain.offline.DownloadProgressSnapshot
+import com.rialkhan.app.domain.offline.GemmaModelCatalog
+import com.rialkhan.app.domain.offline.OfflineModelUi
 import com.rialkhan.app.domain.offline.ScanEnginePreference
+import com.rialkhan.app.domain.offline.buildOfflineModelsUi
+import com.rialkhan.app.domain.offline.scanEnginePreferenceOf
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
 import com.rialkhan.app.domain.vision.VisionScanResult
@@ -82,6 +92,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +100,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -327,6 +339,137 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val isGeminiApiKeyFieldStored: StateFlow<Boolean> = _isGeminiApiKeyFieldStored.asStateFlow()
 
+    // Offline Gemma models (Task 8): observable model cards, download progress from WorkManager,
+    // engine preference and the resolved active AI mode.
+    private val workManager: WorkManager? = runCatching { WorkManager.getInstance(application) }.getOrNull()
+    private val deviceCapabilityInspector = DeviceCapabilityInspector(application)
+    private val _offlineModelsRefresh = MutableStateFlow(0)
+    private val modelDownloadFlows: List<Flow<List<WorkInfo>>> = GemmaModelCatalog.ALL.map { spec ->
+        workManager?.getWorkInfosForUniqueWorkFlow(ModelDownloadWorker.workName(spec.id))
+            ?: flowOf(emptyList<WorkInfo>())
+    }
+
+    private fun downloadSnapshotOf(info: WorkInfo): DownloadProgressSnapshot? = when (info.state) {
+        WorkInfo.State.ENQUEUED,
+        WorkInfo.State.RUNNING,
+        WorkInfo.State.BLOCKED,
+        -> DownloadProgressSnapshot(
+            running = true,
+            percent = info.progress.getInt(ModelDownloadWorker.KEY_PERCENT, 0).coerceIn(0, 100),
+            bytesDownloaded = info.progress.getLong(ModelDownloadWorker.KEY_BYTES_DOWNLOADED, 0L),
+            totalBytes = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, 0L),
+            errorFa = null,
+        )
+        WorkInfo.State.FAILED -> DownloadProgressSnapshot(
+            running = false,
+            percent = info.progress.getInt(ModelDownloadWorker.KEY_PERCENT, 0).coerceIn(0, 100),
+            bytesDownloaded = info.progress.getLong(ModelDownloadWorker.KEY_BYTES_DOWNLOADED, 0L),
+            totalBytes = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, 0L),
+            errorFa = info.outputData.getString(ModelDownloadWorker.KEY_ERROR_FA)
+                ?.takeIf { it.isNotBlank() }
+                ?: "دانلود مدل ناموفق بود؛ دوباره تلاش کنید.",
+        )
+        WorkInfo.State.SUCCEEDED,
+        WorkInfo.State.CANCELLED,
+        -> null
+    }
+
+    private fun offlineModelsSnapshot(
+        prefs: AppPreferences,
+        works: List<List<WorkInfo>>,
+    ): List<OfflineModelUi> {
+        val downloads = mutableMapOf<String, DownloadProgressSnapshot>()
+        for ((index, spec) in GemmaModelCatalog.ALL.withIndex()) {
+            val info: WorkInfo? = works.getOrNull(index)?.lastOrNull()
+            val snapshot = if (info != null) downloadSnapshotOf(info) else null
+            if (snapshot != null) downloads[spec.id] = snapshot
+        }
+        val advisories = GemmaModelCatalog.ALL.associate { it.id to deviceCapabilityInspector.assess(it) }
+        val installedIds = localGemmaRepository.installedModelIds()
+        return buildOfflineModelsUi(
+            specs = GemmaModelCatalog.ALL,
+            activeModelId = prefs.activeOfflineModelId,
+            installedIds = installedIds,
+            advisories = advisories,
+            downloads = downloads,
+        )
+    }
+
+    val offlineModels: StateFlow<List<OfflineModelUi>> = combine(
+        _preferences,
+        _offlineModelsRefresh,
+        combine(modelDownloadFlows) { it.toList() },
+    ) { prefs: AppPreferences, _: Int, works: List<List<WorkInfo>> ->
+        offlineModelsSnapshot(prefs, works)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        offlineModelsSnapshot(_preferences.value, GemmaModelCatalog.ALL.map { emptyList() }),
+    )
+
+    val scanEnginePreference: StateFlow<ScanEnginePreference> = _preferences
+        .map { scanEnginePreferenceOf(it.scanEnginePreference) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            scanEnginePreferenceOf(_preferences.value.scanEnginePreference),
+        )
+
+    val activeAiMode: StateFlow<AiMode> = combine(_preferences, _geminiApiKey, offlineModels) { prefs, key, models ->
+        val preference = scanEnginePreferenceOf(prefs.scanEnginePreference)
+        val activeInstalled = models.any { it.active && it.installed }
+        AiModeResolver.resolve(
+            preference = preference,
+            activeModelInstalled = activeInstalled,
+            hasApiKey = key.isNotBlank(),
+            networkAvailable = isNetworkAvailable(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, currentAiMode())
+
+    private val _offlineModelNotice = MutableStateFlow<String?>(null)
+    val offlineModelNotice: StateFlow<String?> = _offlineModelNotice.asStateFlow()
+
+    fun clearOfflineModelNotice() {
+        _offlineModelNotice.value = null
+    }
+
+    private val _requestedSettingsTab = MutableStateFlow<Int?>(null)
+    val requestedSettingsTab: StateFlow<Int?> = _requestedSettingsTab.asStateFlow()
+
+    fun requestSettingsTab(index: Int) {
+        _requestedSettingsTab.value = index
+    }
+
+    fun consumeRequestedSettingsTab() {
+        _requestedSettingsTab.value = null
+    }
+
+    fun requestModelDownload(modelId: String) {
+        when (val outcome = localGemmaRepository.requestDownload(modelId)) {
+            DownloadRequestOutcome.Enqueued -> _offlineModelNotice.value = null
+            DownloadRequestOutcome.AlreadyInstalled -> _offlineModelNotice.value = null
+            is DownloadRequestOutcome.Refused -> _offlineModelNotice.value = outcome.reasonFa
+        }
+        _offlineModelsRefresh.value += 1
+    }
+
+    fun cancelModelDownload(modelId: String) {
+        localGemmaRepository.cancelDownload(modelId)
+        _offlineModelsRefresh.value += 1
+    }
+
+    fun deleteOfflineModel(modelId: String) {
+        localGemmaRepository.deleteModel(modelId)
+        _offlineModelsRefresh.value += 1
+    }
+
+    fun setActiveOfflineModel(modelId: String) {
+        if (!localGemmaRepository.setActiveModel(modelId)) {
+            _offlineModelNotice.value = "این مدل هنوز روی این دستگاه نصب نشده است."
+        }
+        _offlineModelsRefresh.value += 1
+    }
+
     // Live voice
     private val _liveVoicePhase = MutableStateFlow(LiveVoicePhase.IDLE)
     val liveVoicePhase: StateFlow<LiveVoicePhase> = _liveVoicePhase.asStateFlow()
@@ -555,8 +698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun currentAiMode(): AiMode {
         val raw = prefsManager.current().scanEnginePreference
-        val preference = runCatching { ScanEnginePreference.valueOf(raw) }
-            .getOrNull() ?: ScanEnginePreference.Auto
+        val preference = scanEnginePreferenceOf(raw)
         val activeModelInstalled = localGemmaRepository.installedActiveModel() != null
         val hasApiKey = _geminiApiKey.value.isNotBlank()
         val networkAvailable = isNetworkAvailable()
