@@ -5,6 +5,7 @@ import com.rialkhan.app.data.network.GeminiProbeVerdict
 import com.rialkhan.app.data.network.GeminiResult
 import com.rialkhan.app.data.network.probeFailureLabelFa
 import com.rialkhan.app.domain.engine.PersianNumberUtil
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -695,6 +696,54 @@ class ReceiptVisionScannerTest {
             }
         """.trimIndent()
         assertMalformed(ReceiptVisionScanner.parseModelJson(json), json)
+    }
+
+    // ---- ۱۱: کلاسِ بازتابیِ شاهد دوم باید در قواعد R8 صریحاً نگه داشته شود -------------------
+
+    /**
+     * `SecondWitnessPayload` is private and nested inside the companion, and Gson builds it
+     * reflectively in `parseSecondWitnessAmount`. A release build without an explicit keep rule would
+     * rename or strip it and silently turn every second witness into "no witness". The keep rule is
+     * read from disk with comment lines dropped, so a comment naming the class cannot satisfy it.
+     */
+    @Test
+    fun secondWitnessPayloadIsExplicitlyKeptWithItsFieldsInTheR8Rules() {
+        val rules = uncommentedProguardRules()
+        val payloadClass =
+            "com.rialkhan.app.domain.vision.ReceiptVisionScanner\$Companion\$SecondWitnessPayload"
+
+        val keepsClassAndMembers = Regex(
+            """-keep\s+class\s+${Regex.escape(payloadClass)}\s*\{\s*\*;\s*}""",
+        )
+        val keepsFields = Regex(
+            """-keepclassmembers\s+class\s+${Regex.escape(payloadClass)}\s*\{\s*<fields>;\s*}""",
+        )
+
+        assertTrue(
+            "proguard-rules.pro must explicitly keep $payloadClass for Gson",
+            keepsClassAndMembers.containsMatchIn(rules),
+        )
+        assertTrue(
+            "proguard-rules.pro must keep the fields of $payloadClass for Gson",
+            keepsFields.containsMatchIn(rules),
+        )
+    }
+
+    private fun uncommentedProguardRules(): String {
+        val fromModule = File("proguard-rules.pro")
+        val fromRoot = File("app/proguard-rules.pro")
+        val file = when {
+            fromModule.isFile -> fromModule
+            fromRoot.isFile -> fromRoot
+            else -> throw IllegalStateException(
+                "no proguard-rules.pro under ${System.getProperty("user.dir")} — this test would " +
+                    "otherwise pass by reading nothing",
+            )
+        }
+        return file.readText().lineSequence()
+            .map { it.trim() }
+            .filterNot { it.isEmpty() || it.startsWith("#") }
+            .joinToString("\n")
     }
 
     private fun assertRecognised(result: VisionScanResult): ReceiptReading {

@@ -21,6 +21,13 @@
 # The receipt parser's answer body, built reflectively in ReceiptVisionScanner.parseModelJson.
 -keep class com.rialkhan.app.domain.vision.GeminiReceiptPayload { *; }
 
+# The second witness's answer body, built reflectively in ReceiptVisionScanner.parseSecondWitnessAmount.
+# It is a private nested type inside the companion, so R8 would otherwise strip or rename it; Gson
+# instantiates it and reads its annotated `amount` field, and losing either turns a real second
+# reading into "no witness" instead of a parsed amount.
+-keep class com.rialkhan.app.domain.vision.ReceiptVisionScanner$Companion$SecondWitnessPayload { *; }
+-keepclassmembers class com.rialkhan.app.domain.vision.ReceiptVisionScanner$Companion$SecondWitnessPayload { <fields>; }
+
 # ---- Gson: the Drive backup document and the rows inside it ----
 # BackupPayload is what a push writes and a restore reads; its generic lists only survive through
 # the Signature attribute kept above.
