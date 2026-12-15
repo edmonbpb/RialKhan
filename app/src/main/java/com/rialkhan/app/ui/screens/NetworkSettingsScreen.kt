@@ -78,7 +78,7 @@ fun NetworkSettingsScreen(viewModel: MainViewModel) {
             }
             Spacer(modifier = Modifier.width(Space.Small))
             Text(
-                text = "سامانه ضدتحریم و شبکه",
+                text = "شبکه و پروکسی",
                 fontSize = fs(20),
                 fontWeight = FontWeight.Bold,
                 color = palette.onSurface,

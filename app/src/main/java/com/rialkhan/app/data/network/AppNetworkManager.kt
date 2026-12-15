@@ -241,7 +241,7 @@ sealed class GeminiHealthStatus {
 
     data class SanctionBlocked(
         val httpCode: Int = 403,
-        val message: String = "تحریم از سمت گوگل شناسایی شد (HTTP 403). لطفاً دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
+        val message: String = "تحریم از سمت گوگل شناسایی شد (HTTP 403). برای عبور، پروکسی را در تنظیمات شبکه فعال کنید.",
         val latencyMs: Long? = null,
         val verdict: GeminiProbeVerdict = GeminiProbeVerdict.GeoSanctioned,
     ) : GeminiHealthStatus()
@@ -323,14 +323,14 @@ fun classifyGeminiProbe(
 
         code == 404 -> GeminiHealthStatus.Connected(
             latencyMs = latencyMs,
-            message = "کد ۴۰۴: مسیر و دی‌ان‌اس باز است، فقط هندلر پاسخ ناشناخته داد ($measured).",
+            message = "کد ۴۰۴: مسیر باز است، فقط هندلر پاسخ ناشناخته داد ($measured).",
             verdict = GeminiProbeVerdict.RouteOpenUnknownPath,
         )
 
         code == 403 && isGeoSanctionResponse(body) -> GeminiHealthStatus.SanctionBlocked(
             httpCode = 403,
             message = "تحریم فعال است (کد ۴۰۳): گوگل در پاسخ موقعیت جغرافیایی شما را نام برده است. " +
-                "دی‌ان‌اس شکن، الکترو یا ۴۰۳ را انتخاب کنید ($measured).",
+                "برای عبور، پروکسی را در تنظیمات شبکه فعال کنید ($measured).",
             latencyMs = latencyMs,
         )
 

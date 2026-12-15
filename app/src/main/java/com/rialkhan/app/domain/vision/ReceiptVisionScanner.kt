@@ -423,7 +423,7 @@ class ReceiptVisionScanner(
             VisionUnavailableReason.NoConnectivity to
                 "اینترنت یا مسیر اتصال به گوگل در دسترس نیست؛ بینایی ماشین پاسخ نداد.",
             VisionUnavailableReason.SanctionBlocked to
-                "گوگل موقعیت جغرافیایی این اتصال را مسدود کرد (تحریم). دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
+                "گوگل موقعیت جغرافیایی این اتصال را مسدود کرد (تحریم). برای عبور، پروکسی را در تنظیمات شبکه فعال کنید.",
             VisionUnavailableReason.RequestRejected to
                 "گوگل درخواست بینایی ماشین را رد کرد و مبلغی از مدل گرفته نشد.",
             VisionUnavailableReason.ServerUnavailable to

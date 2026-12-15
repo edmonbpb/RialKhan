@@ -766,7 +766,7 @@ class GeminiClient(
         if (isGeoSanctionResponse(body)) {
             return GeminiResult.Error(
                 errorMessage = "تحریم جغرافیایی گوگل (کد $code): $apiMessage " +
-                    "دی‌ان‌اس شکن، الکترو یا ۴۰۳ را فعال کنید.",
+                    "برای عبور، پروکسی را در تنظیمات شبکه فعال کنید.",
                 isSanctionBlocked = true
             )
         }

@@ -562,7 +562,7 @@ private fun LiveTypePreview() {
                 lineHeight = fs(21),
             )
             Text(
-                text = "سریع، دقیق و بدون اینترنت",
+                text = "آنلاین با Gemini، آفلاین با مدل Gemma",
                 fontSize = fs(11),
                 color = palette.onSurfaceVariant,
             )
@@ -579,8 +579,8 @@ private fun NetworkTab(viewModel: MainViewModel) {
     val health by viewModel.geminiHealth.collectAsStateWithLifecycle()
 
     SectionCard(
-        title = "سامانهٔ ضدتحریم",
-        subtitle = "وضعیت فعلی و دسترسی به تنظیمات پیشرفته",
+        title = "شبکه و پروکسی",
+        subtitle = "وضعیت اتصال و تنظیمات پروکسی",
     ) {
         SettingLine(
             label = "پروکسی",
@@ -591,7 +591,7 @@ private fun NetworkTab(viewModel: MainViewModel) {
             modifier = Modifier.heightIn(min = MinTouchTarget),
             onClick = { viewModel.setScreen(AppScreen.NETWORK) },
         ) {
-            Text("تنظیمات پیشرفتهٔ شبکه و DNS", color = palette.primary, fontSize = fs(13))
+            Text("تنظیمات پیشرفتهٔ شبکه و پروکسی", color = palette.primary, fontSize = fs(13))
         }
         TextButton(
             modifier = Modifier.heightIn(min = MinTouchTarget),
