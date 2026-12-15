@@ -23,10 +23,10 @@ import com.rialkhan.app.R
 enum class AppFontFamily(
     val titleFa: String,
     val subtitleFa: String,
-    @FontRes val regularRes: Int,
-    @FontRes val mediumRes: Int,
-    @FontRes val semiBoldRes: Int,
-    @FontRes val boldRes: Int,
+    @param:FontRes val regularRes: Int,
+    @param:FontRes val mediumRes: Int,
+    @param:FontRes val semiBoldRes: Int,
+    @param:FontRes val boldRes: Int,
 ) {
     VAZIRMATN(
         titleFa = "وزیرمتن",

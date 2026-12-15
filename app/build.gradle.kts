@@ -223,7 +223,6 @@ dependencies {
   implementation(libs.gson)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.logging.interceptor)
   implementation(libs.okhttp)
 
   // Offline Gemma — LiteRT-LM runs downloaded `.litertlm` models on device, and WorkManager keeps
@@ -253,7 +252,7 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  implementation("androidx.biometric:biometric:1.1.0")
+  implementation(libs.androidx.biometric)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
