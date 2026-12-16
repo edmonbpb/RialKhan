@@ -5,6 +5,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.annotations.SerializedName
+import com.rialkhan.app.auth.Rfc4648Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -165,16 +166,15 @@ fun speechCacheKey(model: String, voice: String, text: String): String = "$model
 // ---- pure: the decode seam ------------------------------------------------------------------------
 
 /**
- * The base64 decoder the parser uses. [java.util.Base64] because it is the only one that exists on a
- * bare JVM: `android.util.Base64` in the unit-test jar is a stub that throws, so a default built on it
- * would make [speechAudioOf] untestable without a device or a Robolectric sandbox — the same trade
- * [com.rialkhan.app.auth.Rfc4648Base64] documents for the key path.
- *
- * The one limit the wiring owner must know before shipping: `java.util.Base64` is an API 26 class and
- * this module's `minSdk` is 24 (`app/build.gradle.kts` `minSdk`), so on an API 24/25 handset the caller
- * injects [androidBase64Decode] instead. On the measured device (SM-A155F) the default is fine.
+ * The base64 decoder the parser uses. The hand-rolled RFC 4648 codec [Rfc4648Base64] is pure Kotlin,
+ * so it works on a bare JVM (where `android.util.Base64` is a stub that throws) and on every
+ * supported Android API level (`minSdk` 24) without `java.util.Base64` (an API 26 class).
+ * [androidBase64Decode] remains the platform decoder injected by `MainViewModel`; callers such as
+ * [speechAudioOf] catch any exception from the decoder and treat it as no audio.
  */
-val DEFAULT_BASE64_DECODE: (String) -> ByteArray = { value -> java.util.Base64.getDecoder().decode(value) }
+val DEFAULT_BASE64_DECODE: (String) -> ByteArray = { value ->
+    Rfc4648Base64.decode(value) ?: throw IllegalArgumentException("invalid base64")
+}
 
 /** The device's own decoder, for the two API levels the default cannot serve. A JVM test must not call it. */
 fun androidBase64Decode(value: String): ByteArray =

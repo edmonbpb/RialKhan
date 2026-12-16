@@ -302,9 +302,10 @@ class GeminiSpeechClientTest {
     // ---- 11. the production wiring must not use the API 26+ decoder on API 24/25 ------------------
 
     /**
-     * minSdk is 24, while the default decoder in [GeminiSpeechClient] uses `java.util.Base64`, which
-     * arrived in API 26. MainViewModel cannot be constructed on this host, so the wiring is read from
-     * the production source with comment lines dropped: prose describing the fix cannot satisfy it.
+     * minSdk is 24, while the production ViewModel injects the platform decoder [androidBase64Decode]
+     * explicitly rather than relying on the pure-Kotlin default codec in [GeminiSpeechClient].
+     * MainViewModel cannot be constructed on this host, so the wiring is read from the production
+     * source with comment lines dropped: prose describing the fix cannot satisfy it.
      */
     @Test
     fun theViewModelConstructsTheSpeechClientWithTheAndroidBase64Decoder() {

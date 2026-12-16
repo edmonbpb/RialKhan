@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.rialkhan.app.auth.Rfc4648Base64
 import com.rialkhan.app.data.network.GEMINI_ROLE_MODEL
 import com.rialkhan.app.data.network.GeminiHistoryTurn
 import com.rialkhan.app.data.network.GeminiResult
@@ -47,12 +48,14 @@ private const val RUNTIME_ERROR_FA = "اجرای مدل آفلاین Gemma رو�
 private const val GENERATION_ERROR_FA = "مدل آفلاین Gemma نتوانست به این درخواست پاسخ دهد."
 
 /**
- * رمزگشای پیش‌فرض تصویر Base64. همانند [com.rialkhan.app.data.network.DEFAULT_BASE64_DECODE] از
- * `java.util.Base64` استفاده می‌کند چون در JVM خالی در دسترس است؛ این کلاس متعلق به API 26 است و
- * `minSdk` این ماژول ۲۴ است، پس روی دستگاه‌های API 24/25 باید [com.rialkhan.app.data.network.androidBase64Decode]
- * تزریق شود. روی دستگاه آزمایش‌شده (SM-A155F) همین پیش‌فرض کافی است.
+ * رمزگشای پیش‌فرض تصویر Base64. کدک خالص [Rfc4648Base64] است و به `java.util.Base64` (که از API 26
+ * می‌آید) یا `android.util.Base64` (که در آزمون JVM یک پوشش پرتاب‌کننده است) وابسته نیست؛ بنابراین
+ * هم روی JVM خالی کار می‌کند و هم روی همهٔ APIهای پشتیبانی‌شده با `minSdk` ۲۴. ورودی نامعتبر خطا
+ * می‌دهد تا [LocalGemmaClient] آن را به `INVALID_IMAGE_FA` نگاشت کند.
  */
-val DEFAULT_GEMMA_BASE64_DECODE: (String) -> ByteArray = { value -> java.util.Base64.getDecoder().decode(value) }
+val DEFAULT_GEMMA_BASE64_DECODE: (String) -> ByteArray = { value ->
+    Rfc4648Base64.decode(value) ?: throw IllegalArgumentException("invalid base64")
+}
 
 /** یک نشست باز مدل محلی؛ پیاده‌سازی واقعی روی LiteRT-LM و نسخهٔ آزمون جعلی است. */
 interface LocalGemmaSession : AutoCloseable {
