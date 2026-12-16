@@ -43,7 +43,7 @@ import org.junit.runner.RunWith
  * The note field exists in `ManualInputScreen` as it was read for this suite
  * (`ManualInputScreen.kt`, the field labelled «یادداشت (اختیاری)», its own `label`), so the «یادداشت: …» line is asserted rather than left as a TODO: the
  * note is written by `saveCurrentConversionToHistory` through `historyNoteOrNull`
- * (MainViewModel.kt) and printed from the row's `notes` at HistoryScreen.kt:551.
+ * (MainViewModel.kt) and printed from the row's `notes` in HistoryScreen.kt.
  *
  * Nothing here assumes the phone's history is empty — it is the owner's real data. Every assertion is
  * about figures this suite wrote itself, and the note search is used to isolate the new row so a
@@ -57,7 +57,7 @@ class HistoryPersistenceTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** ManualInputScreen.kt:233 — the `text` that says the manual converter is on screen. */
+        /** ManualInputScreen.kt — the `text` that says the manual converter is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
         /** The amount field's `label`: `ManualInputScreen.kt` (the field labelled «تایپ یا چسباندن مبلغ»). */
@@ -77,22 +77,22 @@ class HistoryPersistenceTest {
         /** AppScreen.kt:26 — the history tab in the bottom bar. */
         const val TAB_HISTORY = "تاریخچه"
 
-        /** HistoryScreen.kt:551 — the prefix the row prints in front of its stored `notes`. */
+        /** HistoryScreen.kt — the prefix the row prints in front of its stored `notes`. */
         const val NOTE_PREFIX = "یادداشت: "
 
         /**
-         * HistoryScreen.kt:530 — the unit printed after the row's `formattedRialFa`. Copied with its
+         * HistoryScreen.kt — the unit printed after the row's `formattedRialFa`. Copied with its
          * leading space, which is how the production template `"$formattedRialFa ریال"` spells it.
          */
         const val RIAL_UNIT_SUFFIX = " ریال"
 
         /**
-         * HistoryScreen.kt:134 — the header count of the *filtered* `historyList`, for one row. The
+         * HistoryScreen.kt — the header count of the *filtered* `historyList`, for one row. The
          * digit is the engine's own `toPersianDigits(size)`, so it is built here rather than pasted.
          */
         const val COUNT_SUFFIX = " مورد ذخیره شده"
 
-        /** HistoryScreen.kt:621 — the content description of a row's own delete button. */
+        /** HistoryScreen.kt — the content description of a row's own delete button. */
         const val DELETE_ROW_ACTION = "حذف این مورد"
 
         /** T-40 — the row's own confirmation, its two answers. */
@@ -100,7 +100,7 @@ class HistoryPersistenceTest {
         const val DELETE_CONFIRM = "بله، حذف کن"
         const val DELETE_CANCEL = "انصراف"
 
-        /** HistoryScreen.kt:194's `contentDescription` — the button that clears the search field. */
+        /** HistoryScreen.kt's `contentDescription` — the button that clears the search field. */
         const val CLEAR_SEARCH_ACTION = "پاک کردن جستجو"
 
         /**
@@ -122,7 +122,7 @@ class HistoryPersistenceTest {
         const val DELETE_ALL_ACTION = "\u067e\u0627\u06a9 \u06a9\u0631\u062f\u0646 \u0647\u0645\u0647 " +
             "\u062a\u0627\u0631\u06cc\u062e\u0686\u0647"
 
-        /** HistoryScreen.kt:714 — the `HistoryEmptyState` this screen reaches when nothing is left. */
+        /** HistoryScreen.kt — the `HistoryEmptyState` this screen reaches when nothing is left. */
         const val EMPTY_HISTORY = "تاریخچه خالی است"
 
         /** The type filter chips — the three `HistoryFilterChip` calls in `HistoryScreen`. */
@@ -190,8 +190,8 @@ class HistoryPersistenceTest {
         saveConversion(rial, NOTE_PROBE)
         openHistoryTab()
 
-        // The row prints the Toman with its sub-Toman residue (HistoryScreen.kt:510; register row T-6),
-        // the Rial it was stored as (HistoryScreen.kt:530), and the note (item.notes, HistoryScreen.kt:551).
+        // The row prints the Toman with its sub-Toman residue (HistoryScreen.kt; register row T-6),
+        // the Rial it was stored as (HistoryScreen.kt), and the note (item.notes, HistoryScreen.kt).
         val tomanFigure = tomanFigureOf(rial)
         val rialLine = rialLineOf(rial)
         val noteLine = NOTE_PREFIX + NOTE_PROBE

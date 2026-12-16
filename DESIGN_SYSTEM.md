@@ -42,7 +42,7 @@
 | **Expanded (تبلت/دسکتاپ)** | بیش از سقف‌ها | بدنه در `760.dp` و نوار پایین در `640.dp` محدود و وسط‌چین می‌ماند (`MainActivity.kt` (`ContentMaxWidth`, `BottomBarMaxWidth`)) |
 
 - روی `NavigationBar` هیچ `height(...)` گذاشته نمی‌شود: Material خودش حداقل `80.dp` را برای خودِ نوار و برای هر گزینه می‌گیرد و فاصلهٔ نوار ناوبری سیستم در پایین هم به آن افزوده می‌شود، پس ارتفاع نوار روی گوشی تست با سه کلید `128.dp` است. دلیل این است که `height(76.dp)` پیشین کوتاه‌تر از همان `80.dp` بود: کادر هر گزینه `28.dp` می‌ماند و برچسب از کادر لمسی خودش بیرون می‌آید، یعنی لمس روی برچسب پاسخ نمی‌دهد و فقط آیکون کار می‌کند (`MainActivity.kt`).
-- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt` `LocalLayoutDirection`)، خودِ دروازه، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:261` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).
+- RTL در سه نقطه publish می‌شود: ریشهٔ برنامه (`MainActivity.kt` `LocalLayoutDirection`)، خودِ دروازه، و کارت‌هایی که باید در هر میزبانی راست‌به‌چپ بمانند (`LocalLayoutDirection` `LocalLayoutDirection`, `GlassComponents.kt:262` `LocalLayoutDirection`, `BentoGridDashboard.kt:78` `LocalLayoutDirection`).
 
 ---
 
@@ -77,7 +77,7 @@
 
 `AppThemeMode` هشت عضو دارد و هر عضو **دو طرح مستقل** (روز و شب) با یک `ThemeSurfaceStyle` (`ui/theme/ThemeMode.kt:12-196`). سبک، ویژگی پوسته است نه ویژگی نقطهٔ فراخوان، پس با عوض‌کردن پوسته همهٔ کارت‌ها یک‌جا عوض می‌شوند (`Color.kt:63-84`: شش سبک سطح). عنوان‌های فارسی زیر، عین رشته‌های داخل کدند:
 
-1. **`GLASSMORPHISM` — «شیشه‌ای مات»:** پنل‌های سرمه‌ای با هاله‌های نوری شناور؛ پوستهٔ پیش‌فرض (`ThemeMode.kt:17-33`, `ThemePreferencesManager.kt:26`). سبک `GLASS`.
+1. **`GLASSMORPHISM` — «شیشه‌ای مات»:** پنل‌های سرمه‌ای با هاله‌های نوری شناور؛ پوستهٔ پیش‌فرض (`ThemeMode.kt:17-33`, `ThemePreferencesManager.kt`). سبک `GLASS`.
 2. **`NEUMORPHISM` — «نرم‌برجسته لمسی»:** کلیدهای فیزیکی با سایهٔ دوگانهٔ روشن و تیره (`ThemeMode.kt:34-55`). سبک `NEO_SOFT`.
 3. **`CYBERPUNK` — «سایبرپانک نئونی»:** تاریکی مطلق با نئون فیروزه‌ای و صورتی سایبری؛ `#00E5FF` و `#FF2D95` (`ThemeMode.kt:56-77`; `Color.kt:48-49`). سبک `NEON`.
 4. **`OBSIDIAN_GOLD` — «لوکس آبنوس و طلا»:** مشکی فاخر با رگه‌های طلا؛ `#FFD166` و `#A16207` (`ThemeMode.kt:78-100`; `Color.kt:50-51`). سبک `GLASS`.
@@ -200,7 +200,7 @@
 ```
 
 ### ۵.۱۰. `StatusBadge` — تعریف‌شده، ولی به‌کارنرفته
-`GlassComponents.kt:411-417` یک `StatusBadge(title, isActive, activeColor, inactiveColor, modifier)` دارد. در کل منبع دقیقاً **یک** بار فراخوانی می‌شود: بج نمایش تأخیر DNS با شرط `ms < 900` (`NetworkSettingsScreen.kt:204`). **این کامپوننت هیچ «ضدتحریم / فعال» ثابتی را نشان نمی‌دهد** و هیچ مسیر کد، وضعیت تحریم را از آن نمی‌سازد؛ وضعیت اتصال از چاهارده داوری `AppNetworkManager.kt` `GeminiProbeVerdict` می‌آید.
+`GlassComponents.kt` تابع `StatusBadge(title, isActive, activeColor, inactiveColor, modifier)` را دارد. امروز در کل منبع هیچ فراخوانی‌ای ندارد (فقط import بدون‌استفاده در `NetworkSettingsScreen.kt` مانده) و هیچ مسیر کدی وضعیت تحریم از آن نمی‌سازد؛ وضعیت اتصال از `GeminiProbeVerdict` در `AppNetworkManager.kt` و پنل سلامت شبکه (`HealthPanel`) می‌آید.
 
 ---
 
@@ -215,7 +215,7 @@
 
 ## ۷. تایپوگرافی (Typography Tokens)
 
-- **فونت پیش‌فرض:** وزیرمتن؛ گزینه‌های دیگر مرکزی‌تکست و روبیک، هر چهار وزن از `res/font` بارگذاری می‌شوند (`AppTypographyConfig.kt:23-53`, `ThemePreferencesManager.kt:28`).
+- **فونت پیش‌فرض:** وزیرمتن؛ گزینه‌های دیگر مرکزی‌تکست و روبیک، هر چهار وزن از `res/font` بارگذاری می‌شوند (`AppTypographyConfig.kt:23-53`, `ThemePreferencesManager.kt`).
 - **پله‌های اندازه:** فشرده `۸۸٪`، استاندارد `۱۰۰٪`، بزرگ `۱۱۵٪`، خیلی‌بزرگ `۱۳۰٪`؛ اسلایدر به `0.85 – 1.30` محدود می‌شود و به نزدیک‌ترین پله گرد می‌شود (`AppTypographyConfig.kt:89-101` `AppFontSize`).
 - **پنج پالت رنگ متن:** پیش‌فرض پوسته، کنتراست حداکثری، دودی ملایم، سبز زمردی، طلایی کهربایی؛ overrides برای روز و شب جدا حساب می‌شوند تا متن نامرئی نشود (`AppTypographyConfig.kt:104-141` `AppFontColorPreference`).
 - **توابع اندازه:** `fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و تم، مقیاس را publish می‌کند (`Theme.kt:86-93`).

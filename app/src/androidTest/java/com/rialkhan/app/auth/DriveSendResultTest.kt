@@ -483,7 +483,7 @@ class DriveSendResultTest {
             if (read == null && attempted) stuck++
             val texts = read?.texts ?: emptyList()
             val fresh = texts.filterNot { it in baselineTexts }
-            // The dismiss button is composed only inside `outcome?.let { }` (SettingsScreen.kt:723-728),
+            // The dismiss button is composed only inside `outcome?.let { }` (SettingsScreen.kt),
             // so its presence is the structural proof that a SyncOutcome reached the screen whatever its
             // wording; the outcome sentences stay as the secondary marker under it.
             if (read != null && read.bannerCount > baselineDismiss) dismiss = true

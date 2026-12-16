@@ -68,7 +68,7 @@ class MoneyConversionTest {
     val rule: ComposeTestRule = createEmptyComposeRule()
 
     private companion object {
-        /** ManualInputScreen.kt:233 — the text proving the manual converter, and only it, is on screen. */
+        /** ManualInputScreen.kt — the text proving the manual converter, and only it, is on screen. */
         const val SCREEN_HINT = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
         /** ManualInputScreen.kt — the text standing where the equivalent appears while the field is empty. */
@@ -189,7 +189,7 @@ class MoneyConversionTest {
     fun eighteenDigitAmountKeepsEveryDigitOnTheFigure() {
         val rial = 123_456_789_012_345_678L
         // The field echo, built with the very formatter the input card calls
-        // (`ManualInputScreen.kt:148`'s `persianAmount`), printed by its `AmountFigure`.
+        // (`ManualInputScreen.kt`'s `persianAmount`), printed by its `AmountFigure`.
         val figure = persianAmount(rial)
         assertEquals("the witness carries 18 digits", 18, figure.count { it in PERSIAN_DIGITS })
 

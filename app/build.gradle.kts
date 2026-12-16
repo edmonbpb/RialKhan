@@ -169,13 +169,14 @@ android {
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   lint {
-    // B-14 — measured, not assumed: `assembleRelease` never reached packaging. With the configuration
-    // cache on, Gradle tries to serialize `lintVitalAnalyzeRelease`, and that task's lint classpath
-    // resolves `*-desktop` variant artifacts which do not exist in either repository (curl on
+    // B-14 — measured, not assumed: with the configuration cache on, Gradle tries to serialize
+    // `lintVitalAnalyzeRelease`, and that task's lint classpath resolves `*-desktop` variant
+    // artifacts which do not exist in either repository (curl on
     // `.../material-icons-core-desktop/1.7.0/….pom` → HTTP 404 from dl.google.com and from Central).
-    // A lint gate that runs before an APK can be produced is not a quality gate, so the pre-release
-    // lint pass is switched off here; lint still runs on demand with `:app:lintDebug`.
-    checkReleaseBuilds = false
+    // That configuration-cache incompatibility is avoided by running release builds with
+    // `--no-configuration-cache`, so the pre-release lint gate stays on.
+    checkReleaseBuilds = true
+    abortOnError = true
   }
   packaging {
     resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }

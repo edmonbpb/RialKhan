@@ -51,7 +51,7 @@
 # TRANCHE ONE, 2026-10-15 (step 95): keyed from measurements taken in the same session -- a grep that returned zero, `git cat-file -t` answering commit, a witness file carrying the value, or a register cell that declares the absence in its own words. Three hex names the register quotes (caf26c80cc5c6fa0, de415c7bfb175320, ffa55f4b8b2329c46da4b911cb8df439) were tested and are NOT git objects, so they are left unadjudicated rather than keyed to a kind that would be a lie. Names not yet read in their own sentence are left red on purpose.
 docs/ISSUES.md apksigner external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
 docs/ISSUES.md keytool external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
-docs/ISSUES.md chmod external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md pidof external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
 docs/ISSUES.md wrangler external: cli -- a command run outside the tree; `which`/`--version` is its home, not app/src
 docs/ISSUES.md compileDebugKotlin external: gradle-task -- a task name the build lifecycle answers for, measured 2026-10-15: zero hits in app/src because no source declares a task
@@ -104,16 +104,16 @@ docs/STEPS.md EXTRA_PREFERRED_OFFLINE external: android-api -- a class or consta
 docs/ISSUES.md RECOGNIZE_SPEECH external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/ISSUES.md STREAM_MUSIC external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/ISSUES.md ProxySelector external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
-docs/ISSUES.md GetGoogleIdOption external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md GoogleIdToken external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/STEPS.md GoogleIdToken external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/ISSUES.md GoogleSignInAccount external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/ISSUES.md BeginSignInRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/STEPS.md BeginSignInRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
-SPEC.md BeginSignInRequest external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
 docs/STEPS.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
-SPEC.md GoogleIdTokenVerifier external: android-api -- a class or constant of the Android/AndroidX/ML-Kit SDK, measured 2026-10-15: zero hits in app/src, which is what makes it somebody else's tree
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 # RETIRED 2026-10-15 (step 95): 31 tranche-one entries were dropped, not re-worded -- the gate itself reported each one as inert (it excuses nothing today) or as a waiver whose premise the citing line does not carry. They are removed rather than left inert, and the names they covered stay red: runOnIdle in the register, the googleSignInIntent/finishGoogleSignIn pair in the ledger, and grounding in PRD.md are real unresolved claims, not waived ones.
 docs/STEPS.md everyFieldTheScannerCanFlagHasItsOwnLabelArmOnTheCard quotation: "the ledger's spelling has zero hits" -- the step-95 row quotes the WRONG name to say it is wrong
 docs/STEPS.md runOnIdle quotation: "Four names stay red for an honest reason" -- named as an example of a red name, not as a claim about the tree
@@ -141,19 +141,19 @@ docs/ISSUES.md GUEST_OFFLINE_SPEECH_PACKAGE_INSTALLED declared-absent: the citin
 docs/ISSUES.md InvoiceMath declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md anUnchangedHeightContributesNothing declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 docs/ISSUES.md atTheTopANegativeShiftAlsoStaysPut declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-docs/ISSUES.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md ffa55f4b8b2329c46da4b911cb8df439 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
 # RETIRED 2026-10-19: the `docs/ISSUES.md` adjudication for the bare word `HEAD` excuses nothing
 # today -- every occurrence of that word resolves on its own, so the waiver is idle and would be a
 # standing wildcard for a future finding. Nothing in this round touched it; it went idle on its own.
-docs/ISSUES.md Connection quotation: "Connection was reset" -- the citing sentence names this only to say the thing about it
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md Unresolved quotation: "Unresolved reference" -- the citing sentence names this only to say the thing about it
 docs/ISSUES.md finishGoogleSignIn quotation: "neither of which exists in any file" -- the citing sentence names this only to say the thing about it
 docs/ISSUES.md googleSignInIntent quotation: "neither of which exists in any file" -- the citing sentence names this only to say the thing about it
 docs/STEPS.md APM_AudioPolicyManager quotation: "tool and logcat strings" -- the citing sentence names this only to say the thing about it
 docs/STEPS.md InvoiceExpense quotation: "one search needle the row reports scanning for" -- the citing sentence names this only to say the thing about it
 docs/STEPS.md LabelFa declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-docs/STEPS.md sha256 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/STEPS.md de415c7bfb175320 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
 docs/STEPS.md caf26c80cc5c6fa0 external: digest -- not a symbol: a file digest printed by a hashing tool (`sha256` is the algorithm, the hex is its output); `git cat-file` rejects these, so they are keyed as digests and not as commits
 docs/STEPS.md NonBlank quotation: "without the word" -- the citing sentence names this only to say the thing about it
@@ -162,13 +162,13 @@ docs/STEPS.md SUCCESS_UNBLOCKED quotation: "that are not identifiers the app car
 docs/STEPS.md SomeFile quotation: "citation written in the docs" -- the citing sentence names this only to say the thing about it
 PROJECT.md CustomServerDns declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 PROJECT.md GeminiChatService declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-PRD.md grounding declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md ScanReceiptScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md ManualConverterScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md GeminiAssistantScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md GeminiChatService declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TASKS.md GuideScreen declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
-TEST_PLAN.md ReceiptOcrScanner declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 TEST_PLAN.md connectedDebugAndroidTest external: gradle-task -- a task the register names only to say it must never be run, because it wipes the app's data
 DESIGN_SYSTEM.md Animatable declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
 DESIGN_SYSTEM.md CornerPill declared-absent: the citing cell states it in the register's own words, measured 2026-10-15
@@ -202,9 +202,9 @@ docs/STEPS.md EventDispatchThread external: library -- the bullet says the remai
 DESIGN_SYSTEM.md VoiceCustomizationBottomSheet quotation: "VoiceCustomizationSheet" -- both mentions name the old component only to say which component stands in its place: line 7 lists the two components that do not exist in the code, line 181 is the replacement heading
 DESIGN_SYSTEM.md InvoiceMath declared-absent: the section says the pre-invoice card was removed in B-50 and that AdvancedInvoiceCard.kt and InvoiceMath.kt are no longer in app/src
 TEST_INFRA.md SUCCESS_UNBLOCKED declared-absent: the line measures SANCTION_BLOCKED at zero hits and SUCCESS_UNBLOCKED at zero hits in all of app/src, and says both spellings are this document's vocabulary, not identifiers the app carries
-TASKS.md Glassmorphism declared-absent: line 7 lists it among the deleted com.example branch's old names that are not in this file, and line 41 now says in code words that the name Glassmorphism.kt is not in the code
-TASKS.md ReceiptOcrScanner declared-absent: line 7 lists it among the deleted branch's old names, and line 65 now states in code words that ReceiptOcrScanner.kt is not in the code -- the live file is ReceiptVisionScanner.kt
-TASKS.md VoiceCustomizationBottomSheet declared-absent: line 7 lists it among the deleted branch's old names, and line 68 now states in code words that VoiceCustomizationBottomSheet.kt is not in the code
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md AppIdentityBlock declared-absent: the B-90 cell now carries the absence words itself (deleted 2026-10-17 with the sign-in screen), measured 2026-10-17
 docs/ISSUES.md guestDoorOpensTheTabsInOneTap declared-absent: the B-9 line now carries the absence words itself (deleted 2026-10-17 with the sign-in screen), measured 2026-10-17
 # RETIRED 2026-10-17: the five entries just above this line were deleted rather than kept. Their citing lines left the tree with the sign-in gate (SPEC.md 3.3, TASKS.md 6.1, TEST_PLAN.md 3.1), so each had become inert -- a live wildcard excusing a future finding at an address nothing cites now.
@@ -214,32 +214,32 @@ docs/ISSUES.md guestDoorOpensTheTabsInOneTap declared-absent: the B-9 line now c
 # malformed cloud answer now says why and shows no figure). Every name below is
 # adjudicated as declared-absent, and the gate checks that each citing line really
 # carries the absence word before this waiver excuses anything.
-PRD.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-PRD.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-PRD.md TextRecognizerOptions declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-PRD.md showCandidates declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 PROJECT.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-README.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 # RETIRED 2026-10-19: the README adjudication for `LocalOcrAgainstTheOwnerReceipts` is gone with
 # the citation. The README now lists the instrumented classes that exist, and that class is no
 # longer among them, so the waiver excuses nothing today and would silently excuse a new finding
 # tomorrow. The class and its file were deleted on 2026-10-19 with the on-device reading engine.
-SPEC.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-SPEC.md RAW_AMOUNT_REGEX declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-SPEC.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-SPEC.md TextRecognizerOptions declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-SPEC.md processText declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-SPEC.md processVisionText declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-SPEC.md showCandidates declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TASKS.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TASKS.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TASKS.md mlkit declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 TEST_INFRA.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TEST_PLAN.md LocalMlKit declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TEST_PLAN.md ReceiptOcrProcessor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TEST_PLAN.md localFallback declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-TEST_PLAN.md showCandidates declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-docs/ISSUES.md AMOUNT_KEYWORDS declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/ISSUES.md FORMATTED_AMOUNT_REGEX declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/ISSUES.md FallbackReadingFa declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/ISSUES.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
@@ -263,7 +263,7 @@ docs/ISSUES.md pixelsRoute declared-absent: removed from the tree on 2026-10-19 
 docs/ISSUES.md probeAndHoldToTheFloor declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/ISSUES.md processBitmap declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/ISSUES.md runProbe declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
-docs/STEPS.md AMOUNT_KEYWORDS declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
+# RETIRED 2026-12-16 inert: no occurrence of this name in this document today; removed so it cannot act as a standing wildcard for a future finding.
 docs/STEPS.md CandidatesTitleFa declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/STEPS.md LOCAL_ENGINE_LIMITATIONS_FA declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so
 docs/STEPS.md LocalOcrAgainstTheOwnerReceipts declared-absent: removed from the tree on 2026-10-19 by the owner's order that this app is online-only; the sentence that names it says so

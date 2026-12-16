@@ -98,13 +98,13 @@ class AccessGateTest {
         /** ScanScreen.kt — the `text` under the viewfinder frame. */
         const val LANDMARK_SCAN = "رسید را در کادر قرار دهید یا از گالری انتخاب کنید"
 
-        /** ManualInputScreen.kt:233 — the `text` of the manual converter's own hint. */
+        /** ManualInputScreen.kt — the `text` of the manual converter's own hint. */
         const val LANDMARK_MANUAL = "مبلغ را با کیپد یا صفحه‌کلید وارد کنید"
 
         /** AssistantScreen.kt — the assistant header's `text`. */
         const val LANDMARK_ASSISTANT = "دستیار مالی هوشمند"
 
-        /** HistoryScreen.kt:177 — the `text` of the history search field. */
+        /** HistoryScreen.kt — the `text` of the history search field. */
         const val LANDMARK_HISTORY = "جستجو در مبلغ، حروف و یادداشت…"
 
         /** SettingsScreen.kt — `SettingsTabs[0]`, the first inner tab the Settings screen draws. */
@@ -158,7 +158,7 @@ class AccessGateTest {
         /** AccessStateManager.kt:37 — `KEY_ACCOUNT_EMAIL`, the address that flag belongs to. */
         const val KEY_ACCOUNT_EMAIL = "account_email"
 
-        /** AccessStateManager.kt:144 — the prefs file the Drive session lives in. */
+        /** AccessStateManager.kt — the prefs file the Drive session lives in. */
         const val AUTH_PREFS = "rialkhan_auth_prefs"
 
         /** Bounded, because a shell that never draws must fail the test rather than hang the suite. */

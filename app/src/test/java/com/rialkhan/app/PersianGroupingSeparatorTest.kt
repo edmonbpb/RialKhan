@@ -370,8 +370,8 @@ class PersianGroupingSeparatorTest {
          * a star, at `receiptPicker.launch` and `galleryLauncher.launch` — opened a block *inside real
          * code* and every line up to the next star-slash went unread: 420 lines across this tree.
          *
-         * A quote of the dead `formatWithCommas` recipe stays a quote, not a call: `GlassComponents.kt:253` and
-         * `HistoryScreen.kt:429` keep that `formatWithCommas` wording in whole-line comments.
+         * A quote of the dead `formatWithCommas` recipe stays a quote, not a call: `GlassComponents.kt` and
+         * `HistoryScreen.kt` keep that `formatWithCommas` wording in whole-line comments.
          */
         fun codeOnly(text: String): String {
             val kept = StringBuilder()

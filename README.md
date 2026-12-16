@@ -1,66 +1,87 @@
 # ریال‌خوان (RialKhan)
-### دستیار هوشمند تبدیل ریال به تومان، پردازش تصویر رسید بانکی و مدیریت مالی
-**توسعه‌یافته با Kotlin و Jetpack Compose | نگارش ۲.۱.۰ (اکتبر ۲۰۲۶)**
+### دستیار هوشمند تبدیل ریال به تومان، خوانش رسید بانکی و مدیریت مالی
+**توسعه‌یافته با Kotlin و Jetpack Compose | نگارش ۲.۱.۰**
 
-**وضعیت انطباق با کد:** این README از شاخهٔ زندهٔ `com.rialkhan.app` نوشته شده است؛ شماره بسته، `applicationId` و `namespace` هر سه همان‌اند (`app/build.gradle.kts:27, 31`). اسناد مهندسی کنار این فایل، ادعایی بیشتر از آنچه کد دارد نمی‌کنند و هر بند شمارهٔ فایل و سطر خودش را دارد. **شکاف‌های باز** (در `PRD.md` بند ۶ و `TASKS.md` بخش «بدهی فنی / کار باز»): درِ ورود با حساب گوگل پیکربندی نشده است، موتور آفلاین متن فارسی را نمی‌خواند، «وب زندهٔ جست‌وجو» در دستیار پیاده نشده، نسخهٔ پشتیبان Drive روی گوشی دوم باز نمی‌شود، و رابط روی گوشی واقعی سنجیده نشده است. `versionName` بیلد `2.1.0` است (`app/build.gradle.kts:38`).
+**وضعیت انطباق با کد:** این README از روی درخت زندهٔ `com.rialkhan.app` نوشته شده است. `applicationId` و `namespace` هر دو `com.rialkhan.app` هستند؛ `versionName` برابر `"2.1.0"` و `versionCode` برابر `2` است. سندها به‌جای شمارهٔ فایل و سطر، نام فایل و نماد را می‌آورند. **کارهای بازِ مالک** در `TASKS.md` (بخش «بدهی فنی / کار باز») آمده است: Firebase App Check، کلید امضای انتشار، تأیید Play Console و OAuth گوگل، استقرار Cloudflare برای سایت حقوقی، و پذیرش نهایی روی دستگاه واقعی.
 
 ---
 
 ## معرفی پروژه
-«ریال‌خوان» یک اپلیکیشن کامپوز بومی اندروید با معماری تمیز (Clean Architecture + MVVM) است که برای حل همیشگی معضل سردرگمی میان **ریال** و **تومان**، و رفع خطای خواندن صفرهای فاکتورهای کارتخوان (POS)، رسیدهای بانکی ساخته شده است.
+«ریال‌خوان» یک اپلیکیشن بومی اندروید با Kotlin و Jetpack Compose است که برای حل دوگانگی **ریال** و **تومان** و خطای خواندن صفرها در رسیدهای کارتخوان، خودپرداز و فاکتورهای فروشگاهی ساخته شده است. این برنامه مبلغ رسید را می‌خواند، معادل تومان را به حروف فارسی می‌گوید، تبدیل و ماشین‌حساب دستی دارد و تاریخچه، دستیار گفتاری/متنی، پشتیبان رمزنگاری‌شده در Google Drive و قفل برنامه را پوشش می‌دهد.
 
-این نرم‌افزار به **بینایی ماشین هوش مصنوعی گوگل (Gemini Vision)** وصل می‌شود، یک موتور آفلاین **محدود** (Google ML Kit، خط لاتین) به‌عنوان فال‌بک دارد، سامانهٔ ضدتحریم DNS و پروکسی در خودش جای داده است، مبلغ را با حروف فارسی و پس از یک زنگ تأیید می‌خواند، و پشتیبان رمزنگاری‌شدهٔ محلی می‌سازد.
+خوانش رسید دو مسیر دارد:
+
+- **آنلاین با Google Gemini:** درخواست به `generativelanguage.googleapis.com` با کلید API خودِ کاربر (`GeminiClient`)؛ کلید روی دستگاه و رمزنگاری‌شده با Android Keystore نگه داشته می‌شود (`UserApiKeyManager`).
+- **آفلاین روی گوشی با مدل‌های بینایی Gemma:** مدل‌های `.litertlm` که با LiteRT-LM اجرا می‌شوند (`LocalGemmaClient` و `LiteRtGemmaEngineFactory`). جمینای آنلاین و Gemma آفلاین هر دو پشت یک درِ مشترک به نام `VisionTextGateway` قرار دارند و پاسخ هر خوانش برچسب موتور خودش را حمل می‌کند (`ReadingEngine`: «بینایی ماشین گوگل» یا «مدل آفلاین Gemma»).
+
+حالت هوش مصنوعی با `ScanEnginePreference` انتخاب می‌شود: «خودکار»، «آنلاین (Gemini)» یا «آفلاین (Gemma)». `AiModeResolver` در حالت خودکار فقط وقتی مسیر آفلاین را برمی‌گزیند که یک مدل فعال روی دستگاه نصب باشد و یا کلید API نباشد یا شبکه در دسترس نباشد؛ انتخاب صریح کاربر همیشه رعایت می‌شود. چت دستیار هم از همین حالت استفاده می‌کند.
 
 ---
 
-## فهرست اسناد مهندسی (Engineering Specifications)
+## فهرست اسناد مهندسی
+همهٔ سندهای ریشه وضعیت امروز کد را می‌گویند و هیچ‌کدام ادعای بی‌مدرک ندارند:
 
-پنج سند، همراه همین README. هیچ‌یک ادعای «انطباق کامل» بی‌مدرک ندارد: هر بند به فایل و سطری ارجاع می‌دهد که همین حالا روی دیسک است.
-
-1. **[سند الزامات محصول (PRD.md)](./PRD.md):** اهداف و شاخص‌های کلیدی، پرسونای مخاطبان، ویژگی‌های تک‌مبلغی هوشمند، سنتز صوتی، حریم خصوصی، و فهرست **محدودیت‌های شناخته‌شده**.
-2. **[سند معماری و مشخصات فنی (SPEC.md)](./SPEC.md):** ساختار واقعی بسته‌ها، پایپ‌لاین بینایی ماشین و محدودیت موتور آفلاین، مدل امنیتی ورود/خروج/قفل، قرارداد Drive، هستهٔ ضدتحریم با چاهارده داوری، و پیکربندی بیلد.
-3. **[دیزاین سیستم و الگوهای بصری (DESIGN_SYSTEM.md)](./DESIGN_SYSTEM.md):** توکن‌های واقعی فاصله و انحنا، سقف‌های واکنش‌گرایی، هشت پوسته با طرح روز و شب مستقل، **امضای واقعی کامپوننت‌ها**، و مهندسی زنگ صوتی.
-4. **[نقشه راه و چک‌لیست تسک‌ها (TASKS.md)](./TASKS.md):** فازهای ۱ تا ۷ با وضعیت واقعی هر وظیفه، و بخش **بدهی فنی / کار باز** که ناتمام‌ها را باز گذاشته است.
-5. **[پلن جامع آزمون و تضمین کیفیت (TEST_PLAN.md)](./TEST_PLAN.md):** جدول نه بردار پذیرش ریاضی، سناریوهای بینایی ماشین و موتور آفلاین، سناریوهای ورود/خروج/قفل و DNS، آزمون‌های واکنش‌گرایی، و فرمان واقعی اجرای آزمون‌ها.
+1. **[سند الزامات محصول (PRD.md)](./PRD.md):** اهداف و شاخص‌ها، پرسوناها، ویژگی‌های تک‌مبلغی، مدل‌های آفلاین، دستیار و صدا، حساب و قفل، شبکه، پشتیبان‌گیری و **محدودیت‌های شناخته‌شده**.
+2. **[سند معماری و مشخصات فنی (SPEC.md)](./SPEC.md):** چیدمان واقعی بسته‌ها، `VisionTextGateway` و مسیر LiteRT-LM، درِ حساب، پروکسی بدون DNS سفارشی، و پیکربندی بیلد.
+3. **[دیزاین سیستم و الگوهای بصری (DESIGN_SYSTEM.md)](./DESIGN_SYSTEM.md):** توکن‌های فاصله و انحنا، تایپوگرافی، پوسته‌ها، کامپوننت‌ها و واکنش‌گرایی.
+4. **[نمای کلی پروژه (PROJECT.md)](./PROJECT.md):** معماری، فهرست قابلیت‌ها و نقاط عطف.
+5. **[نقشه راه و چک‌لیست تسک‌ها (TASKS.md)](./TASKS.md):** فازهای پیاده‌سازی، وظایف انجام‌شده و بخش **بدهی فنی / کار باز**.
+6. **[پلن جامع آزمون و تضمین کیفیت (TEST_PLAN.md)](./TEST_PLAN.md):** بردارهای ریاضی، سناریوهای بینایی و آفلاین، حساب و شبکه، واکنش‌گرایی و فرمان‌های واقعی آزمون.
+7. **[زیرساخت آزمون (TEST_INFRA.md)](./TEST_INFRA.md):** ابزارها، دروازه‌ها و شمارش‌های آزمون.
 
 ---
 
 ## قابلیت‌های برجسته
-- **بینایی ماشین Gemini Vision:** از مدل یک مبلغ قطعی می‌خواهد و شمارهٔ کارت، پیگیری، مرجع، RRN/STAN، تاریخ و موجودی را صریحاً رد می‌کند؛ متن خام رسید خط‌به‌خط با دکمهٔ کپی نمایش می‌یابد. **دقت متن فارسی تنها روی همین مسیر است.**
-- **موتور آفلاین صادق:** در نبود کلید یا اینترنت سوییچ می‌شود، ولی خط فارسی را نمی‌خواند و فقط گروه‌های رقم لاتین را برمی‌دارد؛ همان سه محدودیت را هم روی نتیجه‌اش می‌نویسد (`ReceiptVisionScanner.kt`, `LOCAL_ENGINE_LIMITATIONS_FA` (حذف 2026-10-19)).
-- **تبدیل دستی و حروفی:** شمارشگر زندهٔ صفرها، کلیدهای میانبر افزودن صفر با سقف `Long.MAX_VALUE`، نگارش رسمی بانکی تا کوینتیلیون، «نیم تومان (پنج ریال)» (کارت پیش‌فاکتور با تخفیف و ارزش افزودهٔ عددصحیح در B-50، 2026-10-10 حذف شد؛ برنامهٔ امروز هیچ تخفیف یا مالیاتی نمی‌سازد و «مبلغ قابل پرداخت» جداگانه ذخیره نمی‌کند).
-- **سنتز صوتی با زنگ تأیید:** آکورد ۸۰۰Hz و ۱۰۵۰Hz با هالهٔ اکو پیش از خوانش مبلغ، تنظیم زیروبمی و سرعت، و خوانش از **حروف** نه رقم‌ها.
-- **کاملاً واکنش‌گرا:** بدنه در `760.dp` و نوار ناوبری در `640.dp` محدود و وسط‌چین؛ هدف لمسی `48.dp` یک توکن مرکزی است (`MainActivity.kt` = `ContentMaxWidth` + `BottomBarMaxWidth`; `Dimens.kt:25` = `MinTouchTarget`).
-- **سامانه ضدتحریم داخلی:** ده حالت DNS، UDP و سپس TCP پورت ۵۳ روی هر سرور، و بازنگشتن به resolver اپراتور؛ پروب زنده با چاهارده داوری که سبز فقط وقتی است که بسته به گوگل رسیده باشد (`AntiSanctionDns.kt:49-78`; `AppNetworkManager.kt` `GeminiProbeVerdict`).
-- **پشتیبان رمزنگاری‌شده:** فایل `.rkb` محلی با AES-GCM و کلیدِ غیرقابل‌استخراجِ Keystoreِ **همین گوشی** بسته می‌شود و عمداً دستگاه‌بند می‌ماند. **نسخۀ Drive این‌طور نیست:** با کلیدِ تصادفیِ ۲۵۶ بیتیِ همین حساب مهر می‌شود و همان کلید در پوشۀ پنهانِ Drive (`rialkhan_key.rkk`) نگه داشته می‌شود، پس گوشیِ دوم بی‌ رمزِ جدا باز می‌کند (`CloudDataKey.kt:8-13`، `CloudBackupEngine.kt:349-363`). مسیر Drive به توکنِ `drive.appdata` پلتفرم وابسته است. **باقی‌ماندۀ صادقانۀ این ادعا:** یک دورِ واقعی روی گوشیِ فیزیکیِ دوم هنوز آزمایش نشده است.
-- **حریم خصوصی:** هیچ داده‌ای به شخص ثالث نمی‌رود؛ تصویر رسید تنها با درخواست خودِ کاربر به `generativelanguage.googleapis.com` ارسال می‌شود و کلید API در سرآمد می‌رود نه در آدرس (`AppNetworkManager.kt:GEMINI_API_KEY_HEADER`).
-
----
-
-## ورود به برنامه: دو در
-- **ورود به عنوان مهمان:** یک لمس، و همهٔ بخش‌ها باز می‌شوند. حالت مهمان هیچ بخشی را نمی‌بندد و هیچ داده‌ای به گوگل نمی‌فرستد.
-- **ورود با حساب گوگل: در کد ساخته شده، دو قدم در کنسول مانده.** پنجرهٔ حسابِ خودِ اندروید باز می‌شود و نشستی ساخته می‌شود فقط وقتی گوگل نشانی را تأیید کرد و فایربیس توکنِ شناسایی را پذیرفت. هیچ فیلد ایمیلی هم در صفحه نیست. آنچه در کنسول مانده (SHA-1 روی اپِ `.rkdev` و روشن‌کردنِ روشِ Google) و کارهای انتشار در `TASKS.md` (وظیفه ۶.۱) و `SPEC.md` بند ۳.۳ فهرست شده است.
+- **خوانش رسید با دوربین یا گالری:** `ScanScreen` و `ReceiptCameraPreview` (CameraX) یا انتخاب از گالری؛ تصویر به حداکثر ضلع ۱۲۰۰ پیکسل کوچک می‌شود (`ImageEncoder`، ثابت `VISION_MAX_EDGE`) و از `ReceiptVisionScanner` به `VisionTextGateway` می‌رود. خوانش اول مبلغ و متن خام را می‌خواهد و خوانش دوم (`SECOND_WITNESS_PROMPT_FA`) فقط برای تأیید رقم مبلغ است؛ `WitnessState` نتیجهٔ توافق یا اختلاف دو شاهد را نشان می‌دهد. متن خام با دکمهٔ کپی نمایش می‌یابد. هیچ ML Kit OCR در برنامه نیست.
+- **کاتالوگ باز مدل‌های آفلاین Gemma:** `GemmaModelCatalog.ALL` چهار مدل بینایی `.litertlm` دارد:
+  - **Gemma 4 E2B** (`gemma-4-e2b`): حدود ۲٫۴۸ گیگابایت، رم پیشنهادی ۴ گیگابایت، قابل دانلود مستقیم از `litert-community/gemma-4-E2B-it-litert-lm` با چک‌سام SHA-256 ثبت‌شده.
+  - **Gemma 4 E4B** (`gemma-4-e4b`): حدود ۳٫۴۹ گیگابایت، رم پیشنهادی ۶ گیگابایت، قابل دانلود مستقیم از `litert-community/gemma-4-E4B-it-litert-lm` با چک‌سام SHA-256 ثبت‌شده.
+  - **Gemma 3n E2B** (`gemma-3n-e2b`) و **Gemma 3n E4B** (`gemma-3n-e4b`): حدود ۳٫۶۶ و ۴٫۹۲ گیگابایت، دروازه‌دار در Hugging Face (`requiresHuggingFaceAccess = true` و چک‌سام خالی). این دو در فهرست دیده می‌شوند ولی دانلود مستقیمشان در برنامه با پیام صادقانه رد می‌شود (`downloadRefusalReasonFa`) و هیچ دانلود یا چک‌سام حدسی برایشان انجام نمی‌شود.
+  - کاتالوگ **باز** است: هر چهار مدل به همهٔ کاربران نمایش داده می‌شوند و هیچ مدلی بر اساس رم دستگاه پنهان، غیرفعال یا قفل نمی‌شود. رم و فضای دیسک فقط یک هشدار نرم می‌سازند (`DeviceAdvisory`: مناسب، رم کم، یا فضای ذخیره‌سازی ناکافی با ۵۰۰ مگابایت سربار از `DeviceCapabilityRules.assessModelFit`).
+- **دانلود درون‌برنامه‌ای مدل‌ها:** `ModelDownloadWorker` یک کار WorkManager در پیش‌زمینه (`dataSync` با اعلان پیشرفت) با نام یکتای `gemma_model_download_<id>` است؛ فایل `.part` زیر `filesDir/models/` قابل ازسرگیری است، پس از تأیید SHA-256 با تغییرنام اتمی به `<modelId>.litertlm` ارتقا می‌یابد، از پروکسی کاربر (`AppNetworkManager.getClient()`) عبور می‌کند و در صورت نبود مدل فعال به‌طور خودکار فعال ثبت می‌شود (`OfflineModelSelection`). `GemmaModelRepository` نقطهٔ ورود برنامه است: `installedModelIds`، `installedActiveModel`، `requestDownload`، `cancelDownload`، `deleteModel` و `setActiveModel`.
+- **اجرای آفلاین با LiteRT-LM:** `LiteRtGemmaEngineFactory` موتور LiteRT-LM (`litertlm-android:0.20.1`) را اول با بک‌اند GPU و در خطا با CPU می‌سازد؛ `LocalGemmaClient` مدل فعال را از `filesDir/models/` می‌گیرد و پیش از اجرا نبود مدل را با `VisionUnavailableReason.OfflineModelMissing` و خطای زمان اجرا را با `OfflineRuntimeError` صادقانه گزارش می‌کند. قواعد ProGuard برای کلاس‌های JNI کتابخانه (`LiteRtLmJni`، `LiteRtLmJniException`، `NativeLibraryLoader`، `InputData` و واریانت‌ها، `BenchmarkInfo`، `EmbeddingResponse`) با `LiteRtLmProguardRulesTest` محافظت می‌شوند.
+- **رابط مدل‌های آفلاین در تنظیمات:** زبانهٔ «هوش مصنوعی» در `SettingsScreen` کارت «مدل‌های آفلاین (Gemma)» را دارد: چیپ‌های حالت، خط «موتور فعال»، حجم هر مدل (`modelSizeGiBFa`)، هشدار نرم دستگاه (`DeviceAdvisory`)، نوار پیشرفت/لغو/دانلود، انتخاب به‌عنوان مدل فعال و حذف. `ScanScreen` هم چیپ موتور فعال و در نبود مدل آفلاین میان‌بر «دانلود مدل آفلاین» (باز کردن زبانهٔ هوش مصنوعی) را نشان می‌دهد.
+- **تبدیل دستی و ماشین‌حساب تومان:** `PersianNumberUtil` تبدیل ریال به تومان، نگارش حروفی رسمی تا کوینتیلیون، نرمال‌سازی ارقام فارسی/عربی/لاتین، شمارشگر زندهٔ صفرها و کلیدهای میانبر با سقف `Long.MAX_VALUE` را دارد. ورود دستی با کلید عددی، چیپ‌های مبلغ سریع (`BentoGridDashboard`) و جزیرهٔ مالی شناور (`FloatingFinancialIsland`) انجام می‌شود. کارت پیش‌فاکتور، تخفیف درصدی یا مالیات بر ارزش افزوده در برنامه وجود ندارد.
+- **دستیار و صدا:** `AssistantScreen` چت متنی با تاریخچهٔ Room دارد و درخواست‌ها را از همان حالت هوش مصنوعی می‌فرستد (در آفلاین از `localGemmaClient.generateResponse`). ورودی صوتی ابری با `GeminiSpeechClient` انجام می‌شود؛ TTS محلی، زنگ تأیید و مدیر گفت‌وگوی زنده در `SpeechHelper`، `ChimePlayer`، `LiveVoiceManager` و `VoiceCustomizationSheet` هستند و پاسخ‌های سهمیه از `GeminiQuotaAnswers` می‌آیند.
+- **شبکه فقط پروکسی، بدون DNS سفارشی:** سامانهٔ ضدتحریم DNS و حالت‌های DNS به‌طور کامل حذف شده‌اند. `NetworkSettingsScreen` فقط پروکسی اختیاری HTTP (پورت پیش‌فرض ۸۰۸۰) یا SOCKS5 (پورت پیش‌فرض ۱۰۸۰۸) با میزبان/پورت/نام‌کاربری/گذرواژه (`NetworkConfig` و `ProxyType`)، پنل سلامت و یک پروب زندهٔ Gemini (`testActiveGeminiConnection`) دارد. همهٔ درخواست‌های HTTP از `AppNetworkManager.getClient()` عبور می‌کنند و نام‌گذاری میزبان‌ها به DNS سیستم‌عامل سپرده شده است. احراز هویت پروکسی فقط روی HTTP اعمال می‌شود و محدودیت SOCKS5 در رابط اعلام می‌شود (`proxyCredentialsUnsupported`).
+- **حساب و ورود:** تنها درِ ورود `AccountGate` در `MainActivity` است. `AccountState.SignedIn` (نشانی ایمیل تأییدشده) و `AccountState.Unavailable` (بیلد بدون `google-services.json`، تا هیچ‌کس بیرون نماند) پوسته را باز می‌کنند؛ `NeedsVerification`، `Failed` و `EmailSent` صفحهٔ ورود یا صفحهٔ انتظار تأیید را نشان می‌دهند. مسیر حساب شامل ثبت‌نام و ورود ایمیل، تأیید ایمیل، بازیابی گذرواژه و خروج است (`AccountGateway`، `FirebaseAccountGateway`، `AccountController`، `LoginScreen`، `VerifyPendingScreen`) و ورود گوگل با Credential Manager انجام می‌شود (`GoogleSignInControl`، `GoogleIdentityLauncher`). هیچ درِ مهمان یا حالت مهمانی وجود ندارد. `AccessStateManager` فقط نشست Drive را نگه می‌دارد، جدا از درِ حساب.
+- **تاریخچه و رسانه:** `HistoryScreen`، `HistoryRepository` و `HistoryDao` ردیف‌های تاریخچه را با جست‌وجوی ترکیب AND، یادداشت، اشتراک/خروجی و رسانهٔ رسید (`ReceiptMediaStore` و `ReceiptMediaEntity`) در حافظهٔ برنامه نگه می‌دارند.
+- **پشتیبان‌گیری رمزنگاری‌شده در Google Drive:** `CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey` نسخهٔ پشتیبان رمزنگاری‌شده (AES-GCM با کلید ۲۵۶ بیتی در `appDataFolder` حساب کاربر) را در پوشهٔ `drive.appdata` همان کاربر می‌نویسند. ارسال دستی و تیک خودکار (به‌طور پیش‌فرض خاموش) دارد، بازیابی را انجام می‌دهد و `remoteId` را پس از بازیابی ثبت می‌کند. نشست Drive از درِ حساب جداست. سمت OAuth/کنسول گوگل کار مالک است.
+- **قفل و حریم خصوصی:** `AppLockManager` قفل بیومتریک/PIN را با `androidx.biometric` مدیریت می‌کند، `FLAG_SECURE` روی پنجرهٔ ریشه فعال است و کلیپ‌بورد پس از مدت کوتاه پاک می‌شود (`isAppLocked`). کلید API روی دستگاه رمزنگاری‌شده نگه داشته می‌شود و در سرآمد `GEMINI_API_KEY_HEADER` (`x-goog-api-key`) می‌رود نه در آدرس؛ هنگام خوانش آفلاین، تصویر و پرامپت از دستگاه بیرون نمی‌روند.
+- **پوسته و چیدمان:** حالت‌های پوستهٔ شیشه‌ای با طرح روز و شب مستقل (`ThemeMode`، `AppThemeMode`، `DayNightMode`)، تایپوگرافی قابل تنظیم (`AppTypographyConfig`)، رابط راست‌به‌چپ با `LayoutDirection.Rtl`، سقف عرض ۷۶۰dp برای بدنه و ۶۴۰dp برای نوار پایین در `MainActivity`، و هدف لمسی `MinTouchTarget = 48.dp`.
 
 ---
 
 ## ساختار و نیازمندی‌های توسعه
-- **سیستم‌عامل هدف:** Android با `minSdk = 24`، `targetSdk = 36`، `compileSdk = 36.1` (`app/build.gradle.kts:28,32,33`) و `versionName = "2.1.0"` / `versionCode = 2` (`:37-38`).
-- **زبان و رابط:** Kotlin 2.2.10، Jetpack Compose (BOM 2024.09.00)، Material 3، Room 2.7.0 با KSP، CameraX 1.5.0، ML Kit `text-recognition:16.0.1`، OkHttp 4.10.0، Gson 2.11.0
-- **ابزار بیلد:** Gradle با Kotlin DSL؛ پلاگین `com.android.application` نسخهٔ `9.1.1` و افزونهٔ `secrets` که `.env` را به `BuildConfig` می‌نگارد (`app/build.gradle.kts:1-6, 66-70`)
-- **کلید API:** `.env` (در `.gitignore`) با `GEMINI_API_KEY`؛ الگوی `AIza…` و الگوی نوین `AQ…` هر دو پذیرفته می‌شوند و کلید با Keystore مهر می‌شود (`UserApiKeyManager.kt:30-59`)
-- **پشتهٔ آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`، و یک ردیفِ جدا برای خودِ دستگاه: **9 فایل و 13 متد** در `app/src/androidTest/java/com/rialkhan/app/` (`AccessGateTest`، `MoneyConversionTest`، `HistoryPersistenceTest`، `CopyBadgeExpiryTest`، `DriveSendResultTest`، `ChimeTrackInitProbeTest`، `SignOutFollowsTheCardTest`، + دو فایل کمکی `AppStateReset` و `UiScroll`) که با `adb shell am instrument` روی Samsung SM-A155F اجرا می‌شوند — **نه** با `:app:connectedDebugAndroidTest`، چون گریدل در پایانِ اجرا بستۀ `.rkdev` را از گوشی برمی‌دارد و دادهٔ واقعیِ کاربر را با خودش می‌بَرد (این در همین مخزن اندازه گرفته شده). **Robolectric در `app/build.gradle.kts` (`libs.robolectric`) = `testImplementation(libs.robolectric)` اعلام شده ولی هیچ تستی از آن استفاده نمی‌کند** (نامش تنها در کامنت‌ها می‌آید، یازده فایل)؛ «استک تست = Robolectric» گفتن درست نیست.
-- **آزمون‌های واحد:** **۶۶ کلاس** با **۸۲۱ متد** در `app/src/test/java/com/rialkhan/app/`. شمارش و نتیجه از خودِ `app/build/test-results/testDebugUnitTest/*.xml` در اجرای ۲۰۲۶-۱۰-۱۴ گرفته شد: `failures=0 errors=0 skipped=0`. فهرست کامل کلاس‌ها در بند ۵ `TEST_PLAN.md`.
+- **بسته:** `com.rialkhan.app`؛ **نسخه:** `versionName = "2.1.0"` و `versionCode = 2`.
+- **اندروید:** `minSdk = 24`، `targetSdk = 36`، `compileSdk = 36` (با `minorApiLevel = 1`)، Java 11.
+- **زبان و کتابخانه‌ها:** Kotlin `2.4.0`، Jetpack Compose با BOM `2024.09.00` (Material 3)، Room `2.7.0` با KSP `2.3.5`، CameraX `1.5.0`، OkHttp `4.10.0`، Gson `2.11.0`، coroutines `1.10.2`، activity-compose `1.10.1`.
+- **هوش مصنوعی و آفلاین:** `com.google.ai.edge.litertlm:litertlm-android:0.20.1` و `androidx.work:work-runtime-ktx:2.11.2`.
+- **حساب و امنیت:** Firebase BOM `34.17.0` (فقط `firebase-auth`)، play-services-auth `21.1.1`، androidx.credentials `1.5.0` با credentials-play-services و `com.google.android.libraries.identity.googleid:googleid:1.1.1`، و `androidx.biometric:biometric:1.1.0` (از `libs.androidx.biometric`).
+- **ابزار بیلد:** Gradle با Kotlin DSL و پلاگین `com.android.application` نسخهٔ `9.1.1`؛ افزونهٔ `secrets` ریشهٔ `.env` را می‌خواند (`GEMINI_API_KEY`) و فیلد `BuildConfig` فقط در debug ساخته می‌شود؛ نسخهٔ release هرگز کلید را در خود ندارد (با `tools/dex_key_scan.py` بررسی می‌شود). کلید را هرگز در گفت‌وگو، لاگ یا فایل ننویسید.
+- **مجوزها و مانیفست:** `CAMERA`، `INTERNET`، `ACCESS_NETWORK_STATE`، `RECORD_AUDIO`، `FOREGROUND_SERVICE`، `FOREGROUND_SERVICE_DATA_SYNC` و `POST_NOTIFICATIONS`؛ کوئری‌های `android.speech.RecognitionService` و `android.intent.action.TTS_SERVICE`؛ کتابخانه‌های بومی اختیاری OpenCL (`libvndksupport.so`، `libOpenCL.so`، `libOpenCL-car.so`، `libOpenCL-pixel.so`)؛ `android:allowBackup="false"` و `android:supportsRtl="true"`؛ سرویس پیش‌زمینهٔ WorkManager (`SystemForegroundService`) برای `dataSync` اعلام شده است.
+- **پوشش کد:** ۷۹ فایل Kotlin زیر `app/src/main/java/com/rialkhan/app/` (حدود ۲۶٬۰۴۷ سطر).
+- **تست‌ها:**
+  - **JVM (JUnit 4 + coroutines-test):** ۹۷ فایل آزمون با ۱۰۷۲ متد `@Test`؛ آخرین اجرای آفلاین: ۹۸ فایل نتیجهٔ XML (سوئیت)، **۱۰۷۲ آزمون، ۰ شکست، ۰ خطا، ۰ رد**. سوئیت‌های مرتبط با آفلاین: `GemmaModelCatalogTest`، `GemmaModelRepositoryTest`، `LocalGemmaClientTest`، `LiteRtLmProguardRulesTest`، `OfflineModelUiTest`، `OfflineModeWiringTest`، `OfflineModelsViewModelWiringTest`، `OfflineModelsUiGuardTest`، `StaleDnsCopyGuardTest`، `GeminiProbeHonestyTest` و `GeminiBusyRetryAndFailureHonestyTest`.
+  - **Instrumented:** ۹ فایل `.kt` در `app/src/androidTest/java/com/rialkhan/app/` شامل ۷ کلاس آزمون با ۱۳ متد `@Test` (`AccessGateTest` ۳، `HistoryPersistenceTest` ۳، `MoneyConversionTest` ۳، `CopyBadgeExpiryTest` ۱، `SignOutFollowsTheCardTest` ۱، `DriveSendResultTest` ۱، `ChimeTrackInitProbeTest` ۱) و دو کمک‌کنندهٔ `AppStateReset.kt` و `UiScroll.kt`. اجرای دستگاهی فقط با `adb shell am instrument` روی دستگاه آزمون `R58X30GS9QJ` (هرگز `6517e41c`) و **هرگز** با connectedDebugAndroidTest که برنامه را حذف می‌کند.
+  - **Robolectric:** روی مسیر آزمون اعلام شده (`4.16.1`) ولی روی این میزبان قابل استفاده نیست و هیچ آزمونی از آن استفاده نمی‌کند؛ `MainViewModel` در آزمون‌های JVM ساخته نمی‌شود و آزمون‌ها JVM خالص یا نگهبانان متن منبع‌اند.
+  - **لینت:** `:app:lintDebug` با ۰ خطا، ۶۰ هشدار و ۴ راهنما.
+  - **دروازهٔ RTL:** `python tools/rtl_integrity.py` با ۰ یافته در ۸۳۳ فایل.
+  - **دروازه‌های مستندات:** `python tools/live_counts.py`؛ دروازه‌های rtl، name، citation (در چهار حالت)، witness، ask، sweep و census باید همه با کد ۰ بیرون بیایند. جزئیات در `TEST_PLAN.md` و `TEST_INFRA.md`.
 
 ## فرمان‌ها (با wrapper)
 ```bash
-# اجرای آزمون‌های واحد JVM
-./gradlew :app:testDebugUnitTest
+# آزمون‌های واحد JVM به‌صورت آفلاین
+./gradlew :app:testDebugUnitTest --offline --no-configuration-cache
 
-# بیلد بستهٔ نصبی (debug)
-./gradlew :app:assembleDebug
+# کامپایل ردیف instrumented
+./gradlew :app:compileDebugAndroidTestKotlin --offline --no-configuration-cache
 
-# کامپایل پاک بدون اجرای آزمون
-./gradlew :app:compileDebugKotlin
+# لینت
+./gradlew :app:lintDebug --offline --no-configuration-cache
+
+# دروازه‌های متن و مستندات
+python tools/rtl_integrity.py
+python tools/live_counts.py
 ```
-در ویندوز به‌جای `./gradlew` از `gradlew.bat` استفاده کنید. نتیجهٔ مورد انتظار از اجرای تازه: سبز شدن همان ۸۲۱ آزمون با `BUILD SUCCESSFUL`، و برای ردیفِ دستگاهی: `OK (16 tests)` از `am instrument`.
-
+در ویندوز به‌جای `./gradlew` از `gradlew.bat` استفاده کنید. خروجی مورد انتظار از اجرای تازه: `BUILD SUCCESSFUL` با همان ۱۰۷۲ آزمون سبز و لینت بدون خطا. اجرای دستگاهی با `adb shell am instrument` و روی دستگاه آزمون `R58X30GS9QJ` انجام می‌شود، نه connectedDebugAndroidTest.
