@@ -84,6 +84,7 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.LockChoice
 import com.rialkhan.app.util.lockChoiceOf
+import com.rialkhan.app.util.showsAccountGate
 
 /**
  * Root activity: single-task by manifest (SPEC.md §6), RTL by composition, and the only place
@@ -162,8 +163,10 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     if (locked) {
                         LockScreen(onUnlockClick = { showBiometricPrompt(choice) })
-                    } else {
+                    } else if (showsAccountGate()) {
                         AccountGate(viewModel = viewModel)
+                    } else {
+                        RialKhanMainApp(viewModel = viewModel)
                     }
                 }
             }
