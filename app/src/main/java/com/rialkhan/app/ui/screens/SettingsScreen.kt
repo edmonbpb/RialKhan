@@ -102,6 +102,7 @@ import com.rialkhan.app.ui.viewmodel.MainViewModel
 import com.rialkhan.app.util.ApiKeyValidation
 import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AuthMethod
+import com.rialkhan.app.util.CloudFeatures
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.LockChoice
 import com.rialkhan.app.util.SpeechHelper
@@ -948,6 +949,12 @@ private fun OfflineModelCard(
 internal const val VoiceSheetRowTailFa =
     "\u0632\u0646\u06af\u0020\u0622\u0632\u0645\u0627\u06cc\u0634\u0020\u0631\u0648\u06cc\u0020\u0627\u06cc\u0646\u0020\u062f\u0633\u062a\u06af\u0627\u0647\u0020\u067e\u062e\u0634\u0020\u0645\u06cc\u200c\u0634\u0648\u062f\u061b\u0020\u0645\u0628\u0644\u063a\u0020\u0627\u0632\u0020\u0631\u0627\u0647\u0650\u0020\u0627\u06cc\u0646\u062a\u0631\u0646\u062a\u0020\u062e\u0648\u0627\u0646\u062f\u0647\u0020\u0645\u06cc\u200c\u0634\u0648\u062f."
 
+enum class BackupCard { Local, GoogleDrive }
+
+/** Which backup cards the tab draws. The local card is always drawn; the Google card is the lane. */
+fun visibleBackupCards(cloudEnabled: Boolean = CloudFeatures.ENABLED): List<BackupCard> =
+    if (cloudEnabled) listOf(BackupCard.Local, BackupCard.GoogleDrive) else listOf(BackupCard.Local)
+
 @Composable
 private fun BackupTab(viewModel: MainViewModel) {
     val palette = LocalThemeColors.current
@@ -979,11 +986,13 @@ private fun BackupTab(viewModel: MainViewModel) {
         rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
             viewModel.pushBackupToDrive(activity)
         }
+    if (BackupCard.GoogleDrive in visibleBackupCards()) {
     LaunchedEffect(driveConsent) {
         driveConsent?.let { consent ->
             viewModel.driveConsentShown()
             launchConsent.launch(IntentSenderRequest.Builder(consent.intentSender).build())
         }
+    }
     }
 
     SectionCard(
@@ -1010,6 +1019,7 @@ private fun BackupTab(viewModel: MainViewModel) {
         }
     }
 
+    if (BackupCard.GoogleDrive in visibleBackupCards()) {
     SectionCard(
         title = "حساب گوگل و Drive",
         // The wording has to carry the key's location, not just the folder. A data key stored in the
@@ -1081,6 +1091,7 @@ private fun BackupTab(viewModel: MainViewModel) {
                 Text(TERMS_OF_SERVICE_LABEL_FA, fontSize = fs(12), color = palette.primary)
             }
         }
+    }
     }
 
     // The ACCOUNT sign-out and the DRIVE sign-out are two separate controls on purpose: the row inside
