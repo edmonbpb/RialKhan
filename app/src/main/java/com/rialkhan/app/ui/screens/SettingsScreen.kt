@@ -35,8 +35,8 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
-import android.app.Activity
 import android.content.IntentSender
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -973,7 +973,7 @@ private fun BackupTab(viewModel: MainViewModel) {
     // T-38 — Google hands the app-folder consent over as a PendingIntent, which only a visible
     // component may start. The ViewModel publishes it and this screen is the one that opens it, then
     // presses send again so a backup that was waiting on permission finishes without a second tap.
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     val driveConsent by viewModel.driveConsent.collectAsStateWithLifecycle()
     val launchConsent =
         rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {

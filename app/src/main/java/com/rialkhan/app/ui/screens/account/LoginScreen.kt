@@ -1,6 +1,6 @@
 package com.rialkhan.app.ui.screens.account
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -105,10 +104,9 @@ import com.rialkhan.app.ui.theme.fs
  *  - [AccountState.NeedsVerification] goes to the host through [onNeedsVerification], because the
  *    «waiting for e-mail verification» screen is the gate's to show and not this screen's to draw.
  *
- * The host owns the paint and the Activity: [LocalContext] is read during composition for the Google
- * picker's host, exactly as `GoogleSignInControl` reads it, because a CompositionLocal has no reader once
- * the tap has happened. RTL is re-published here so the page stays right-to-left even if it is ever
- * hosted outside the app's usual provider.
+ * The host owns the paint and the Activity: [LocalActivity] is read during composition for the Google
+ * picker's host, because a CompositionLocal has no reader once the tap has happened. RTL is re-published
+ * here so the page stays right-to-left even if it is ever hosted outside the app's usual provider.
  */
 @Composable
 fun LoginScreen(
@@ -118,7 +116,7 @@ fun LoginScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalThemeColors.current
-    val host = LocalContext.current as? Activity
+    val host = LocalActivity.current
 
     // Read once, during composition: the remembered address prefills the sign-in field and sets the tick
     // to match, so a person who asked to be remembered does not have to re-tick the box to stay so.
