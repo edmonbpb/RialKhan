@@ -81,6 +81,7 @@ import com.rialkhan.app.util.AppLockManager
 import com.rialkhan.app.util.AppPreferences
 import com.rialkhan.app.util.GeminiKeyFormat
 import com.rialkhan.app.util.ApiKeyValidation
+import com.rialkhan.app.util.CloudFeatures
 import com.rialkhan.app.util.CloudVoiceAudio
 import com.rialkhan.app.util.CloudVoiceFailure
 import com.rialkhan.app.util.LiveVoiceManager
@@ -105,6 +106,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The Drive lane answers only when the cloud switch is on. Local backup is never gated by this. */
+fun cloudBackupAllowed(cloudEnabled: Boolean = CloudFeatures.ENABLED): Boolean = cloudEnabled
 
 /** Which of the four backup rows is running, so only the pressed one spins. `null` == nothing running. */
 enum class BackupAction { LocalWrite, LocalRestore, DriveSend, DriveRestore }
@@ -551,6 +555,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * `SettingsScreen.kt` — see the report.
      */
     internal val autoBackupTick: StateFlow<AutoBackupTick> = flow {
+        if (!cloudBackupAllowed()) {
+            emit(AutoBackupTick.NotRunning)
+            return@flow
+        }
         while (true) {
             emit(runOneAutoBackupTick())
             delay(AUTO_BACKUP_TICK_MS)
@@ -1307,6 +1315,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * answered — so a send that was running looked exactly like a button that does nothing.
      */
     fun pushBackupToDrive(activity: Activity? = null) {
+        if (!cloudBackupAllowed()) return
         // B-53 — a press is the event the automatic lane's halt waits for, and it counts even when the
         // press stops at a consent page: the person has just gone looking for the token, which is the
         // only thing that can end that refusal. Cleared here as well as in [runBackup] because the two
@@ -1381,6 +1390,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runBackup(action: BackupAction, block: suspend () -> SyncOutcome) {
+        if (!cloudBackupAllowed() && (action == BackupAction.DriveSend || action == BackupAction.DriveRestore)) return
         // B-53 — a press on this card is the "the user did something" the halt latch waits for. The
         // automatic lane never comes through here, so clearing it cannot mask a refusal the tick
         // has not been shown yet.
@@ -1485,6 +1495,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * only way the app ever pushes without a press is this line having been called by one.
      */
     fun setAutoDriveBackupEnabled(enabled: Boolean) {
+        if (!cloudBackupAllowed()) return
         prefsManager.update { it.copy(autoDriveBackupEnabled = enabled) }
         // Turning it back on is a person acting, which is exactly what the halt waits for.
         if (enabled) autoBackupHalted = false
