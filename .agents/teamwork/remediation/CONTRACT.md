@@ -349,3 +349,161 @@ lines to the end and do NOT leave stale paragraphs. Required content:
   touch `tools/doc_citation_known.txt` (no entry for these docs).
   The old status paragraph about the local-only backup plan that the previous attempt appended at the
   end of `TEST_INFRA.md` is gone with the revert; fold its facts into the rewritten document once.
+
+## Task D — align the Compose compile/runtime versions (addendum, owner-authorized)
+
+This addendum supersedes rule 3 ONLY for `app/build.gradle.kts` and `gradle/libs.versions.toml`: the
+owner explicitly authorized touching those two files for this task. All other rules still apply
+(no Gradle/adb/git, edit only the files named here, keep house style).
+
+### Root cause (measured by the controller, offline cache)
+- `com.google.ai.edge.litertlm:litertlm-android:0.20.1` pulls `com.google.ai.edge.litert:litert-api:2.4.1`,
+  whose metadata requires `androidx.lifecycle:lifecycle-runtime:2.10.0`.
+- The atomic group `androidx.lifecycle` therefore resolves to `2.10.0`, and
+  `lifecycle-runtime-compose-android:2.10.0` requires `androidx.compose.runtime:runtime:1.9.0`,
+  while `lifecycle-viewmodel-compose-android:2.10.0` requires `androidx.compose.ui:ui:1.9.0`.
+- `compose-bom = "2024.09.00"` still pins the core Compose groups (`androidx.compose.ui`,
+  `androidx.compose.foundation`, `androidx.compose.animation`, `androidx.compose.runtime`) to `1.7.0`
+  on the compile classpath. On the debug runtime classpath the debug-only `ui-tooling`
+  (`androidx.compose.ui:ui-tooling`) resolves to `1.9.0` and drags `foundation`/`animation` to `1.9.0`
+  too, so the app code is compiled against `foundation-layout:1.7.0` (`FlowRow` without
+  `FlowRowOverflow`) but the installed APK ships `foundation-layout:1.9.0`
+  (`FlowRow(..., FlowRowOverflow, ...)`), which crashes the instrumented UI tests with
+  `NoSuchMethodError` on `FlowRow`.
+- All `1.9.0` artifacts for the four core Compose groups plus `ui-tooling`, `ui-test-junit4`,
+  `ui-test`, `ui-test-manifest` are already present in the offline Gradle cache. No Compose BOM in
+  the cache maps to `1.9.0` (cached BOMs are `2024.09.00`→1.7.0, `2025.05.01`→1.8.2,
+  `2026.05.00`→1.11.1 and `ui-test-manifest:1.11.1` is missing), so the fix must not change the BOM.
+
+### Exact design
+D1. `gradle/libs.versions.toml`
+- Keep `composeBom = "2024.09.00"` and every existing entry unchanged.
+- Add one version entry (in the `[versions]` block, next to the other compose entries):
+  ```toml
+  # LiteRT-LM's lifecycle 2.10.0 requires Compose 1.9.0; the Compose BOM 2024.09.00 only pins 1.7.0.
+  composeCore = "1.9.0"
+  ```
+- No new `[libraries]` entries are needed.
+
+D2. `app/build.gradle.kts`
+- Keep the existing `dependencies { ... }` block untouched (no new direct dependencies, no BOM change).
+- Add, right above `dependencies {` (or right below it, before the first dependency line), one
+  configuration-level alignment block with a short comment explaining why:
+  ```kotlin
+  // LiteRT-LM (litert-api 2.4.1) brings androidx.lifecycle 2.10.0, whose Compose artifacts require
+  // Compose 1.9.0. The Compose BOM 2024.09.00 still constrains the core Compose groups to 1.7.0 on
+  // the compile classpath while the debug runtime resolves them to 1.9.0 (via ui-tooling), which
+  // crashes with NoSuchMethodError on FlowRow. Pin the four core groups to 1.9.0 everywhere;
+  // material3 and the icon artifacts stay on the BOM.
+  val composeCoreGroups = setOf(
+      "androidx.compose.ui",
+      "androidx.compose.foundation",
+      "androidx.compose.animation",
+      "androidx.compose.runtime",
+  )
+  configurations.configureEach {
+      resolutionStrategy.eachDependency {
+          if (requested.group in composeCoreGroups) {
+              useVersion(libs.versions.composeCore.get())
+          }
+      }
+  }
+  ```
+- Notes: use the existing `libs` catalog accessor style already used in this file; do not use
+  `force` with hard-coded strings; do not touch `proguard-rules.pro`, signing code, or any other
+  block. The four atomic groups then align all sibling modules (`ui-graphics`, `ui-tooling`,
+  `foundation-layout`, `animation-core`, `runtime-saveable`, etc.) to `1.9.0` on every
+  configuration (compile, debug/release runtime, unit tests, androidTest, lint).
+
+D3. Verification belongs to the controller (do NOT run Gradle/git/adb). Final report: the two files
+changed, the exact blocks added, and anything you could not do.
+
+Task D landed. On the handset the `NoSuchMethodError` on `FlowRow` is gone (13 instrumented tests run;
+4 pass). The remaining failures have a second, unrelated cause, fixed by Task E below.
+
+## Task E — androidTest: one-time app-lock suggestion dialog opens a second Compose root
+
+Measured on `R58X30GS9QJ` after Task D (fresh debug install, app data empty):
+- `MainActivity.kt` (`RialKhanMainApp`) shows an `AlertDialog` (the one-time app-lock suggestion)
+  while `!prefs.appLockEnabled && !prefs.appLockSuggestionShown && anyMethod`. On a fresh install
+  that is true, so the dialog window (1080x607 px) sits over the shell for the whole instrumented
+  pass and is a second Compose root next to the 1080x2340 main window (confirmed with
+  `dumpsys window windows`: two visible `com.rialkhan.app.rkdev/...MainActivity` windows, and the
+  uiautomator dump shows title + text + two buttons of the dialog).
+- Every helper that calls `rule.onRoot().fetchSemanticsNode()` then throws
+  `AssertionError: Failed: assertExists. Reason: Expected exactly '1' node but found '2' nodes that
+  satisfy: (isRoot)`. That is the failure of AccessGateTest (3 tests), HistoryPersistenceTest (3
+  tests) and DriveSendResultTest (1 test).
+- SignOutFollowsTheCardTest fails with its own precondition
+  (`this measurement needs a Drive session on record, and prefs hold []`) because the debug package
+  has never signed in; its KDoc says to run it on a handset where the owner signed in once. Do NOT
+  change that assertion or fake a session.
+
+Task E is test-infrastructure only (files under `app/src/androidTest`); no production file changes.
+Do NOT run Gradle/adb/git. Keep existing comments intact; add only short comments where named.
+
+### E1. `app/src/androidTest/java/com/rialkhan/app/AppStateReset.kt`
+Add, below `resetSignedInState()`:
+```kotlin
+/**
+ * Skip the one-time app-lock suggestion dialog.
+ *
+ * On a fresh install `MainActivity` shows that `AlertDialog` on first launch (app lock off, suggestion
+ * never shown, a biometric method available). It is a modal window over the shell and a second Compose
+ * root, so a UI test that starts from empty app data sees two roots and `onRoot()` refuses the
+ * ambiguous matcher. Writing the flag the dialog itself writes on dismissal is the state a returning
+ * user has; no session, database or other preference is touched.
+ */
+internal fun markAppLockSuggestionShown() {
+    val target = InstrumentationRegistry.getInstrumentation().targetContext
+    target.getSharedPreferences("rialkhan_preferences", android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(com.rialkhan.app.util.ThemePreferencesManager.KEY_APP_LOCK_SUGGESTION, true)
+        .commit()
+}
+```
+
+### E2. Call it first in each UI class's `@Before`, before `ActivityScenario.launch(...)`
+- `app/src/androidTest/java/com/rialkhan/app/AccessGateTest.kt` — first statement of
+  `holdNoAccountAndLaunch()` (before `resetSignedInState()`).
+- `app/src/androidTest/java/com/rialkhan/app/HistoryPersistenceTest.kt` — first statement of
+  `launchIntoTheManualTab()` (before `resetSignedInState()`).
+- `app/src/androidTest/java/com/rialkhan/app/MoneyConversionTest.kt` — first statement of
+  `launchIntoTheManualTab()`.
+- `app/src/androidTest/java/com/rialkhan/app/CopyBadgeExpiryTest.kt` — first statement of
+  `launchIntoTheManualTab()`.
+- `app/src/androidTest/java/com/rialkhan/app/SignOutFollowsTheCardTest.kt` — first statement of
+  `launchWithTheSessionAlreadyOnTheHandset()`.
+- `app/src/androidTest/java/com/rialkhan/app/auth/DriveSendResultTest.kt` — first statement of
+  `launchWithTheOwnersSessionIntact()`; add the import for `com.rialkhan.app.markAppLockSuggestionShown`.
+  It writes only a display preference; keep the existing "No resetSignedInState()" comment untouched.
+
+### E3. `app/src/androidTest/java/com/rialkhan/app/UiScroll.kt` — one shared viewport helper
+Add below `scrollStep` (imports needed: `androidx.compose.ui.geometry.Rect`, `androidx.compose.ui.test.isRoot`):
+```kotlin
+/**
+ * Bounds of the app's own window for on-screen checks, even when a second Compose root is open.
+ *
+ * `onRoot()` refuses a layout with more than one root (a dialog or a popup during a measurement).
+ * The window under test is the largest root; an overlay dialog is the smaller one.
+ */
+internal fun ComposeTestRule.viewportBounds(): Rect =
+    onAllNodes(isRoot()).fetchSemanticsNodes()
+        .maxByOrNull { it.boundsInRoot.width * it.boundsInRoot.height }
+        ?.boundsInRoot
+        ?: error("no Compose root on screen")
+```
+
+### E4. Replace the single-root viewport reads with `rule.viewportBounds()`
+- `AccessGateTest.kt` `isDisplayed`: `val viewport = rule.viewportBounds()` (import removal of
+  `onRoot` only if it becomes unused in that file; do not touch other `onRoot` uses).
+- `HistoryPersistenceTest.kt` `clickConverterSaveButton`: `val viewportHeight = rule.viewportBounds().height`
+  and `isDisplayed`: `val viewport = rule.viewportBounds()`.
+- `SignOutFollowsTheCardTest.kt` `isDisplayed`: `val viewport = rule.viewportBounds()`.
+- `DriveSendResultTest.kt` `isDisplayed`: `val viewport = rule.viewportBounds()` (add the
+  `import com.rialkhan.app.viewportBounds`).
+- `MoneyConversionTest.kt` `tappableArea()` fallback: `?: rule.viewportBounds()`.
+- `CopyBadgeExpiryTest.kt` `tappableArea()` fallback: `?: rule.viewportBounds()`.
+Leave any other `onRoot()` uses alone.
+
+Final report: files changed, function added, and anything you could not do.

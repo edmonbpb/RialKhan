@@ -197,6 +197,25 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
+// LiteRT-LM (litert-api 2.4.1) brings androidx.lifecycle 2.10.0, whose Compose artifacts require
+// Compose 1.9.0. The Compose BOM 2024.09.00 still constrains the core Compose groups to 1.7.0 on
+// the compile classpath while the debug runtime resolves them to 1.9.0 (via ui-tooling), which
+// crashes with NoSuchMethodError on FlowRow. Pin the four core groups to 1.9.0 everywhere;
+// material3 and the icon artifacts stay on the BOM.
+val composeCoreGroups = setOf(
+    "androidx.compose.ui",
+    "androidx.compose.foundation",
+    "androidx.compose.animation",
+    "androidx.compose.runtime",
+)
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group in composeCoreGroups) {
+            useVersion(libs.versions.composeCore.get())
+        }
+    }
+}
+
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
 

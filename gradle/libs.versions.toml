@@ -10,6 +10,8 @@ lifecycleRuntimeCompose = "2.8.7"
 activityCompose = "1.10.1"
 kotlin = "2.4.0"
 composeBom = "2024.09.00"
+# LiteRT-LM's lifecycle 2.10.0 requires Compose 1.9.0; the Compose BOM 2024.09.00 only pins 1.7.0.
+composeCore = "1.9.0"
 googleDevtoolsKsp = "2.3.5"
 gson = "2.11.0"
 roomRuntime = "2.7.0"
