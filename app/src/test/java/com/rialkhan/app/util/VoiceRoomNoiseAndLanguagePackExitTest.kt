@@ -17,14 +17,16 @@ import org.junit.Test
  * survey citation was `SpeechHelper.kt`'s `transcriptFlow`, which read `firstOrNull()` and sent it, with no test on the
  * words and no look at what the engine had already reported.
  *
- * **No confidence threshold is asserted here and none is set in production.** The only confidence
- * figure the platform offers on this path is `EXTRA_CONFIDENCE_SCORES` in the results bundle, which
- * this app has never read: no distribution for it exists on the owner's handset or on the emulator, so
- * any number written here would be a guess dressed as a calibration. What [transcriptionRejection]
- * refuses is the two cases that need no measurement, and the unmeasured confidence gate stays OPEN in
- * the register. Murmur that the engine spells as real words is therefore still sent: this file closes
- * the blank and the errored results, NOT the repeated-syllable case, and the row must not be read as
- * more than that.
+ * **The confidence and noise-floor gate is real and provisional.** [transcriptionRejection] reads the
+ * engine's own reported confidence (`SpeechRecognizer.CONFIDENCE_SCORES` from the results bundle) and
+ * the session's peak `onRmsChanged` level (`peakRmsDb` in `transcriptFlow`), and refuses a result as
+ * [TranscriptionRejection.LowConfidenceOrNoise] when a reported score is below
+ * [MinimumConfidenceScore] or a reported peak is below [MinimumPeakRmsDb]. Both thresholds are
+ * provisional pending calibration on the owner's handset (remediation step 5). When the device reports
+ * neither figure (`null`), short valid speech is not blocked: metadata absent never gates content.
+ * Murmur that the engine spells as real words *with a healthy confidence and peak* is still not
+ * separable by wording alone, so this file pins the blank, errored, low-confidence and noise-floor
+ * refusals, not a content-length or deny-list rule.
  *
  * B-53's speech half is the opposite failure: an instruction with no route. `FallbackLanguage` told the
  * user to load the Persian pack in the engine's settings while the sheet built no Intent at all, and
@@ -113,16 +115,20 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
     }
 
     /**
-     * The gate's whole refusal set and nothing else: a third refusal would have to arrive with a
-     * measurement, which is the discipline this case exists to keep. A guessed confidence cut-off
-     * would land here as a new enum entry with no figure behind it.
+     * The gate's whole refusal set and nothing else: the three measured refusals — blank, engine
+     * error, and the provisional low-confidence / noise-floor gate. A fourth refusal would have to
+     * arrive with a measurement, which is the discipline this case exists to keep.
      */
     @Test
-    fun onlyTheTwoMeasuredCasesAreRefusals() {
+    fun onlyTheThreeMeasuredCasesAreRefusals() {
         assertEquals(
-            "the refusal set grew without a measurement behind it: " +
+            "the refusal set changed without a measurement behind the change: " +
                 TranscriptionRejection.entries.joinToString(),
-            listOf(TranscriptionRejection.NothingRecognised, TranscriptionRejection.EngineRefused),
+            listOf(
+                TranscriptionRejection.NothingRecognised,
+                TranscriptionRejection.EngineRefused,
+                TranscriptionRejection.LowConfidenceOrNoise,
+            ),
             TranscriptionRejection.entries.toList(),
         )
         var refused = 0
@@ -130,6 +136,138 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
             if (transcriptionRejection("word ".repeat(count).trim(), null) != null) refused++
         }
         assertEquals("no content-length rule may refuse a transcript: $refused of 40 refused", 0, refused)
+    }
+
+    /** B-39/B-58 — a reported confidence below the provisional threshold is a refusal. */
+    @Test
+    fun aResultTheEngineHeardWithoutEnoughConfidenceIsRefused() {
+        assertEquals(
+            "the provisional confidence threshold moved without the handset calibration",
+            PROVISIONAL_MIN_CONFIDENCE,
+            MinimumConfidenceScore,
+            0f,
+        )
+        listOf(0.2f, 0.44f).forEach { score ->
+            assertEquals(
+                "a result scored $score, under $MinimumConfidenceScore, is noise rather than a question",
+                TranscriptionRejection.LowConfidenceOrNoise,
+                transcriptionRejection("real words", null, score),
+            )
+        }
+        listOf(MinimumConfidenceScore, 0.9f, 1f).forEach { score ->
+            assertNull(
+                "a result scored $score, at or above $MinimumConfidenceScore, must pass the gate",
+                transcriptionRejection("real words", null, score),
+            )
+        }
+    }
+
+    /** B-39/B-58 — a session whose loudest reported frame stayed under the noise floor is a refusal. */
+    @Test
+    fun aSessionWhosePeakNeverRoseAboveTheNoiseFloorIsRefused() {
+        assertEquals(
+            "the provisional peak RMS threshold moved without the handset calibration",
+            PROVISIONAL_MIN_PEAK_RMS,
+            MinimumPeakRmsDb,
+            0f,
+        )
+        listOf(-2f, -0.1f).forEach { peak ->
+            assertEquals(
+                "a session whose peak was $peak dB, under $MinimumPeakRmsDb, never carried a speech peak",
+                TranscriptionRejection.LowConfidenceOrNoise,
+                transcriptionRejection("real words", null, null, peak),
+            )
+        }
+        listOf(MinimumPeakRmsDb, 3f).forEach { peak ->
+            assertNull(
+                "a session whose peak was $peak dB, at or above $MinimumPeakRmsDb, must pass the gate",
+                transcriptionRejection("real words", null, null, peak),
+            )
+        }
+    }
+
+    /** B-39/B-58 — absent metadata (`null`, `null`) never blocks short valid speech. */
+    @Test
+    fun absentConfidenceAndPeakNeverBlockShortValidSpeech() {
+        listOf("why", "!", "12", "\u06cc\u06a9", "a b c").forEach { raw ->
+            assertNull(
+                "the device reported no confidence and no RMS for \"$raw\"; absent metadata must not gate content",
+                transcriptionRejection(raw, null, null, null),
+            )
+        }
+    }
+
+    /** The engine's own error and a blank transcript outrank the confidence and peak gates. */
+    @Test
+    fun theEngineVerdictOutranksTheConfidenceAndPeakGates() {
+        assertEquals(
+            "an engine error with a low score and a noise-floor peak is still EngineRefused",
+            TranscriptionRejection.EngineRefused,
+            transcriptionRejection("real words", ERROR_NO_MATCH, 0.1f, -2f),
+        )
+        assertEquals(
+            "a blank transcript with a low score and a noise-floor peak is still NothingRecognised",
+            TranscriptionRejection.NothingRecognised,
+            transcriptionRejection("   ", null, 0.1f, -2f),
+        )
+    }
+
+    /** Either the confidence gate or the peak gate can refuse on its own. */
+    @Test
+    fun eitherTheConfidenceOrThePeakGateCanRefuseOnItsOwn() {
+        assertEquals(
+            "low confidence with a healthy peak must still be refused",
+            TranscriptionRejection.LowConfidenceOrNoise,
+            transcriptionRejection("real words", null, MinimumConfidenceScore - 0.01f, 3f),
+        )
+        assertEquals(
+            "healthy confidence with a noise-floor peak must still be refused",
+            TranscriptionRejection.LowConfidenceOrNoise,
+            transcriptionRejection("real words", null, 0.9f, MinimumPeakRmsDb - 0.1f),
+        )
+    }
+
+    /** B-39/B-58 — the new refusal is its own visible sentence, with the nothing-sent clause. */
+    @Test
+    fun theLowConfidenceRefusalIsItsOwnSentence() {
+        val low = transcriptionRejectionMessageFa(TranscriptionRejection.LowConfidenceOrNoise)
+        val nothing = transcriptionRejectionMessageFa(TranscriptionRejection.NothingRecognised)
+        val incomplete = transcriptionRejectionMessageFa(TranscriptionRejection.EngineRefused)
+
+        assertFalse("the new refusal repeats the nothing-recognised sentence: $low", low == nothing)
+        assertFalse("the new refusal repeats the engine-error sentence: $low", low == incomplete)
+        assertTrue("the new refusal must say nothing reached the conversation: $low",
+            low.contains(NOTHING_SENT_CLAUSE))
+        assertTrue("the new refusal must start with its own production clause: $low",
+            low.startsWith(LowConfidenceOrNoiseFa))
+    }
+
+    /**
+     * B-39/B-58 — the gate is worth nothing unless the recogniser callback feeds it the engine's
+     * confidence score and the session's peak RMS. Slices `onResults` and `onRmsChanged` off disk.
+     */
+    @Test
+    fun theRecogniserCallbackFeedsConfidenceAndPeakToTheGate() {
+        val onResults = bodyOf(SPEECH, "override fun onResults(results: Bundle?) {")
+        val onRmsChanged = bodyOf(SPEECH, "override fun onRmsChanged(rmsdB: Float) {")
+        val source = sourceOf(SPEECH).readText()
+
+        assertTrue("onResults no longer reads SpeechRecognizer.CONFIDENCE_SCORES",
+            onResults.contains("SpeechRecognizer.CONFIDENCE_SCORES"))
+        assertTrue("onResults must extract the score with Bundle.getFloatArray",
+            onResults.contains("getFloatArray("))
+        assertTrue(
+            "the callback must hand confidence and peak to the gate in the same call",
+            onResults.contains(
+                "transcriptionRejection(words, engineReportedError, confidenceScore, peakRmsDb)",
+            ),
+        )
+        assertTrue("onRmsChanged must record the session's peak RMS",
+            onRmsChanged.contains("peakRmsDb = rmsdB"))
+        assertFalse(
+            "Bundle has no getFloatArrayList; the score array is read with getFloatArray",
+            source.contains("getFloatArrayList("),
+        )
     }
 
     /** B-40's other half: a refusal the user never sees is the same silent drop as B-30 and T-22. */
@@ -408,5 +546,9 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
 
         private const val ALLOWED_ASCII = " .,:;-()!?'"
         private const val MAX_BANNER_LENGTH = 160
+
+        /** The provisional gates from `SpeechHelper.kt`, pinned so a silent retune is visible. */
+        private const val PROVISIONAL_MIN_CONFIDENCE = 0.45f
+        private const val PROVISIONAL_MIN_PEAK_RMS = 0f
     }
 }

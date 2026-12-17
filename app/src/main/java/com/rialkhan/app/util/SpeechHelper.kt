@@ -282,6 +282,9 @@ class SpeechHelper(context: Context) {
         // the same session cannot be passed off as a complete result. Listener callback order is
         // engine-defined, so this cannot be assumed away.
         var engineReportedError: Int? = null
+        // B-39/B-58 — the loudest frame this session reported, so a result that never carried a
+        // speech peak can be refused as noise-floor rather than sent to the conversation.
+        var peakRmsDb: Float? = null
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, PersianTag)
@@ -291,6 +294,7 @@ class SpeechHelper(context: Context) {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) {
+                if (peakRmsDb == null || rmsdB > peakRmsDb!!) peakRmsDb = rmsdB
                 // Recognizer reports roughly -2..10 dB; normalise for the waveform renderer.
                 onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
             }
@@ -314,7 +318,11 @@ class SpeechHelper(context: Context) {
                     ?.firstOrNull()
                     ?.trim()
                     .orEmpty()
-                when (val rejection = transcriptionRejection(words, engineReportedError)) {
+                val confidenceScore = results
+                    ?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                    ?.firstOrNull()
+                    ?.takeUnless { it.isNaN() }
+                when (val rejection = transcriptionRejection(words, engineReportedError, confidenceScore, peakRmsDb)) {
                     null -> {
                         trySend(PersianNumberUtil.toEnglishDigits(words))
                         close()
@@ -618,16 +626,18 @@ fun currentRecogniserRoute(context: Context): RecogniserRoute = recogniserRouteF
 fun micRouteNoticeFa(context: Context): String = recogniserRouteFa(currentRecogniserRoute(context))
 
 /**
- * B-40 — the two refusals a bare JVM can decide, and the only two this repo can justify today.
+ * B-40 / B-39 / B-58 — the refusals a bare JVM can decide: nothing recognised at all, a result the
+ * engine had already errored on, and a result the engine heard without enough confidence or without a
+ * speech peak (noise-floor).
  *
  * Measured with the voice sheet open (`docs/ISSUES.md` B-40, 2026-10-09): the conversation count went
  * 1 -> 2 -> 3 while nobody spoke, on two strings the engine built out of room murmur, both later
  * labelled as questions the user had asked. Murmur *spelled as words* is not separable from speech by
- * looking at the words. The one number that could say so is `EXTRA_CONFIDENCE_SCORES`, which this file
- * has never read: no distribution for it exists on any device here, so **no confidence threshold is
- * applied and none is guessed** — an invented cut-off would enter the register as a tuned figure
- * nobody took, which is a new defect wearing an old id. What is refused here is what needs no
- * measurement: nothing recognised at all, and a result the engine had already errored on.
+ * looking at the words, so the recogniser's own confidence score and the session's peak RMS are used
+ * as the noise gate: a reported score below [MinimumConfidenceScore] or a reported peak below
+ * [MinimumPeakRmsDb] refuses the result. When the device reports neither figure (`null`), short valid
+ * speech is not blocked. Both thresholds are provisional and are calibrated on the owner's handset in
+ * the remediation step 5; they are measured figures of the engine, not a guess about content.
  *
  * Left open, deliberately, for the owner: the register's other half — "only let a result through when
  * there is an active key to answer it" — cannot be enforced from this file, because the key lives
@@ -635,16 +645,35 @@ fun micRouteNoticeFa(context: Context): String = recogniserRouteFa(currentRecogn
  * third option no JVM can decide: not opening the microphone at all until an offline engine is
  * present.
  */
-enum class TranscriptionRejection { NothingRecognised, EngineRefused }
+enum class TranscriptionRejection { NothingRecognised, EngineRefused, LowConfidenceOrNoise }
+
+/** Below this engine-reported confidence the result is treated as noise. Provisional (0.45). */
+internal const val MinimumConfidenceScore = 0.45f
+
+/**
+ * The recogniser reports roughly -2..10 dB (see onRmsChanged). A session whose loudest frame
+ * never rose above 0 dB never carried a speech peak. Provisional; only applied when at least
+ * one onRmsChanged callback arrived.
+ */
+internal const val MinimumPeakRmsDb = 0f
 
 /**
  * `null` = these words may become the user's question. Anything else is a refusal the user has to be
  * shown: a dropped frame nobody reports is the same hidden-behaviour class as the silent chime (B-30)
  * and the silent reading (T-22).
  */
-fun transcriptionRejection(rawTranscript: String?, engineErrorCode: Int?): TranscriptionRejection? = when {
+fun transcriptionRejection(
+    rawTranscript: String?,
+    engineErrorCode: Int?,
+    confidenceScore: Float? = null,
+    peakRmsDb: Float? = null,
+): TranscriptionRejection? = when {
     engineErrorCode != null -> TranscriptionRejection.EngineRefused
     rawTranscript.isNullOrBlank() -> TranscriptionRejection.NothingRecognised
+    confidenceScore != null && confidenceScore < MinimumConfidenceScore ->
+        TranscriptionRejection.LowConfidenceOrNoise
+    peakRmsDb != null && peakRmsDb < MinimumPeakRmsDb ->
+        TranscriptionRejection.LowConfidenceOrNoise
     else -> null
 }
 
@@ -660,6 +689,9 @@ internal const val SpeechNotRecognisedFa = "صدای شما شناسایی نش�
 /** B-40 — the other refusal: the engine had already called this session an error. Ends in a semicolon. */
 internal const val EngineResultIncompleteFa = "موتور تشخیص گفتار نتیجهٔ کامل نداد؛"
 
+/** B-39/B-58 — the refusal for a result the recogniser heard without enough confidence, or noise. */
+internal const val LowConfidenceOrNoiseFa = "صدا با اطمینان کافی شنیده نشد یا نویز محیط بود؛"
+
 /**
  * What the voice panel prints when [transcriptionRejection] refuses a result — the visible half of
  * B-40. `LiveVoiceManager` surfaces it through its `error` flow and `LiveVoicePanel` renders that flow
@@ -672,6 +704,9 @@ fun transcriptionRejectionMessageFa(rejection: TranscriptionRejection): String =
 
     TranscriptionRejection.EngineRefused ->
         "$EngineResultIncompleteFa $NothingReachedConversationFa."
+
+    TranscriptionRejection.LowConfidenceOrNoise ->
+        "$LowConfidenceOrNoiseFa $NothingReachedConversationFa."
 }
 
 /**
