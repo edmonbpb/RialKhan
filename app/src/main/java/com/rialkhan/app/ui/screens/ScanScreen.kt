@@ -787,11 +787,16 @@ private fun VisionOutcome(
                     labelOverride = when (amount.witnessState) {
                         WitnessState.DualDisagree -> WitnessDisagreeBadgeFa
                         WitnessState.NeedsManualConfirm -> WitnessConfirmBadgeFa
+                        WitnessState.Single -> WitnessConfirmBadgeFa
                         else -> null
                     },
                 )
                 if (amount.needsConfirmation) {
-                    AmountConfirmRow(onConfirm = onConfirmAmount, onReject = onRescan)
+                    AmountConfirmRow(
+                        onConfirm = onConfirmAmount,
+                        onReject = onRescan,
+                        witnessState = amount.witnessState,
+                    )
                 }
                 // T-4 — an undecided unit is asked, not assumed, and the answer stays changeable.
                 // Until it is answered the figure below is the printed number only, and the save
@@ -803,7 +808,7 @@ private fun VisionOutcome(
                 // none of them is a fixed-height row that clips at 130% font scale.
                 reading?.let { receipt ->
                     MetaRow(StoreLabelFa, receipt.storeName)
-                    MetaRow(TrackingLabelFa, receipt.trackingCode)
+                    MetaRow(TrackingLabelFa, trackingCodeDisplayFa(receipt.trackingCode))
                     MetaRow(DateTimeLabelFa, receipt.dateTime)
                 }
             }
@@ -909,18 +914,23 @@ private fun UnitChoiceButton(
 }
 
 /**
- * S-05 — the manual confirmation row for a reading that arrived above the 50-million-Rial threshold.
- * The question is asked in Persian with two answers: confirming clears the gate and the save button
+ * S-05 — the manual confirmation row for a reading that still owes the user's word: a reading above
+ * the 50-million-Rial threshold, or a lone witness whose second reading never confirmed it. The
+ * question is asked in Persian with two answers: confirming clears the gate and the save button
  * unlocks, refusing acts like a rescan and the whole reading goes.
  */
 @Composable
-private fun AmountConfirmRow(onConfirm: () -> Unit, onReject: () -> Unit) {
+private fun AmountConfirmRow(
+    onConfirm: () -> Unit,
+    onReject: () -> Unit,
+    witnessState: WitnessState,
+) {
     val palette = LocalThemeColors.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.Small),
     ) {
-        NoticeBanner(text = AmountConfirmQuestionFa, tone = NoticeTone.Warn)
+        NoticeBanner(text = amountConfirmQuestionFa(witnessState), tone = NoticeTone.Warn)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.Small),
@@ -1165,7 +1175,8 @@ private fun buildScanHeadline(
             environmentalObstacle = reading.environmentalObstacle,
             witnessState = reading.witnessState,
             needsConfirmation = (
-                reading.witnessState == WitnessState.DualDisagree ||
+                reading.witnessState == WitnessState.Single ||
+                    reading.witnessState == WitnessState.DualDisagree ||
                     reading.witnessState == WitnessState.NeedsManualConfirm
                 ) && !amountConfirmed,
         )
@@ -1193,6 +1204,24 @@ private fun declaredUnitNote(unitWasReported: Boolean, declaredUnitToman: Boolea
     unitWasReported || declaredUnitToman == null -> ""
     declaredUnitToman -> "$UnitChosenNoteFa$TomanUnitFa"
     else -> "$UnitChosenNoteFa$RialUnitFa"
+}
+
+/**
+ * B-91 — the tracking code is the one metadata field shown in Persian digits. Only digits are
+ * mapped (punctuation such as commas and hyphens is left untouched); blank or absent codes
+ * show nothing at all.
+ */
+internal fun trackingCodeDisplayFa(trackingCode: String?): String? =
+    trackingCode?.takeIf { it.isNotBlank() }?.let { PersianNumberUtil.toPersianDigits(it) }
+
+/**
+ * B-71 — the question the manual-confirm row asks. The 50-million threshold sentence is true
+ * only for a reading above the threshold; a lone reading asks the user to stand in for the
+ * missing second witness.
+ */
+internal fun amountConfirmQuestionFa(witnessState: WitnessState): String = when (witnessState) {
+    WitnessState.Single -> SingleWitnessConfirmQuestionFa
+    else -> AmountConfirmQuestionFa
 }
 
 /**
@@ -1441,6 +1470,8 @@ private const val WitnessDisagreeNoticeFa =
         "دکمهٔ «پاک کردن نتیجه و اسکن دوباره» استفاده کنید."
 private const val AmountConfirmQuestionFa =
     "این مبلغ از ۵۰ میلیون ریال بیشتر است؛ لطفاً درستی آن را خودتان تأیید کنید."
+private const val SingleWitnessConfirmQuestionFa =
+    "شاهد دوم این مبلغ را تأیید نکرد؛ لطفاً درستی این مبلغ را خودتان تأیید کنید."
 private const val AmountConfirmYesFa = "تأیید می‌کنم"
 private const val AmountConfirmNoFa = "رد می‌کنم"
 
