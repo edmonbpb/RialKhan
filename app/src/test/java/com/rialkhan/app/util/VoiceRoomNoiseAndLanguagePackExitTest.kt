@@ -186,7 +186,7 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
         }
     }
 
-    /** B-39/B-58 — absent metadata (`null`, `null`) never blocks short valid speech. */
+    /** B-39/B-58 — absent metadata (`null`, `null`) or Android's `-1f` unavailable sentinel never blocks short valid speech. */
     @Test
     fun absentConfidenceAndPeakNeverBlockShortValidSpeech() {
         listOf("why", "!", "12", "\u06cc\u06a9", "a b c").forEach { raw ->
@@ -194,7 +194,20 @@ class VoiceRoomNoiseAndLanguagePackExitTest {
                 "the device reported no confidence and no RMS for \"$raw\"; absent metadata must not gate content",
                 transcriptionRejection(raw, null, null, null),
             )
+            assertNull(
+                "Android SpeechRecognizer uses -1f when confidence is unavailable for \"$raw\"; must not refuse",
+                transcriptionRejection(raw, null, -1f, null),
+            )
+            assertNull(
+                "NaN confidence must be treated as unavailable for \"$raw\"; must not refuse",
+                transcriptionRejection(raw, null, Float.NaN, null),
+            )
         }
+        val onResults = bodyOf(SPEECH, "override fun onResults(results: Bundle?) {")
+        assertTrue(
+            "onResults must drop negative confidence sentinels (< 0f) before passing to the gate",
+            onResults.contains("it < 0f"),
+        )
     }
 
     /** The engine's own error and a blank transcript outrank the confidence and peak gates. */

@@ -321,7 +321,7 @@ class SpeechHelper(context: Context) {
                 val confidenceScore = results
                     ?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
                     ?.firstOrNull()
-                    ?.takeUnless { it.isNaN() }
+                    ?.takeUnless { it.isNaN() || it < 0f }
                 when (val rejection = transcriptionRejection(words, engineReportedError, confidenceScore, peakRmsDb)) {
                     null -> {
                         trySend(PersianNumberUtil.toEnglishDigits(words))
@@ -670,7 +670,7 @@ fun transcriptionRejection(
 ): TranscriptionRejection? = when {
     engineErrorCode != null -> TranscriptionRejection.EngineRefused
     rawTranscript.isNullOrBlank() -> TranscriptionRejection.NothingRecognised
-    confidenceScore != null && confidenceScore < MinimumConfidenceScore ->
+    confidenceScore != null && !confidenceScore.isNaN() && confidenceScore >= 0f && confidenceScore < MinimumConfidenceScore ->
         TranscriptionRejection.LowConfidenceOrNoise
     peakRmsDb != null && peakRmsDb < MinimumPeakRmsDb ->
         TranscriptionRejection.LowConfidenceOrNoise
