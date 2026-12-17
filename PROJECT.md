@@ -1,54 +1,116 @@
 # Project: RialKhan (ریال‌خوان) Native Android Application
 
+## Overview
+RialKhan is a Persian-language (RTL) Android app for reading receipt amounts from a photo, converting
+Rial/Toman, keeping a receipt history, and talking to a Gemini-backed assistant by text or voice.
+The app ships **local-only**: one compile-time switch, `CloudFeatures.ENABLED = false`, turns off the
+Google Drive + Firebase lane. With the switch off there is no sign-in gate (`showsAccountGate`),
+the app opens straight on the shell, and the backup tab offers only the local backup file
+(`BackupCard.Local` via `visibleBackupCards`), a `.rkb` archive written on the phone. The Drive and
+account code and dependencies remain in the tree behind the switch; the committed plan for this
+state is `docs/superpowers/plans/2026-12-16-local-only-backup.md`.
+
 ## Architecture
-- **Language & Platform**: Kotlin 2.0.20, Android SDK (minSdk=24, targetSdk=35, compileSdk=35), Java 17.
-- **Build System**: Gradle 8.7 with Kotlin DSL (`build.gradle.kts`, `settings.gradle.kts`, `gradle/wrapper/`).
-- **UI Framework**: Jetpack Compose (BOM 2024.09.02) with Material 3, Dynamic Persian Typography (Vazirmatn, Markazi, Rubik), 8 Visual Themes (Light Ergonomic / Dark OLED).
-- **Local Persistence**: Room Database 2.6.1 (`HistoryItemEntity`, `ChatMessageEntity`, Reactive DAOs with Kotlin Coroutines/Flow).
-- **Core Math Engine**: `PersianNumberUtil` with 64-bit `Long` precision, Rial-to-Toman conversion with half-toman handling, full Persian wording up to Quadrillions, numeral conversions (Latin, Arabic, Persian), 3-digit comma separation.
-- **Offline ML Kit OCR**: `ReceiptOcrProcessor` (حذف 2026-10-19) utilizing Google ML Kit Text Recognition with regex filters for 16-digit cards, dates, IBANs, multi-candidate selection, and confidence scoring (+40 label, +30 unit, +20 font size).
-- **Network**: `AppNetworkManager.getClient()` uses OS DNS and an optional user HTTP/SOCKS5 proxy (`ProxyType.HTTP`/`ProxyType.SOCKS5` in `NetworkConfig`); the health panel and live Gemini probe live in `NetworkSettingsScreen`/`MainViewModel`. The earlier anti-sanction DNS resolver was removed by owner instruction (commit 12f06f2).
-- **AI & Voice Services**: `GeminiChatService` -- **measured 2026-10-15:** `GeminiChatService` has zero hits here too -- it was never a name in this tree; the client that ships is `GeminiClient` (`app/src/main/java/com/rialkhan/app/data/network/GeminiClient.kt:445` `class GeminiClient`). targeting `gemini-2.5-flash` with transparent live ping probe (reporting genuine HTTP 403 sanction status with red indicator), 2-way voice assistant (Android TTS & SpeechRecognizer).
-- **Single Task & OS Protection**: `launchMode="singleTask"` and `taskAffinity=""` in `AndroidManifest.xml` to prevent cloning and dual-messenger issues.
+- **Language & Platform**: Kotlin 2.4.0, Android Gradle Plugin 9.1.1, Gradle wrapper 9.3.1, Kotlin
+  DSL build. `compileSdk` 36 (minor API 1), `targetSdk` 36, `minSdk` 24, Java 11. Application id
+  `com.rialkhan.app`, versionName 2.1.0, versionCode 2; the debug build uses the `.rkdev` suffix
+  and its own debug signing config. Version catalog: `gradle/libs.versions.toml`.
+- **UI**: Jetpack Compose (BOM 2024.09.00) with Material 3, six bottom-bar/advanced destinations
+  (`AppScreen`), eight product themes (`AppThemeMode` skins, each with night/day palettes) plus
+  `DayNightMode`, Persian typography (Vazirmatn, Markazi Text, Rubik in `res/font`) with font
+  scaling and RTL layout. Theme state lives in `Theme.kt`, `Color.kt`, `Dimens.kt`,
+  `ThemeMode.kt`, `AppTypographyConfig.kt`.
+- **Screens**: `MainActivity` hosts the shell; `ScanScreen` (camera preview through
+  `ReceiptCameraPreview`/`CameraRange`, gallery pick, reading card, witness badge, confirmation
+  row), `ManualInputScreen` (amount entry, quick chips, copy/share, speech), `AssistantScreen`
+  (chat), `HistoryScreen` (search, filters, export, delete), `SettingsScreen` (theme/font, API
+  keys, local backup card, lock), `NetworkSettingsScreen` (proxy and live probe).
+  Account screens (`LoginScreen`, `VerifyPendingScreen`, `AccountStrings`) exist in the tree but
+  are not shown while `CloudFeatures.ENABLED = false`.
+- **Local persistence**: Room 2.7.0 (KSP 2.3.5), `AppDatabase`, entities `HistoryItemEntity`,
+  `ChatMessageEntity`, `ReceiptMediaEntity`, DAOs `HistoryDao`, `ChatDao`, `ReceiptMediaDao`, with
+  coroutines/Flow repositories `HistoryRepository`, `ChatRepository` and `HistoryMapper`.
+  Receipt images are stored by `ReceiptMediaStore`; `ImageEncoder` prepares frames for upload.
+- **Core math engine**: `PersianNumberUtil` in `domain/engine` — 64-bit `Long` arithmetic,
+  Rial-to-Toman conversion (`ConversionResult`) with half-toman remainder, Persian number words
+  up to quadrillions, Latin/Persian/Arabic digit normalization, comma grouping.
+- **Receipt scan (online)**: `ReceiptVisionScanner` in `domain/vision` sends one encoded frame to
+  Gemini through `GeminiClient` and parses/validates the answer as pure JVM functions. A reading
+  carries a dual-witness verdict: `WitnessState` (`Single`, `Dual`, `DualDisagree`,
+  `NeedsManualConfirm`), `WitnessVerdict`, `ReadingEngine`, `AmountUnit`,
+  `VisionUnavailableReason`, and `ReceiptReading`. The result card in `ScanScreen` shows the
+  tracking code in Persian digits only (`trackingCodeDisplayFa`) while store name and date stay
+  raw, marks a lone reading with the confirm badge, and asks the witness-appropriate question via
+  `amountConfirmQuestionFa` (`SingleWitnessConfirmQuestionFa` for a missing second witness, the
+  above-threshold sentence for `NeedsManualConfirm`).
+- **Receipt scan (offline Gemma)**: Gemma models run on device over LiteRT-LM
+  (`litertlm-android` 0.20.1). `domain/offline/` holds `VisionTextGateway` (with
+  `GeminiVisionTextGateway`, `AiMode`, `AiModeResolver`, `ScanEnginePreference`),
+  `GemmaModelCatalog`, `DeviceCapabilityInspector`, `OfflineModelUi`; `data/offline/` holds
+  `GemmaModelRepository`, `LocalGemmaClient` (with `LiteRtGemmaEngineFactory`),
+  `ModelDownloadWorker` and `GemmaModelStorage`. WorkManager (`work-runtime-ktx` 2.11.2) keeps
+  multi-gigabyte model downloads resumable. `AiModeResolver` picks the cloud or on-device text
+  gateway from the user's `ScanEnginePreference` and device capability.
+- **Voice**: `SpeechHelper` (`SpeechRecognizer` wrapping `transcriptFlow`, TTS) with the pure
+  refusal gate `transcriptionRejection`: `TranscriptionRejection` has `NothingRecognised`,
+  `EngineRefused` and `LowConfidenceOrNoise`. A reported confidence below the provisional
+  `MinimumConfidenceScore` (0.45f) or a reported session peak below the provisional
+  `MinimumPeakRmsDb` (0 dB) refuses the result with the `LowConfidenceOrNoiseFa` message; when the
+  device reports neither figure (`null`) short valid Persian speech is not blocked. Live voice and
+  cloud voice live in `LiveVoiceManager` and `CloudVoicePlayer` with `GeminiSpeechClient`;
+  `ChimePlayer`, `ChimeSynth`, `VoiceWaveform` and `VoiceCustomizationSheet` cover feedback and
+  customization.
+- **Network**: `AppNetworkManager` builds the OkHttp client with `NetworkConfig` (optional HTTP or
+  SOCKS5 proxy via `ProxyType`); there is no custom DNS resolver in the tree. `NetworkSettingsScreen`
+  and `MainViewModel` expose proxy settings and the live Gemini key probe (`KeyProbeResult`,
+  `GeminiProbeVerdict`, `GeminiQuotaAnswers`). `GeminiClient` talks to `gemini-2.5-flash` (model
+  discovery supported) and holds the user's API key from `UserApiKeyManager`/`SealedApiKeyStore`;
+  release builds ship an empty key.
+- **Cloud lane (disabled by the switch)**: account and Drive code stays compiled — `auth/account/`
+  (`AccountGateway`, `FirebaseAccountGateway`, `AccountValidation`, `GoogleClaimChecks`,
+  `GoogleSignInAccountSource`), `CloudBackupEngine`, `GoogleDriveSyncManager`, `CloudDataKey`,
+  `DriveTokenSource`, `GoogleDriveTokenSource`, `GoogleIdentityLauncher`, `GoogleSignInLauncher`,
+  and `ui/account/AccountController`. Credential Manager + Google ID + Firebase Auth dependencies
+  remain declared in `app/build.gradle.kts`.
+- **OS isolation & app lock**: `AndroidManifest.xml` keeps `launchMode="singleTask"` and
+  `taskAffinity=""`; permissions cover camera, internet, network state, microphone, foreground
+  data-sync and notifications. `AppLockManager` (`LockChoice`, `AuthMethod`),
+  `AccessStateManager` and the lock UI protect the app; `ThemePreferencesManager` stores user
+  preferences; `RialKhanApp` is an empty `Application` class.
 
 ## Feature Inventory
-| # | Feature | Description | Milestone | Source |
-|---|---------|-------------|-----------|--------|
-| 1 | Gradle & Architecture Setup | Modular Kotlin DSL build files, Gradle wrapper, package `com.rialkhan.app`, AGP 8.5.2, Java 17 | M1 | SPEC.md §1 |
-| 2 | Room Persistence Layer | `HistoryItemEntity`, `ChatMessageEntity`, DAOs, `AppDatabase` with Coroutines/Flow | M1 | SPEC.md §5 |
-| 3 | Manifest & OS Isolation | `AndroidManifest.xml` with `singleTask`, `taskAffinity=""`, required permissions (CAMERA, INTERNET, RECORD_AUDIO) | M1 | SPEC.md §6 |
-| 4 | Mathematical Calculation Engine | `PersianNumberUtil` with 100% precision, Rial/Toman conversions, odd remainder ("نیم تومان"), 3-digit commas | M2 | SPEC.md §2, TEST_PLAN.md §1 |
-| 5 | Persian Word Conversion | Fluent Persian words up to Millions, Billions, Trillions, and Quadrillions | M2 | SPEC.md §2, TEST_PLAN.md §1 |
-| 6 | Numeral Normalization | Bidirectional conversion between Latin, Persian, and Arabic digits | M2 | SPEC.md §2 |
-| 7 | Offline ML Kit OCR Pipeline | Local text recognition on camera frames/bitmaps | M2 | SPEC.md §3 |
-| 8 | OCR Sensitive Data Filtering | Regex filtering of 16-digit bank cards, dates, and IBANs | M2 | SPEC.md §3, TEST_PLAN.md §2 |
-| 9 | OCR Multi-Candidate Scoring | Confidence scoring algorithm (+40 label, +30 unit, +20 size) and multi-amount selection | M2 | SPEC.md §3 |
-| 10 | Custom UDP/TCP DNS Resolver | Port 53 resolver for Shecan, Electro, 403, Cloudflare with 10-min cache and TCP fallback | M3 | SPEC.md §4 |
-| 11 | Network Mode Manager | DNS, Proxy (SOCKS5/HTTP), and Direct modes with OkHttp client integration | M3 | SPEC.md §4 |
-| 12 | Live Gemini Ping Probe | Real HTTP probe to Gemini endpoint reporting transparent 403 sanction status (never faked) | M3 | SPEC.md §4, TEST_PLAN.md §3 |
-| 13 | Gemini 2.5 Flash Client | AI financial assistant with Persian system prompt and receipt analysis | M3 | SPEC.md §4 |
-| 14 | Two-Way Voice Assistant | Text-to-Speech (TTS) for amounts and SpeechRecognizer for Persian voice input | M3 | TASKS.md §3.4 |
-| 15 | Design System & Token Engine | 8-px grid, dimensions, corner radiuses, Light Ergonomic (#F1F5F9) & Dark OLED (#0A0F1D) palettes | M4 | DESIGN_SYSTEM.md §1-2 |
-| 16 | 8 Visual Theme Palettes | Glassmorphic, Neumorphic, Cyberpunk, Luxury Gold, Neobrutalism, Swiss Minimal, Persian Heritage, Cosmic Aurora | M4 | DESIGN_SYSTEM.md §3 |
-| 17 | Core UI Components | `GlassCard`, `GlassSurface`, `FloatingFinancialIsland`, TopBar, NavigationBar, touch targets >= 48dp | M4 | DESIGN_SYSTEM.md §4-5 |
-| 18 | Dynamic Persian Typography | Vazirmatn, Markazi, Rubik font integration, RTL layout, font scaling slider (88%-130%) | M4 | DESIGN_SYSTEM.md §6 |
-| 19 | ScanScreen | Live camera viewfinder, receipt bounding box guide, gallery picker, flash toggle, candidate selection | M5 | SPEC.md §7 |
-| 20 | ManualInputScreen | Large numeric input, quick amount buttons (+100k, +1m, +10m, +100m, +000), copy, share, TTS audio | M5 | SPEC.md §7 |
-| 21 | AssistantScreen | Gemini chat interface, receipt photo attachment for analysis, voice conversation mode | M5 | SPEC.md §7 |
-| 22 | HistoryScreen | Transaction history list, search, filter (Scan/Manual), text export, deletion | M5 | SPEC.md §7 |
-| 23 | SettingsScreen | 4 tabs (Theme & Font preview, Anti-sanction network & live ping, API keys, About & backup) | M5 | SPEC.md §7 |
-| 24 | Unit & Math Engine Test Suite | Comprehensive JUnit tests matching all vectors in TEST_PLAN.md | M6 | TEST_PLAN.md §1-4 |
-| 25 | Build Verification & Packaging | `./gradlew :app:testDebugUnitTest` and `./gradlew :app:assembleDebug` passing with zero errors | M6 | ORIGINAL_REQUEST.md |
+| # | Feature | Description | Source |
+|---|---------|-------------|--------|
+| 1 | Build & app shell | Kotlin DSL build, version catalog, `MainActivity`, `AppScreen` navigation, `RialKhanApp` | `app/build.gradle.kts`, `gradle/libs.versions.toml` |
+| 2 | Local Only switch | `CloudFeatures.ENABLED = false`, `showsAccountGate`, `visibleBackupCards`, local `.rkb` backup only | `util/CloudFeatures.kt`, `SettingsScreen.kt` |
+| 3 | Room persistence | Entities, DAOs, repositories, receipt media store, DB sanity | `data/local/`, `data/repository/`, `data/media/` |
+| 4 | Rial/Toman math engine | `PersianNumberUtil`: conversions, half-toman remainder, words, digit maps, grouping | `domain/engine/PersianNumberUtil.kt` |
+| 5 | Online receipt scan | `ReceiptVisionScanner` over `GeminiClient`, strict parsing, `AmountUnit` honesty | `domain/vision/ReceiptVisionScanner.kt` |
+| 6 | Dual-witness confirmation | `WitnessState`/`WitnessVerdict`; ScanScreen badges, confirmation row and per-state question | `domain/vision/ReceiptVisionScanner.kt`, `ui/screens/ScanScreen.kt` |
+| 7 | Offline Gemma scan | `VisionTextGateway`, `AiModeResolver`, `LocalGemmaClient` on LiteRT-LM, model catalog and resumable downloads | `domain/offline/`, `data/offline/` |
+| 8 | Manual input | Numeric entry, quick amount chips, copy/share, TTS, Persian digit display | `ui/screens/ManualInputScreen.kt` |
+| 9 | Assistant chat | Gemini chat with history, quota/busy messaging, receipt photo attachment | `ui/screens/AssistantScreen.kt`, `data/network/GeminiClient.kt` |
+| 10 | Voice input | `SpeechHelper` (`SpeechRecognizer` + TTS), confidence/RMS noise gate (`TranscriptionRejection`) | `util/SpeechHelper.kt` |
+| 11 | Live & cloud voice | `LiveVoiceManager`, `CloudVoicePlayer`, `GeminiSpeechClient` | `util/LiveVoiceManager.kt`, `util/CloudVoicePlayer.kt` |
+| 12 | Network settings | Proxy configuration (`NetworkConfig`, `ProxyType`), live key probe | `data/network/AppNetworkManager.kt`, `ui/screens/NetworkSettingsScreen.kt` |
+| 13 | API key handling | `UserApiKeyManager`, `SealedApiKeyStore`, `GeminiKeyFormat`, `KeyWizardCard` | `util/UserApiKeyManager.kt` |
+| 14 | History | Search, filters, text export, deletion, media cleanup | `ui/screens/HistoryScreen.kt` |
+| 15 | Settings & backup | Theme/font tab, API keys tab, local backup card, lock, about | `ui/screens/SettingsScreen.kt` |
+| 16 | Design system | Eight `AppThemeMode` skins, `DayNightMode`, Persian fonts, `GlassComponents`, `UiKit` | `ui/theme/`, `ui/components/` |
+| 17 | App lock | `AppLockManager` (biometric / device credential), `AccessStateManager` | `util/AppLockManager.kt` |
+| 18 | Cloud lane (off) | Account gate, Google Drive backup/restore, sealed data key — behind `CloudFeatures.ENABLED` | `auth/`, `ui/account/` |
+| 19 | Tests | 101 JVM test files (102 test classes, 1,092 `@Test` methods) plus instrumented suite | `app/src/test`, `app/src/androidTest` |
 
 ## Milestones
-| # | Name | Scope | Dependencies | Status |
-|---|------|-------|-------------|--------|
-| M1 | Infrastructure & Persistence | Gradle Kotlin DSL setup, Room Database entities & DAOs, AndroidManifest configs | none | DELIVERED |
-| M2 | Core Calculation & OCR | `PersianNumberUtil`, numeral/word converters, `ReceiptOcrProcessor` (حذف 2026-10-19) with filters & scoring | M1 | DELIVERED |
-| M3 | Anti-Sanction Network & AI | `AntiSanctionDns` (this cell named `CustomServerDns`, which has zero hits in the tree), `AppNetworkManager`, real Gemini ping probe via `GeminiClient` (this cell named `GeminiChatService`, zero hits here too), 2-way voice | M1 | DELIVERED |
-| M4 | Design System & UI Engine | 8 themes Dark/Light, `GlassCard`, `FloatingFinancialIsland`, Persian typography, RTL layout | M1 | DELIVERED |
-| M5 | Jetpack Compose Application Screens | ScanScreen, ManualInputScreen, AssistantScreen, HistoryScreen, SettingsScreen, App Navigation | M2, M3, M4 | DELIVERED |
-| M6 | Integration, Testing & Packaging | Pass 100% unit tests & test vectors, assembleDebug APK build verification, Forensic Audit | M5 | DELIVERED |
+| # | Name | Scope | Status |
+|---|------|-------|--------|
+| M1 | Infrastructure & persistence | Gradle Kotlin DSL, manifest isolation, Room entities/DAOs, repositories | DELIVERED |
+| M2 | Calculation engine | `PersianNumberUtil` conversions, words, digit normalization | DELIVERED |
+| M3 | Receipt reading | Online `ReceiptVisionScanner`, dual-witness states, offline Gemma via LiteRT-LM | DELIVERED |
+| M4 | UI & design system | Eight themes, Persian typography, screens, camera preview, settings tabs | DELIVERED |
+| M5 | Voice & assistant | `SpeechHelper` + noise/confidence gate, TTS, live voice, Gemini chat | DELIVERED |
+| M6 | Local-only operation | `CloudFeatures.ENABLED = false`, local `.rkb` backup, no sign-in gate | DELIVERED |
+| M7 | Tests & release packaging | JVM suite green, signed release APK/AAB, key-free release dex | DELIVERED |
 
 ## Interface Contracts
 ### Data & Domain Model Contracts
@@ -70,12 +132,9 @@ data class OcrCandidate(
     val formattedText: String,
     val confidence: Int,
     val boundingBox: android.graphics.Rect? = null,
-    val label: String? = null
+    val label: String? = null,
+    val currencyUnit: String? = null
 )
-
-enum class NetworkMode { DIRECT, DNS, PROXY }
-enum class DnsProvider { SHECAN, ELECTRO, DNS403, CLOUDFLARE, CUSTOM }
-enum class PingStatus { IDLE, TESTING, SUCCESS_UNBLOCKED, SANCTION_BLOCKED, ERROR }
 ```
 
 ### Calculation Engine Contract
@@ -92,81 +151,102 @@ object PersianNumberUtil {
 }
 ```
 
-### Network Manager Contract
+### Scan Witness Contract
 ```kotlin
-package com.rialkhan.app.data.network
+package com.rialkhan.app.domain.vision
 
-interface NetworkManager {
-    fun setMode(mode: NetworkMode)
-    fun setDnsProvider(provider: DnsProvider)
-    fun setProxy(host: String, port: Int, isSocks5: Boolean)
-    suspend fun probeGeminiPing(): PingResult
-    fun getOkHttpClient(): okhttp3.OkHttpClient
+enum class WitnessState { Single, Dual, DualDisagree, NeedsManualConfirm }
+enum class WitnessVerdict { Agree, Disagree }
+```
+
+### Voice Refusal Contract
+```kotlin
+package com.rialkhan.app.util
+
+enum class TranscriptionRejection { NothingRecognised, EngineRefused, LowConfidenceOrNoise }
+
+fun transcriptionRejection(
+    rawTranscript: String?,
+    engineErrorCode: Int?,
+    confidenceScore: Float? = null,
+    peakRmsDb: Float? = null,
+): TranscriptionRejection?
+```
+
+### Local Only Switch Contract
+```kotlin
+package com.rialkhan.app.util
+
+object CloudFeatures {
+    const val ENABLED: Boolean = false
 }
+
+fun showsAccountGate(cloudEnabled: Boolean = CloudFeatures.ENABLED): Boolean
 ```
 
 ## Code Layout
 ```
-c:\Users\edmon\Desktop\rial kahn repo\
+rial kahn repo-qoder/
 ├── build.gradle.kts
 ├── settings.gradle.kts
 ├── gradle.properties
+├── gradlew / gradlew.bat
 ├── gradle/
+│   ├── libs.versions.toml
 │   └── wrapper/
-│       ├── gradle-wrapper.properties
-│       └── gradle-wrapper.jar
-├── gradlew
-├── gradlew.bat
+├── docs/
+│   └── superpowers/plans/2026-12-16-local-only-backup.md
+├── tools/                      (audit gates: rtl_integrity.py, doc_name_audit.py,
+│                                doc_citation_audit.py, live_counts.py, dex_key_scan.py, ...)
 └── app/
     ├── build.gradle.kts
+    ├── proguard-rules.pro
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml
-        │   ├── assets/
-        │   │   └── fonts/
-        │   │       ├── vazirmatn.ttf
-        │   │       ├── markazi_text.ttf
-        │   │       └── rubik.ttf
-        │   ├── res/
-        │   │   ├── values/
-        │   │   └── mipmap/
+        │   ├── assets/fonts/FONT_LICENSES.txt
+        │   ├── res/            (font/, values/, values-night/, drawable/, mipmap-*/)
         │   └── java/com/rialkhan/app/
         │       ├── MainActivity.kt
         │       ├── RialKhanApp.kt
+        │       ├── auth/       (CloudFeatures-gated Drive lane, account/, CloudBackupEngine.kt,
+        │       │                GoogleDriveSyncManager.kt, CloudDataKey.kt, ...)
         │       ├── data/
-        │       │   ├── local/
-        │       │   │   ├── AppDatabase.kt
-        │       │   │   ├── dao/
-        │       │   │   └── entity/
-        │       │   ├── model/
-        │       │   └── network/
-        │       │       ├── CustomServerDns.kt
-        │       │       ├── AppNetworkManager.kt
-        │       │       └── GeminiChatService.kt
+        │       │   ├── local/  (AppDatabase.kt, dao/, entity/)
+        │       │   ├── mapper/ (HistoryMapper.kt)
+        │       │   ├── media/  (ReceiptMediaStore.kt)
+        │       │   ├── model/  (ConversionResult.kt, OcrCandidate.kt, OcrResult.kt)
+        │       │   ├── network/ (AppNetworkManager.kt, GeminiClient.kt, GeminiSpeechClient.kt,
+        │       │   │             GeminiQuotaAnswers.kt, NetworkConfig.kt)
+        │       │   ├── offline/ (GemmaModelRepository.kt, LocalGemmaClient.kt, ModelDownloadWorker.kt)
+        │       │   └── repository/ (HistoryRepository.kt, ChatRepository.kt)
         │       ├── domain/
-        │       │   ├── engine/
-        │       │   │   └── PersianNumberUtil.kt
-        │       │   └── ocr/
-        │       │       └── ReceiptOcrProcessor.kt
-        │       └── ui/
-        │           ├── theme/
-        │           │   ├── Color.kt
-        │           │   ├── Theme.kt
-        │           │   └── Type.kt
-        │           ├── components/
-        │           │   ├── GlassCard.kt
-        │           │   ├── FloatingFinancialIsland.kt
-        │           │   └── TopAppBar.kt
-        │           ├── screens/
-        │           │   ├── scan/
-        │           │   ├── manual/
-        │           │   ├── assistant/
-        │           │   ├── history/
-        │           │   └── settings/
-        │           └── navigation/
-        └── test/
-            └── java/com/rialkhan/app/
-                ├── PersianNumberUtilTest.kt
-                ├── ReceiptOcrProcessorTest.kt
-                └── AppNetworkManagerTest.kt
+        │       │   ├── engine/ (PersianNumberUtil.kt)
+        │       │   ├── offline/ (DeviceCapabilityInspector.kt, GemmaModelCatalog.kt,
+        │       │   │             OfflineModelUi.kt, VisionTextGateway.kt)
+        │       │   └── vision/ (ReceiptVisionScanner.kt)
+        │       ├── ui/
+        │       │   ├── account/ (AccountController.kt)
+        │       │   ├── camera/  (ReceiptCameraPreview.kt)
+        │       │   ├── components/ (UiKit.kt, GlassComponents.kt, CameraRange.kt, ...)
+        │       │   ├── navigation/ (AppScreen.kt)
+        │       │   ├── screens/ (ScanScreen.kt, ManualInputScreen.kt, AssistantScreen.kt,
+        │       │   │              HistoryScreen.kt, SettingsScreen.kt, NetworkSettingsScreen.kt,
+        │       │   │              ScrollAnchor.kt, account/)
+        │       │   ├── theme/   (Theme.kt, Color.kt, Dimens.kt, ThemeMode.kt, AppTypographyConfig.kt)
+        │       │   └── viewmodel/ (MainViewModel.kt)
+        │       └── util/        (SpeechHelper.kt, LiveVoiceManager.kt, CloudVoicePlayer.kt,
+        │                        CloudFeatures.kt, AppLockManager.kt, AccessStateManager.kt,
+        │                        UserApiKeyManager.kt, ChimePlayer.kt, ImageEncoder.kt, ...)
+        ├── test/java/com/rialkhan/app/    (101 Kotlin test files, 1,092 @Test methods)
+        └── androidTest/java/com/rialkhan/app/ (instrumented suite + helpers)
 ```
+
+## Build & Verification (no secrets in output)
+- JVM unit tests: `.\gradlew.bat :app:testDebugUnitTest --rerun --offline --no-configuration-cache`.
+- Release artifacts: `.\gradlew.bat :app:assembleRelease :app:bundleRelease --offline --no-configuration-cache`
+  (release signing is configured from `KEYSTORE_PATH`, `STORE_PASSWORD`/`KEYSTORE_PASSWORD`,
+  `KEY_PASSWORD`/`KEYSTORE_KEY_PASSWORD`, `KEYSTORE_ALIAS`; absent credentials leave the build
+  unsigned but green, or fail only release-signing tasks when partially set).
+- Static gates: `tools/rtl_integrity.py`, `tools/doc_name_audit.py`, `tools/doc_citation_audit.py`,
+  `tools/live_counts.py`, `tools/dex_key_scan.py`.
