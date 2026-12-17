@@ -65,12 +65,13 @@
 ### سناریو ۳.۱: درِ حساب و ورود
 - **ورودی:** برنامه باز می‌شود؛ بیلد ممکن است `google-services.json` داشته باشد یا نه؛ کاربر ممکن است خارج، در انتظار تأیید، یا واردشده باشد.
 - **رفتار انتظاری که کد دارد:**
-  - تنها درِ ورود به پوسته `AccountGate` در `MainActivity` است. `AccountState.SignedIn` (نشانی ایمیل تأییدشده) پوسته را باز می‌کند؛ `AccountState.Unavailable` (بیلد بدون `google-services.json`) هم پوسته را باز می‌کند تا هیچ‌کس پشت در نماند.
+  - با `CloudFeatures.ENABLED = false` در `CloudFeatures.kt`، `showsAccountGate` نادرست برمی‌گرداند و `MainActivity` پس از قفل برنامه ورودی را مستقیم به `RialKhanMainApp` می‌برد؛ درِ حساب رد می‌شود و برنامه بدون حساب و ورود باز می‌شود. `CloudFeaturesTest` هر سه حالت را می‌سنجد: سوئیچ خاموش است، با سوئیچ خاموش دروازه دیده نمی‌شود و با سوئیچ روشن دوباره دیده می‌شود.
+  - `AccountGate` و کل خط حساب پشت سوئیچ در درخت مانده‌اند و فقط با روشن کردن آن به ورودی برمی‌گردند: `AccountState.SignedIn` (نشانی ایمیل تأییدشده) پوسته را باز می‌کند؛ `AccountState.Unavailable` (بیلد بدون `google-services.json`) هم پوسته را باز می‌کند تا هیچ‌کس پشت در نماند.
   - `AccountState.NeedsVerification` با نشانی خالی، `AccountState.Failed` و `AccountState.EmailSent` صفحهٔ ورود یا صفحهٔ انتظار تأیید را نشان می‌دهند (`LoginScreen`، `VerifyPendingScreen`).
   - مسیر حساب ایمیل (`AccountGateway`، `FirebaseAccountGateway`، `AccountController`) ثبت‌نام، ورود، تأیید ایمیل، بازیابی گذرواژه و خروج را پوشش می‌دهد. مسیر گوگل با `GoogleSignInControl` و `GoogleIdentityLauncher` و Credential Manager / Google ID کار می‌کند.
   - هیچ درِ مهمان یا حالت مهمانی وجود ندارد. `AccessStateManager` فقط نشست Drive را نگه می‌دارد و از درِ حساب جداست.
   - آزمون‌های instrumented مرتبط: `AccessGateTest` و `SignOutFollowsTheCardTest` (بند ۵).
-- **کار باز مالک:** تأیید OAuth گوگل، Play Console و پیکربندی کنسول بیرون از کد است.
+- **کار باز مالک:** تأیید OAuth گوگل، Play Console و پیکربندی کنسول بیرون از کد است و تا وقتی `CloudFeatures.ENABLED = false` است خواب است.
 
 ### سناریو ۳.۲: شبکهٔ پروکسی‌محور و داوری صادقانهٔ اتصال
 - **ورودی:** کاربر پروکسی HTTP یا SOCKS5 را روشن یا خاموش می‌کند و پروب زندهٔ Gemini را اجرا می‌کند.
@@ -81,14 +82,15 @@
   - کلید API در سرآمد `x-goog-api-key` می‌رود، هرگز در `?key=`. هیچ بج ثابت «ضدتحریم / فعال» در رابط وجود ندارد.
   - آزمون‌ها: `GeminiProbeHonestyTest`، `GeminiBusyRetryAndFailureHonestyTest`، `NoDnsRouteUiTest`، `StaleDnsCopyGuardTest` و `GeminiProbeNoKeyGuardTest`.
 
-### سناریو ۳.۳: قفل، پشتیبان رمزنگاری‌شده و حریم خصوصی
-- **ورودی:** کاربر قفل بیومتریک/PIN را فعال می‌کند، برنامه را ترک می‌کند و برمی‌گردد؛ یا پشتیبان Drive را دستی/خودکار می‌فرستد و بازیابی می‌کند.
+### سناریو ۳.۳: قفل، پشتیبان محلی رمزنگاری‌شده و حریم خصوصی
+- **ورودی:** کاربر قفل بیومتریک/PIN را فعال می‌کند، برنامه را ترک می‌کند و برمی‌گردد؛ یا فایل پشتیبان محلی را می‌سازد و از آخرین فایل بازیابی می‌کند.
 - **رفتار انتظاری که کد دارد:**
   - `AppLockManager` با `androidx.biometric` قفل بیومتریک/PIN را نگه می‌دارد؛ `FLAG_SECURE` روی پنجرهٔ ریشه فعال است و کلیپ‌بورد خودکار پاک می‌شود. وضعیت قفل با `isAppLocked` به لایهٔ رابط می‌رسد.
-  - `CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey` پشتیبان را با AES-GCM و کلید ۲۵۶ بیتی در `appDataFolder`/`CloudDataKey` رمز می‌کنند و در پوشهٔ `drive.appdata` حساب خود کاربر می‌نویسند. ارسال دستی و تیک خودکار (پیش‌فرض خاموش) وجود دارد، بازیابی انجام می‌شود و `remoteId` پس از بازیابی ثبت می‌شود. نشست Drive از درِ حساب جداست.
+  - تب پشتیبان‌گیری فقط کارت «پشتیبان‌گیری محلی» را نشان می‌دهد: `BackupTab` با `visibleBackupCards` فقط `BackupCard.Local` را برمی‌گرداند و کارت `BackupCard.GoogleDrive` پشت سوئیچ پنهان است. ساخت پشتیبان با `exportBackupLocally` و بازیابی با `restoreBackupLocally` در `MainViewModel` انجام می‌شود؛ فایل باینری رمزنگاری‌شده با پسوند `.rkb` در حافظهٔ خصوصی برنامه و مهرشده با کلید Keystore همان دستگاه است و عکس‌های فیش فقط فهرستشان در فایل می‌آید. آزمون `LocalBackupBannerStaysWithItsCardTest` دست‌نخورده است و `BackupTabVisibilityTest` فقط کارت محلی را با سوئیچ خاموش می‌سنجد.
+  - ورودی‌های Drive با `CloudFeatures.ENABLED = false` بی‌اثرند: `cloudBackupAllowed` در `MainViewModel` باعث می‌شود `pushBackupToDrive` زود بازگردد، `runBackup` برای `BackupAction.DriveSend` و `BackupAction.DriveRestore` کاری نکند، `setAutoDriveBackupEnabled` بی‌اثر باشد و `autoBackupTick` فقط `AutoBackupTick.NotRunning` بدهد و بایستد؛ `CloudOffBackupTest` این خاموشی را می‌سنجد. کد Drive (`CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey`) که پشتیبان AES-GCM با کلید ۲۵۶ بیتی را در `appDataFolder`/`CloudDataKey` و پوشهٔ `drive.appdata` حساب کاربر می‌نویسد و `remoteId` را پس از بازیابی ثبت می‌کند در درخت مانده و پشت سوئیچ خاموش است. نشست Drive از درِ حساب جداست.
   - کلید API روی دستگاه و رمزنگاری‌شده با Android Keystore نگه داشته می‌شود (`UserApiKeyManager`) و در آدرس پروب یا درخواست‌ها قرار نمی‌گیرد. نسخهٔ release هرگز `GEMINI_API_KEY` را در خود ندارد (`tools/dex_key_scan.py`).
   - آزمون instrumented مرتبط: `DriveSendResultTest` و `CopyBadgeExpiryTest` (بند ۵).
-- **کار باز مالک:** سمت OAuth/کنسول گوگل برای Drive و پذیرش نهایی روی دستگاه واقعی.
+- **کار باز مالک:** سمت OAuth/کنسول گوگل برای Drive (خواب تا روشن شدن سوئیچ) و پذیرش نهایی روی دستگاه واقعی.
 
 ---
 
@@ -128,9 +130,10 @@ python tools/live_counts.py
 (روی سیستم‌های یونیکس همان فرمان‌ها با `./gradlew` بدون پسوند bat اجرا می‌شوند.)
 
 ### ۵.۲. آزمون‌های واحد JVM
-- **آنچه روی دیسک است:** ۹۷ فایل `.kt` زیر `app/src/test/java/com/rialkhan/app/` با ۱۰۷۲ متد `@Test`.
-- **آخرین نتیجهٔ ثبت‌شده:** اجرای آفلاین با `BUILD SUCCESSFUL`؛ پوشهٔ `app/build/test-results/testDebugUnitTest/` شامل **۹۸ فایل نتیجهٔ XML (۹۸ سوئیت)، ۱۰۷۲ آزمون، ۰ شکست، ۰ خطا، ۰ رد** است.
+- **آنچه روی دیسک است:** ۱۰۰ فایل `.kt` زیر `app/src/test/java/com/rialkhan/app/` با ۱۰۷۹ متد `@Test`.
+- **آخرین نتیجهٔ ثبت‌شده:** اجرای آفلاین با `BUILD SUCCESSFUL`؛ پوشهٔ `app/build/test-results/testDebugUnitTest/` شامل **۱۰۱ فایل نتیجهٔ XML (۱۰۱ سوئیت)، ۱۰۷۹ آزمون، ۰ شکست، ۰ خطا، ۰ رد** است.
 - **سوئیت‌های مرتبط با آفلاین:** `GemmaModelCatalogTest`، `GemmaModelRepositoryTest`، `LocalGemmaClientTest`، `LiteRtLmProguardRulesTest`، `OfflineModelUiTest`، `OfflineModeWiringTest`، `OfflineModelsViewModelWiringTest`، `OfflineModelsUiGuardTest`، `StaleDnsCopyGuardTest`، `GeminiProbeHonestyTest` و `GeminiBusyRetryAndFailureHonestyTest`.
+- **سوئیت‌های سوئیچ ابری و پشتیبان محلی:** `CloudFeaturesTest` (سوئیچ خاموش است و دروازهٔ حساب با سوئیچ خاموش دیده نمی‌شود)، `BackupTabVisibilityTest` (با سوئیچ خاموش فقط کارت محلی) و `CloudOffBackupTest` (با سوئیچ خاموش اجازهٔ پشتیبان ابری نیست).
 - **زیرساخت آزمون:** JUnit 4 روی JVM با `kotlinx-coroutines-test`؛ آزمون‌ها یا JVM خالص‌اند یا نگهبان متن منبع (مانند `WitnessComparisonTest`، `ReceiptIsDataNotInstructionTest`، `ReceiptAnswerTruncationTest`، `OfflineModeWiringTest`، `OfflineModelsUiGuardTest` و `LiteRtLmProguardRulesTest`). `Robolectric` روی مسیر آزمون اعلام شده (`4.16.1`) ولی روی این میزبان قابل استفاده نیست و هیچ آزمونی از آن استفاده نمی‌کند؛ `MainViewModel` در آزمون‌های JVM ساخته نمی‌شود، پس منطق تازه باید به‌صورت تابع خالص یا با درز تزریق‌پذیر طراحی شود.
 
 ### ۵.۳. ردیف instrumented
@@ -139,18 +142,18 @@ python tools/live_counts.py
 - **اجرا:** فقط با `adb shell am instrument` روی دستگاه آزمون `R58X30GS9QJ` (هرگز دستگاه `6517e41c`). **هرگز** از `:app:connectedDebugAndroidTest` استفاده نکنید، چون در پایان اجرا برنامه را از گوشی حذف می‌کند و دادهٔ واقعی از بین می‌رود.
 
 ### ۵.۴. لینت، دروازه‌های متن و مستندات
-- **لینت:** `python tools/live_counts.py` دروازه‌های مستندات را اجرا می‌کند؛ خروجی `:app:lintDebug --offline --no-configuration-cache`: **۰ خطا، ۶۰ هشدار، ۴ راهنما** (گزارش در `app/build/reports/lint-results-debug.txt`).
-- **دروازهٔ RTL:** `python tools/rtl_integrity.py` → **۰ یافته در ۸۳۳ فایل** (فقط حروف فارسی ی/ک/ه؛ بدون حروف عربی/سیریلیک یا نویسه‌های خارجی).
+- **لینت:** `python tools/live_counts.py` دروازه‌های مستندات را اجرا می‌کند؛ خروجی `:app:lintDebug --offline --no-configuration-cache`: **۰ خطا، ۵۳ هشدار، ۴ راهنما** (گزارش در `app/build/reports/lint-results-debug.txt`).
+- **دروازهٔ RTL:** `python tools/rtl_integrity.py` → **۰ یافته در ۸۳۹ فایل** (فقط حروف فارسی ی/ک/ه؛ بدون حروف عربی/سیریلیک یا نویسه‌های خارجی).
 - **دروازه‌های مستندات:** `python tools/live_counts.py` این بررسی‌ها را اجرا می‌کند و همه باید با کد ۰ بیرون بیایند: `rtl`، `name`، `citation` در چهار حالت (پایه، `--root-docs`، `--comments` و `--root-docs --comments`)، `witness`، `ask`، `sweep` و `census`. پارسرها: `tools/doc_name_audit.py` با `tools/doc_name_known.txt`؛ `tools/doc_citation_audit.py` با `tools/doc_citation_known.txt`؛ `tools/witness_audit.py`؛ `tools/closed_row_ask_audit.py`؛ `tools/bare_pointer_sweep.py`؛ `tools/vocabulary_census.py`.
   - **قواعد سندهای ریشه:** هیچ اشاره‌گر شمارهٔ سطر مانند `File.kt:NNN` در سندهای بازنویسی‌شده نوشته نمی‌شود؛ نام‌ها و نمادها در بک‌تیک فقط وقتی می‌آیند که دقیقاً در درخت منبع وجود داشته باشند؛ متن فارسی فقط حروف فارسی ی/ک/ه دارد؛ فایل‌های `tools/doc_name_known.txt` و `tools/doc_citation_known.txt` بدون داوری کنترلر ویرایش نمی‌شوند.
 - **ابزارهای دیگر:** `tools/androidtest_compile_check.py`، `tools/dex_key_scan.py`، `tools/credential_scan.py`، `tools/qa_screen.py` و `tools/qa_tap.py`.
-- **سایت حقوقی:** زیر `docs/site/` (نسخه‌های عمومی HTML و متن فارسی)؛ تاریخ ۱۴۰۵/۰۹/۲۴ برابر ۲۰۲۶/۱۲/۱۵؛ نشانی `rialkhan.pages.dev`. استقرار Cloudflare Pages، دامنهٔ اختصاصی و ارسال برای OAuth کار مالک است.
+- **سایت حقوقی:** زیر `docs/site/` (نسخه‌های عمومی HTML و متن فارسی)؛ تاریخ ۱۴۰۵/۰۹/۲۵ برابر ۲۰۲۶/۱۲/۱۶؛ نشانی `rialkhan.pages.dev`. استقرار Cloudflare Pages، دامنهٔ اختصاصی و ارسال برای OAuth کار مالک است.
 
 ---
 
 ## ۶. شکاف‌های آزمون و کارهای باز (Open Gaps)
 1. **پذیرش روی دستگاه واقعی (مالک):** ردیف instrumented کامپایل می‌شود و ۹ فایل/۷ کلاس/۱۳ آزمون دارد، ولی پذیرش نهایی روی دستگاه واقعی هنوز به‌عنوان کار باز ثبت است. سناریوهای دستی بندهای ۲ تا ۴ (دوربین، TTS، پخش زنگ، چیدمان تبلت و RTL روی دستگاه) به‌عنوان اجراشده ثبت نشده‌اند. اجرا فقط با `adb shell am instrument` روی دستگاه `R58X30GS9QJ` و هرگز با `connectedDebugAndroidTest`.
-2. **کارهای کنسول و انتشار (مالک):** Firebase App Check، کلید امضای انتشار (keystore/signing)، تأیید Play Console و OAuth گوگل.
+2. **کارهای کنسول و انتشار (مالک):** Firebase App Check، کلید امضای انتشار (keystore/signing)، تأیید Play Console و OAuth گوگل؛ موارد Firebase و Drive تا وقتی `CloudFeatures.ENABLED = false` است خواب‌اند.
 3. **استقرار سایت حقوقی (مالک):** استقرار Cloudflare Pages، دامنهٔ اختصاصی و ارسال برای OAuth سایت زیر `docs/site/`.
 4. **مدل‌های دروازه‌دار Gemma 3n:** در کاتالوگ باز دیده می‌شوند ولی دانلود مستقیمشان در برنامه با پیام صادقانه رد می‌شود. اگر مالک دانلود مستقیم را بخواهد، باید دسترسی Hugging Face و چک‌سام تأییدشده فراهم شود؛ هیچ چک‌سام حدسی پذیرفته نیست.
 5. **احراز هویت پروکسی SOCKS5:** گذرواژهٔ پروکسی فقط روی HTTP پشتیبانی می‌شود و SOCKS5 با نام‌کاربری/گذرواژه پشتیبانی نمی‌شود؛ رابط این محدودیت را اعلام می‌کند.

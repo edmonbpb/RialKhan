@@ -3,7 +3,7 @@
 **نسخه سند:** ۲.۱.۰
 **وضعیت:** مصوب؛ شرح آنچه در درخت زندهٔ `com.rialkhan.app` اجرا می‌شود
 
-**وضعیت انطباق با کد:** بندهای ۱ تا ۵ از روی درخت زندهٔ `app/src/main/java/com/rialkhan/app/` و پیکربندی بیلد نوشته شده‌اند و به‌جای شمارهٔ فایل و سطر، نام فایل و نماد را می‌آورند. مسیرهای تأییدشده: هستهٔ ریاضی و حروفی (`PersianNumberUtil`)، خوانش رسید آنلاین و آفلاین (`VisionTextGateway`، `ReceiptVisionScanner`، `GeminiClient`، `LocalGemmaClient`)، کاتالوگ و دانلود مدل‌های Gemma (`GemmaModelCatalog`، `GemmaModelRepository`، `ModelDownloadWorker`)، درِ حساب و قفل (`AccountGate`، `AccountController`، `AppLockManager`)، شبکهٔ پروکسی‌محور (`AppNetworkManager`)، پشتیبان رمزنگاری‌شدهٔ Drive (`CloudBackupEngine`، `GoogleDriveSyncManager`، `CloudDataKey`)، تاریخچه (`HistoryScreen`، `HistoryRepository`)، و پوسته و تایپوگرافی. **کارهای بازِ مالک** در بند ۶ آمده است.
+**وضعیت انطباق با کد:** بندهای ۱ تا ۵ از روی درخت زندهٔ `app/src/main/java/com/rialkhan/app/` و پیکربندی بیلد نوشته شده‌اند و به‌جای شمارهٔ فایل و سطر، نام فایل و نماد را می‌آورند. مسیرهای تأییدشده: هستهٔ ریاضی و حروفی (`PersianNumberUtil`)، خوانش رسید آنلاین و آفلاین (`VisionTextGateway`، `ReceiptVisionScanner`، `GeminiClient`، `LocalGemmaClient`)، کاتالوگ و دانلود مدل‌های Gemma (`GemmaModelCatalog`، `GemmaModelRepository`، `ModelDownloadWorker`)، درِ حساب و قفل (`AccountGate`، `AccountController`، `AppLockManager`؛ `AccountGate` با `CloudFeatures.ENABLED = false` پشت سوئیچ است)، شبکهٔ پروکسی‌محور (`AppNetworkManager`)، پشتیبان محلی `.rkb` و کد پشتیبان Drive که پشت همان سوئیچ مانده (`CloudBackupEngine`، `GoogleDriveSyncManager`، `CloudDataKey`)، تاریخچه (`HistoryScreen`، `HistoryRepository`)، و پوسته و تایپوگرافی. **کارهای بازِ مالک** در بند ۶ آمده است.
 
 ---
 
@@ -21,7 +21,7 @@
 4. **تاب‌آوری آنلاین/آفلاین با گزارش صادقانه:** `ScanEnginePreference` (خودکار / آنلاین / آفلاین) و `AiModeResolver` مسیر هر درخواست را تعیین می‌کنند. حالت خودکار فقط وقتی مدل فعال نصب است و کلید یا شبکه نیست، آفلاین را برمی‌گزیند؛ انتخاب صریح کاربر رعایت می‌شود. نبود کلید، نبود شبکه، تحریم، رد درخواست، خطای سرور، نبود تصویر، نبود مدل آفلاین و خطای اجرای مدل هر کدام دلیل مستقل و پیام فارسی خودشان را در `VisionUnavailableReason` و `UNAVAILABLE_MESSAGES_FA` دارند. هیچ مبلغ ساختگی تولید نمی‌شود.
 5. **کاتالوگ باز و دانلود صادقانهٔ مدل‌های آفلاین:** `GemmaModelCatalog.ALL` چهار مدل بینایی `.litertlm` دارد و همه به همهٔ کاربران نمایش داده می‌شوند؛ رم دستگاه فقط هشدار نرم می‌سازد (`DeviceAdvisory`). دانلود درون‌برنامه‌ای با WorkManager، ازسرگیری‌پذیر، با تأیید SHA-256 و تغییرنام اتمی انجام می‌شود و مدل‌های دروازه‌دار Gemma 3n با پیام صادقانه از دانلود مستقیم رد می‌شوند.
 6. **شبکهٔ شفاف و پروکسی‌محور:** تنظیمات شبکه فقط پروکسی اختیاری HTTP یا SOCKS5 (به‌ترتیب پورت پیش‌فرض ۸۰۸۰ و ۱۰۸۰۸، با میزبان/پورت/نام‌کاربری/گذرواژه در `NetworkConfig`) دارد؛ نام‌گذاری میزبان‌ها با DNS سیستم‌عامل است و هیچ resolver داخلی یا حالت DNS وجود ندارد. پروب زندهٔ Gemini (`testActiveGeminiConnection`، `checkGeminiConnectivity`، `GeminiProbeVerdict`) تنها وقتی «رسیدن به گوگل» را سبز می‌کند که شاهد واقعی پاسخ گوگل باشد؛ هیچ بج ثابت «ضدتحریم / فعال» در رابط نیست.
-7. **امنیت، حساب و حریم خصوصی:** تنها درِ ورود `AccountGate` در `MainActivity` است؛ حساب ایمیل با تأیید نشانی و ورود گوگل با Credential Manager پشتیبانی می‌شود و حالت مهمان وجود ندارد. بیلد بدون `google-services.json` (`AccountState.Unavailable`) هم پوسته را باز می‌کند تا کسی بیرون نماند. کلید API روی دستگاه رمزنگاری‌شده نگه داشته می‌شود (`UserApiKeyManager`)، پشتیبان Drive با AES-GCM رمز می‌شود (`CloudDataKey`)، و قفل برنامه با بیومتریک/PIN (`AppLockManager`) همراه `FLAG_SECURE` و پاک‌شدن خودکار کلیپ‌بورد فعال است.
+7. **امنیت، حساب و حریم خصوصی:** امروز برنامه بدون حساب و ورود باز می‌شود؛ `CloudFeatures.ENABLED = false` در `CloudFeatures.kt` باعث می‌شود `showsAccountGate` دروازه را رد کند و `MainActivity` مستقیم به `RialKhanMainApp` برود. کد درِ ورود `AccountGate` و حساب ایمیل و گوگل (`AccountController`، Credential Manager) در درخت مانده و پشت سوئیچ خاموش است؛ حالت مهمان وجود ندارد و بیلد بدون `google-services.json` (`AccountState.Unavailable`) هم پوسته را باز می‌کند. کلید API روی دستگاه رمزنگاری‌شده نگه داشته می‌شود (`UserApiKeyManager`)، پشتیبان محلی با کلید Keystore همان دستگاه مهر می‌شود و کد پشتیبان Drive (`CloudBackupEngine`، `CloudDataKey`) با AES-GCM در درخت مانده است، و قفل برنامه با بیومتریک/PIN (`AppLockManager`) همراه `FLAG_SECURE` و پاک‌شدن خودکار کلیپ‌بورد فعال است.
 8. **طراحی واکنش‌گرا و ارگونومیک:** بدنه با `widthIn(max = ContentMaxWidth)` روی ۷۶۰dp و نوار ناوبری پایین با `BottomBarMaxWidth` روی ۶۴۰dp محدود و وسط‌چین می‌شود (`MainActivity`). هدف لمسی `MinTouchTarget = 48.dp` در `Dimens.kt` تعریف شده و چیدمان با `LayoutDirection.Rtl` راست‌به‌چپ است.
 
 ---
@@ -29,7 +29,7 @@
 ## ۳. پرسونای کاربران (Target Personas)
 * **پرسونا ۱ (اصناف و بازاریان):** بررسی سریع مبلغ رسیدهای تراکنش پوز مشتریان برای جلوگیری از خطای کم/زیاد کشیدن یک صفر.
 * **پرسونا ۲ (عموم شهروندان و سالمندان):** خواندن راحت صفرهای شلوغ رسیدهای بانکی و چک‌ها با خوانش صوتی، زنگ تأیید و قلم درشت.
-* **پرسونا ۳ (حسابداران و مدیران مالی):** تبدیل و ثبت مبلغ، یادداشت‌گذاری، جست‌وجو و خروجی گرفتن از تاریخچه، مطالعهٔ متن خام رسید، استفاده از دستیار مالی، و پشتیبان رمزنگاری‌شده در Drive خودشان. کارت پیش‌فاکتور یا محاسبهٔ تخفیف/مالیات در برنامه نیست.
+* **پرسونا ۳ (حسابداران و مدیران مالی):** تبدیل و ثبت مبلغ، یادداشت‌گذاری، جست‌وجو و خروجی گرفتن از تاریخچه، مطالعهٔ متن خام رسید، استفاده از دستیار مالی، و پشتیبان رمزنگاری‌شدهٔ محلی روی گوشی خودشان. کارت پیش‌فاکتور یا محاسبهٔ تخفیف/مالیات در برنامه نیست.
 
 ---
 
@@ -73,10 +73,9 @@
 - **سهمیه و پاسخ‌ها:** پیام‌های سهمیه/محدودیت از `GeminiQuotaAnswers` و `GeminiClient` با حرف‌های خود سرویس گزارش می‌شوند. صوت از حروف فارسی خوانده می‌شود تا ارقام به ترتیب اشتباه خوانده نشوند.
 
 ### ۴.۵. حساب، ورود و قفل برنامه
-- **تنها درِ ورود:** `AccountGate` در `MainActivity` تنها مسیر ورود به پوسته است. `AccountState.SignedIn` (نشانی تأییدشده) پوسته را باز می‌کند. `AccountState.Unavailable` (بیلد بدون `google-services.json`) هم پوسته را باز می‌کند تا هیچ کاربری پشت در نماند. `NeedsVerification` با نشانی خالی، `Failed` و `EmailSent` صفحهٔ ورود یا صفحهٔ انتظار تأیید را نشان می‌دهند (`LoginScreen`، `VerifyPendingScreen`).
-- **حساب ایمیل:** `AccountGateway` و `FirebaseAccountGateway` ثبت‌نام، ورود، تأیید ایمیل، بازیابی گذرواژه و خروج را انجام می‌دهند و `AccountController` هماهنگ‌کنندهٔ آن‌هاست.
-- **ورود گوگل:** `GoogleSignInControl` و `GoogleIdentityLauncher` از Credential Manager / Google ID استفاده می‌کنند. `GoogleClaimChecks` بررسی‌های لازم را انجام می‌دهد.
-- **بدون مهمان:** هیچ درِ مهمان یا حالت مهمانی وجود ندارد (`is_guest_mode` حذف شده است). `AccessStateManager` فقط نشست Drive (`isLoggedIn`، `accountEmail`) را نگه می‌دارد و درِ حساب بالای آن است.
+- **ورود بدون حساب (وضعیت ارسال‌شده):** در `CloudFeatures.kt` مقدار `CloudFeatures.ENABLED = false` است؛ بنابراین `showsAccountGate` نادرست برمی‌گرداند و `MainActivity` بدون درِ حساب ورودی را مستقیم به `RialKhanMainApp` می‌برد. برنامه حساب کاربری، ثبت‌نام و ورود ندارد و صفحهٔ ورودی نشان نمی‌دهد.
+- **کد دروازه و حساب (پشت سوئیچ):** `AccountGate` و کل مسیر حساب در درخت مانده‌اند و فقط با روشن کردن سوئیچ دوباره به ورودی برمی‌گردند. `AccountGate` روی `AccountState` سوئیچ می‌کند: `AccountState.SignedIn` (نشانی تأییدشده) پوسته را باز می‌کند و `AccountState.Unavailable` (بیلد بدون `google-services.json`) هم پوسته را باز می‌کند تا هیچ کاربری پشت در نماند؛ `NeedsVerification` با نشانی خالی، `Failed` و `EmailSent` صفحهٔ ورود یا صفحهٔ انتظار تأیید را نشان می‌دهند (`LoginScreen`، `VerifyPendingScreen`). مسیر ایمیل با `AccountGateway`، `FirebaseAccountGateway` و `AccountController` و مسیر گوگل با `GoogleSignInControl`، `GoogleIdentityLauncher` و Credential Manager / Google ID است.
+- **بدون مهمان:** هیچ درِ مهمان یا حالت مهمانی وجود ندارد (`is_guest_mode` حذف شده است). `AccessStateManager` فقط نشست Drive (`isLoggedIn`، `accountEmail`) را نگه می‌دارد و با سوئیچ خاموش بی‌اثر است.
 - **قفل و حریم خصوصی صفحه:** `AppLockManager` با `androidx.biometric` قفل بیومتریک/PIN را مدیریت می‌کند؛ `FLAG_SECURE` روی پنجرهٔ ریشه فعال است، کلیپ‌بورد به‌طور خودکار پاک می‌شود و وضعیت قفل با `isAppLocked` در دسترس است.
 
 ### ۴.۶. شبکهٔ پروکسی‌محور و پروب صادقانه
@@ -90,9 +89,9 @@
 - کامپوننت‌های شیشه‌ای و مشترک در `GlassComponents.kt` و `UiKit.kt`؛ توکن‌های فاصله/انحنا در `Dimens.kt`.
 
 ### ۴.۸. پشتیبان‌گیری و بازیابی
-- **رمزنگاری و محل:** `CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey` پشتیبان را با AES-GCM و کلید ۲۵۶ بیتیِ همان حساب رمز می‌کنند و در پوشهٔ `drive.appdata` حساب خودِ کاربر می‌نویسند (کلید در `appDataFolder` / `CloudDataKey` نگه داشته می‌شود).
-- **کنترل کاربر:** ارسال دستی و تیک «پشتیبان خودکار» (به‌طور پیش‌فرض خاموش) وجود دارد؛ بازیابی انجام می‌شود و `remoteId` پس از بازیابی ثبت می‌شود.
-- **جدایی از حساب:** نشست Drive از درِ حساب جداست؛ `AccessStateManager` فقط نشست Drive را نگه می‌دارد. سمت OAuth و کنسول گوگل کار مالک است (بند ۶).
+- **وضعیت ارسال‌شده (محلی):** پشتیبان امروز فایل باینری رمزنگاری‌شده با پسوند `.rkb` در حافظهٔ خصوصی برنامه است که با کلید Keystore همان دستگاه مهر می‌شود؛ ساخت آن با `exportBackupLocally` و بازیابی از آخرین فایل با `restoreBackupLocally` در `MainViewModel` انجام می‌شود و عکس‌های فیش فقط فهرستشان در فایل می‌آید.
+- **خاموشی مسیر Drive:** `CloudFeatures.ENABLED = false` کارت `BackupCard.GoogleDrive` را در `BackupTab` پنهان می‌کند (`visibleBackupCards` فقط `BackupCard.Local` را برمی‌گرداند) و `cloudBackupAllowed` ورودی‌های Drive در `MainViewModel` را بی‌اثر می‌کند: `pushBackupToDrive` زود بازمی‌گردد، `runBackup` برای `BackupAction.DriveSend` و `BackupAction.DriveRestore` کاری نمی‌کند، `setAutoDriveBackupEnabled` بی‌اثر است و `autoBackupTick` فقط `AutoBackupTick.NotRunning` می‌دهد. کد و وابستگی‌های Drive و Firebase حذف نشده‌اند.
+- **کد Drive که در درخت مانده:** `CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey` پشتیبان را با AES-GCM و کلید ۲۵۶ بیتیِ همان حساب رمز می‌کنند و در پوشهٔ `drive.appdata` حساب خودِ کاربر می‌نویسند (کلید در `appDataFolder` / `CloudDataKey` نگه داشته می‌شود)؛ ارسال دستی، تیک «پشتیبان خودکار» (پیش‌فرض خاموش) و ثبت `remoteId` پس از بازیابی هم در همین کد است. نشست Drive از درِ حساب جداست و با برگرداندن سوئیچ به `true` این مسیر دوباره فعال می‌شود. سمت OAuth و کنسول گوگل کار مالک است (بند ۶).
 
 ### ۴.۹. تاریخچه، یادداشت و رسانه
 - `HistoryScreen`، `HistoryRepository` و `HistoryDao` ردیف‌های تاریخچه را با جست‌وجو (قاعدهٔ AND)، یادداشت‌گذاری، اشتراک/خروجی و تاریخچهٔ نوع نمایش می‌دهند.
@@ -105,7 +104,7 @@
 - **دسترس‌پذیری:** `MinTouchTarget = 48.dp` در `Dimens.kt`؛ ارتفاع‌ها `min` هستند و `lineHeight` همراه اندازهٔ قلم تنظیم می‌شود تا در بزرگ‌نمایی متن بریده نشوند.
 - **راست‌به‌چپ:** چیدمان با `LayoutDirection.Rtl` و `android:supportsRtl="true"`؛ همهٔ رشته‌های فارسی فقط حروف فارسی «ی/ک/ه» دارند و با `python tools/rtl_integrity.py` بررسی می‌شوند.
 - **حریم خصوصی:** کلید API روی دستگاه و رمزنگاری‌شده با Android Keystore نگه داشته می‌شود (`UserApiKeyManager`) و در سرآمد `x-goog-api-key` می‌رود نه در آدرس. تصویر رسید فقط در مسیر آنلاین (با درخواست کاربر) به `generativelanguage.googleapis.com` می‌رود؛ در مسیر آفلاین Gemma پردازش روی دستگاه می‌ماند و مدل فقط از Hugging Face (در صورت فعال بودن پروکسی، از همان پروکسی) دانلود می‌شود.
-- **پایداری و ذخیره‌سازی:** `Room` (`AppDatabase`، `version = 2` با `MIGRATION_1_2` و بدون `fallbackToDestructiveMigration`) داده‌های تاریخچه، گفت‌وگو و رسانه را نگه می‌دارد؛ تنظیمات در `ThemePreferencesManager` (`AppPreferences`: تم، روز/شب، فونت، پروکسی، سرعت/زیروبمی صدا، پشتیبان خودکار Drive، قفل برنامه، `activeOfflineModelId`، `scanEnginePreference` و `NetworkConfig`) ذخیره می‌شوند.
+- **پایداری و ذخیره‌سازی:** `Room` (`AppDatabase`، `version = 2` با `MIGRATION_1_2` و بدون `fallbackToDestructiveMigration`) داده‌های تاریخچه، گفت‌وگو و رسانه را نگه می‌دارد؛ تنظیمات در `ThemePreferencesManager` (`AppPreferences`: تم، روز/شب، فونت، پروکسی، سرعت/زیروبمی صدا، پشتیبان خودکار Drive (کلیدش مانده و با سوئیچ خاموش بی‌اثر است)، قفل برنامه، `activeOfflineModelId`، `scanEnginePreference` و `NetworkConfig`) ذخیره می‌شوند.
 - **کلید و انتشار:** `.env` ریشه فقط در `BuildConfig` نسخهٔ debug خوانده می‌شود؛ نسخهٔ release هرگز `GEMINI_API_KEY` را در خود ندارد و با `tools/dex_key_scan.py` بررسی می‌شود. هیچ کلیدی در گفت‌وگو، لاگ یا فایل نوشته نمی‌شود.
 - **مانیفست:** مجوزهای `CAMERA`، `INTERNET`، `ACCESS_NETWORK_STATE`، `RECORD_AUDIO`، `FOREGROUND_SERVICE`، `FOREGROUND_SERVICE_DATA_SYNC` و `POST_NOTIFICATIONS`؛ `android:allowBackup="false"`؛ `android:supportsRtl="true"`؛ کوئری سرویس تشخیص گفتار و TTS؛ کتابخانه‌های بومی اختیاری OpenCL؛ سرویس پیش‌زمینهٔ `SystemForegroundService` برای `dataSync`.
 
@@ -114,8 +113,8 @@
 ## ۶. محدودیت‌های شناخته‌شده و کارهای باز مالک
 این فهرست ادعا نیست؛ کارهای باز است که تا انجام‌شدن باید صادقانه باز بماند:
 
-1. **کارهای کنسول و انتشار (مالک):** Firebase App Check، کلید امضای انتشار (keystore/signing)، تأیید Play Console و تأیید OAuth گوگل (از جمله سمت کنسول برای Drive) هنوز جزو کارهای باز مالک‌اند و به‌عنوان انجام‌شده ثبت نمی‌شوند.
-2. **استقرار سایت حقوقی (مالک):** فایل‌های `docs/site/` به‌روزند (تاریخ ۱۴۰۵/۰۹/۲۴ برابر ۲۰۲۶/۱۲/۱۵) و نشانی `rialkhan.pages.dev` دارند؛ استقرار Cloudflare Pages، دامنهٔ اختصاصی و ارسال برای OAuth کار مالک است.
+1. **کارهای کنسول و انتشار (مالک):** Firebase App Check، کلید امضای انتشار (keystore/signing)، تأیید Play Console و تأیید OAuth گوگل (از جمله سمت کنسول برای Drive) هنوز جزو کارهای باز مالک‌اند و به‌عنوان انجام‌شده ثبت نمی‌شوند. موارد Firebase و Drive تا وقتی `CloudFeatures.ENABLED = false` است خواب‌اند و فقط برای بازگرداندن مسیر ابری لازم می‌شوند.
+2. **استقرار سایت حقوقی (مالک):** فایل‌های `docs/site/` به‌روزند (تاریخ ۱۴۰۵/۰۹/۲۵ برابر ۲۰۲۶/۱۲/۱۶) و نشانی `rialkhan.pages.dev` دارند؛ استقرار Cloudflare Pages، دامنهٔ اختصاصی و ارسال برای OAuth کار مالک است.
 3. **پذیرش روی دستگاه واقعی (مالک):** ردیف instrumented با ۹ فایل (۷ کلاس، ۱۳ `@Test`) و دو کمک‌کننده وجود دارد و با `adb shell am instrument` روی دستگاه آزمون `R58X30GS9QJ` (هرگز `6517e41c`) اجرا می‌شود؛ هرگز از connectedDebugAndroidTest استفاده نمی‌شود چون برنامه را حذف می‌کند. پذیرش نهایی روی دستگاه واقعی هنوز به‌عنوان کار باز مالک ثبت است.
 4. **مدل‌های دروازه‌دار Gemma 3n:** این دو مدل در کاتالوگ باز دیده می‌شوند ولی چون Hugging Face آن‌ها را دروازه‌دار کرده و چک‌سام تأییدشده‌ای ثبت نشده، دانلود مستقیم در برنامه با پیام صادقانه رد می‌شود. اگر مالک دانلود مستقیم را بخواهد، باید دسترسی و چک‌سام تأییدشده فراهم شود.
 5. **احراز هویت پروکسی SOCKS5:** گذرواژهٔ پروکسی فقط روی HTTP پشتیبانی می‌شود؛ SOCKS5 با نام‌کاربری/گذرواژه پشتیبانی نمی‌شود و رابط این را اعلام می‌کند (`proxyCredentialsUnsupported`).

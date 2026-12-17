@@ -4,7 +4,7 @@
 **زبان و بستر توسعه:** Kotlin 2.4.0 | Jetpack Compose (Material Design 3) | Min SDK 24 | Target SDK 36 | Compile SDK 36.1  
 **معماری:** Clean Architecture + MVVM با جریان داده یک‌طرفه (UDF) و Reactive StateFlow
 
-**وضعیت انطباق با کد:** این نسخه از روی درختِ فعلی مخزن بازنویسی شده است (۷۹ فایل Kotlin زیر `app/src/main/java/com/rialkhan/app/`، حدود ۲۶٬۰۴۷ سطر). هیچ اشارهٔ شماره‌سطر یا بندِ کهنه‌ای در این سند نیست؛ نام فایل‌ها و نمادها عین کد آمده‌اند. موتور OCR محلی ML Kit مدتی پیش حذف شده و جای آن مسیر آفلاین Gemma با LiteRT-LM نشسته است. سامانهٔ DNS ضدتحریم هم حذف شده و شبکه فقط پروکسی اختیاری HTTP/SOCKS5 و DNS سیستم‌عامل دارد. آنچه از کد بیرون است (کلید release، کنسول Firebase، App Check، تأیید OAuth، انتشار Cloudflare و اجرای پذیرش روی دستگاه) در بند ۷ صریح آمده است.
+**وضعیت انطباق با کد:** این نسخه از روی درختِ فعلی مخزن بازنویسی شده است (۸۰ فایل Kotlin زیر `app/src/main/java/com/rialkhan/app/`، ۲۶٬۰۸۵ سطر). هیچ اشارهٔ شماره‌سطر یا بندِ کهنه‌ای در این سند نیست؛ نام فایل‌ها و نمادها عین کد آمده‌اند. اپ امروز محلی‌محور است: با `CloudFeatures.ENABLED = false` در `CloudFeatures.kt` ورودی `MainActivity` بدون درِ حساب به `RialKhanMainApp` می‌رود و تب پشتیبان‌گیری فقط کارت محلی را نشان می‌دهد؛ کد و وابستگی‌های مسیر Google Drive و Firebase در درخت مانده و پشت همین سوئیچ خاموش‌اند. موتور OCR محلی ML Kit مدتی پیش حذف شده و جای آن مسیر آفلاین Gemma با LiteRT-LM نشسته است. سامانهٔ DNS ضدتحریم هم حذف شده و شبکه فقط پروکسی اختیاری HTTP/SOCKS5 و DNS سیستم‌عامل دارد. آنچه از کد بیرون است (کلید release، کنسول Firebase، App Check، تأیید OAuth، انتشار Cloudflare و اجرای پذیرش روی دستگاه) در بند ۷ صریح آمده است.
 
 ---
 
@@ -14,7 +14,7 @@
 
 ```
 com.rialkhan.app/
-├── MainActivity.kt                      # تک‌اکتیویتی؛ دروازهٔ حساب AccountGate و بدنهٔ ۷۶۰dp
+├── MainActivity.kt                      # تک‌اکتیویتی؛ ورودی به RialKhanMainApp یا AccountGate پشت سوئیچ و بدنهٔ ۷۶۰dp
 ├── RialKhanApp.kt                       # Application؛ دیتابیس Room
 ├── auth/
 │   ├── CloudBackupEngine.kt             # پشتیبان ابری در Drive
@@ -86,6 +86,7 @@ com.rialkhan.app/
     ├── AccessStateManager.kt            # فقط نشست Drive (isLoggedIn، accountEmail)
     ├── AppLockManager.kt                # قفل بیومتریک/PIN و LockChoice
     ├── ChimePlayer.kt                   # سنتز زنگ دو فرکانسی
+    ├── CloudFeatures.kt                 # سوئیچ مسیر Google Drive/Firebase و showsAccountGate
     ├── CloudVoicePlayer.kt              # پخش صوت ابری
     ├── ImageEncoder.kt                  # مقیاس ۱۲۰۰ پیکسل و JPEG ۸۵٪
     ├── LiveVoiceManager.kt              # گفتگوی زندهٔ دوطرفه
@@ -94,7 +95,7 @@ com.rialkhan.app/
     └── UserApiKeyManager.kt             # مهر کلید API با Keystore
 ```
 
-**وابستگی‌های اعلام‌شده در بیلد:** Compose BOM `2024.09.00` (Material 3)، Room `2.7.0` با KSP `2.3.5`، CameraX `1.5.0`، OkHttp `4.10.0`، Gson `2.11.0`، coroutines `1.10.2`، activity-compose `1.10.1`، `com.google.ai.edge.litertlm:litertlm-android:0.20.1` (LiteRT-LM)، `androidx.work:work-runtime-ktx:2.11.2`، Firebase BOM `34.17.0` (فقط `firebase-auth`)، play-services-auth `21.1.1`، androidx.credentials `1.5.0` با credentials-play-services و `com.google.android.libraries.identity.googleid:googleid:1.1.1`، و بیومتریک `androidx.biometric:biometric:1.1.0`. کتابخانه‌های بی‌استفاده در پاک‌سازی کاتالوگ از بیلد بیرون رفته‌اند. افزونهٔ `secrets` فایل ریشهٔ `.env` را فقط برای `BuildConfig` دیباگ می‌خواند؛ بیلد release هرگز `GEMINI_API_KEY` را درون خود ندارد (سنجش با `tools/dex_key_scan.py`).
+**وابستگی‌های اعلام‌شده در بیلد:** Compose BOM `2024.09.00` (Material 3)، Room `2.7.0` با KSP `2.3.5`، CameraX `1.5.0`، OkHttp `4.10.0`، Gson `2.11.0`، coroutines `1.10.2`، activity-compose `1.10.1`، `com.google.ai.edge.litertlm:litertlm-android:0.20.1` (LiteRT-LM)، `androidx.work:work-runtime-ktx:2.11.2`، Firebase BOM `34.17.0` (فقط `firebase-auth`)، play-services-auth `21.1.1`، androidx.credentials `1.5.0` با credentials-play-services و `com.google.android.libraries.identity.googleid:googleid:1.1.1`، و بیومتریک `androidx.biometric:biometric:1.1.0`. کتابخانه‌های بی‌استفاده در پاک‌سازی کاتالوگ از بیلد بیرون رفته‌اند. وابستگی‌های Firebase و حساب و Drive حذف نشده‌اند و پشت `CloudFeatures.ENABLED = false` خاموش‌اند. افزونهٔ `secrets` فایل ریشهٔ `.env` را فقط برای `BuildConfig` دیباگ می‌خواند؛ بیلد release هرگز `GEMINI_API_KEY` را درون خود ندارد (سنجش با `tools/dex_key_scan.py`).
 
 **پیکربندی زمان اجرا و Manifest:** مجوزهای اعلام‌شده `CAMERA`، `INTERNET`، `ACCESS_NETWORK_STATE`، `RECORD_AUDIO`، `FOREGROUND_SERVICE`، `FOREGROUND_SERVICE_DATA_SYNC` و `POST_NOTIFICATIONS` هستند. Manifest برای `android.speech.RecognitionService` و `android.intent.action.TTS_SERVICE` اعلام `<queries>` دارد، کتابخانه‌های بومی اختیاری `libvndksupport.so`، `libOpenCL.so`، `libOpenCL-car.so` و `libOpenCL-pixel.so` را اختیاری می‌داند، `android:allowBackup="false"` و `android:supportsRtl="true"` را دارد و سرویس پیش‌زمینهٔ WorkManager با نوع `dataSync` را اعلام می‌کند. `MainActivity` با `launchMode="singleTask"` و `taskAffinity=""` ثبت شده است.
 
@@ -155,23 +156,25 @@ com.rialkhan.app/
 ## ۳. چرخهٔ امنیت، احراز هویت و پشتیبان
 
 ### ۳.۱. دروازهٔ حساب
-`AccountGate` در `MainActivity` تنها درِ ورود به بدنهٔ برنامه است و روی `AccountState` سوئیچ کامل دارد:
+**وضعیت ارسال‌شده:** در `CloudFeatures.kt` مقدار `CloudFeatures.ENABLED = false` است؛ بنابراین `showsAccountGate` نادرست برمی‌گرداند و `MainActivity` پس از قفل برنامه ورودی را مستقیم به `RialKhanMainApp` می‌برد. برنامه حساب کاربری، ثبت‌نام و ورود ندارد و هیچ صفحهٔ ورودی دیده نمی‌شود. `AccountGate` و کل خط حساب در درخت مانده‌اند و فقط با برگرداندن سوئیچ به `true` دوباره به ورودی برمی‌گردند؛ روی `AccountState` سوئیچ کامل دارند:
 - `AccountState.SignedIn` (نشانی تأییدشده) بدنهٔ برنامه را باز می‌کند.
 - `AccountState.Unavailable` (بیلد بدون `google-services.json`) هم بدنه را باز می‌کند تا هیچ‌کس بیرون نماند.
 - `AccountState.NeedsVerification` با نشانی غیرخالی به `VerifyPendingScreen` می‌رود و با نشانی خالی یعنی «حسابی در کار نیست» و صفحهٔ ورود را نشان می‌دهد.
 - `AccountState.EmailSent` و `AccountState.Failed` پاسخ‌های گذرای دکمه‌اند و روی صفحهٔ ورود/تأیید دیده می‌شوند.
 
-خط حساب شامل `AccountGateway` و `FirebaseAccountGateway` (ثبت‌نام با ایمیل، ورود، ارسال ایمیل تأیید، بازنشانی رمز و خروج)، `AccountValidation`، `GoogleClaimChecks`، `GoogleSignInAccountSource`، `AccountController`، `AccountStrings`، `LoginScreen`، `VerifyPendingScreen`، `GoogleSignInControl`، `GoogleIdentityLauncher` و `GoogleSignInLauncher` است. درِ گوگل از Credential Manager و Google ID استفاده می‌کند. هیچ درِ «مهمان» وجود ندارد و `is_guest_mode` حذف شده است. `AccessStateManager` دیگر دروازهٔ برنامه نیست و فقط نشست Drive (`isLoggedIn` و `accountEmail`) را نگه می‌دارد؛ دروازه بالاتر از آن `AccountGate` است.
+خط حساب شامل `AccountGateway` و `FirebaseAccountGateway` (ثبت‌نام با ایمیل، ورود، ارسال ایمیل تأیید، بازنشانی رمز و خروج)، `AccountValidation`، `GoogleClaimChecks`، `GoogleSignInAccountSource`، `AccountController`، `AccountStrings`، `LoginScreen`، `VerifyPendingScreen`، `GoogleSignInControl`، `GoogleIdentityLauncher` و `GoogleSignInLauncher` است. درِ گوگل از Credential Manager و Google ID استفاده می‌کند. هیچ درِ «مهمان» وجود ندارد و `is_guest_mode` حذف شده است. `AccessStateManager` دیگر دروازهٔ برنامه نیست و فقط نشست Drive (`isLoggedIn` و `accountEmail`) را نگه می‌دارد؛ دروازه بالاتر از آن `AccountGate` است. آزمون `CloudFeaturesTest` هر سه حالت را نگه می‌دارد: سوئیچ آفلاین است، با سوئیچ خاموش دروازه دیده نمی‌شود و با سوئیچ روشن دوباره دیده می‌شود.
 
-### ۳.۲. پشتیبان Drive
-`CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey` پشتیبان رمزنگاری‌شده (`AES-GCM`، کلید داده در `appDataFolder` و `CloudDataKey`) را در فضای `drive.appdata` همان حساب کاربر می‌نویسند. ارسال دستی و تیک پشتیبان خودکار (پیش‌فرض خاموش) وجود دارد؛ جریان بازیابی تراکنشی است و پس از بازیابی `remoteId` تصویرها ثبت می‌شود (`ReceiptMediaEntity.remoteId` و `ReceiptMediaStore.recordRemoteId`). نشست Drive از دروازهٔ حساب جداست و توکن از `GoogleDriveTokenSource` / `DriveTokenSource` می‌آید. سمت Google OAuth و کنسول، کار مالک است.
+### ۳.۲. پشتیبان Drive و پشتیبان محلی
+**وضعیت ارسال‌شده (محلی):** پشتیبان اصلی امروز فایل باینری رمزنگاری‌شده با پسوند `.rkb` در حافظهٔ خصوصی برنامه است که با کلید Keystore همان دستگاه مهر می‌شود؛ ساخت و بازیابی آن با `exportBackupLocally` و `restoreBackupLocally` در `MainViewModel` انجام می‌شود و عکس‌های فیش فقط فهرستشان در فایل می‌آید. در `SettingsScreen`، `BackupTab` با `visibleBackupCards` فقط `BackupCard.Local` را نشان می‌دهد و کارت `BackupCard.GoogleDrive` و `LaunchedEffect(driveConsent)` آن پشت `if (BackupCard.GoogleDrive in visibleBackupCards())` پنهان‌اند. در `MainViewModel` هم `cloudBackupAllowed` با `CloudFeatures.ENABLED = false` نادرست است؛ `pushBackupToDrive` زود بازمی‌گردد، `runBackup` برای `BackupAction.DriveSend` و `BackupAction.DriveRestore` کاری نمی‌کند، `setAutoDriveBackupEnabled` بی‌اثر است و `autoBackupTick` فقط یک بار `AutoBackupTick.NotRunning` می‌دهد و می‌ایستد. آزمون‌های `BackupTabVisibilityTest` و `CloudOffBackupTest` این خاموشی را نگه می‌دارند و پشتیبان محلی دست‌نخورده است.
+
+**کد Drive که در درخت مانده:** `CloudBackupEngine`، `GoogleDriveSyncManager` و `CloudDataKey` پشتیبان رمزنگاری‌شده (`AES-GCM`، کلید داده در `appDataFolder` و `CloudDataKey`) را در فضای `drive.appdata` همان حساب کاربر می‌نویسند. ارسال دستی و تیک پشتیبان خودکار (پیش‌فرض خاموش) وجود دارد؛ جریان بازیابی تراکنشی است و پس از بازیابی `remoteId` تصویرها ثبت می‌شود (`ReceiptMediaEntity.remoteId` و `ReceiptMediaStore.recordRemoteId`). نشست Drive از دروازهٔ حساب جداست و توکن از `GoogleDriveTokenSource` / `DriveTokenSource` می‌آید. این مسیر با برگرداندن سوئیچ به `true` دوباره فعال می‌شود. سمت Google OAuth و کنسول، کار مالک است.
 
 ### ۳.۳. قفل برنامه و کلید API
 - **قفل:** `AppLockManager` با `androidx.biometric` قفل بیومتریک/PIN را با `LockChoice` (`AnyAvailable`، `StrongBiometric`، `WeakBiometric`، `DeviceCredential`) مدیریت می‌کند؛ پرچم `FLAG_SECURE` روی پنجرهٔ ریشه، پاک‌سازی خودکار کلیپ‌بورد و جریان `isAppLocked` در ViewModel برقرار است. تنظیمات `appLockEnabled`، `appLockMethod` و `appLockSuggestionShown` در `AppPreferences` ذخیره می‌شوند.
 - **کلید API:** `GeminiKeyFormat` دو قالب را می‌پذیرد: `AIza` + ۳۵ نویسه (کلاً ۳۹) و کلید نوین `AQ` نقطه‌دار با طول ۴۰ تا ۵۳. `UserApiKeyManager` کلید را با کلید غیرقابل‌استخراج Keystore مهر می‌کند و اگر Keystore نبود به SharedPreferences خصوصی می‌افتد و `isPlaintextFallback` را ثبت می‌کند. اگر کاربر کلیدی نگذاشته باشد `readKey()` به کلید بسته‌بندی‌شدهٔ `.env` از راه `BuildConfig` برمی‌گردد و مقادیر نمونه مثل `YOUR_API_KEY` بی‌اثرند. «حذف کلید» یک opt-out صریح است. بیلد release هرگز `GEMINI_API_KEY` را حمل نمی‌کند.
 
 ### ۳.۴. کارهای مالک بیرون از کد
-این‌ها در کد نیستند و باید مالک انجام دهد: SHA-1 گواهی دیباگ در کنسول Firebase و روشن کردن روش ورود Google، تأیید صفحهٔ اجازهٔ OAuth برای `drive.appdata`، ساخت و نگهداری کلید release/امضای بیلد، تنظیم Firebase App Check، ثبت در Play Console، استقرار Cloudflare Pages و دامنهٔ اختصاصی، و اجرای پذیرش روی دستگاه واقعی.
+این‌ها در کد نیستند و باید مالک انجام دهد: SHA-1 گواهی دیباگ در کنسول Firebase و روشن کردن روش ورود Google، تأیید صفحهٔ اجازهٔ OAuth برای `drive.appdata`، ساخت و نگهداری کلید release/امضای بیلد، تنظیم Firebase App Check، ثبت در Play Console، استقرار Cloudflare Pages و دامنهٔ اختصاصی، و اجرای پذیرش روی دستگاه واقعی. موارد مربوط به Firebase و Drive تا وقتی `CloudFeatures.ENABLED = false` است خواب‌اند و مانع استفادهٔ محلی از برنامه نیستند.
 
 ---
 
@@ -179,7 +182,7 @@ com.rialkhan.app/
 
 - **سقف‌های عرض:** بدنهٔ محتوا با `ContentMaxWidth = 760.dp` و نوار ناوبری پایین با `BottomBarMaxWidth = 640.dp` محدود و وسط‌چین می‌شوند (`MainActivity`).
 - **هدف لمسی:** `MinTouchTarget = 48.dp` در `ui/theme/Dimens.kt` و همهٔ دکمه‌ها و ردیف‌ها دست‌کم این ارتفاع را دارند.
-- **ناوبری:** `AppScreen` شش مقصد دارد: `SCAN`، `MANUAL`، `ASSISTANT`، `HISTORY`، `NETWORK` و `SETTINGS`؛ `NETWORK` در نوار پایین نیست و `bottomBarEntries` پنج مقصد را برمی‌گرداند. مقصد `LOGIN` دیگر وجود ندارد و دروازه `AccountGate` است.
+- **ناوبری:** `AppScreen` شش مقصد دارد: `SCAN`، `MANUAL`، `ASSISTANT`، `HISTORY`، `NETWORK` و `SETTINGS`؛ `NETWORK` در نوار پایین نیست و `bottomBarEntries` پنج مقصد را برمی‌گرداند. مقصد `LOGIN` دیگر وجود ندارد؛ دروازه `AccountGate` پشت `showsAccountGate` است و با `CloudFeatures.ENABLED = false` ورودی مستقیم به `RialKhanMainApp` می‌رود.
 - **مقیاس قلم:** `fs(base) = (base * LocalFontScale.current).sp` و چهار پلهٔ `AppFontSize` (`COMPACT` ۰٫۸۸، `STANDARD` ۱٫۰۰، `LARGE` ۱٫۱۵، `EXTRA_LARGE` ۱٫۳۰) با پنجرهٔ کلی `0.85` تا `1.30` و گرد شدن به نزدیک‌ترین پله (`AppTypographyConfig`). هیچ ارتفاع ثابتی زیر ۴۸dp برای متن بلند نیست و `heightIn(min = …)` و `lineHeight` به کار می‌رود.
 - **پوسته و پالت:** هشت پوستهٔ `AppThemeMode` هر کدام نسخهٔ روز و شب مستقل دارند و جزئیاتشان در `DESIGN_SYSTEM.md` است.
 
@@ -207,8 +210,8 @@ com.rialkhan.app/
 
 ## ۷. شکاف‌ها و کارهای باقی‌مانده این سند
 
-1. **اجرای پذیرش روی دستگاه:** لِین تست JVM (دستور `.\gradlew.bat :app:testDebugUnitTest --offline --no-configuration-cache`) با **۹۸ فایل نتیجه (۹۸ مجموعه)، ۱۰۷۲ آزمون، ۰ شکست، ۰ خطا و ۰ ردشده** سبز است و ۹۷ فایل تست Kotlin با ۱۰۷۲ متد `@Test` دارد. لِین instrumented **۹ فایل** دارد: ۷ کلاس آزمون با **۱۳ متد `@Test`** به‌همراه دو کمک‌کننده؛ کامپایل آن با `.\gradlew.bat :app:compileDebugAndroidTestKotlin --offline --no-configuration-cache` بررسی می‌شود. اجرای واقعی روی دستگاه `R58X30GS9QJ` (هرگز دستگاه `6517e41c` و هرگز تسک connectedDebugAndroidTest که برنامه را حذف نصب می‌کند) کار مالک است و در این سند ادعا نمی‌شود. Robolectric روی این میزبان کار نمی‌کند و `MainViewModel` در تست JVM ساخته نمی‌شود؛ تست‌ها JVM خالص یا نگهبان متن منبع‌اند.
-2. **Lint و دروازهٔ RTL:** `.\gradlew.bat :app:lintDebug --offline --no-configuration-cache` نتیجهٔ **۰ خطا، ۶۰ هشدار و ۴ نکته** دارد. دروازهٔ `python tools/rtl_integrity.py` **۰ یافته در ۸۳۳ فایل** می‌دهد.
+1. **اجرای پذیرش روی دستگاه:** لِین تست JVM (دستور `.\gradlew.bat :app:testDebugUnitTest --offline --no-configuration-cache`) با **۱۰۱ فایل نتیجه (۱۰۱ مجموعه)، ۱۰۷۹ آزمون، ۰ شکست، ۰ خطا و ۰ ردشده** سبز است و ۱۰۰ فایل تست Kotlin با ۱۰۷۹ متد `@Test` دارد (از جمله `CloudFeaturesTest`، `BackupTabVisibilityTest` و `CloudOffBackupTest`). لِین instrumented **۹ فایل** دارد: ۷ کلاس آزمون با **۱۳ متد `@Test`** به‌همراه دو کمک‌کننده؛ کامپایل آن با `.\gradlew.bat :app:compileDebugAndroidTestKotlin --offline --no-configuration-cache` بررسی می‌شود. اجرای واقعی روی دستگاه `R58X30GS9QJ` (هرگز دستگاه `6517e41c` و هرگز تسک connectedDebugAndroidTest که برنامه را حذف نصب می‌کند) کار مالک است و در این سند ادعا نمی‌شود. Robolectric روی این میزبان کار نمی‌کند و `MainViewModel` در تست JVM ساخته نمی‌شود؛ تست‌ها JVM خالص یا نگهبان متن منبع‌اند.
+2. **Lint و دروازهٔ RTL:** `.\gradlew.bat :app:lintDebug --offline --no-configuration-cache` نتیجهٔ **۰ خطا، ۵۳ هشدار و ۴ نکته** دارد. دروازهٔ `python tools/rtl_integrity.py` **۰ یافته در ۸۳۹ فایل** می‌دهد.
 3. **Gemma 3n:** دو مدل Gemma 3n در Hugging Face گیت‌دار دستی‌اند و SHA-256 آن‌ها تا پیش از انتشار باید توسط مالک تأیین شود؛ فعلاً در کاتالوگ دیده می‌شوند ولی دانلود مستقیمشان صادقانه رد می‌شود.
-4. **کارهای بیرون از کد:** کلید release و امضا، پیکربندی کنسول Firebase و روش ورود Google، App Check، تأیید OAuth برای `drive.appdata`، ثبت Play Console، استقرار Cloudflare Pages و دامنهٔ اختصاصی، و اجرای پذیرش روی گوشی دوم برای بازیابی Drive. تا انجام این‌ها هیچ‌کدام «انجام‌شده» گزارش نمی‌شود.
-5. **سایت حقوقی:** زیر `docs/site/` با تاریخ ۱۴۰۵/۰۹/۲۴ برابر با ۲۰۲۶/۱۲/۱۵ و میزبان `rialkhan.pages.dev` نگه داشته می‌شود؛ استقرار و دامنه کار مالک است. جزئیات آزمون‌ها و ابزارها در `TEST_INFRA.md` است.
+4. **کارهای بیرون از کد:** کلید release و امضا، پیکربندی کنسول Firebase و روش ورود Google، App Check، تأیید OAuth برای `drive.appdata`، ثبت Play Console، استقرار Cloudflare Pages و دامنهٔ اختصاصی، و اجرای پذیرش روی گوشی دوم برای بازیابی Drive. تا انجام این‌ها هیچ‌کدام «انجام‌شده» گزارش نمی‌شود. مسیر Drive و Firebase با `CloudFeatures.ENABLED = false` خاموش است؛ این کارها فقط برای روزی لازم‌اند که سوئیچ دوباره روشن شود.
+5. **سایت حقوقی:** زیر `docs/site/` با تاریخ ۱۴۰۵/۰۹/۲۵ برابر با ۲۰۲۶/۱۲/۱۶ و میزبان `rialkhan.pages.dev` نگه داشته می‌شود؛ استقرار و دامنه کار مالک است. جزئیات آزمون‌ها و ابزارها در `TEST_INFRA.md` است.
