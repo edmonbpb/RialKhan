@@ -325,6 +325,14 @@ class PersianGroupingSeparatorTest {
          */
         val PINNED_CALLS = mapOf(
             "ui/screens/ManualInputScreen.kt" to listOf("PersianNumberUtil.toPersianDigits(inputText)"),
+            /**
+             * B-91 — the tracking code row's `trackingCodeDisplayFa` is the one place ScanScreen maps
+             * digits without grouping. A tracking code is not a money figure and its punctuation
+             * (commas, hyphens) must survive, which `UiKit.persianDigits` would rewrite. Any other
+             * `toPersianDigits(` in that file is still an offender, and so is every `Text(` literal
+             * carrying a foreign grouping mark in it.
+             */
+            "ui/screens/ScanScreen.kt" to listOf("PersianNumberUtil.toPersianDigits(it)"),
         )
 
         /**
