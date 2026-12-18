@@ -1,7 +1,9 @@
 package com.rialkhan.app
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertTrue
@@ -44,3 +46,15 @@ internal fun ComposeTestRule.scrollStep(forward: Boolean) {
         up()
     }
 }
+
+/**
+ * Bounds of the app's own window for on-screen checks, even when a second Compose root is open.
+ *
+ * `onRoot()` refuses a layout with more than one root (a dialog or a popup during a measurement).
+ * The window under test is the largest root; an overlay dialog is the smaller one.
+ */
+internal fun ComposeTestRule.viewportBounds(): Rect =
+    onAllNodes(isRoot()).fetchSemanticsNodes()
+        .maxByOrNull { it.boundsInRoot.width * it.boundsInRoot.height }
+        ?.boundsInRoot
+        ?: error("no Compose root on screen")

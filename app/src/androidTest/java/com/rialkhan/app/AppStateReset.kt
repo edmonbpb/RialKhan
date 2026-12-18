@@ -30,3 +30,20 @@ internal fun resetSignedInState() {
         .edit().clear().commit()
     target.deleteSharedPreferences("rialkhan_auth_prefs")
 }
+
+/**
+ * Skip the one-time app-lock suggestion dialog.
+ *
+ * On a fresh install `MainActivity` shows that `AlertDialog` on first launch (app lock off, suggestion
+ * never shown, a biometric method available). It is a modal window over the shell and a second Compose
+ * root, so a UI test that starts from empty app data sees two roots and `onRoot()` refuses the
+ * ambiguous matcher. Writing the flag the dialog itself writes on dismissal is the state a returning
+ * user has; no session, database or other preference is touched.
+ */
+internal fun markAppLockSuggestionShown() {
+    val target = InstrumentationRegistry.getInstrumentation().targetContext
+    target.getSharedPreferences("rialkhan_preferences", android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(com.rialkhan.app.util.ThemePreferencesManager.KEY_APP_LOCK_SUGGESTION, true)
+        .commit()
+}

@@ -21,7 +21,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rialkhan.app.MainActivity
+import com.rialkhan.app.markAppLockSuggestionShown
 import com.rialkhan.app.scrollStep
+import com.rialkhan.app.viewportBounds
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -221,6 +223,7 @@ class DriveSendResultTest {
 
     @Before
     fun launchWithTheOwnersSessionIntact() {
+        markAppLockSuggestionShown()
         // No resetSignedInState(): the premise of this measurement is a signed-in handset.
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
@@ -562,7 +565,7 @@ class DriveSendResultTest {
 
     /** Read off the node's own bounds, because `assertIsDisplayed` refuses an ambiguous matcher. */
     private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
-        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val viewport = rule.viewportBounds()
         return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
             val b = node.boundsInRoot
             b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width

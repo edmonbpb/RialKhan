@@ -11,7 +11,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -126,6 +125,7 @@ class SignOutFollowsTheCardTest {
 
     @Before
     fun launchWithTheSessionAlreadyOnTheHandset() {
+        markAppLockSuggestionShown()
         authPrefs = InstrumentationRegistry.getInstrumentation().targetContext
             .getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE)
         // The premise, read rather than assumed. No reset here on purpose: this class measures the
@@ -318,7 +318,7 @@ class SignOutFollowsTheCardTest {
      * Settings tab's own label, so `assertIsDisplayed` would refuse the matcher as ambiguous.
      */
     private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
-        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val viewport = rule.viewportBounds()
         return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
             val b = node.boundsInRoot
             // The empty-rect guard is load-bearing (measured on the handset 2026-10-17): `boundsInRoot`

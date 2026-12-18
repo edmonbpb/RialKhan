@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -113,6 +112,7 @@ class CopyBadgeExpiryTest {
 
     @Before
     fun launchIntoTheManualTab() {
+        markAppLockSuggestionShown()
         // No door to tap and nothing to dismiss: the sign-in gate was removed on 2026-10-17
         // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), so the launch lands inside the Scaffold
         // `MainActivity.kt:99-113` builds unconditionally, on `AppScreen.MANUAL`
@@ -285,7 +285,7 @@ class CopyBadgeExpiryTest {
             rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().map { node -> node.boundsInRoot }
         }.getOrDefault(emptyList())
         return scrollables.maxByOrNull { it.width * it.height }
-            ?: rule.onRoot().fetchSemanticsNode().boundsInRoot
+            ?: rule.viewportBounds()
     }
 
     /** Where the matched nodes actually sit, next to the area a tap can reach: the "found" half. */

@@ -102,6 +102,7 @@ class MoneyConversionTest {
 
     @Before
     fun launchIntoTheManualTab() {
+        markAppLockSuggestionShown()
         // There is no door to tap. The sign-in gate was removed on 2026-10-17
         // (docs/reports/raw/no-login-gate-contract-2026-10-17.md), `MainActivity.kt` builds the
         // Scaffold and its bottom bar out of the box, and `MainViewModel.kt` opens on
@@ -398,7 +399,7 @@ class MoneyConversionTest {
             rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().map { node -> node.boundsInRoot }
         }.getOrDefault(emptyList())
         return scrollables.maxByOrNull { it.width * it.height }
-            ?: rule.onRoot().fetchSemanticsNode().boundsInRoot
+            ?: rule.viewportBounds()
     }
 
     /**

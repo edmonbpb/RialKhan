@@ -15,7 +15,6 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -162,6 +161,7 @@ class HistoryPersistenceTest {
 
     @Before
     fun launchIntoTheManualTab() {
+        markAppLockSuggestionShown()
         // No door, no tap: the sign-in gate was removed on 2026-10-17
         // (docs/reports/raw/no-login-gate-contract-2026-10-17.md) and the app opens on
         // `AppScreen.MANUAL` (MainViewModel.kt) inside the Scaffold `MainActivity.kt:99-113` builds
@@ -389,7 +389,7 @@ class HistoryPersistenceTest {
         val noteLabel = hasText(NOTE_FIELD_LABEL, substring = false)
         val save = hasText(SAVE_BUTTON) and hasClickAction()
         ensureVisible(noteLabel)
-        val viewportHeight = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val viewportHeight = rule.viewportBounds().height
         var box: Rect? = null
         var steps = 0
         while (box == null && steps <= MAX_SWIPES) {
@@ -504,7 +504,7 @@ class HistoryPersistenceTest {
      * carry «۰», two buttons carry «ذخیره در تاریخچه»).
      */
     private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
-        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val viewport = rule.viewportBounds()
         return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
             val b = node.boundsInRoot
             b.top >= 0f && b.bottom <= viewport.height && b.left >= 0f && b.right <= viewport.width

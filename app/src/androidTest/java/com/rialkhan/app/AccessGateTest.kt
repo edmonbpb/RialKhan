@@ -11,7 +11,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasScrollAction
@@ -174,6 +173,7 @@ class AccessGateTest {
 
     @Before
     fun holdNoAccountAndLaunch() {
+        markAppLockSuggestionShown()
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         // Commit first, then delete. `AccessStateManager` writes with `apply()`, whose disk write is
         // queued, so deleting the file alone can let a late flush put yesterday's session back; a
@@ -420,7 +420,7 @@ class AccessGateTest {
      * «تنظیمات» and two more carry the backup tab's own label.
      */
     private fun isDisplayed(matcher: SemanticsMatcher): Boolean {
-        val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val viewport = rule.viewportBounds()
         return rule.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
             val b = node.boundsInRoot
             // The empty-rect guard is load-bearing, measured on the handset 2026-10-17: `boundsInRoot` is
