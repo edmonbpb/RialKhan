@@ -507,3 +507,59 @@ internal fun ComposeTestRule.viewportBounds(): Rect =
 Leave any other `onRoot()` uses alone.
 
 Final report: files changed, function added, and anything you could not do.
+
+## Task F — `HistoryPersistenceTest`: filtered vs unfiltered empty-state assertion
+
+Measured on `R58X30GS9QJ` after Task E:
+- `HistoryPersistenceTest.savedConversionSurvivesReopenAndIsFilteredByItsNote` passed saving, reopen,
+  Room persistence, note search, cancel-delete (row survives), and confirm-delete (row disappears),
+  then failed at line 237 (`ensureVisible(hasText(EMPTY_HISTORY))` -> `no scrollable container is on screen`).
+- Cause: at line 237 the search query (`NOTE_PROBE`) is still active (`filtersActive == true`).
+  `HistoryScreen.kt:270` replaces the `LazyColumn` with `HistoryEmptyState(filtersActive = true)`,
+  which displays `"چیزی پیدا نشد"` (`HistoryScreen.kt:772`), NOT `"تاریخچه خالی است"` (`EMPTY_HISTORY`).
+  `"تاریخچه خالی است"` is displayed only AFTER the search filter is cleared (`filtersActive == false`).
+  Also, while `HistoryEmptyState` is shown there is no scrollable container on screen, so `ensureVisible`
+  must not be called for nodes that are already rendered in the static empty-state layout or header.
+
+Task F touches ONLY `app/src/androidTest/java/com/rialkhan/app/HistoryPersistenceTest.kt`.
+No production file changes. Do NOT run Gradle, adb, or git.
+
+### F1. Constant for the filtered empty state (use `\uXXXX`, no new Persian literals)
+In `HistoryPersistenceTest.kt` companion object, right below `EMPTY_HISTORY`:
+```kotlin
+        /** HistoryScreen.kt — the `HistoryEmptyState` heading while a search/type filter is active. */
+        const val EMPTY_FILTERED_HISTORY =
+            "\u0686\u06cc\u0632\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f"
+```
+
+### F2. Assert both empty states in `savedConversionSurvivesReopenAndIsFilteredByItsNote`
+Replace lines 237–245:
+```kotlin
+        ensureVisible(hasText(EMPTY_HISTORY))
+        rule.onNodeWithText(EMPTY_HISTORY).assertIsDisplayed()
+
+        // Drop the filter: the figures have to be gone from the table, not merely hidden by the query.
+        val clearSearch = hasContentDescription(CLEAR_SEARCH_ACTION) and hasClickAction()
+        ensureVisible(clearSearch)
+        rule.onNode(clearSearch).performClick()
+        rule.waitUntilDoesNotExist(hasText(tomanFigure), TIMEOUT_MS)
+        rule.waitUntilDoesNotExist(hasText(rialLine), TIMEOUT_MS)
+```
+with:
+```kotlin
+        // While the note search is still active, HistoryScreen shows the filtered empty state.
+        rule.waitUntilExactlyOneExists(hasText(EMPTY_FILTERED_HISTORY), TIMEOUT_MS)
+        rule.onNodeWithText(EMPTY_FILTERED_HISTORY).assertIsDisplayed()
+
+        // Drop the filter: the figures have to be gone from the table, not merely hidden by the query,
+        // and the unfiltered empty-history state must take over.
+        val clearSearch = hasContentDescription(CLEAR_SEARCH_ACTION) and hasClickAction()
+        rule.waitUntilExactlyOneExists(clearSearch, TIMEOUT_MS)
+        rule.onNode(clearSearch).performClick()
+        rule.waitUntilExactlyOneExists(hasText(EMPTY_HISTORY), TIMEOUT_MS)
+        rule.onNodeWithText(EMPTY_HISTORY).assertIsDisplayed()
+        rule.waitUntilDoesNotExist(hasText(tomanFigure), TIMEOUT_MS)
+        rule.waitUntilDoesNotExist(hasText(rialLine), TIMEOUT_MS)
+```
+
+Final report: file changed, exact edit summary, and anything you could not do.
