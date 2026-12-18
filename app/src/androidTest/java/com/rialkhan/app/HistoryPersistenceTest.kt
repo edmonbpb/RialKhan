@@ -124,6 +124,10 @@ class HistoryPersistenceTest {
         /** HistoryScreen.kt — the `HistoryEmptyState` this screen reaches when nothing is left. */
         const val EMPTY_HISTORY = "تاریخچه خالی است"
 
+        /** HistoryScreen.kt — the `HistoryEmptyState` heading while a search/type filter is active. */
+        const val EMPTY_FILTERED_HISTORY =
+            "\u0686\u06cc\u0632\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f"
+
         /** The type filter chips — the three `HistoryFilterChip` calls in `HistoryScreen`. */
         const val CHIP_ALL = "همه"
 
@@ -234,13 +238,17 @@ class HistoryPersistenceTest {
         rule.onNodeWithText(DELETE_CONFIRM).performClick()
         rule.waitUntilDoesNotExist(hasText(noteLine), TIMEOUT_MS)
 
-        ensureVisible(hasText(EMPTY_HISTORY))
-        rule.onNodeWithText(EMPTY_HISTORY).assertIsDisplayed()
+        // While the note search is still active, HistoryScreen shows the filtered empty state.
+        rule.waitUntilExactlyOneExists(hasText(EMPTY_FILTERED_HISTORY), TIMEOUT_MS)
+        rule.onNodeWithText(EMPTY_FILTERED_HISTORY).assertIsDisplayed()
 
-        // Drop the filter: the figures have to be gone from the table, not merely hidden by the query.
+        // Drop the filter: the figures have to be gone from the table, not merely hidden by the query,
+        // and the unfiltered empty-history state must take over.
         val clearSearch = hasContentDescription(CLEAR_SEARCH_ACTION) and hasClickAction()
-        ensureVisible(clearSearch)
+        rule.waitUntilExactlyOneExists(clearSearch, TIMEOUT_MS)
         rule.onNode(clearSearch).performClick()
+        rule.waitUntilExactlyOneExists(hasText(EMPTY_HISTORY), TIMEOUT_MS)
+        rule.onNodeWithText(EMPTY_HISTORY).assertIsDisplayed()
         rule.waitUntilDoesNotExist(hasText(tomanFigure), TIMEOUT_MS)
         rule.waitUntilDoesNotExist(hasText(rialLine), TIMEOUT_MS)
     }
