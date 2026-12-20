@@ -624,6 +624,102 @@ class GemmaModelRepositoryTest {
     }
 
     @Test
+    fun earlyEof_truncatedStreamThrowsRetryableAndKeepsPart() {
+        runBlocking {
+            val bytes = sampleBytes(1_000)
+            val spec = testSpec("early-eof", bytes)
+            val source = RecordingSource { _, _ ->
+                response(bytes.copyOfRange(0, 300), append = false, totalBytes = bytes.size.toLong())
+            }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val error = runCatching { engine.download(spec) { _, _, _ -> } }.exceptionOrNull()
+
+            assertTrue(error is ModelDownloadException)
+            assertTrue("early EOF must be retryable", (error as ModelDownloadException).retryable)
+            assertTrue(storage.partFile(spec.id).isFile)
+            assertEquals(300L, storage.partialBytes(spec.id))
+            assertFalse(storage.finalFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun resumeMetaMerge_preservesExistingEtagAndLastModifiedWhenResponseOmitsThem() {
+        runBlocking {
+            val bytes = sampleBytes(1_000)
+            val alreadyOnDisk = 200
+            val spec = testSpec("meta-merge", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, alreadyOnDisk))
+            val existingMeta = PartMetadata(
+                etag = "\"v1\"",
+                lastModified = "Mon, 01 Jan 2024 00:00:00 GMT",
+                totalBytes = bytes.size.toLong(),
+            )
+            storage.savePartMeta(spec.id, existingMeta)
+            val source = RecordingSource { _, start ->
+                response(
+                    bytes.copyOfRange(alreadyOnDisk, alreadyOnDisk + 100),
+                    append = true,
+                    totalBytes = bytes.size.toLong(),
+                    etag = null,
+                    lastModified = null,
+                )
+            }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val error = runCatching { engine.download(spec) { _, _, _ -> } }.exceptionOrNull()
+
+            assertTrue(error is ModelDownloadException)
+            assertTrue((error as ModelDownloadException).retryable)
+            assertEquals(existingMeta, storage.readPartMeta(spec.id))
+
+            // دانلود تازه با ETag جدید باید همان ETag پاسخ را ذخیره کند.
+            val bytes2 = sampleBytes(1_000)
+            val freshSpec = testSpec("meta-fresh", bytes2)
+            val freshSource = RecordingSource { _, _ ->
+                response(
+                    bytes2.copyOfRange(0, 150),
+                    append = false,
+                    totalBytes = bytes2.size.toLong(),
+                    etag = "\"v2\"",
+                    lastModified = "Tue, 02 Jan 2024 00:00:00 GMT",
+                )
+            }
+            val freshError = runCatching {
+                ModelDownloadEngine(storage, freshSource).download(freshSpec) { _, _, _ -> }
+            }.exceptionOrNull()
+
+            assertTrue(freshError is ModelDownloadException)
+            assertEquals(
+                PartMetadata(
+                    etag = "\"v2\"",
+                    lastModified = "Tue, 02 Jan 2024 00:00:00 GMT",
+                    totalBytes = bytes2.size.toLong(),
+                ),
+                storage.readPartMeta(freshSpec.id),
+            )
+        }
+    }
+
+    @Test
+    fun sourceGuard_requestDownloadTreatsOversizedPartialAsZeroForPreflight() {
+        val code = sourceOf("data/offline/GemmaModelRepository.kt").readText()
+        val start = code.indexOf("fun requestDownload(")
+        val end = code.indexOf("fun partialBytes(", start)
+        assertTrue("requestDownload must exist", start >= 0)
+        assertTrue("partialBytes must follow requestDownload", end > start)
+
+        val body = code.substring(start, end)
+
+        assertTrue("requestDownload must read raw partial bytes", body.contains("partialBytes(modelId)"))
+        assertTrue(
+            "requestDownload must guard partial > modelSpec.sizeBytes",
+            body.contains("> modelSpec.sizeBytes"),
+        )
+        assertTrue("requestDownload must treat corrupt partial as 0L", body.contains("0L"))
+    }
+
+    @Test
     fun sourceGuard_pauseDownloadKeepsPartWhileCancelDownloadDiscardsPart() {
         val code = sourceOf("data/offline/GemmaModelRepository.kt").readText()
         val pauseStart = code.indexOf("fun pauseDownload(")

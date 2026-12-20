@@ -293,7 +293,7 @@ class ModelDownloadEngine(
         var written = offset
         var cleanRestartUsed = false
         while (offset < size) {
-            val existingMeta = storage.readPartMeta(id)
+            var existingMeta = storage.readPartMeta(id)
             val response = try {
                 source.open(spec.downloadUrl, offset)
             } catch (error: ModelDownloadException) {
@@ -317,18 +317,25 @@ class ModelDownloadEngine(
                     if (!append && offset > 0L) {
                         // سرور Range را نادیده گرفته و کل فایل را فرستاده؛ `.part` از صفر بازنویسی می‌شود.
                         storage.discardPart(id)
+                        existingMeta = null
                         offset = 0L
                         written = 0L
                         report(0L)
                     }
-                    storage.savePartMeta(
-                        id,
+                    val savedMeta = if (append) {
+                        PartMetadata(
+                            etag = response.etag ?: existingMeta?.etag,
+                            lastModified = response.lastModified ?: existingMeta?.lastModified,
+                            totalBytes = response.totalBytes ?: existingMeta?.totalBytes,
+                        )
+                    } else {
                         PartMetadata(
                             etag = response.etag,
                             lastModified = response.lastModified,
                             totalBytes = response.totalBytes,
-                        ),
-                    )
+                        )
+                    }
+                    storage.savePartMeta(id, savedMeta)
                     var received = if (append) offset else 0L
                     FileOutputStream(part, append).use { output ->
                         val input: InputStream = response.input
@@ -379,7 +386,7 @@ class ModelDownloadEngine(
         }
 
         if (written < size || !part.isFile) {
-            throw ModelDownloadException(INCOMPLETE_DOWNLOAD_FA)
+            throw ModelDownloadException(INCOMPLETE_DOWNLOAD_FA, retryable = true)
         }
 
         val actualSha = sha256Of(part).lowercase()
@@ -485,7 +492,9 @@ class GemmaModelRepository(
         if (refusal != null) return DownloadRequestOutcome.Refused(refusal)
         if (storage.hasInstalled(modelId)) return DownloadRequestOutcome.AlreadyInstalled
         val modelSpec = spec ?: return DownloadRequestOutcome.Refused(UNKNOWN_MODEL_FA)
-        val remaining = (modelSpec.sizeBytes - partialBytes(modelId)).coerceAtLeast(0L)
+        val rawPartial = partialBytes(modelId)
+        val partial = if (rawPartial > modelSpec.sizeBytes) 0L else rawPartial
+        val remaining = (modelSpec.sizeBytes - partial).coerceAtLeast(0L)
         val required = remaining + DeviceCapabilityRules.STORAGE_HEADROOM_BYTES
         if (freeStorageBytesProvider() < required) {
             val requiredFa = modelSizeGiBFa(required)
