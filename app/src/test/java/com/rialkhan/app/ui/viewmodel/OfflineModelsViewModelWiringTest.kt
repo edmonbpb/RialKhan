@@ -115,6 +115,66 @@ class OfflineModelsViewModelWiringTest {
     }
 
     @Test
+    fun theViewModelExposesDeviceCapabilityFlowsAndRefresh() {
+        val code = codeOf("ui/viewmodel/MainViewModel.kt")
+        val raw = sourceOf("ui/viewmodel/MainViewModel.kt").readText()
+
+        assertTrue(
+            "the deviceHardwareProfile state flow was not exposed",
+            code.contains("val deviceHardwareProfile: StateFlow<DeviceHardwareProfile>"),
+        )
+        assertTrue(
+            "the modelRecommendation state flow was not exposed",
+            code.contains("val modelRecommendation: StateFlow<ModelRecommendation>"),
+        )
+        assertTrue(
+            "the ViewModel no longer declares fun refreshDeviceCapability()",
+            code.contains("fun refreshDeviceCapability()"),
+        )
+        assertTrue(
+            "the ViewModel no longer declares fun pauseModelDownload(",
+            code.contains("fun pauseModelDownload("),
+        )
+        assertTrue(
+            "the ViewModel no longer inspects device hardware through the inspector",
+            raw.contains("deviceCapabilityInspector.inspect()"),
+        )
+    }
+
+    @Test
+    fun pauseModelDownloadDelegatesToTheRepository() {
+        val body = bodyOf("ui/viewmodel/MainViewModel.kt", "fun pauseModelDownload(")
+
+        assertTrue(
+            "pauseModelDownload no longer delegates to the repository",
+            body.contains("localGemmaRepository.pauseDownload(modelId)"),
+        )
+    }
+
+    @Test
+    fun offlineModelsSnapshotUsesRecommendationAndResumeAwareSnapshots() {
+        val code = codeOf("ui/viewmodel/MainViewModel.kt")
+        val snapshot = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun offlineModelsSnapshot(")
+
+        assertTrue(
+            "MainViewModel no longer calls DeviceCapabilityRules.recommendBestModel(",
+            code.contains("DeviceCapabilityRules.recommendBestModel("),
+        )
+        assertTrue(
+            "MainViewModel no longer resolves download snapshots through resolveDownloadSnapshot(",
+            snapshot.contains("resolveDownloadSnapshot("),
+        )
+        assertTrue(
+            "MainViewModel no longer reads saved partial bytes from the repository",
+            code.contains("localGemmaRepository.partialBytes("),
+        )
+        assertTrue(
+            "MainViewModel no longer passes the recommended model id to the pure builder",
+            snapshot.contains("recommendedModelId = recommendation.recommendedModelId"),
+        )
+    }
+
+    @Test
     fun currentAiModeParsesThePreferenceThroughThePureHelper() {
         val body = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun currentAiMode()")
 

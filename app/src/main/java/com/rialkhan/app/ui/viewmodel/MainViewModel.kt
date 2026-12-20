@@ -61,11 +61,15 @@ import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.offline.AiMode
 import com.rialkhan.app.domain.offline.AiModeResolver
 import com.rialkhan.app.domain.offline.DeviceCapabilityInspector
+import com.rialkhan.app.domain.offline.DeviceCapabilityRules
+import com.rialkhan.app.domain.offline.DeviceHardwareProfile
 import com.rialkhan.app.domain.offline.DownloadProgressSnapshot
 import com.rialkhan.app.domain.offline.GemmaModelCatalog
+import com.rialkhan.app.domain.offline.ModelRecommendation
 import com.rialkhan.app.domain.offline.OfflineModelUi
 import com.rialkhan.app.domain.offline.ScanEnginePreference
 import com.rialkhan.app.domain.offline.buildOfflineModelsUi
+import com.rialkhan.app.domain.offline.resolveDownloadSnapshot
 import com.rialkhan.app.domain.offline.scanEnginePreferenceOf
 import com.rialkhan.app.domain.vision.ReadingEngine
 import com.rialkhan.app.domain.vision.ReceiptVisionScanner
@@ -347,11 +351,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // engine preference and the resolved active AI mode.
     private val workManager: WorkManager? = runCatching { WorkManager.getInstance(application) }.getOrNull()
     private val deviceCapabilityInspector = DeviceCapabilityInspector(application)
+    private val _deviceHardwareProfile =
+        MutableStateFlow(deviceCapabilityInspector.inspect())
+    val deviceHardwareProfile: StateFlow<DeviceHardwareProfile> =
+        _deviceHardwareProfile.asStateFlow()
     private val _offlineModelsRefresh = MutableStateFlow(0)
     private val modelDownloadFlows: List<Flow<List<WorkInfo>>> = GemmaModelCatalog.ALL.map { spec ->
         workManager?.getWorkInfosForUniqueWorkFlow(ModelDownloadWorker.workName(spec.id))
             ?: flowOf(emptyList<WorkInfo>())
     }
+
+    private fun partialBytesByModelId(): Map<String, Long> =
+        GemmaModelCatalog.ALL.associate { it.id to localGemmaRepository.partialBytes(it.id) }
+
+    val modelRecommendation: StateFlow<ModelRecommendation> = combine(
+        deviceHardwareProfile,
+        _offlineModelsRefresh,
+    ) { profile: DeviceHardwareProfile, _: Int ->
+        DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile,
+            partialBytesByModelId = partialBytesByModelId(),
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = _deviceHardwareProfile.value,
+        ),
+    )
 
     private fun downloadSnapshotOf(info: WorkInfo): DownloadProgressSnapshot? = when (info.state) {
         WorkInfo.State.ENQUEUED,
@@ -382,20 +411,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs: AppPreferences,
         works: List<List<WorkInfo>>,
     ): List<OfflineModelUi> {
+        val partialBytesById = partialBytesByModelId()
+        val recommendation = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = _deviceHardwareProfile.value,
+            partialBytesByModelId = partialBytesById,
+        )
         val downloads = mutableMapOf<String, DownloadProgressSnapshot>()
         for ((index, spec) in GemmaModelCatalog.ALL.withIndex()) {
             val info: WorkInfo? = works.getOrNull(index)?.lastOrNull()
-            val snapshot = if (info != null) downloadSnapshotOf(info) else null
+            val workSnapshot = if (info != null) downloadSnapshotOf(info) else null
+            val snapshot = resolveDownloadSnapshot(
+                workSnapshot = workSnapshot,
+                partialBytesOnDisk = partialBytesById[spec.id] ?: 0L,
+                totalSizeBytes = spec.sizeBytes,
+            )
             if (snapshot != null) downloads[spec.id] = snapshot
         }
-        val advisories = GemmaModelCatalog.ALL.associate { it.id to deviceCapabilityInspector.assess(it) }
         val installedIds = localGemmaRepository.installedModelIds()
         return buildOfflineModelsUi(
             specs = GemmaModelCatalog.ALL,
             activeModelId = prefs.activeOfflineModelId,
             installedIds = installedIds,
-            advisories = advisories,
+            advisories = recommendation.perModelAdvisory,
             downloads = downloads,
+            recommendedModelId = recommendation.recommendedModelId,
         )
     }
 
@@ -454,6 +494,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             DownloadRequestOutcome.AlreadyInstalled -> _offlineModelNotice.value = null
             is DownloadRequestOutcome.Refused -> _offlineModelNotice.value = outcome.reasonFa
         }
+        _offlineModelsRefresh.value += 1
+    }
+
+    fun pauseModelDownload(modelId: String) {
+        localGemmaRepository.pauseDownload(modelId)
+        _offlineModelsRefresh.value += 1
+    }
+
+    fun refreshDeviceCapability() {
+        _deviceHardwareProfile.value = deviceCapabilityInspector.inspect()
         _offlineModelsRefresh.value += 1
     }
 
