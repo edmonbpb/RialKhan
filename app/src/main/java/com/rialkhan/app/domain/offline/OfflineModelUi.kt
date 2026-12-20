@@ -2,6 +2,7 @@ package com.rialkhan.app.domain.offline
 
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** وضعیت نمایشی دانلود یک مدل آفلاین. */
 enum class DownloadStatus { Running, Paused, Failed }
@@ -21,6 +22,7 @@ data class DownloadProgressSnapshot(
         errorFa != null -> DownloadStatus.Failed
         else -> DownloadStatus.Paused
     },
+    val speedBytesPerSecond: Long = 0L,
 )
 
 /**
@@ -37,7 +39,8 @@ data class OfflineModelUi(
 )
 
 /**
- * فهرست کامل مدل‌ها را با همان ترتیب [specs] می‌سازد و هیچ مدلی را پنهان یا فیلتر نمی‌کند.
+ * فهرست مدل‌های قابل نمایش را با همان ترتیب [specs] می‌سازد: فقط مدل‌های قابل دانلود مستقیم یا
+ * مدل‌هایی که همین حالا نصب شده‌اند نمایش داده می‌شوند و مدل‌های دروازه‌ایِ نصب‌نشده پنهان می‌مانند.
  * [active] فقط وقتی درست است که مدل واقعاً نصب شده باشد و شناسه‌اش با [activeModelId] برابر باشد.
  * [isRecommended] فقط برای مدل پیشنهادی که هنوز نصب نشده درست است.
  */
@@ -48,17 +51,19 @@ fun buildOfflineModelsUi(
     advisories: Map<String, DeviceAdvisory>,
     downloads: Map<String, DownloadProgressSnapshot>,
     recommendedModelId: String? = null,
-): List<OfflineModelUi> = specs.map { spec ->
-    val installed = spec.id in installedIds
-    OfflineModelUi(
-        spec = spec,
-        installed = installed,
-        active = installed && spec.id == activeModelId,
-        advisory = advisories[spec.id] ?: DeviceAdvisory.Recommended,
-        download = if (installed) null else downloads[spec.id],
-        isRecommended = !installed && spec.id == recommendedModelId,
-    )
-}
+): List<OfflineModelUi> = specs
+    .filter { it.isDirectlyDownloadable || it.id in installedIds }
+    .map { spec ->
+        val installed = spec.id in installedIds
+        OfflineModelUi(
+            spec = spec,
+            installed = installed,
+            active = installed && spec.id == activeModelId,
+            advisory = advisories[spec.id] ?: DeviceAdvisory.Recommended,
+            download = if (installed) null else downloads[spec.id],
+            isRecommended = !installed && spec.id == recommendedModelId,
+        )
+    }
 
 /**
  * وضعیت نهایی دانلود را از WorkManager و بایت‌های ذخیره‌شده روی دیسک می‌سازد تا پس از
@@ -102,6 +107,11 @@ fun resolveDownloadSnapshot(
         bytesDownloaded = bytes,
         totalBytes = total,
         percent = percent,
+        speedBytesPerSecond = if (workSnapshot.status == DownloadStatus.Running) {
+            workSnapshot.speedBytesPerSecond
+        } else {
+            0L
+        },
     )
 }
 
@@ -113,4 +123,20 @@ fun scanEnginePreferenceOf(raw: String): ScanEnginePreference =
 fun modelSizeGiBFa(sizeBytes: Long): String {
     val formatted = String.format(Locale.US, "%.2f", sizeBytes / 1_000_000_000.0)
     return PersianNumberUtil.toPersianDisplay(formatted).replace('.', '\u066B') + " GB"
+}
+
+/** حجم را به گیگابایت با دو رقم اعشار و ارقام انگلیسی و جهت LTR نمایش می‌دهد، مثل «2.48 GB». */
+fun modelSizeGbEn(sizeBytes: Long): String {
+    val gigabytes = sizeBytes.coerceAtLeast(0L) / 1_000_000_000.0
+    return String.format(Locale.US, "%.2f GB", gigabytes)
+}
+
+/** سرعت دانلود را به کیلوبایت یا مگابایت بر ثانیه با ارقام انگلیسی نمایش می‌دهد؛ صفر یا منفی یعنی null. */
+fun downloadSpeedEn(bytesPerSecond: Long): String? {
+    if (bytesPerSecond <= 0L) return null
+    if (bytesPerSecond < 1_000_000L) {
+        val kilobytes = (bytesPerSecond / 1_000.0).roundToInt().coerceAtLeast(1)
+        return "$kilobytes KB/s"
+    }
+    return String.format(Locale.US, "%.1f MB/s", bytesPerSecond / 1_000_000.0)
 }

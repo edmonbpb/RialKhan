@@ -14,7 +14,7 @@ import org.junit.Test
 class OfflineModelUiTest {
 
     @Test
-    fun buildOfflineModelsUiKeepsAllCatalogSpecsInOrderIncludingGatedOnes() {
+    fun buildOfflineModelsUiShowsOnlyDownloadableOrInstalledModels() {
         val specs = GemmaModelCatalog.ALL
         val ui = buildOfflineModelsUi(
             specs = specs,
@@ -24,13 +24,26 @@ class OfflineModelUiTest {
             downloads = emptyMap(),
         )
 
-        assertEquals(4, ui.size)
-        assertEquals(specs.map { it.id }, ui.map { it.spec.id })
-        assertTrue(ui.any { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E2B })
-        assertTrue(ui.any { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E4B })
+        assertEquals(
+            listOf(GemmaModelCatalog.ID_GEMMA4_E2B, GemmaModelCatalog.ID_GEMMA4_E4B),
+            ui.map { it.spec.id },
+        )
+        assertTrue(ui.none { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E2B })
+        assertTrue(ui.none { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E4B })
         assertTrue(ui.none { it.installed })
         assertTrue(ui.none { it.active })
         assertTrue(ui.none { it.spec.isDirectlyDownloadable && it.download != null })
+
+        val withInstalledGated = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = listOf(GemmaModelCatalog.ID_GEMMA3N_E2B),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+        )
+        val gatedUi = withInstalledGated.first { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E2B }
+        assertTrue(gatedUi.installed)
+        assertTrue(withInstalledGated.none { it.spec.id == GemmaModelCatalog.ID_GEMMA3N_E4B })
     }
 
     @Test
@@ -93,7 +106,6 @@ class OfflineModelUiTest {
         val specs = GemmaModelCatalog.ALL
         val e2b = GemmaModelCatalog.ID_GEMMA4_E2B
         val e4b = GemmaModelCatalog.ID_GEMMA4_E4B
-        val gated = GemmaModelCatalog.ID_GEMMA3N_E2B
 
         val ui = buildOfflineModelsUi(
             specs = specs,
@@ -108,10 +120,10 @@ class OfflineModelUiTest {
 
         assertEquals(DeviceAdvisory.TightRamWarning, ui.first { it.spec.id == e2b }.advisory)
         assertEquals(DeviceAdvisory.InsufficientDiskSpace, ui.first { it.spec.id == e4b }.advisory)
-        assertEquals(DeviceAdvisory.Recommended, ui.first { it.spec.id == gated }.advisory)
+        assertEquals(2, ui.size)
 
         val specsById = ui.associateBy { it.spec.id }
-        assertEquals(specs.size, specsById.size)
+        assertEquals(ui.size, specsById.size)
     }
 
     @Test
@@ -313,8 +325,8 @@ class OfflineModelUiTest {
             recommendedModelId = e4b,
         )
 
-        assertEquals(4, ui.size)
-        assertEquals(specs.map { it.id }, ui.map { it.spec.id })
+        val expectedIds = specs.filter { it.isDirectlyDownloadable }.map { it.id }
+        assertEquals(expectedIds, ui.map { it.spec.id })
         assertTrue(ui.first { it.spec.id == e4b }.isRecommended)
         assertTrue(ui.filter { it.spec.id != e4b }.none { it.isRecommended })
 
@@ -336,6 +348,60 @@ class OfflineModelUiTest {
             downloads = emptyMap(),
         )
         assertTrue(uiWithoutRecommendation.none { it.isRecommended })
+    }
+
+    @Test
+    fun modelSizeGbEn_formatsWithAsciiDigitsAndGbUnit() {
+        assertEquals("2.48 GB", modelSizeGbEn(2_481_831_936L))
+        assertEquals("8.05 GB", modelSizeGbEn(8_052_961_280L))
+        assertEquals("0.00 GB", modelSizeGbEn(-10L))
+    }
+
+    @Test
+    fun downloadSpeedEn_formatsKbAndMbAndHidesZeroOrNegative() {
+        assertNull(downloadSpeedEn(0L))
+        assertNull(downloadSpeedEn(-5L))
+        assertEquals("512 KB/s", downloadSpeedEn(512_000L))
+        assertEquals("1 KB/s", downloadSpeedEn(1L))
+        assertEquals("4.3 MB/s", downloadSpeedEn(4_250_000L))
+    }
+
+    @Test
+    fun resolveDownloadSnapshot_preservesSpeedOnlyWhileRunning() {
+        val running = DownloadProgressSnapshot(
+            running = true,
+            percent = 10,
+            bytesDownloaded = 200L,
+            totalBytes = 1_000L,
+            speedBytesPerSecond = 2_500_000L,
+        )
+        val paused = DownloadProgressSnapshot(
+            running = false,
+            percent = 10,
+            bytesDownloaded = 200L,
+            totalBytes = 1_000L,
+            speedBytesPerSecond = 2_500_000L,
+        )
+        val failed = DownloadProgressSnapshot(
+            running = false,
+            percent = 10,
+            bytesDownloaded = 200L,
+            totalBytes = 1_000L,
+            errorFa = "خطا",
+            speedBytesPerSecond = 2_500_000L,
+        )
+
+        val runningOut = resolveDownloadSnapshot(running, 200L, 1_000L)!!
+        assertEquals(2_500_000L, runningOut.speedBytesPerSecond)
+        assertEquals(DownloadStatus.Running, runningOut.status)
+
+        val pausedOut = resolveDownloadSnapshot(paused, 200L, 1_000L)!!
+        assertEquals(DownloadStatus.Paused, pausedOut.status)
+        assertEquals(0L, pausedOut.speedBytesPerSecond)
+
+        val failedOut = resolveDownloadSnapshot(failed, 200L, 1_000L)!!
+        assertEquals(DownloadStatus.Failed, failedOut.status)
+        assertEquals(0L, failedOut.speedBytesPerSecond)
     }
 
     // ================================================================
