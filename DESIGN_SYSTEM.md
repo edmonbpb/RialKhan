@@ -218,6 +218,6 @@
 - **فونت پیش‌فرض:** وزیرمتن؛ گزینه‌های دیگر مرکزی‌تکست و روبیک، هر چهار وزن از `res/font` بارگذاری می‌شوند (`AppTypographyConfig.kt:23-53`, `ThemePreferencesManager.kt`).
 - **پله‌های اندازه:** فشرده `۸۸٪`، استاندارد `۱۰۰٪`، بزرگ `۱۱۵٪`، خیلی‌بزرگ `۱۳۰٪`؛ اسلایدر به `0.85 – 1.30` محدود می‌شود و به نزدیک‌ترین پله گرد می‌شود (`AppTypographyConfig.kt:89-101` `AppFontSize`).
 - **پنج پالت رنگ متن:** پیش‌فرض پوسته، کنتراست حداکثری، دودی ملایم، سبز زمردی، طلایی کهربایی؛ overrides برای روز و شب جدا حساب می‌شوند تا متن نامرئی نشود (`AppTypographyConfig.kt:104-141` `AppFontColorPreference`).
-- **توابع اندازه:** `fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و تم، مقیاس را publish می‌کند (`Theme.kt:86-93`).
+- **توابع اندازه:** `fs(base) = (base * LocalFontScale.current).sp` (`AppTypographyConfig.kt:157`) و تم، مقیاس را publish می‌کند (`Theme.kt:111-118`).
 
 

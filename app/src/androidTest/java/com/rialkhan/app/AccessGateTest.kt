@@ -277,7 +277,7 @@ class AccessGateTest {
 
         // The reason, next to the shut control: `driveAccountLabelFa(null)` answers `DriveNoSessionFa`
         // (SettingsScreen.kt), the banner that names the button, and it sits above the shut rows in
-        // the same card (SettingsScreen.kt:773-788).
+        // the same card (SettingsScreen.kt:783-798).
         ensureVisible(hasText(NO_SESSION_HEAD, substring = true), "the no-session banner")
         val banners = nodesCarryingSubstring(NO_SESSION_HEAD)
         assertTrue("the Drive card shows no no-session banner: $NO_SESSION_HEAD", banners.isNotEmpty())
