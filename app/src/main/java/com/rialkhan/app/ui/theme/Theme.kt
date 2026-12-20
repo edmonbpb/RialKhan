@@ -58,6 +58,8 @@ fun RialKhanTheme(
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 @Suppress("DEPRECATION")
                 window.statusBarColor = OledDarkBackground.toArgb()
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = palette.surfaceVariant.toArgb()
             }
         }
     }

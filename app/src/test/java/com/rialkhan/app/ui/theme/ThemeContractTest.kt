@@ -88,6 +88,10 @@ class ThemeContractTest {
             themeSource.contains("isAppearanceLightStatusBars = false"),
         )
         assertTrue(
+            "Theme.kt must paint the navigation bar from the matching surface variant palette",
+            themeSource.contains("window.navigationBarColor = palette.surfaceVariant.toArgb()"),
+        )
+        assertTrue(
             "MainActivity.kt must paint a dark strip under the status bar above all content",
             activitySource.contains("windowInsetsTopHeight(WindowInsets.statusBars)"),
         )
