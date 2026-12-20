@@ -67,8 +67,12 @@ import com.rialkhan.app.auth.account.AccountState
 import com.rialkhan.app.auth.messageFa
 import com.rialkhan.app.data.network.GeminiHealthStatus
 import com.rialkhan.app.data.offline.downloadRefusalReasonFa
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.offline.AiMode
 import com.rialkhan.app.domain.offline.DeviceAdvisory
+import com.rialkhan.app.domain.offline.DeviceHardwareProfile
+import com.rialkhan.app.domain.offline.DownloadStatus
+import com.rialkhan.app.domain.offline.ModelRecommendation
 import com.rialkhan.app.domain.offline.OfflineModelUi
 import com.rialkhan.app.domain.offline.ScanEnginePreference
 import com.rialkhan.app.domain.offline.modelSizeGiBFa
@@ -83,7 +87,6 @@ import com.rialkhan.app.ui.components.SelectChip
 import com.rialkhan.app.ui.components.VoiceCustomizationSheet
 import com.rialkhan.app.ui.components.formatVoiceValue
 import com.rialkhan.app.ui.components.persianAmount
-import com.rialkhan.app.ui.components.persianDigits
 import com.rialkhan.app.ui.navigation.AppScreen
 import com.rialkhan.app.ui.screens.account.AccountStrings
 import com.rialkhan.app.ui.theme.AppFontColorPreference
@@ -774,6 +777,8 @@ private fun AssistantTab(
     val enginePreference by viewModel.scanEnginePreference.collectAsStateWithLifecycle()
     val activeAiMode by viewModel.activeAiMode.collectAsStateWithLifecycle()
     val offlineNotice by viewModel.offlineModelNotice.collectAsStateWithLifecycle()
+    val deviceProfile by viewModel.deviceHardwareProfile.collectAsStateWithLifecycle()
+    val recommendation by viewModel.modelRecommendation.collectAsStateWithLifecycle()
 
     SectionCard(
         title = "مدل‌های آفلاین (Gemma)",
@@ -809,8 +814,71 @@ private fun AssistantTab(
                 Text("متوجه شدم", fontSize = fs(13))
             }
         }
+        DeviceHardwareAdvisorCard(
+            profile = deviceProfile,
+            recommendation = recommendation,
+            onRefresh = { viewModel.refreshDeviceCapability() },
+        )
         offlineModels.forEach { model ->
             OfflineModelCard(model, viewModel)
+        }
+    }
+}
+
+/** کارت مشاور سخت‌افزار: مشخصات گوشی، دلیل پیشنهاد و هشدارهای نرم را نشان می‌دهد. */
+@Composable
+private fun DeviceHardwareAdvisorCard(
+    profile: DeviceHardwareProfile,
+    recommendation: ModelRecommendation,
+    onRefresh: () -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.Medium),
+        tintColor = palette.surfaceVariant,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Space.Medium),
+            verticalArrangement = Arrangement.spacedBy(Space.Small),
+        ) {
+            Text(
+                text = "مشاور سخت‌افزار گوشی",
+                fontWeight = FontWeight.Bold,
+                fontSize = fs(13),
+                color = palette.onSurface,
+            )
+            SettingLine(label = "رم کل", value = modelSizeGiBFa(profile.totalRamBytes))
+            SettingLine(label = "رم در دسترس", value = modelSizeGiBFa(profile.availableRamBytes))
+            SettingLine(
+                label = "فضای ذخیره‌سازی آزاد",
+                value = "${modelSizeGiBFa(profile.freeStorageBytes)} از ${modelSizeGiBFa(profile.totalStorageBytes)}",
+            )
+            SettingLine(
+                label = "هسته‌های پردازنده",
+                value = PersianNumberUtil.toPersianDisplay(profile.cpuCores.toString()),
+            )
+            SettingLine(
+                label = "معماری پردازنده",
+                value = profile.primaryAbi.ifBlank { "نامشخص" },
+            )
+            Text(
+                text = recommendation.summaryReasonFa,
+                fontSize = fs(12),
+                color = palette.onSurface,
+                lineHeight = fs(18),
+            )
+            recommendation.warningsFa.forEach { warning ->
+                NoticeBanner(text = warning, tone = NoticeTone.Warn)
+            }
+            TextButton(
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+                onClick = onRefresh,
+            ) {
+                Text("بررسی مجدد سخت‌افزار", color = palette.primary, fontSize = fs(13))
+            }
         }
     }
 }
@@ -842,6 +910,14 @@ private fun OfflineModelCard(
                 fontSize = fs(11),
                 color = palette.onSurfaceVariant,
             )
+            if (model.isRecommended) {
+                Text(
+                    text = "پیشنهاد‌شده برای گوشی شما",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fs(12),
+                    color = palette.primary,
+                )
+            }
             Text(
                 text = "حجم دانلود: ${modelSizeGiBFa(model.spec.sizeBytes)}",
                 fontSize = fs(12),
@@ -878,39 +954,94 @@ private fun OfflineModelCard(
                 }
             } else if (model.spec.isDirectlyDownloadable) {
                 val download = model.download
-                if (download?.running == true) {
-                    LinearProgressIndicator(
-                        progress = { download.percent.coerceIn(0, 100) / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = palette.primary,
-                        trackColor = palette.outline.copy(alpha = 0.2f),
-                    )
-                    Text(
-                        text = "در حال دانلود: ${persianDigits(download.percent.toString())}٪",
-                        fontSize = fs(12),
-                        color = palette.onSurface,
-                    )
-                    TextButton(
-                        modifier = Modifier.heightIn(min = MinTouchTarget),
-                        onClick = { viewModel.cancelModelDownload(model.spec.id) },
-                    ) {
-                        Text("لغو")
+                val status = download?.status
+                val hasSavedBytes = (download?.bytesDownloaded ?: 0L) > 0L
+                when {
+                    status == DownloadStatus.Running -> {
+                        ModelDownloadProgress(
+                            percent = download.percent,
+                            text = "در حال دانلود: ${modelSizeGiBFa(download.bytesDownloaded)} از " +
+                                "${modelSizeGiBFa(model.spec.sizeBytes)} " +
+                                "(${PersianNumberUtil.toPersianDisplay(download.percent.toString())}٪)",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+                            Button(
+                                onClick = { viewModel.pauseModelDownload(model.spec.id) },
+                                modifier = Modifier.heightIn(min = MinTouchTarget),
+                                shape = RoundedCornerShape(Radius.Medium),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary,
+                                ),
+                            ) {
+                                Text("توقف موقت", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                modifier = Modifier.heightIn(min = MinTouchTarget),
+                                onClick = { viewModel.cancelModelDownload(model.spec.id) },
+                            ) {
+                                Text("لغو و پاک‌کردن", color = palette.errorColor, fontSize = fs(13))
+                            }
+                        }
                     }
-                } else {
-                    val errorFa = download?.errorFa
-                    if (errorFa != null) {
-                        NoticeBanner(text = errorFa, tone = NoticeTone.Blocked)
+                    status == DownloadStatus.Paused && hasSavedBytes -> {
+                        ModelDownloadProgress(
+                            percent = download.percent,
+                            text = "ذخیره‌شده: ${modelSizeGiBFa(download.bytesDownloaded)} از " +
+                                "${modelSizeGiBFa(model.spec.sizeBytes)} " +
+                                "(${PersianNumberUtil.toPersianDisplay(download.percent.toString())}٪)",
+                        )
+                        SavedDownloadActions(
+                            onResume = { viewModel.requestModelDownload(model.spec.id) },
+                            onDiscard = { viewModel.cancelModelDownload(model.spec.id) },
+                        )
                     }
-                    Button(
-                        onClick = { viewModel.requestModelDownload(model.spec.id) },
-                        modifier = Modifier.heightIn(min = MinTouchTarget),
-                        shape = RoundedCornerShape(Radius.Medium),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.primary,
-                            contentColor = palette.onPrimary,
-                        ),
-                    ) {
-                        Text("دانلود", fontWeight = FontWeight.Bold)
+                    status == DownloadStatus.Failed -> {
+                        NoticeBanner(
+                            text = download.errorFa ?: "دانلود ناتمام ماند.",
+                            tone = NoticeTone.Blocked,
+                        )
+                        if (hasSavedBytes) {
+                            ModelDownloadProgress(
+                                percent = download.percent,
+                                text = "ذخیره‌شده: ${modelSizeGiBFa(download.bytesDownloaded)} از " +
+                                    "${modelSizeGiBFa(model.spec.sizeBytes)} " +
+                                    "(${PersianNumberUtil.toPersianDisplay(download.percent.toString())}٪)",
+                            )
+                            SavedDownloadActions(
+                                onResume = { viewModel.requestModelDownload(model.spec.id) },
+                                onDiscard = { viewModel.cancelModelDownload(model.spec.id) },
+                            )
+                        } else {
+                            Button(
+                                onClick = { viewModel.requestModelDownload(model.spec.id) },
+                                modifier = Modifier.heightIn(min = MinTouchTarget),
+                                shape = RoundedCornerShape(Radius.Medium),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary,
+                                ),
+                            ) {
+                                Text("تلاش دوباره", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    else -> {
+                        val errorFa = download?.errorFa
+                        if (errorFa != null) {
+                            NoticeBanner(text = errorFa, tone = NoticeTone.Blocked)
+                        }
+                        Button(
+                            onClick = { viewModel.requestModelDownload(model.spec.id) },
+                            modifier = Modifier.heightIn(min = MinTouchTarget),
+                            shape = RoundedCornerShape(Radius.Medium),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.primary,
+                                contentColor = palette.onPrimary,
+                            ),
+                        ) {
+                            Text("دانلود", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             } else {
@@ -920,6 +1051,51 @@ private fun OfflineModelCard(
                     tone = NoticeTone.Idle,
                 )
             }
+        }
+    }
+}
+
+/** نوار پیشرفت به‌همراه متن بایت‌های دانلودشده برای کارت مدل آفلاین. */
+@Composable
+private fun ModelDownloadProgress(percent: Int, text: String) {
+    val palette = LocalThemeColors.current
+    LinearProgressIndicator(
+        progress = { percent.coerceIn(0, 100) / 100f },
+        modifier = Modifier.fillMaxWidth(),
+        color = palette.primary,
+        trackColor = palette.outline.copy(alpha = 0.2f),
+    )
+    Text(
+        text = text,
+        fontSize = fs(12),
+        color = palette.onSurface,
+    )
+}
+
+/** دکمه‌های «ادامه دانلود» و «پاک‌کردن فایل ناقص» برای دانلود نیمه‌کارهٔ ذخیره‌شده روی دیسک. */
+@Composable
+private fun SavedDownloadActions(
+    onResume: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val palette = LocalThemeColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+        Button(
+            onClick = onResume,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+            shape = RoundedCornerShape(Radius.Medium),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.primary,
+                contentColor = palette.onPrimary,
+            ),
+        ) {
+            Text("ادامه دانلود", fontWeight = FontWeight.Bold)
+        }
+        TextButton(
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+            onClick = onDiscard,
+        ) {
+            Text("پاک‌کردن فایل ناقص", color = palette.errorColor, fontSize = fs(13))
         }
     }
 }

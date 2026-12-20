@@ -39,6 +39,31 @@ class OfflineModelsUiGuardTest {
     }
 
     @Test
+    fun settingsScreenShowsDeviceAdvisorAndPauseResumeControls() {
+        val code = codeOf(SETTINGS_SCREEN)
+        val needles = listOf(
+            "DeviceHardwareAdvisorCard(",
+            "viewModel.deviceHardwareProfile",
+            "viewModel.modelRecommendation",
+            "viewModel.refreshDeviceCapability()",
+            "viewModel.pauseModelDownload(model.spec.id)",
+            "DownloadStatus.Paused",
+            "\"توقف موقت\"",
+            "\"ادامه دانلود\"",
+            "\"پاک‌کردن فایل ناقص\"",
+            "\"پیشنهاد‌شده برای گوشی شما\"",
+            "\"بررسی مجدد سخت‌افزار\"",
+        )
+
+        for (needle in needles) {
+            assertTrue(
+                "SettingsScreen no longer contains `$needle`, so the device advisor or pause/resume controls are missing",
+                code.contains(needle),
+            )
+        }
+    }
+
+    @Test
     fun scanScreenShowsActiveEngineChipAndOfflineModelLink() {
         val code = codeOf(SCAN_SCREEN)
         val needles = listOf(

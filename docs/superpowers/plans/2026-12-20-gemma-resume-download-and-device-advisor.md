@@ -243,15 +243,15 @@
   - `MainViewModel.pauseModelDownload(modelId: String)`
   - `DeviceHardwareAdvisorCard` composable in `SettingsScreen.kt`
 
-- [ ] **Step 1: Add failing source-guard tests**
+- [x] **Step 1: Add failing source-guard tests**
   - In `OfflineModelsViewModelWiringTest.kt`: assert `MainViewModel.kt` exposes `val deviceHardwareProfile: StateFlow<DeviceHardwareProfile>`, `val modelRecommendation: StateFlow<ModelRecommendation>`, `fun refreshDeviceCapability()`, `fun pauseModelDownload(`, delegates `pauseModelDownload` to `localGemmaRepository.pauseDownload(modelId)`, calls `deviceCapabilityInspector.inspect()`, `DeviceCapabilityRules.recommendBestModel(`, `resolveDownloadSnapshot(`, and `localGemmaRepository.partialBytes(`.
   - In `OfflineModelsUiGuardTest.kt`: assert `SettingsScreen.kt` contains `DeviceHardwareAdvisorCard(`, `viewModel.deviceHardwareProfile`, `viewModel.modelRecommendation`, `viewModel.refreshDeviceCapability()`, `viewModel.pauseModelDownload(model.spec.id)`, `DownloadStatus.Paused`, `"توقف موقت"`, `"ادامه دانلود"`, `"پاک‌کردن فایل ناقص"`, `"پیشنهاد‌شده برای گوشی شما"`, and `"بررسی مجدد سخت‌افزار"`.
 
-- [ ] **Step 2: Run the two guard tests to verify failure**
+- [x] **Step 2: Run the two guard tests to verify failure**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.ui.viewmodel.OfflineModelsViewModelWiringTest" --tests "com.rialkhan.app.ui.screens.OfflineModelsUiGuardTest" --offline --no-configuration-cache`
   - Expected: FAIL.
 
-- [ ] **Step 3: Implement wiring in `MainViewModel.kt` and UI in `SettingsScreen.kt`**
+- [x] **Step 3: Implement wiring in `MainViewModel.kt` and UI in `SettingsScreen.kt`**
   - In `MainViewModel.kt`:
     - Add `_deviceHardwareProfile = MutableStateFlow(deviceCapabilityInspector.inspect())`, expose `deviceHardwareProfile`.
     - Add `refreshDeviceCapability()` that updates `_deviceHardwareProfile.value = deviceCapabilityInspector.inspect()` and increments `_offlineModelsRefresh`.
@@ -268,11 +268,11 @@
       - `DownloadStatus.Failed`: show `NoticeBanner(errorFa, NoticeTone.Blocked)`; if `bytesDownloaded > 0`, show saved progress bar + `"ادامه دانلود"` + `"پاک‌کردن فایل ناقص"`, else `"تلاش دوباره"`.
       - Keep `LinearProgressIndicator(` and all existing guarded tokens unchanged.
 
-- [ ] **Step 4: Run full verification suite**
+- [x] **Step 4: Run full verification suite**
   - Run: `python tools/rtl_integrity.py app/src/main/java/com/rialkhan/app/` → Expected: `0 finding(s)`
   - Run: `.\gradlew.bat :app:testDebugUnitTest --offline --no-configuration-cache` → Expected: `BUILD SUCCESSFUL` (0 failures)
   - Run: `python tools/live_counts.py` → Expected: `rc=0`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add app/src/main/java/com/rialkhan/app/ui/viewmodel/MainViewModel.kt app/src/main/java/com/rialkhan/app/ui/screens/SettingsScreen.kt app/src/test/java/com/rialkhan/app/ui/viewmodel/OfflineModelsViewModelWiringTest.kt app/src/test/java/com/rialkhan/app/ui/screens/OfflineModelsUiGuardTest.kt`
   - `git commit -m "feat(offline): wire pause/resume controls and smart device advisor UI"`
