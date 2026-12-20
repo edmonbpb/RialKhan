@@ -84,10 +84,17 @@ fun resolveDownloadSnapshot(
         )
     }
     val total = workSnapshot.totalBytes.takeIf { it > 0L } ?: totalSizeBytes.coerceAtLeast(0L)
-    val bytes = maxOf(workSnapshot.bytesDownloaded, partial)
-        .let { if (total > 0L) it.coerceAtMost(total) else it }
+    val isFailed = workSnapshot.status == DownloadStatus.Failed
+    val bytes = if (isFailed) {
+        partial.let { if (total > 0L) it.coerceAtMost(total) else it }
+    } else {
+        maxOf(workSnapshot.bytesDownloaded, partial)
+            .let { if (total > 0L) it.coerceAtMost(total) else it }
+    }
     val percent = if (total > 0L) {
         ((bytes * 100L) / total).toInt().coerceIn(0, 100)
+    } else if (isFailed) {
+        0
     } else {
         workSnapshot.percent
     }

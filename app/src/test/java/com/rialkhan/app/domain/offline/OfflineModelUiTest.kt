@@ -243,6 +243,51 @@ class OfflineModelUiTest {
     }
 
     @Test
+    fun resolveDownloadSnapshot_failedUsesDiskPartialNotStaleWorkProgress() {
+        val failed = DownloadProgressSnapshot(
+            running = false,
+            percent = 100,
+            bytesDownloaded = 1_000L,
+            totalBytes = 1_000L,
+            errorFa = "خطا",
+        )
+
+        val snapshot = resolveDownloadSnapshot(
+            workSnapshot = failed,
+            partialBytesOnDisk = 0L,
+            totalSizeBytes = 1_000L,
+        )!!
+
+        assertEquals(DownloadStatus.Failed, snapshot.status)
+        assertFalse(snapshot.running)
+        assertEquals(0L, snapshot.bytesDownloaded)
+        assertEquals(0, snapshot.percent)
+        assertEquals("خطا", snapshot.errorFa)
+    }
+
+    @Test
+    fun resolveDownloadSnapshot_failedComputesPercentFromDiskPartial() {
+        val failed = DownloadProgressSnapshot(
+            running = false,
+            percent = 0,
+            bytesDownloaded = 0L,
+            totalBytes = 1_000L,
+            errorFa = "خطا",
+        )
+
+        val snapshot = resolveDownloadSnapshot(
+            workSnapshot = failed,
+            partialBytesOnDisk = 250L,
+            totalSizeBytes = 1_000L,
+        )!!
+
+        assertEquals(DownloadStatus.Failed, snapshot.status)
+        assertEquals(250L, snapshot.bytesDownloaded)
+        assertEquals(25, snapshot.percent)
+        assertEquals("خطا", snapshot.errorFa)
+    }
+
+    @Test
     fun resolveDownloadSnapshot_returnsNullWhenIdleAndNoPartialBytes() {
         assertNull(
             resolveDownloadSnapshot(
