@@ -155,4 +155,154 @@ class GemmaModelCatalogTest {
             assertTrue(advisory.labelFa.isNotBlank())
         }
     }
+
+    private fun profile(
+        totalRamBytes: Long,
+        availableRamBytes: Long = totalRamBytes,
+        isLowMemory: Boolean = false,
+        freeStorageBytes: Long,
+        totalStorageBytes: Long = freeStorageBytes,
+        cpuCores: Int = 8,
+        supportedAbis: List<String> = listOf("arm64-v8a"),
+        androidSdkInt: Int = 34,
+    ) = DeviceHardwareProfile(
+        totalRamBytes = totalRamBytes,
+        availableRamBytes = availableRamBytes,
+        isLowMemory = isLowMemory,
+        freeStorageBytes = freeStorageBytes,
+        totalStorageBytes = totalStorageBytes,
+        cpuCores = cpuCores,
+        supportedAbis = supportedAbis,
+        androidSdkInt = androidSdkInt,
+    )
+
+    @Test
+    fun resumeStorageCheckSubtractsAlreadyDownloadedBytes() {
+        val spec = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA4_E2B)
+        val partialBytes = 2_000_000_000L
+        val freeStorageBytes = 1_200_000_000L
+
+        assertTrue(
+            DeviceCapabilityRules.hasEnoughStorageToResume(spec, partialBytes, freeStorageBytes),
+        )
+        assertEquals(
+            DeviceAdvisory.Recommended,
+            DeviceCapabilityRules.assessModelFitWithPartial(
+                spec = spec,
+                totalRamBytes = 8_000_000_000L,
+                freeStorageBytes = freeStorageBytes,
+                partialBytes = partialBytes,
+            ),
+        )
+        assertFalse(
+            DeviceCapabilityRules.hasEnoughStorageToResume(spec, partialBytes = 0L, freeStorageBytes = freeStorageBytes),
+        )
+        assertEquals(
+            DeviceAdvisory.InsufficientDiskSpace,
+            DeviceCapabilityRules.assessModelFitWithPartial(
+                spec = spec,
+                totalRamBytes = 8_000_000_000L,
+                freeStorageBytes = freeStorageBytes,
+                partialBytes = 0L,
+            ),
+        )
+    }
+
+    @Test
+    fun recommendBestModel_highEndPhonePrefersGemma4E4B() {
+        val rec = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 8_000_000_000L,
+                availableRamBytes = 5_000_000_000L,
+                freeStorageBytes = 20_000_000_000L,
+            ),
+        )
+        assertEquals(GemmaModelCatalog.ID_GEMMA4_E4B, rec.recommendedModelId)
+        assertTrue(rec.warningsFa.isEmpty())
+        assertTrue(rec.summaryReasonFa.isNotBlank())
+        assertTrue(rec.summaryReasonFa.contains("Gemma 4 E4B"))
+    }
+
+    @Test
+    fun recommendBestModel_midRangePhonePrefersGemma4E2B() {
+        val rec = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 4_000_000_000L,
+                availableRamBytes = 2_000_000_000L,
+                freeStorageBytes = 10_000_000_000L,
+            ),
+        )
+        assertEquals(GemmaModelCatalog.ID_GEMMA4_E2B, rec.recommendedModelId)
+        assertFalse(rec.recommendedModelId == GemmaModelCatalog.ID_GEMMA3N_E2B)
+        assertFalse(rec.recommendedModelId == GemmaModelCatalog.ID_GEMMA3N_E4B)
+    }
+
+    @Test
+    fun recommendBestModel_lowRamOrInsufficientDiskReturnsNullHonestly() {
+        val lowRam = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 2_000_000_000L,
+                availableRamBytes = 2_000_000_000L,
+                freeStorageBytes = 10_000_000_000L,
+            ),
+        )
+        assertTrue(lowRam.recommendedModelId == null)
+        assertTrue(lowRam.warningsFa.any { it.contains("رم") })
+
+        val lowDisk = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 8_000_000_000L,
+                availableRamBytes = 5_000_000_000L,
+                freeStorageBytes = 1_000_000_000L,
+            ),
+        )
+        assertTrue(lowDisk.recommendedModelId == null)
+        assertTrue(lowDisk.warningsFa.any { it.contains("فضا") })
+
+        val gatedOnly = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL.filter { !it.isDirectlyDownloadable },
+            profile = profile(
+                totalRamBytes = 8_000_000_000L,
+                availableRamBytes = 5_000_000_000L,
+                freeStorageBytes = 20_000_000_000L,
+            ),
+        )
+        assertTrue(gatedOnly.recommendedModelId == null)
+    }
+
+    @Test
+    fun recommendBestModel_nonArm64AbiWarnsAndDoesNotRecommend() {
+        val rec = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 8_000_000_000L,
+                availableRamBytes = 5_000_000_000L,
+                freeStorageBytes = 20_000_000_000L,
+                supportedAbis = listOf("armeabi-v7a"),
+            ),
+        )
+        assertTrue(rec.recommendedModelId == null)
+        assertTrue(rec.warningsFa.any { it.contains("arm64-v8a") })
+    }
+
+    @Test
+    fun recommendBestModel_lowAvailableRamAddsSoftWarningWithoutHidingModels() {
+        val specs = GemmaModelCatalog.ALL
+        val rec = DeviceCapabilityRules.recommendBestModel(
+            specs = specs,
+            profile = profile(
+                totalRamBytes = 8_000_000_000L,
+                availableRamBytes = 800_000_000L,
+                isLowMemory = true,
+                freeStorageBytes = 20_000_000_000L,
+            ),
+        )
+        assertTrue(rec.warningsFa.any { it.contains("رم") })
+        assertEquals(specs.size, rec.perModelAdvisory.size)
+        assertTrue(specs.all { it.id in rec.perModelAdvisory })
+    }
 }

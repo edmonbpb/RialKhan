@@ -152,7 +152,7 @@
   - `DeviceCapabilityRules.recommendBestModel(specs: List<GemmaModelSpec>, profile: DeviceHardwareProfile, partialBytesByModelId: Map<String, Long> = emptyMap()): ModelRecommendation`
   - `DeviceCapabilityInspector.inspect(): DeviceHardwareProfile`
 
-- [ ] **Step 1: Write failing tests in `GemmaModelCatalogTest.kt`**
+- [x] **Step 1: Write failing tests in `GemmaModelCatalogTest.kt`**
   - `resumeStorageCheckSubtractsAlreadyDownloadedBytes`: `spec = E2B` (`2.48 GB`), `partialBytes = 2.0 GB`, `freeStorageBytes = 1.2 GB` -> `hasEnoughStorageToResume == true` and `assessModelFitWithPartial == Recommended`, while `partialBytes = 0` gives `InsufficientDiskSpace`.
   - `recommendBestModel_highEndPhonePrefersGemma4E4B`: 8 GB total RAM, 5 GB avail RAM, 20 GB free storage, `arm64-v8a`, 8 cores -> `recommendedModelId == ID_GEMMA4_E4B`, empty warnings, non-blank Persian summary mentioning `Gemma 4 E4B`.
   - `recommendBestModel_midRangePhonePrefersGemma4E2B`: 4 GB total RAM, 2 GB avail RAM, 10 GB free storage, `arm64-v8a`, 8 cores -> `recommendedModelId == ID_GEMMA4_E2B` (never recommends gated Gemma 3n models!).
@@ -160,11 +160,11 @@
   - `recommendBestModel_nonArm64AbiWarnsAndDoesNotRecommend`: `supportedAbis = listOf("armeabi-v7a")` -> `recommendedModelId == null` and `warningsFa` contains a clear `arm64-v8a` compatibility warning.
   - `recommendBestModel_lowAvailableRamAddsSoftWarningWithoutHidingModels`: 8 GB total RAM, `availMem = 800 MB`, `isLowMemory = true`, 20 GB free -> `warningsFa` warns that currently free RAM is low; `perModelAdvisory.size == specs.size`.
 
-- [ ] **Step 2: Run `GemmaModelCatalogTest` to verify failure**
+- [x] **Step 2: Run `GemmaModelCatalogTest` to verify failure**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.domain.offline.GemmaModelCatalogTest" --offline --no-configuration-cache`
   - Expected: FAIL.
 
-- [ ] **Step 3: Implement in `DeviceCapabilityInspector.kt`**
+- [x] **Step 3: Implement in `DeviceCapabilityInspector.kt`**
   - Keep existing `DeviceAdvisory`, `STORAGE_HEADROOM_BYTES`, and `assessModelFit(spec, totalRamBytes, freeStorageBytes)` unchanged.
   - `hasEnoughStorageToResume`: `(spec.sizeBytes - partialBytes.coerceAtLeast(0L)).coerceAtLeast(0L) + STORAGE_HEADROOM_BYTES <= freeStorageBytes`.
   - `assessModelFitWithPartial`: same priority as `assessModelFit`, using `hasEnoughStorageToResume` for the disk branch.
@@ -177,7 +177,7 @@
     - If empty: explain in Persian why none fits cleanly (distinguishing disk vs RAM shortfall) and add concrete warnings.
   - In `DeviceCapabilityInspector.inspect()`: read `ActivityManager.MemoryInfo` (`totalMem`, `availMem`, `lowMemory`), `StatFs(context.filesDir.absolutePath)` (`availableBytes`, `totalBytes`), `Runtime.getRuntime().availableProcessors()`, `Build.SUPPORTED_ABIS.toList()`, `Build.VERSION.SDK_INT`.
 
-- [ ] **Step 4: Run `GemmaModelCatalogTest` to verify pass**
+- [x] **Step 4: Run `GemmaModelCatalogTest` to verify pass**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.domain.offline.GemmaModelCatalogTest" --offline --no-configuration-cache`
   - Expected: PASS.
 
