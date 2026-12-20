@@ -26,6 +26,9 @@ import java.security.MessageDigest
 /** گام پیش‌فرض گزارش پیشرفت دانلود: ۵۱۲ کیلوبایت. */
 const val PROGRESS_STEP_BYTES = 512L * 1024L
 
+/** حداکثر فاصلهٔ زمانی گزارش پیشرفت دانلود: ۵۰۰ میلی‌ثانیه (برای نمایش لحظه‌ای سرعت روی شبکه‌های کند). */
+const val PROGRESS_INTERVAL_MS = 500L
+
 private const val COPY_BUFFER_BYTES = 64 * 1024
 private const val HEX_DIGITS = "0123456789abcdef"
 private const val UNKNOWN_MODEL_FA = "مدل آفلاین ناشناخته است."
@@ -142,7 +145,7 @@ class GemmaModelStorage(private val modelsDir: File) {
 }
 
 /**
- * سرعت دانلود را از روی حجم تجمعی روی دیسک اندازه می‌گیرد و با میانگین متحرک هموار می‌کند.
+ * سرعت دانلود را به‌صورت لحظه‌ای از روی حجم تجمعی روی دیسک در آخرین پنجره اندازه می‌گیرد.
  *
  * بایت‌های پیشین (مثل `.part` ادامه‌یافته) در [initialBytes] خط پایه می‌شوند تا در سرعت اولیه
  * حساب نشوند. اگر حجم از نمونهٔ قبلی کمتر شود (شروع دوباره از صفر)، متر صفر و بازنشانی می‌شود.
@@ -151,7 +154,7 @@ class GemmaModelStorage(private val modelsDir: File) {
 class DownloadSpeedMeter(
     initialBytes: Long = 0L,
     private val minWindowMs: Long = 500L,
-    private val smoothingAlpha: Double = 0.35,
+    private val smoothingAlpha: Double = 1.0,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private var lastBytes: Long = initialBytes.coerceAtLeast(0L)
@@ -305,6 +308,8 @@ class ModelDownloadEngine(
     private val source: DownloadSource,
     private val sha256Of: (File) -> String = ::sha256OfFile,
     private val progressStepBytes: Long = PROGRESS_STEP_BYTES,
+    private val progressIntervalMs: Long = PROGRESS_INTERVAL_MS,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
 
     suspend fun download(
@@ -324,6 +329,7 @@ class ModelDownloadEngine(
         }
         val part = storage.partFile(id)
         var lastReportedBytes = -1L
+        var lastReportedMs = 0L
 
         fun report(bytes: Long) {
             val percent = if (size > 0L) {
@@ -332,6 +338,7 @@ class ModelDownloadEngine(
                 100
             }
             lastReportedBytes = bytes
+            lastReportedMs = nowMs()
             onProgress(bytes, size, percent)
         }
 
@@ -396,7 +403,11 @@ class ModelDownloadEngine(
                             }
                             output.write(buffer, 0, read)
                             received += read
-                            if (lastReportedBytes < 0L || received - lastReportedBytes >= progressStepBytes) {
+                            if (
+                                lastReportedBytes < 0L ||
+                                received - lastReportedBytes >= progressStepBytes ||
+                                nowMs() - lastReportedMs >= progressIntervalMs
+                            ) {
                                 report(received)
                             }
                         }

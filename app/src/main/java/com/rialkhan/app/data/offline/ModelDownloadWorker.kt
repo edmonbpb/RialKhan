@@ -87,20 +87,27 @@ class ModelDownloadWorker(
             nowMs = SystemClock::elapsedRealtime,
         )
         var speedBps = 0L
+        var lastEmitMs = 0L
+        var lastNotifyMs = 0L
 
         return try {
             repository.performDownload(model) { bytes, total, percent ->
+                val now = SystemClock.elapsedRealtime()
                 speedBps = speedMeter.update(bytes)
-                setProgressAsync(
-                    workDataOf(
-                        KEY_BYTES_DOWNLOADED to bytes,
-                        KEY_TOTAL_BYTES to total,
-                        KEY_PERCENT to percent,
-                        KEY_SPEED_BYTES_PER_SECOND to speedBps,
+                if (lastEmitMs == 0L || percent == 100 || now - lastEmitMs >= PROGRESS_INTERVAL_MS) {
+                    lastEmitMs = now
+                    setProgressAsync(
+                        workDataOf(
+                            KEY_BYTES_DOWNLOADED to bytes,
+                            KEY_TOTAL_BYTES to total,
+                            KEY_PERCENT to percent,
+                            KEY_SPEED_BYTES_PER_SECOND to speedBps,
+                        )
                     )
-                )
-                if (percent != lastPercent) {
+                }
+                if (percent != lastPercent || now - lastNotifyMs >= 1_000L) {
                     lastPercent = percent
+                    lastNotifyMs = now
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                         ContextCompat.checkSelfPermission(
                             applicationContext,

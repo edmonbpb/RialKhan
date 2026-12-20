@@ -771,7 +771,7 @@ class GemmaModelRepositoryTest {
     @Test
     fun speedMeter_waitsForMinimumWindowAndSmoothsWithEma() {
         var now = 0L
-        val meter = DownloadSpeedMeter(nowMs = { now })
+        val meter = DownloadSpeedMeter(smoothingAlpha = 0.35, nowMs = { now })
 
         now = 200L
         assertEquals(0L, meter.update(1_000_000L))
@@ -781,6 +781,21 @@ class GemmaModelRepositoryTest {
 
         now = 2_000L
         assertEquals(1_700_000L, meter.update(4_000_000L))
+    }
+
+    @Test
+    fun speedMeter_defaultsToInstantaneousSpeedWithoutLag() {
+        var now = 0L
+        val meter = DownloadSpeedMeter(nowMs = { now })
+
+        now = 1_000L
+        assertEquals(1_000_000L, meter.update(1_000_000L))
+
+        now = 2_000L
+        assertEquals(3_000_000L, meter.update(4_000_000L))
+
+        now = 2_500L
+        assertEquals(500_000L, meter.update(4_250_000L))
     }
 
     @Test
