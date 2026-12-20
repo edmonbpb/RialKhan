@@ -5,6 +5,7 @@ import com.rialkhan.app.data.network.AppNetworkManager
 import com.rialkhan.app.domain.offline.GemmaModelCatalog
 import com.rialkhan.app.domain.offline.GemmaModelSpec
 import com.rialkhan.app.util.ThemePreferencesManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -34,7 +35,34 @@ private const val MISSING_PART_FA = "فایل موقت مدل پیدا نشد؛ 
 private const val PROMOTE_FAILED_FA = "تغییر نام فایل موقت مدل به فایل نهایی ممکن نشد."
 
 /** خطای دانلود مدل آفلاین با پیام روشن برای نمایش به کاربر. */
-class ModelDownloadException(message: String, cause: Throwable? = null) : IOException(message, cause)
+open class ModelDownloadException(
+    message: String,
+    cause: Throwable? = null,
+    val retryable: Boolean = false,
+) : IOException(message, cause)
+
+/** فرادادهٔ فایل موقت (`<id>.litertlm.part.meta`) برای اعتبارسنجی ادامهٔ دانلود. */
+data class PartMetadata(
+    val etag: String? = null,
+    val lastModified: String? = null,
+    val totalBytes: Long? = null,
+)
+
+/**
+ * اگر خطای دانلود موقت است `true` برمی‌گرداند تا کارگر بتواند با نگه‌داشتن `.part` دوباره تلاش کند.
+ * خطاهای دائمی (چک‌سام، رد دسترسی، حجم بیش از حد) و لغو عمدی هرگز قابل‌تلاش دوباره نیستند.
+ */
+fun isRetryableDownloadFailure(error: Throwable): Boolean = when (error) {
+    is CancellationException -> false
+    is ModelDownloadException -> error.retryable
+    is IOException -> true
+    else -> false
+}
+
+private const val HTTP_416_PREFIX = "HTTP 416"
+
+private fun isRangeNotSatisfiable(error: ModelDownloadException): Boolean =
+    error.retryable && error.message.orEmpty().startsWith(HTTP_416_PREFIX)
 
 /**
  * انبار فایل‌های مدل روی دیسک: فایل نهایی `<id>.litertlm` و فایل موقت `<id>.litertlm.part`.
@@ -46,6 +74,34 @@ class GemmaModelStorage(private val modelsDir: File) {
     fun finalFile(id: String): File = File(modelsDir, "$id.litertlm")
 
     fun partFile(id: String): File = File(modelsDir, "$id.litertlm.part")
+
+    fun partMetaFile(id: String): File = File(modelsDir, "$id.litertlm.part.meta")
+
+    /** خواندن فرادادهٔ `.part.meta`؛ فایل نبود یا خوانا نبود یعنی `null`. سطرها: etag، lastModified، totalBytes. */
+    fun readPartMeta(id: String): PartMetadata? {
+        val file = partMetaFile(id)
+        if (!file.isFile) return null
+        return try {
+            val lines = file.readLines(Charsets.UTF_8)
+            PartMetadata(
+                etag = lines.getOrNull(0)?.takeIf { it.isNotEmpty() },
+                lastModified = lines.getOrNull(1)?.takeIf { it.isNotEmpty() },
+                totalBytes = lines.getOrNull(2)?.trim()?.toLongOrNull(),
+            )
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    fun savePartMeta(id: String, meta: PartMetadata) {
+        modelsDir.mkdirs()
+        val text = buildString {
+            append(meta.etag.orEmpty()).append('\n')
+            append(meta.lastModified.orEmpty()).append('\n')
+            append(meta.totalBytes?.toString().orEmpty()).append('\n')
+        }
+        partMetaFile(id).writeText(text, Charsets.UTF_8)
+    }
 
     fun partialBytes(id: String): Long {
         val part = partFile(id)
@@ -64,6 +120,8 @@ class GemmaModelStorage(private val modelsDir: File) {
     fun discardPart(id: String) {
         val part = partFile(id)
         if (part.exists()) part.delete()
+        val meta = partMetaFile(id)
+        if (meta.exists()) meta.delete()
     }
 
     /** تغییر نام هم‌پوشه فایل موقت به فایل نهایی؛ اگر ناموفق باشد خطا می‌دهد و `.part` می‌ماند. */
@@ -74,6 +132,8 @@ class GemmaModelStorage(private val modelsDir: File) {
         if (target.exists()) target.delete()
         modelsDir.mkdirs()
         if (!part.renameTo(target)) throw IOException(PROMOTE_FAILED_FA)
+        val meta = partMetaFile(id)
+        if (meta.exists()) meta.delete()
         return target
     }
 }
@@ -84,6 +144,9 @@ data class DownloadResponse(
     val totalBytes: Long?,
     val input: InputStream,
     val close: Closeable,
+    val etag: String? = null,
+    val lastModified: String? = null,
+    val statusCode: Int = if (append) 206 else 200,
 )
 
 /** منبع شبکه‌ای دانلود؛ برای تست‌های JVM قابل جایگزینی است. */
@@ -102,15 +165,24 @@ class OkHttpDownloadSource(private val callFactory: Call.Factory) : DownloadSour
             .build()
         val response = callFactory.newCall(request).execute()
         val body = response.body
-        if (response.code != 206 && response.code != 200) {
+        val code = response.code
+        if (code == 416) {
             response.close()
-            throw IOException("HTTP ${response.code}: دانلود مدل رد شد")
+            throw ModelDownloadException(
+                "$HTTP_416_PREFIX: بازهٔ درخواستی سرور قابل‌قبول نبود",
+                retryable = true,
+            )
+        }
+        if (code != 206 && code != 200) {
+            response.close()
+            val retryable = code == 429 || code in 500..599
+            throw ModelDownloadException("HTTP $code: دانلود مدل رد شد", retryable = retryable)
         }
         if (body == null) {
             response.close()
             throw IOException("پاسخ سرور بدنه‌ای نداشت.")
         }
-        val append = response.code == 206
+        val append = code == 206
         val totalBytes = if (append) {
             parseContentRangeTotal(response.header("Content-Range"))
         } else {
@@ -121,6 +193,9 @@ class OkHttpDownloadSource(private val callFactory: Call.Factory) : DownloadSour
             totalBytes = totalBytes,
             input = body.byteStream(),
             close = Closeable { response.close() },
+            etag = response.header("ETag"),
+            lastModified = response.header("Last-Modified"),
+            statusCode = code,
         )
     }
 
@@ -213,37 +288,69 @@ class ModelDownloadEngine(
         }
 
         var written = offset
-        if (offset < size) {
-            val response = source.open(spec.downloadUrl, offset)
-            try {
-                val append = response.append && offset > 0L
-                var received = if (append) offset else 0L
-                var exceededSize = false
-                FileOutputStream(part, append).use { output ->
-                    val input: InputStream = response.input
-                    val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        if (received + read > size) {
-                            exceededSize = true
-                            break
-                        }
-                        output.write(buffer, 0, read)
-                        received += read
-                        if (lastReportedBytes < 0L || received - lastReportedBytes >= progressStepBytes) {
-                            report(received)
-                        }
-                    }
-                    output.flush()
-                }
-                if (exceededSize) {
+        var cleanRestartUsed = false
+        while (offset < size) {
+            val existingMeta = storage.readPartMeta(id)
+            val response = try {
+                source.open(spec.downloadUrl, offset)
+            } catch (error: ModelDownloadException) {
+                if (offset > 0L && !cleanRestartUsed && isRangeNotSatisfiable(error)) {
+                    // سرور بازهٔ درخواستی را نپذیرفت؛ `.part` کهنه دور ریخته و یک‌بار از صفر شروع می‌شود.
                     storage.discardPart(id)
-                    throw ModelDownloadException(TOO_LARGE_DOWNLOAD_FA)
+                    offset = 0L
+                    written = 0L
+                    cleanRestartUsed = true
+                    report(0L)
+                    continue
                 }
-                written = received
+                throw error
+            }
+            val metaMismatch = response.append && offset > 0L &&
+                !isMetadataCompatible(existingMeta, response, size)
+            var exceededSize = false
+            try {
+                if (!metaMismatch) {
+                    val append = response.append && offset > 0L
+                    if (!append && offset > 0L) {
+                        // سرور Range را نادیده گرفته و کل فایل را فرستاده؛ `.part` از صفر بازنویسی می‌شود.
+                        storage.discardPart(id)
+                        offset = 0L
+                        written = 0L
+                        report(0L)
+                    }
+                    storage.savePartMeta(
+                        id,
+                        PartMetadata(
+                            etag = response.etag,
+                            lastModified = response.lastModified,
+                            totalBytes = response.totalBytes,
+                        ),
+                    )
+                    var received = if (append) offset else 0L
+                    FileOutputStream(part, append).use { output ->
+                        val input: InputStream = response.input
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            if (received + read > size) {
+                                exceededSize = true
+                                break
+                            }
+                            output.write(buffer, 0, read)
+                            received += read
+                            if (lastReportedBytes < 0L || received - lastReportedBytes >= progressStepBytes) {
+                                report(received)
+                            }
+                        }
+                        output.flush()
+                    }
+                    if (!exceededSize) {
+                        written = received
+                    }
+                }
             } finally {
                 try {
                     response.close.close()
@@ -251,6 +358,21 @@ class ModelDownloadEngine(
                     // بستن منبع نباید خطای اصلی دانلود را بپوشاند.
                 }
             }
+            if (exceededSize) {
+                storage.discardPart(id)
+                throw ModelDownloadException(TOO_LARGE_DOWNLOAD_FA)
+            }
+            if (metaMismatch) {
+                // نسخهٔ فایل روی سرور عوض شده؛ `.part` و فرادادهٔ کهنه پاک و یک‌بار از صفر دانلود می‌شود.
+                storage.discardPart(id)
+                if (cleanRestartUsed) throw ModelDownloadException(INCOMPLETE_DOWNLOAD_FA)
+                offset = 0L
+                written = 0L
+                cleanRestartUsed = true
+                report(0L)
+                continue
+            }
+            break
         }
 
         if (written < size || !part.isFile) {
@@ -269,6 +391,27 @@ class ModelDownloadEngine(
         onProgress(size, size, 100)
         return finalFile
     }
+}
+
+/**
+ * سازگاری فرادادهٔ ذخیره‌شده با پاسخ ادامهٔ دانلود: اختلاف حجم کل، ETag یا Last-Modified
+ * یعنی فایل روی سرور عوض شده و ادامهٔ کورکورانه فایل خراب می‌سازد.
+ */
+private fun isMetadataCompatible(
+    existingMeta: PartMetadata?,
+    response: DownloadResponse,
+    expectedSizeBytes: Long,
+): Boolean {
+    if (response.totalBytes != null && response.totalBytes != expectedSizeBytes) return false
+    val existingEtag = existingMeta?.etag?.takeIf { it.isNotBlank() }
+    val responseEtag = response.etag?.takeIf { it.isNotBlank() }
+    if (existingEtag != null && responseEtag != null && existingEtag != responseEtag) return false
+    val existingLastModified = existingMeta?.lastModified?.takeIf { it.isNotBlank() }
+    val responseLastModified = response.lastModified?.takeIf { it.isNotBlank() }
+    if (existingLastModified != null && responseLastModified != null &&
+        existingLastModified != responseLastModified
+    ) return false
+    return true
 }
 
 /** قاعدهٔ انتخاب مدل فعال پس از دانلود یا حذف؛ خالص و بدون وابستگی به Android. */

@@ -57,7 +57,7 @@
   - `open class ModelDownloadException(message: String, cause: Throwable? = null, val retryable: Boolean = false) : IOException(message, cause)`
   - `fun isRetryableDownloadFailure(error: Throwable): Boolean`
 
-- [ ] **Step 1: Write failing tests in `GemmaModelRepositoryTest.kt`**
+- [x] **Step 1: Write failing tests in `GemmaModelRepositoryTest.kt`**
   - `partMetadata_savesReadsAndClearsOnDiscardOrPromote`: verifies round-trip of `etag`, `lastModified`, `totalBytes` (including `null` fields), and deletion on `discardPart` and `promote`.
   - `resumeWithChangedEtagOrLastModified_discardsStalePartAndRedownloadsFromZero`: seeds `.part` + `.part.meta` with `"v1"`, returns `206` with `"v2"` on first call and `200` full body with `"v2"` on second call; asserts first call requested `offset`, second call requested `0L`, final file equals new bytes, and `.part.meta` is deleted after `promote`.
   - `resumeWithMismatchedContentRangeTotal_discardsStalePartAndRedownloadsFromZero`: seeds `.part` with `spec.sizeBytes` mismatch in `totalBytes`; asserts engine discards `.part`, re-opens at `0L`, and completes with valid SHA-256.
@@ -65,11 +65,11 @@
   - `serverIgnoringRange_reportsZeroResetBeforeFullRewrite`: asserts progress resets to `0` (or starts fresh from the new response) when server returns `200` for `offset > 0`.
   - `isRetryableDownloadFailure_classifiesTransientVsPermanentErrors`: `IOException` (non-`ModelDownloadException`), HTTP `429`/`500`/`503` -> `true`; HTTP `401`/`403`/`404`/`410`, checksum mismatch, gated refusal, exceeded size -> `false`.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.data.offline.GemmaModelRepositoryTest" --offline --no-configuration-cache`
   - Expected: FAIL (unresolved `PartMetadata`, `isRetryableDownloadFailure`, etc.).
 
-- [ ] **Step 3: Implement in `GemmaModelRepository.kt`**
+- [x] **Step 3: Implement in `GemmaModelRepository.kt`**
   - Store `PartMetadata` as a 3-line UTF-8 text file `<id>.litertlm.part.meta` (no new JSON dependency): line 1 `etag`, line 2 `lastModified`, line 3 `totalBytes`.
   - In `OkHttpDownloadSource.open`: capture `ETag` and `Last-Modified` headers; classify HTTP `416` explicitly as `ModelDownloadException(..., retryable = true)` and `429` / `500..599` as `retryable = true`; `401`/`403`/`404`/`410` and other 4xx as `retryable = false`.
   - In `ModelDownloadEngine.download`:
@@ -80,7 +80,7 @@
     - `isRetryableDownloadFailure(error)`: returns `error.retryable` for `ModelDownloadException`, `false` for `CancellationException`, `true` for other `IOException`.
     - Keep `CancellationException` path preserving `.part` and `.part.meta`.
 
-- [ ] **Step 4: Run `GemmaModelRepositoryTest` to verify pass**
+- [x] **Step 4: Run `GemmaModelRepositoryTest` to verify pass**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.data.offline.GemmaModelRepositoryTest" --offline --no-configuration-cache`
   - Expected: PASS (all existing + new cases green).
 

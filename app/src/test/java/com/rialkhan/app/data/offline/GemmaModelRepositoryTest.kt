@@ -77,7 +77,11 @@ class GemmaModelRepositoryTest {
             val spec = testSpec("resume", bytes)
             storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, alreadyOnDisk))
             val source = RecordingSource { _, _ ->
-                response(bytes.copyOfRange(alreadyOnDisk, bytes.size), append = true)
+                response(
+                    bytes.copyOfRange(alreadyOnDisk, bytes.size),
+                    append = true,
+                    totalBytes = bytes.size.toLong(),
+                )
             }
             val engine = ModelDownloadEngine(storage, source)
 
@@ -328,6 +332,291 @@ class GemmaModelRepositoryTest {
         }
     }
 
+    @Test
+    fun partMetadata_savesReadsAndClearsOnDiscardOrPromote() {
+        val full = PartMetadata(
+            etag = "\"abc\"",
+            lastModified = "Wed, 21 Oct 2015 07:28:00 GMT",
+            totalBytes = 1234L,
+        )
+        storage.savePartMeta("meta-full", full)
+        assertEquals(full, storage.readPartMeta("meta-full"))
+        assertEquals(
+            File(modelsDir, "meta-full.litertlm.part.meta"),
+            storage.partMetaFile("meta-full"),
+        )
+
+        storage.savePartMeta("meta-null", PartMetadata())
+        assertEquals(PartMetadata(null, null, null), storage.readPartMeta("meta-null"))
+        storage.savePartMeta("meta-partial", PartMetadata(etag = "\"only-etag\""))
+        assertEquals(PartMetadata("\"only-etag\"", null, null), storage.readPartMeta("meta-partial"))
+        assertEquals(null, storage.readPartMeta("never-saved"))
+
+        storage.partFile("discard-me").writeBytes(ByteArray(10))
+        storage.savePartMeta("discard-me", full)
+        storage.discardPart("discard-me")
+        assertFalse(storage.partMetaFile("discard-me").exists())
+        assertEquals(null, storage.readPartMeta("discard-me"))
+
+        storage.partFile("promote-me").writeBytes(ByteArray(10))
+        storage.savePartMeta("promote-me", full)
+        storage.promote("promote-me")
+        assertTrue(storage.hasInstalled("promote-me"))
+        assertFalse(storage.partMetaFile("promote-me").exists())
+        assertEquals(null, storage.readPartMeta("promote-me"))
+    }
+
+    @Test
+    fun resumeWithChangedEtagOrLastModified_discardsStalePartAndRedownloadsFromZero() {
+        runBlocking {
+            val bytes = sampleBytes(1_500)
+            val alreadyOnDisk = 600
+            val spec = testSpec("etag-changed", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, alreadyOnDisk))
+            storage.savePartMeta(
+                spec.id,
+                PartMetadata(
+                    etag = "\"v1\"",
+                    lastModified = "Mon, 01 Jan 2024 00:00:00 GMT",
+                    totalBytes = bytes.size.toLong(),
+                ),
+            )
+            val source = RecordingSource { _, start ->
+                if (start > 0L) {
+                    response(
+                        bytes.copyOfRange(alreadyOnDisk, bytes.size),
+                        append = true,
+                        totalBytes = bytes.size.toLong(),
+                        etag = "\"v2\"",
+                        lastModified = "Mon, 01 Jan 2024 00:00:00 GMT",
+                    )
+                } else {
+                    response(
+                        bytes,
+                        append = false,
+                        totalBytes = bytes.size.toLong(),
+                        etag = "\"v2\"",
+                        lastModified = "Mon, 01 Jan 2024 00:00:00 GMT",
+                    )
+                }
+            }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val file = engine.download(spec) { _, _, _ -> }
+
+            assertEquals(listOf(alreadyOnDisk.toLong(), 0L), source.calls.map { it.second })
+            assertArrayEquals(bytes, file.readBytes())
+            assertTrue(storage.hasInstalled(spec.id))
+            assertFalse(storage.partFile(spec.id).exists())
+            assertFalse(storage.partMetaFile(spec.id).exists())
+
+            // تغییر فقط Last-Modified هم باید فایل موقت را باطل کند.
+            val bytes2 = sampleBytes(900)
+            val disk2 = 300
+            val spec2 = testSpec("last-modified-changed", bytes2)
+            storage.partFile(spec2.id).writeBytes(bytes2.copyOfRange(0, disk2))
+            storage.savePartMeta(
+                spec2.id,
+                PartMetadata(
+                    etag = "\"same\"",
+                    lastModified = "Mon, 01 Jan 2024 00:00:00 GMT",
+                    totalBytes = bytes2.size.toLong(),
+                ),
+            )
+            val source2 = RecordingSource { _, start ->
+                if (start > 0L) {
+                    response(
+                        bytes2.copyOfRange(disk2, bytes2.size),
+                        append = true,
+                        totalBytes = bytes2.size.toLong(),
+                        etag = "\"same\"",
+                        lastModified = "Tue, 02 Jan 2024 00:00:00 GMT",
+                    )
+                } else {
+                    response(
+                        bytes2,
+                        append = false,
+                        totalBytes = bytes2.size.toLong(),
+                        etag = "\"same\"",
+                        lastModified = "Tue, 02 Jan 2024 00:00:00 GMT",
+                    )
+                }
+            }
+
+            val file2 = ModelDownloadEngine(storage, source2).download(spec2) { _, _, _ -> }
+
+            assertEquals(listOf(disk2.toLong(), 0L), source2.calls.map { it.second })
+            assertArrayEquals(bytes2, file2.readBytes())
+            assertFalse(storage.partMetaFile(spec2.id).exists())
+        }
+    }
+
+    @Test
+    fun resumeWithMismatchedContentRangeTotal_discardsStalePartAndRedownloadsFromZero() {
+        runBlocking {
+            val bytes = sampleBytes(1_200)
+            val alreadyOnDisk = 400
+            val spec = testSpec("range-mismatch", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, alreadyOnDisk))
+            storage.savePartMeta(
+                spec.id,
+                PartMetadata(etag = "\"v1\"", totalBytes = bytes.size.toLong()),
+            )
+            val source = RecordingSource { _, start ->
+                if (start > 0L) {
+                    response(
+                        bytes.copyOfRange(alreadyOnDisk, bytes.size),
+                        append = true,
+                        totalBytes = bytes.size.toLong() + 500L,
+                        etag = "\"v1\"",
+                    )
+                } else {
+                    response(
+                        bytes,
+                        append = false,
+                        totalBytes = bytes.size.toLong(),
+                        etag = "\"v1\"",
+                    )
+                }
+            }
+            val engine = ModelDownloadEngine(storage, source)
+
+            val file = engine.download(spec) { _, _, _ -> }
+
+            assertEquals(listOf(alreadyOnDisk.toLong(), 0L), source.calls.map { it.second })
+            assertArrayEquals(bytes, file.readBytes())
+            assertEquals(spec.sha256, sha256OfFile(file))
+            assertFalse(storage.partFile(spec.id).exists())
+            assertFalse(storage.partMetaFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun serverReturning416OnResume_discardsStalePartAndThrowsRetryable() {
+        runBlocking {
+            val bytes = sampleBytes(1_000)
+            val existingPart = 400
+            val spec = testSpec("http-416", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, existingPart))
+            storage.savePartMeta(
+                spec.id,
+                PartMetadata(etag = "\"v1\"", totalBytes = bytes.size.toLong()),
+            )
+            val factory = FakeCallFactory { req ->
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(416)
+                    .message("Range Not Satisfiable")
+                    .body(ByteArray(0).toResponseBody(MEDIA_TYPE))
+                    .build()
+            }
+            val engine = ModelDownloadEngine(storage, OkHttpDownloadSource(factory))
+
+            val error = runCatching { engine.download(spec) { _, _, _ -> } }.exceptionOrNull()
+
+            assertTrue(error is ModelDownloadException)
+            assertTrue((error as ModelDownloadException).retryable)
+            assertEquals(2, factory.requests.size)
+            assertEquals("bytes=$existingPart-", factory.requests[0].header("Range"))
+            assertEquals("bytes=0-", factory.requests[1].header("Range"))
+            assertFalse(storage.partFile(spec.id).exists())
+            assertFalse(storage.partMetaFile(spec.id).exists())
+            assertFalse(storage.finalFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun serverIgnoringRange_reportsZeroResetBeforeFullRewrite() {
+        runBlocking {
+            val bytes = sampleBytes(1_500)
+            val existingPart = 500
+            val spec = testSpec("ignored-range-progress", bytes)
+            storage.partFile(spec.id).writeBytes(bytes.copyOfRange(0, existingPart))
+            storage.savePartMeta(
+                spec.id,
+                PartMetadata(etag = "\"v1\"", totalBytes = bytes.size.toLong()),
+            )
+            val source = RecordingSource { _, start ->
+                assertEquals(existingPart.toLong(), start)
+                response(
+                    bytes,
+                    append = false,
+                    totalBytes = bytes.size.toLong(),
+                    etag = "\"v2\"",
+                )
+            }
+            val engine = ModelDownloadEngine(storage, source)
+            val progress = mutableListOf<Triple<Long, Long, Int>>()
+
+            val file = engine.download(spec) { b, t, p -> progress += Triple(b, t, p) }
+
+            assertEquals(Triple(0L, bytes.size.toLong(), 0), progress.first())
+            assertEquals(Triple(bytes.size.toLong(), bytes.size.toLong(), 100), progress.last())
+            assertArrayEquals(bytes, file.readBytes())
+            assertFalse(storage.partFile(spec.id).exists())
+            assertFalse(storage.partMetaFile(spec.id).exists())
+        }
+    }
+
+    @Test
+    fun isRetryableDownloadFailure_classifiesTransientVsPermanentErrors() {
+        runBlocking {
+            assertTrue(isRetryableDownloadFailure(IOException("network drop")))
+            assertFalse(isRetryableDownloadFailure(CancellationException("canceled")))
+
+            for (code in listOf(429, 500, 503)) {
+                val error = httpFailure(code)
+                assertTrue("HTTP $code should be retryable", isRetryableDownloadFailure(error))
+            }
+            for (code in listOf(401, 403, 404, 410)) {
+                val error = httpFailure(code)
+                assertFalse("HTTP $code should be permanent", isRetryableDownloadFailure(error))
+            }
+
+            val bytes = sampleBytes(300)
+            val badSpec = testSpec("retry-bad-sha", bytes).copy(sha256 = "0".repeat(64))
+            val checksumError = runCatching {
+                ModelDownloadEngine(storage, RecordingSource { _, _ -> response(bytes, append = false) })
+                    .download(badSpec) { _, _, _ -> }
+            }.exceptionOrNull()
+            assertFalse(isRetryableDownloadFailure(checksumError!!))
+
+            val gated = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA3N_E2B)
+            val gatedError = runCatching {
+                ModelDownloadEngine(storage, RecordingSource { _, _ -> error("must not open") })
+                    .download(gated) { _, _, _ -> }
+            }.exceptionOrNull()
+            assertFalse(isRetryableDownloadFailure(gatedError!!))
+
+            val smallSpec = testSpec("retry-too-large", ByteArray(100) { 1 })
+            val tooLargeError = runCatching {
+                ModelDownloadEngine(
+                    storage,
+                    RecordingSource { _, _ ->
+                        response(ByteArray(200) { 2 }, append = false, totalBytes = 200L)
+                    },
+                ).download(smallSpec) { _, _, _ -> }
+            }.exceptionOrNull()
+            assertFalse(isRetryableDownloadFailure(tooLargeError!!))
+        }
+    }
+
+    private suspend fun httpFailure(code: Int): Throwable {
+        val factory = FakeCallFactory { req ->
+            Response.Builder()
+                .request(req)
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("status")
+                .body(ByteArray(0).toResponseBody(MEDIA_TYPE))
+                .build()
+        }
+        return runCatching {
+            OkHttpDownloadSource(factory).open("https://example.test/model.litertlm", 0)
+        }.exceptionOrNull()!!
+    }
+
     private class RecordingSource(
         private val handler: (url: String, rangeStart: Long) -> DownloadResponse,
     ) : DownloadSource {
@@ -342,11 +631,15 @@ class GemmaModelRepositoryTest {
         bytes: ByteArray,
         append: Boolean,
         totalBytes: Long? = bytes.size.toLong(),
+        etag: String? = null,
+        lastModified: String? = null,
     ): DownloadResponse = DownloadResponse(
         append = append,
         totalBytes = totalBytes,
         input = ByteArrayInputStream(bytes),
         close = Closeable { },
+        etag = etag,
+        lastModified = lastModified,
     )
 
     private fun testSpec(id: String, bytes: ByteArray): GemmaModelSpec = GemmaModelSpec(
@@ -375,8 +668,10 @@ class GemmaModelRepositoryTest {
         private val handler: (Request) -> Response,
     ) : Call.Factory {
         var lastRequest: Request? = null
+        val requests = mutableListOf<Request>()
         override fun newCall(request: Request): Call {
             lastRequest = request
+            requests += request
             return FakeCall(request, handler(request))
         }
     }
