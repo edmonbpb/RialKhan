@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -23,6 +24,14 @@ import com.rialkhan.app.domain.offline.GemmaModelCatalog
 import com.rialkhan.app.domain.offline.GemmaModelSpec
 import com.rialkhan.app.util.ThemePreferencesManager
 import kotlinx.coroutines.CancellationException
+import java.util.concurrent.TimeUnit
+
+/**
+ * تصمیم تلاش دوباره برای خطاهای موقت (شبکه/سرور) تا سقف [ModelDownloadWorker.MAX_RETRY_ATTEMPTS]؛
+ * خطاهای دائمی و لغو عمدی هرگز دوباره تلاش نمی‌شوند.
+ */
+internal fun retryDecisionOf(error: Throwable, runAttemptCount: Int): Boolean =
+    isRetryableDownloadFailure(error) && runAttemptCount < ModelDownloadWorker.MAX_RETRY_ATTEMPTS
 
 /**
  * کارگر دانلود پس‌زمینهٔ مدل آفلاین با اعلان پیشرفت و ادامه‌پذیری از `.part`.
@@ -55,6 +64,20 @@ class ModelDownloadWorker(
         } catch (_: Exception) {
             // اعلان پیش‌زمینه در برخی نسخه‌ها/شرایط ممکن نیست؛ دانلود بدون آن هم ادامه می‌یابد.
         }
+
+        val savedBytes = repository.partialBytes(modelId)
+        val savedPercent = if (model.sizeBytes > 0L) {
+            ((savedBytes * 100L) / model.sizeBytes).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        setProgressAsync(
+            workDataOf(
+                KEY_BYTES_DOWNLOADED to savedBytes,
+                KEY_TOTAL_BYTES to model.sizeBytes,
+                KEY_PERCENT to savedPercent,
+            )
+        )
 
         return try {
             repository.performDownload(model) { bytes, total, percent ->
@@ -92,6 +115,9 @@ class ModelDownloadWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (retryDecisionOf(e, runAttemptCount)) {
+                return Result.retry()
+            }
             val message = e.message?.takeIf { it.isNotBlank() } ?: FALLBACK_ERROR_FA
             Result.failure(workDataOf(KEY_ERROR_FA to message))
         }
@@ -139,6 +165,7 @@ class ModelDownloadWorker(
         const val KEY_TOTAL_BYTES = "total_bytes"
         const val KEY_PERCENT = "percent"
         const val KEY_ERROR_FA = "error_fa"
+        const val MAX_RETRY_ATTEMPTS = 3
 
         const val CHANNEL_ID = "gemma_model_download"
 
@@ -153,6 +180,7 @@ class ModelDownloadWorker(
         fun enqueue(context: Context, modelId: String) {
             val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                 .setInputData(workDataOf(KEY_MODEL_ID to modelId))
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15L, TimeUnit.SECONDS)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

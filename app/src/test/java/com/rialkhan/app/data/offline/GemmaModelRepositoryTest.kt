@@ -602,6 +602,77 @@ class GemmaModelRepositoryTest {
         }
     }
 
+    @Test
+    fun retryDecisionOf_retriesOnlyTransientErrorsBelowAttemptCap() {
+        assertTrue(retryDecisionOf(IOException("network drop"), 0))
+        assertTrue(retryDecisionOf(IOException("network drop"), 1))
+        assertTrue(retryDecisionOf(IOException("network drop"), 2))
+        assertFalse(retryDecisionOf(IOException("network drop"), ModelDownloadWorker.MAX_RETRY_ATTEMPTS))
+        assertFalse(
+            retryDecisionOf(
+                ModelDownloadException("permanent failure", retryable = false),
+                0,
+            )
+        )
+        assertTrue(
+            retryDecisionOf(
+                ModelDownloadException("transient failure", retryable = true),
+                0,
+            )
+        )
+        assertFalse(retryDecisionOf(CancellationException("canceled in test"), 0))
+    }
+
+    @Test
+    fun sourceGuard_pauseDownloadKeepsPartWhileCancelDownloadDiscardsPart() {
+        val code = sourceOf("data/offline/GemmaModelRepository.kt").readText()
+        val pauseStart = code.indexOf("fun pauseDownload(")
+        val cancelStart = code.indexOf("fun cancelDownload(")
+        val deleteStart = code.indexOf("fun deleteModel(")
+        assertTrue("pauseDownload must exist", pauseStart >= 0)
+        assertTrue("cancelDownload must exist", cancelStart >= 0)
+        assertTrue("deleteModel must exist", deleteStart > cancelStart)
+        assertTrue("pauseDownload must be declared before cancelDownload", pauseStart < cancelStart)
+
+        val pauseBlock = code.substring(pauseStart, cancelStart)
+        val cancelBlock = code.substring(cancelStart, deleteStart)
+
+        assertTrue(pauseBlock.contains("ModelDownloadWorker.cancel("))
+        assertFalse(pauseBlock.contains("discardPart("))
+        assertTrue(cancelBlock.contains("ModelDownloadWorker.cancel("))
+        assertTrue(cancelBlock.contains("discardPart("))
+    }
+
+    @Test
+    fun sourceGuard_workerUsesBackoffAndRetainedPartialProgress() {
+        val code = sourceOf("data/offline/ModelDownloadWorker.kt").readText()
+        assertTrue(code.contains(".setBackoffCriteria("))
+        assertTrue(code.contains("Result.retry()"))
+        assertTrue(code.contains("retryDecisionOf("))
+
+        val partialIndex = code.indexOf("repository.partialBytes(modelId)")
+        val downloadIndex = code.indexOf("repository.performDownload(")
+        assertTrue("worker must report saved partial bytes", partialIndex >= 0)
+        assertTrue("worker must start the download", downloadIndex >= 0)
+        assertTrue(
+            "saved partial progress must be reported before performDownload",
+            partialIndex < downloadIndex,
+        )
+    }
+
+    private fun sourceOf(relativePath: String): File {
+        val fromModule = File("src/main/java/com/rialkhan/app/$relativePath")
+        val fromRoot = File("app/src/main/java/com/rialkhan/app/$relativePath")
+        return when {
+            fromModule.isFile -> fromModule
+            fromRoot.isFile -> fromRoot
+            else -> throw IllegalStateException(
+                "no $relativePath under ${System.getProperty("user.dir")} — this test would " +
+                    "otherwise pass by reading nothing",
+            )
+        }
+    }
+
     private suspend fun httpFailure(code: Int): Throwable {
         val factory = FakeCallFactory { req ->
             Response.Builder()

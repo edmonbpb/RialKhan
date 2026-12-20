@@ -106,16 +106,16 @@
   - `GemmaModelRepository.requestDownload(modelId: String): DownloadRequestOutcome` (adds resume-aware free-space preflight using an injectable `freeStorageBytesProvider: () -> Long` defaulted to `StatFs(appContext.filesDir.absolutePath).availableBytes`)
   - `ModelDownloadWorker.MAX_RETRY_ATTEMPTS = 3` and `retryDecisionOf(error: Throwable, runAttemptCount: Int): Boolean`
 
-- [ ] **Step 1: Write failing tests in `GemmaModelRepositoryTest.kt`**
+- [x] **Step 1: Write failing tests in `GemmaModelRepositoryTest.kt`**
   - `retryDecisionOf_retriesOnlyTransientErrorsBelowAttemptCap`: `IOException` with attempts `0, 1, 2` -> `true`; with attempt `3` -> `false`; non-retryable `ModelDownloadException` with attempt `0` -> `false`; `CancellationException` -> `false`.
   - `sourceGuard_pauseDownloadKeepsPartWhileCancelDownloadDiscardsPart`: slices `fun pauseDownload(` and `fun cancelDownload(` in `GemmaModelRepository.kt`; asserts `pauseDownload` calls `ModelDownloadWorker.cancel(` and does **not** call `discardPart(`, while `cancelDownload` calls both.
   - `sourceGuard_workerUsesBackoffAndRetainedPartialProgress`: verifies `ModelDownloadWorker.kt` calls `setBackoffCriteria(`, `Result.retry()`, `retryDecisionOf(`, and reports `repository.partialBytes(modelId)` before starting `performDownload`.
 
-- [ ] **Step 2: Run `GemmaModelRepositoryTest` to verify failure**
+- [x] **Step 2: Run `GemmaModelRepositoryTest` to verify failure**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.data.offline.GemmaModelRepositoryTest" --offline --no-configuration-cache`
   - Expected: FAIL.
 
-- [ ] **Step 3: Implement in `GemmaModelRepository.kt` and `ModelDownloadWorker.kt`**
+- [x] **Step 3: Implement in `GemmaModelRepository.kt` and `ModelDownloadWorker.kt`**
   - In `GemmaModelRepository`:
     - Add optional constructor param `private val freeStorageBytesProvider: () -> Long = { StatFs(context.applicationContext.filesDir.absolutePath).availableBytes }`.
     - In `requestDownload(modelId)`: after refusal & installed checks, compute `remaining = (spec.sizeBytes - storage.partialBytes(modelId)).coerceAtLeast(0L)` and `required = remaining + DeviceCapabilityRules.STORAGE_HEADROOM_BYTES`. If `freeStorageBytesProvider() < required`, return `DownloadRequestOutcome.Refused` with a Persian message naming the required free GiB via `modelSizeGiBFa(required)`.
@@ -126,7 +126,7 @@
     - In `catch (e: Exception)`: return `Result.retry()` when `retryDecisionOf(e, runAttemptCount)` is `true`, otherwise `Result.failure(workDataOf(KEY_ERROR_FA to message))`.
     - In `enqueue`: add `.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15L, TimeUnit.SECONDS)`.
 
-- [ ] **Step 4: Run tests to verify pass**
+- [x] **Step 4: Run tests to verify pass**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.data.offline.GemmaModelRepositoryTest" --offline --no-configuration-cache`
   - Expected: PASS.
 

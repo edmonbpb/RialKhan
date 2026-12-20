@@ -1,9 +1,12 @@
 package com.rialkhan.app.data.offline
 
 import android.content.Context
+import android.os.StatFs
 import com.rialkhan.app.data.network.AppNetworkManager
+import com.rialkhan.app.domain.offline.DeviceCapabilityRules
 import com.rialkhan.app.domain.offline.GemmaModelCatalog
 import com.rialkhan.app.domain.offline.GemmaModelSpec
+import com.rialkhan.app.domain.offline.modelSizeGiBFa
 import com.rialkhan.app.util.ThemePreferencesManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -447,6 +450,9 @@ class GemmaModelRepository(
     private val clientFactory: () -> OkHttpClient = {
         AppNetworkManager(preferences.current().networkConfig).getClient()
     },
+    private val freeStorageBytesProvider: () -> Long = {
+        StatFs(context.applicationContext.filesDir.absolutePath).availableBytes
+    },
 ) {
 
     private val appContext: Context = context.applicationContext
@@ -478,8 +484,25 @@ class GemmaModelRepository(
         val refusal = downloadRefusalReasonFa(spec)
         if (refusal != null) return DownloadRequestOutcome.Refused(refusal)
         if (storage.hasInstalled(modelId)) return DownloadRequestOutcome.AlreadyInstalled
+        val modelSpec = spec ?: return DownloadRequestOutcome.Refused(UNKNOWN_MODEL_FA)
+        val remaining = (modelSpec.sizeBytes - partialBytes(modelId)).coerceAtLeast(0L)
+        val required = remaining + DeviceCapabilityRules.STORAGE_HEADROOM_BYTES
+        if (freeStorageBytesProvider() < required) {
+            val requiredFa = modelSizeGiBFa(required)
+            return DownloadRequestOutcome.Refused(
+                "فضای ذخیره‌سازی کافی نیست؛ برای دانلود این مدل به $requiredFa فضای آزاد نیاز است."
+            )
+        }
         ModelDownloadWorker.enqueue(appContext, modelId)
         return DownloadRequestOutcome.Enqueued
+    }
+
+    /** بایت‌های ذخیره‌شده در فایل موقت `.part`؛ صفر یعنی هنوز چیزی دانلود نشده است. */
+    fun partialBytes(modelId: String): Long = storage.partialBytes(modelId)
+
+    /** توقف موقت دانلود: کار پس‌زمینه لغو می‌شود ولی `.part` و `.part.meta` روی دیسک می‌مانند. */
+    fun pauseDownload(modelId: String) {
+        ModelDownloadWorker.cancel(appContext, modelId)
     }
 
     fun cancelDownload(modelId: String) {
