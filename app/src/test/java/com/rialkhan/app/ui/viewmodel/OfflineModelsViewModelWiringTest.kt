@@ -219,6 +219,20 @@ class OfflineModelsViewModelWiringTest {
     }
 
     @Test
+    fun downloadSnapshotOfReadsAndPassesDownloadSpeed() {
+        val body = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun downloadSnapshotOf(")
+
+        assertTrue(
+            "downloadSnapshotOf no longer reads the worker's speed key",
+            body.contains("ModelDownloadWorker.KEY_SPEED_BYTES_PER_SECOND"),
+        )
+        assertTrue(
+            "downloadSnapshotOf no longer passes speedBytesPerSecond into the snapshot",
+            body.contains("speedBytesPerSecond"),
+        )
+    }
+
+    @Test
     fun currentAiModeParsesThePreferenceThroughThePureHelper() {
         val body = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun currentAiMode()")
 

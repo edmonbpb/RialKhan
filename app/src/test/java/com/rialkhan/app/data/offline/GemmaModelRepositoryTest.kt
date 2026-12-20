@@ -756,6 +756,55 @@ class GemmaModelRepositoryTest {
         )
     }
 
+    @Test
+    fun speedMeter_ignoresPreExistingBytesOnResume() {
+        var now = 0L
+        val meter = DownloadSpeedMeter(initialBytes = 1_000_000L, nowMs = { now })
+
+        now = 1_000L
+        assertEquals(0L, meter.update(1_000_000L))
+
+        now = 2_000L
+        assertEquals(2_000_000L, meter.update(3_000_000L))
+    }
+
+    @Test
+    fun speedMeter_waitsForMinimumWindowAndSmoothsWithEma() {
+        var now = 0L
+        val meter = DownloadSpeedMeter(nowMs = { now })
+
+        now = 200L
+        assertEquals(0L, meter.update(1_000_000L))
+
+        now = 1_000L
+        assertEquals(1_000_000L, meter.update(1_000_000L))
+
+        now = 2_000L
+        assertEquals(1_700_000L, meter.update(4_000_000L))
+    }
+
+    @Test
+    fun speedMeter_resetsCleanlyWhenDownloadRestartsFromZero() {
+        var now = 0L
+        val meter = DownloadSpeedMeter(nowMs = { now })
+
+        now = 1_000L
+        assertEquals(3_000_000L, meter.update(3_000_000L))
+
+        now = 2_000L
+        assertEquals(0L, meter.update(50_000L))
+
+        now = 3_000L
+        assertEquals(1_000_000L, meter.update(1_050_000L))
+    }
+
+    @Test
+    fun sourceGuard_workerPublishesSpeedKey() {
+        val code = sourceOf("data/offline/ModelDownloadWorker.kt").readText()
+        assertTrue(code.contains("DownloadSpeedMeter("))
+        assertTrue(code.contains("KEY_SPEED_BYTES_PER_SECOND"))
+    }
+
     private fun sourceOf(relativePath: String): File {
         val fromModule = File("src/main/java/com/rialkhan/app/$relativePath")
         val fromRoot = File("app/src/main/java/com/rialkhan/app/$relativePath")

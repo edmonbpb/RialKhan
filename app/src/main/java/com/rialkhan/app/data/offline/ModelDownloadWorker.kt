@@ -1,12 +1,14 @@
 package com.rialkhan.app.data.offline
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +24,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.rialkhan.app.domain.offline.GemmaModelCatalog
 import com.rialkhan.app.domain.offline.GemmaModelSpec
+import com.rialkhan.app.domain.offline.downloadSpeedEn
 import com.rialkhan.app.util.ThemePreferencesManager
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
@@ -76,16 +79,24 @@ class ModelDownloadWorker(
                 KEY_BYTES_DOWNLOADED to savedBytes,
                 KEY_TOTAL_BYTES to model.sizeBytes,
                 KEY_PERCENT to savedPercent,
+                KEY_SPEED_BYTES_PER_SECOND to 0L,
             )
         )
+        val speedMeter = DownloadSpeedMeter(
+            initialBytes = savedBytes,
+            nowMs = SystemClock::elapsedRealtime,
+        )
+        var speedBps = 0L
 
         return try {
             repository.performDownload(model) { bytes, total, percent ->
+                speedBps = speedMeter.update(bytes)
                 setProgressAsync(
                     workDataOf(
                         KEY_BYTES_DOWNLOADED to bytes,
                         KEY_TOTAL_BYTES to total,
                         KEY_PERCENT to percent,
+                        KEY_SPEED_BYTES_PER_SECOND to speedBps,
                     )
                 )
                 if (percent != lastPercent) {
@@ -98,7 +109,7 @@ class ModelDownloadWorker(
                     ) {
                         try {
                             NotificationManagerCompat.from(applicationContext)
-                                .notify(NOTIFICATION_ID, buildNotification(model, percent))
+                                .notify(NOTIFICATION_ID, buildNotification(model, percent, speedBps))
                         } catch (_: Exception) {
                             // به‌روزرسانی اعلان اختیاری است و نباید دانلود را متوقف کند.
                         }
@@ -135,16 +146,24 @@ class ModelDownloadWorker(
         }
     }
 
-    private fun buildNotification(model: GemmaModelSpec, percent: Int) =
-        NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+    private fun buildNotification(
+        model: GemmaModelSpec,
+        percent: Int,
+        speedBps: Long = 0L,
+    ): Notification {
+        val speedText = downloadSpeedEn(speedBps)
+        val baseText = "دانلود ${model.displayNameFa} — $percent درصد"
+        val contentText = if (speedText != null) "$baseText ($speedText)" else baseText
+        return NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(NOTIFICATION_TITLE_FA)
-            .setContentText("دانلود ${model.displayNameFa} — $percent درصد")
+            .setContentText(contentText)
             .setProgress(100, percent.coerceIn(0, 100), false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
 
     private fun createForegroundInfo(model: GemmaModelSpec, percent: Int): ForegroundInfo {
         val notification = buildNotification(model, percent)
@@ -164,6 +183,7 @@ class ModelDownloadWorker(
         const val KEY_BYTES_DOWNLOADED = "bytes_downloaded"
         const val KEY_TOTAL_BYTES = "total_bytes"
         const val KEY_PERCENT = "percent"
+        const val KEY_SPEED_BYTES_PER_SECOND = "speed_bytes_per_second"
         const val KEY_ERROR_FA = "error_fa"
         const val MAX_RETRY_ATTEMPTS = 3
 

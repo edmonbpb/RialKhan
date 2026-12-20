@@ -141,6 +141,51 @@ class GemmaModelStorage(private val modelsDir: File) {
     }
 }
 
+/**
+ * سرعت دانلود را از روی حجم تجمعی روی دیسک اندازه می‌گیرد و با میانگین متحرک هموار می‌کند.
+ *
+ * بایت‌های پیشین (مثل `.part` ادامه‌یافته) در [initialBytes] خط پایه می‌شوند تا در سرعت اولیه
+ * حساب نشوند. اگر حجم از نمونهٔ قبلی کمتر شود (شروع دوباره از صفر)، متر صفر و بازنشانی می‌شود.
+ * خالص و بدون وابستگی به Android برای تست JVM.
+ */
+class DownloadSpeedMeter(
+    initialBytes: Long = 0L,
+    private val minWindowMs: Long = 500L,
+    private val smoothingAlpha: Double = 0.35,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
+    private var lastBytes: Long = initialBytes.coerceAtLeast(0L)
+    private var lastSampleMs: Long = nowMs()
+    private var smoothedSpeed: Double = 0.0
+
+    fun update(totalBytesOnDisk: Long): Long {
+        val bytes = totalBytesOnDisk.coerceAtLeast(0L)
+        if (bytes < lastBytes) {
+            lastBytes = bytes
+            lastSampleMs = nowMs()
+            smoothedSpeed = 0.0
+            return 0L
+        }
+        val now = nowMs()
+        val elapsedMs = now - lastSampleMs
+        if (elapsedMs < minWindowMs) return 0L
+        val deltaBytes = bytes - lastBytes
+        lastBytes = bytes
+        lastSampleMs = now
+        if (deltaBytes <= 0L) {
+            smoothedSpeed = 0.0
+            return 0L
+        }
+        val instantSpeed = deltaBytes * 1000.0 / elapsedMs.toDouble()
+        smoothedSpeed = if (smoothedSpeed <= 0.0) {
+            instantSpeed
+        } else {
+            smoothingAlpha * instantSpeed + (1.0 - smoothingAlpha) * smoothedSpeed
+        }
+        return smoothedSpeed.toLong()
+    }
+}
+
 /** پاسخ بازشده برای شروع یا ادامهٔ دانلود؛ بستن [close] وظیفهٔ مصرف‌کننده است. */
 data class DownloadResponse(
     val append: Boolean,

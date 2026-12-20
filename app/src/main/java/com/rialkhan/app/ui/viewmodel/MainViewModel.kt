@@ -391,6 +391,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             percent = info.progress.getInt(ModelDownloadWorker.KEY_PERCENT, 0).coerceIn(0, 100),
             bytesDownloaded = info.progress.getLong(ModelDownloadWorker.KEY_BYTES_DOWNLOADED, 0L),
             totalBytes = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, 0L),
+            speedBytesPerSecond = info.progress
+                .getLong(ModelDownloadWorker.KEY_SPEED_BYTES_PER_SECOND, 0L)
+                .coerceAtLeast(0L),
             errorFa = null,
         )
         WorkInfo.State.FAILED -> DownloadProgressSnapshot(
