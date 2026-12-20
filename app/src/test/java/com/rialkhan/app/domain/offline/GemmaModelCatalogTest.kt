@@ -132,21 +132,56 @@ class GemmaModelCatalogTest {
     @Test
     fun exactBoundariesAreEnoughForBothDiskAndRam() {
         val spec = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA4_E2B)
-        val exactRam = spec.recommendedRamGb * 1_000_000_000L
+        val minRam = spec.recommendedRamGb * 1_000_000_000L *
+            DeviceCapabilityRules.RAM_USABLE_RATIO_PERCENT / 100
+        assertEquals(3_600_000_000L, minRam)
         val exactDisk = spec.sizeBytes + DeviceCapabilityRules.STORAGE_HEADROOM_BYTES
 
         assertEquals(
             DeviceAdvisory.Recommended,
-            DeviceCapabilityRules.assessModelFit(spec, totalRamBytes = exactRam, freeStorageBytes = exactDisk),
+            DeviceCapabilityRules.assessModelFit(spec, totalRamBytes = minRam, freeStorageBytes = exactDisk),
         )
         assertEquals(
             DeviceAdvisory.TightRamWarning,
-            DeviceCapabilityRules.assessModelFit(spec, totalRamBytes = exactRam - 1L, freeStorageBytes = exactDisk),
+            DeviceCapabilityRules.assessModelFit(spec, totalRamBytes = minRam - 1L, freeStorageBytes = exactDisk),
         )
         assertEquals(
             DeviceAdvisory.InsufficientDiskSpace,
-            DeviceCapabilityRules.assessModelFit(spec, totalRamBytes = exactRam, freeStorageBytes = exactDisk - 1L),
+            DeviceCapabilityRules.assessModelFit(spec, totalRamBytes = minRam, freeStorageBytes = exactDisk - 1L),
         )
+    }
+
+    @Test
+    fun marketedRamSizesAreClassifiedWithTenPercentKernelTolerance() {
+        val e2b = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA4_E2B)
+        val e4b = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA4_E4B)
+        val plentyOfDisk = 105_519_587_328L
+
+        // Marketed 4 GB phone reports ~3.85 GB after kernel/GPU/modem carve-outs.
+        assertEquals(
+            DeviceAdvisory.Recommended,
+            DeviceCapabilityRules.assessModelFit(e2b, totalRamBytes = 3_850_000_000L, freeStorageBytes = plentyOfDisk),
+        )
+        // Marketed 6 GB phone reports ~5.65 GB; E4B becomes recommended.
+        assertEquals(
+            DeviceAdvisory.Recommended,
+            DeviceCapabilityRules.assessModelFit(e4b, totalRamBytes = 5_650_000_000L, freeStorageBytes = plentyOfDisk),
+        )
+        // A 3 GB phone (~2.9 GB reported) is still flagged for E2B.
+        assertEquals(
+            DeviceAdvisory.TightRamWarning,
+            DeviceCapabilityRules.assessModelFit(e2b, totalRamBytes = 2_900_000_000L, freeStorageBytes = plentyOfDisk),
+        )
+    }
+
+    @Test
+    fun parseCpuCoreCount_handlesRangesListsSinglesAndInvalidInput() {
+        assertEquals(8, parseCpuCoreCount("0-7"))
+        assertEquals(6, parseCpuCoreCount("0-3,6-7"))
+        assertEquals(1, parseCpuCoreCount("0"))
+        assertEquals(null, parseCpuCoreCount(""))
+        assertEquals(null, parseCpuCoreCount(null))
+        assertEquals(null, parseCpuCoreCount("bad"))
     }
 
     @Test
@@ -341,6 +376,37 @@ class GemmaModelCatalogTest {
         )
         assertTrue(rec.recommendedModelId == null)
         assertTrue(rec.warningsFa.any { it.contains("arm64-v8a") })
+    }
+
+    @Test
+    fun recommendBestModel_formatsGbValuesInEnglishLtrInSummaryAndWarnings() {
+        val rec = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 8_052_961_280L,
+                availableRamBytes = 3_000_000_000L,
+                freeStorageBytes = 105_519_587_328L,
+                cpuCores = 8,
+                androidSdkInt = 36,
+            ),
+        )
+        assertEquals(GemmaModelCatalog.ID_GEMMA4_E4B, rec.recommendedModelId)
+        assertTrue(rec.summaryReasonFa.contains("\u20668.05 GB\u2069"))
+        assertTrue(rec.summaryReasonFa.contains("\u2066105.52 GB\u2069"))
+
+        val lowDisk = DeviceCapabilityRules.recommendBestModel(
+            specs = GemmaModelCatalog.ALL,
+            profile = profile(
+                totalRamBytes = 8_052_961_280L,
+                availableRamBytes = 3_000_000_000L,
+                freeStorageBytes = 1_000_000_000L,
+                cpuCores = 8,
+                androidSdkInt = 36,
+            ),
+        )
+        assertTrue(
+            lowDisk.warningsFa.any { it.contains("\u2066") && it.contains("GB\u2069") },
+        )
     }
 
     @Test
