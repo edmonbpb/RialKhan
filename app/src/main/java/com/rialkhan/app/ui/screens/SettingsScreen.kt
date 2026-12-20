@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -883,6 +885,7 @@ private fun DeviceHardwareAdvisorCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OfflineModelCard(
     model: OfflineModelUi,
@@ -964,7 +967,7 @@ private fun OfflineModelCard(
                                 "${modelSizeGiBFa(model.spec.sizeBytes)} " +
                                 "(${PersianNumberUtil.toPersianDisplay(download.percent.toString())}٪)",
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
                             Button(
                                 onClick = { viewModel.pauseModelDownload(model.spec.id) },
                                 modifier = Modifier.heightIn(min = MinTouchTarget),
@@ -1073,13 +1076,14 @@ private fun ModelDownloadProgress(percent: Int, text: String) {
 }
 
 /** دکمه‌های «ادامه دانلود» و «پاک‌کردن فایل ناقص» برای دانلود نیمه‌کارهٔ ذخیره‌شده روی دیسک. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SavedDownloadActions(
     onResume: () -> Unit,
     onDiscard: () -> Unit,
 ) {
     val palette = LocalThemeColors.current
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
         Button(
             onClick = onResume,
             modifier = Modifier.heightIn(min = MinTouchTarget),

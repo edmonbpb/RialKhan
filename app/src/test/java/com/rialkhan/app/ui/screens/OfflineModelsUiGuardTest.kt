@@ -64,6 +64,24 @@ class OfflineModelsUiGuardTest {
     }
 
     @Test
+    fun settingsScreenOfflineModelActionsUseFlowRow() {
+        val code = codeOf(SETTINGS_SCREEN)
+        assertTrue(
+            "SettingsScreen must wrap the offline action buttons in FlowRow( so they do not squeeze on narrow screens",
+            code.contains("FlowRow("),
+        )
+        assertTrue(
+            "SettingsScreen must opt in to ExperimentalLayoutApi for FlowRow",
+            code.contains("ExperimentalLayoutApi"),
+        )
+        val savedActionsBody = functionBody(code, "private fun SavedDownloadActions(")
+        assertTrue(
+            "SavedDownloadActions must use FlowRow( instead of a plain Row",
+            savedActionsBody.contains("FlowRow("),
+        )
+    }
+
+    @Test
     fun scanScreenShowsActiveEngineChipAndOfflineModelLink() {
         val code = codeOf(SCAN_SCREEN)
         val needles = listOf(
@@ -115,6 +133,24 @@ class OfflineModelsUiGuardTest {
                 "firstOnClick=$firstOnClick saveGate=$saveGate",
             firstOnClick < saveGate,
         )
+    }
+
+    private fun functionBody(code: String, declarationNeedle: String): String {
+        val declaration = code.indexOf(declarationNeedle)
+        require(declaration >= 0) { "no function `$declarationNeedle` in SettingsScreen" }
+        val open = code.indexOf('{', declaration)
+        require(open >= 0) { "no body `{` for `$declarationNeedle`" }
+        var depth = 0
+        for (index in open until code.length) {
+            when (code[index]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return code.substring(open, index + 1)
+                }
+            }
+        }
+        error("unbalanced braces for `$declarationNeedle`")
     }
 
     private fun codeOnly(file: File): String = file.readText().lineSequence()
