@@ -410,11 +410,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun offlineModelsSnapshot(
         prefs: AppPreferences,
         works: List<List<WorkInfo>>,
+        profile: DeviceHardwareProfile,
     ): List<OfflineModelUi> {
         val partialBytesById = partialBytesByModelId()
         val recommendation = DeviceCapabilityRules.recommendBestModel(
             specs = GemmaModelCatalog.ALL,
-            profile = _deviceHardwareProfile.value,
+            profile = profile,
             partialBytesByModelId = partialBytesById,
         )
         val downloads = mutableMapOf<String, DownloadProgressSnapshot>()
@@ -443,12 +444,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _preferences,
         _offlineModelsRefresh,
         combine(modelDownloadFlows) { it.toList() },
-    ) { prefs: AppPreferences, _: Int, works: List<List<WorkInfo>> ->
-        offlineModelsSnapshot(prefs, works)
+        deviceHardwareProfile,
+    ) { prefs: AppPreferences, _: Int, works: List<List<WorkInfo>>, profile: DeviceHardwareProfile ->
+        offlineModelsSnapshot(prefs, works, profile)
     }.stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        offlineModelsSnapshot(_preferences.value, GemmaModelCatalog.ALL.map { emptyList() }),
+        offlineModelsSnapshot(_preferences.value, GemmaModelCatalog.ALL.map { emptyList() }, _deviceHardwareProfile.value),
     )
 
     val scanEnginePreference: StateFlow<ScanEnginePreference> = _preferences

@@ -175,6 +175,50 @@ class OfflineModelsViewModelWiringTest {
     }
 
     @Test
+    fun offlineModelsCombineWiresTheDeviceHardwareProfile() {
+        val block = initializerOf("ui/viewmodel/MainViewModel.kt", "val offlineModels: StateFlow<List<OfflineModelUi>>")
+
+        assertTrue(
+            "the offlineModels combine no longer observes deviceHardwareProfile",
+            block.contains("deviceHardwareProfile"),
+        )
+        assertTrue(
+            "the offlineModels combine no longer passes the profile into offlineModelsSnapshot",
+            block.contains("offlineModelsSnapshot(prefs, works, profile)"),
+        )
+        assertTrue(
+            "the offlineModels initial value no longer passes the current hardware profile",
+            block.contains(
+                "offlineModelsSnapshot(_preferences.value, GemmaModelCatalog.ALL.map { emptyList() }, _deviceHardwareProfile.value)",
+            ),
+        )
+    }
+
+    @Test
+    fun offlineModelsSnapshotUsesThePassedProfileAndReadsPartialBytesOnce() {
+        val snapshot = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun offlineModelsSnapshot(")
+        val signature = declarationHeadOf("ui/viewmodel/MainViewModel.kt", "private fun offlineModelsSnapshot(")
+
+        assertTrue(
+            "offlineModelsSnapshot no longer accepts the hardware profile as a parameter",
+            signature.contains("profile: DeviceHardwareProfile"),
+        )
+        assertTrue(
+            "offlineModelsSnapshot still reads _deviceHardwareProfile.value instead of using the passed profile",
+            !snapshot.contains("_deviceHardwareProfile.value"),
+        )
+        assertTrue(
+            "offlineModelsSnapshot no longer passes the passed profile to recommendBestModel",
+            snapshot.contains("profile = profile"),
+        )
+        assertEquals(
+            "partialBytesByModelId() must be computed exactly once per snapshot emission",
+            1,
+            snapshot.split("partialBytesByModelId()").size - 1,
+        )
+    }
+
+    @Test
     fun currentAiModeParsesThePreferenceThroughThePureHelper() {
         val body = bodyOf("ui/viewmodel/MainViewModel.kt", "private fun currentAiMode()")
 
@@ -191,7 +235,9 @@ class OfflineModelsViewModelWiringTest {
     /**
      * A source file with its comment lines dropped, so a promise cannot be satisfied by prose.
      */
-    private fun codeOnly(file: File): String = file.readText().lineSequence()
+    private fun codeOnly(file: File): String = codeOnly(file.readText())
+
+    private fun codeOnly(text: String): String = text.lineSequence()
         .map { it.trim() }
         .filterNot { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
         .joinToString("\n")
@@ -224,6 +270,31 @@ class OfflineModelsViewModelWiringTest {
             .map { it.trim() }
             .filterNot { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
             .joinToString("\n")
+    }
+
+    /**
+     * The whole property initializer starting at [declaration], up to the next member declaration.
+     */
+    private fun initializerOf(relativePath: String, declaration: String): String {
+        val code = sourceOf(relativePath).readText()
+        val start = code.indexOf(declaration)
+        assertTrue("declaration not found: $declaration", start >= 0)
+        val nextVal = code.indexOf("\n    val ", start + declaration.length)
+        val nextPrivate = code.indexOf("\n    private ", start + declaration.length)
+        val candidates = listOf(nextVal, nextPrivate).filter { it > start }
+        val end = candidates.minOrNull() ?: code.length
+        return codeOnly(code.substring(start, end))
+    }
+
+    /**
+     * The declaration text from [signature] up to (but not including) its opening brace.
+     */
+    private fun declarationHeadOf(relativePath: String, signature: String): String {
+        val code = sourceOf(relativePath).readText()
+        val start = code.indexOf(signature)
+        assertTrue("signature not found: $signature", start >= 0)
+        val open = code.indexOf('{', start)
+        return codeOnly(code.substring(start, open))
     }
 
     private fun sourceOf(relativePath: String): File {
