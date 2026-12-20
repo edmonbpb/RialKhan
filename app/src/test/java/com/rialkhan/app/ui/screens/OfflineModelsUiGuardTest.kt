@@ -23,11 +23,18 @@ class OfflineModelsUiGuardTest {
             "viewModel.cancelModelDownload(model.spec.id)",
             "viewModel.deleteOfflineModel(model.spec.id)",
             "viewModel.setActiveOfflineModel(model.spec.id)",
-            "downloadRefusalReasonFa(model.spec)",
             "offlineModels.forEach",
             "SETTINGS_TAB_ASSISTANT = 2",
             "viewModel.requestedSettingsTab",
             "viewModel.consumeRequestedSettingsTab()",
+            "کدام مدل آفلاین برای گوشی من مناسب است؟",
+            "modelSizeGbEn(profile.totalRamBytes)",
+            "modelSizeGbEn(profile.availableRamBytes)",
+            "modelSizeGbEn(profile.freeStorageBytes)",
+            "modelSizeGbEn(profile.totalStorageBytes)",
+            "ltrValue = true",
+            "LayoutDirection.Ltr",
+            "downloadSpeedEn(download.speedBytesPerSecond)",
         )
 
         for (needle in needles) {
@@ -36,6 +43,10 @@ class OfflineModelsUiGuardTest {
                 code.contains(needle),
             )
         }
+        assertTrue(
+            "SettingsScreen must not show the dead HuggingFace/checksum refusal message",
+            !code.contains("downloadRefusalReasonFa("),
+        )
     }
 
     @Test

@@ -44,6 +44,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,11 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.biometric.BiometricManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +71,6 @@ import com.rialkhan.app.auth.SyncOutcome
 import com.rialkhan.app.auth.account.AccountState
 import com.rialkhan.app.auth.messageFa
 import com.rialkhan.app.data.network.GeminiHealthStatus
-import com.rialkhan.app.data.offline.downloadRefusalReasonFa
 import com.rialkhan.app.domain.engine.PersianNumberUtil
 import com.rialkhan.app.domain.offline.AiMode
 import com.rialkhan.app.domain.offline.DeviceAdvisory
@@ -77,6 +79,8 @@ import com.rialkhan.app.domain.offline.DownloadStatus
 import com.rialkhan.app.domain.offline.ModelRecommendation
 import com.rialkhan.app.domain.offline.OfflineModelUi
 import com.rialkhan.app.domain.offline.ScanEnginePreference
+import com.rialkhan.app.domain.offline.downloadSpeedEn
+import com.rialkhan.app.domain.offline.modelSizeGbEn
 import com.rialkhan.app.domain.offline.modelSizeGiBFa
 import com.rialkhan.app.ui.components.GlassCard
 import com.rialkhan.app.ui.components.GoogleSignInControl
@@ -627,11 +631,17 @@ private fun HealthSummary(health: GeminiHealthStatus) {
 }
 
 @Composable
-private fun SettingLine(label: String, value: String) {
+private fun SettingLine(label: String, value: String, ltrValue: Boolean = false) {
     val palette = LocalThemeColors.current
     Row(modifier = Modifier.fillMaxWidth()) {
         Text(label, fontSize = fs(13), color = palette.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, fontSize = fs(13), fontWeight = FontWeight.Bold, color = palette.onSurface)
+        if (ltrValue) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(value, fontSize = fs(13), fontWeight = FontWeight.Bold, color = palette.onSurface)
+            }
+        } else {
+            Text(value, fontSize = fs(13), fontWeight = FontWeight.Bold, color = palette.onSurface)
+        }
     }
 }
 
@@ -847,16 +857,25 @@ private fun DeviceHardwareAdvisorCard(
             verticalArrangement = Arrangement.spacedBy(Space.Small),
         ) {
             Text(
-                text = "مشاور سخت‌افزار گوشی",
+                text = "کدام مدل آفلاین برای گوشی من مناسب است؟",
                 fontWeight = FontWeight.Bold,
                 fontSize = fs(13),
                 color = palette.onSurface,
             )
-            SettingLine(label = "رم کل", value = modelSizeGiBFa(profile.totalRamBytes))
-            SettingLine(label = "رم در دسترس", value = modelSizeGiBFa(profile.availableRamBytes))
             SettingLine(
-                label = "فضای ذخیره‌سازی آزاد",
-                value = "${modelSizeGiBFa(profile.freeStorageBytes)} از ${modelSizeGiBFa(profile.totalStorageBytes)}",
+                label = "رم کل",
+                value = modelSizeGbEn(profile.totalRamBytes),
+                ltrValue = true,
+            )
+            SettingLine(
+                label = "رم در دسترس",
+                value = modelSizeGbEn(profile.availableRamBytes),
+                ltrValue = true,
+            )
+            SettingLine(
+                label = "فضای ذخیره‌سازی",
+                value = "${modelSizeGbEn(profile.freeStorageBytes)} / ${modelSizeGbEn(profile.totalStorageBytes)}",
+                ltrValue = true,
             )
             SettingLine(
                 label = "هسته‌های پردازنده",
@@ -865,6 +884,7 @@ private fun DeviceHardwareAdvisorCard(
             SettingLine(
                 label = "معماری پردازنده",
                 value = profile.primaryAbi.ifBlank { "نامشخص" },
+                ltrValue = true,
             )
             Text(
                 text = recommendation.summaryReasonFa,
@@ -955,7 +975,7 @@ private fun OfflineModelCard(
                 ) {
                     Text("حذف", color = palette.errorColor)
                 }
-            } else if (model.spec.isDirectlyDownloadable) {
+            } else {
                 val download = model.download
                 val status = download?.status
                 val hasSavedBytes = (download?.bytesDownloaded ?: 0L) > 0L
@@ -966,6 +986,7 @@ private fun OfflineModelCard(
                             text = "در حال دانلود: ${modelSizeGiBFa(download.bytesDownloaded)} از " +
                                 "${modelSizeGiBFa(model.spec.sizeBytes)} " +
                                 "(${PersianNumberUtil.toPersianDisplay(download.percent.toString())}٪)",
+                            speedText = downloadSpeedEn(download.speedBytesPerSecond),
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(Space.Small),
@@ -1050,20 +1071,14 @@ private fun OfflineModelCard(
                         }
                     }
                 }
-            } else {
-                NoticeBanner(
-                    text = downloadRefusalReasonFa(model.spec)
-                        ?: "دانلود مستقیم این مدل از برنامه ممکن نیست.",
-                    tone = NoticeTone.Idle,
-                )
             }
         }
     }
 }
 
-/** نوار پیشرفت به‌همراه متن بایت‌های دانلودشده برای کارت مدل آفلاین. */
+/** نوار پیشرفت به‌همراه متن بایت‌های دانلودشده و سرعت زندهٔ دانلود برای کارت مدل آفلاین. */
 @Composable
-private fun ModelDownloadProgress(percent: Int, text: String) {
+private fun ModelDownloadProgress(percent: Int, text: String, speedText: String? = null) {
     val palette = LocalThemeColors.current
     LinearProgressIndicator(
         progress = { percent.coerceIn(0, 100) / 100f },
@@ -1076,6 +1091,16 @@ private fun ModelDownloadProgress(percent: Int, text: String) {
         fontSize = fs(12),
         color = palette.onSurface,
     )
+    if (speedText != null) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = speedText,
+                fontSize = fs(12),
+                fontWeight = FontWeight.Bold,
+                color = palette.primary,
+            )
+        }
+    }
 }
 
 /** دکمه‌های «ادامه دانلود» و «پاک‌کردن فایل ناقص» برای دانلود نیمه‌کارهٔ ذخیره‌شده روی دیسک. */
