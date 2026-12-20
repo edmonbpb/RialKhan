@@ -184,6 +184,115 @@ class OfflineModelUiTest {
         )
     }
 
+    @Test
+    fun resolveDownloadSnapshot_reportsPausedProgressFromDiskWhenNoActiveWork() {
+        val snapshot = resolveDownloadSnapshot(
+            workSnapshot = null,
+            partialBytesOnDisk = 1_000_000_000L,
+            totalSizeBytes = 2_000_000_000L,
+        )
+
+        assertTrue(snapshot != null)
+        assertEquals(DownloadStatus.Paused, snapshot!!.status)
+        assertFalse(snapshot.running)
+        assertEquals(50, snapshot.percent)
+        assertEquals(1_000_000_000L, snapshot.bytesDownloaded)
+        assertEquals(2_000_000_000L, snapshot.totalBytes)
+        assertNull(snapshot.errorFa)
+    }
+
+    @Test
+    fun resolveDownloadSnapshot_keepsRunningAndUsesMaxOfWorkAndDiskBytes() {
+        val running = DownloadProgressSnapshot(
+            running = true,
+            percent = 10,
+            bytesDownloaded = 200L,
+            totalBytes = 1_000L,
+        )
+
+        val snapshot = resolveDownloadSnapshot(
+            workSnapshot = running,
+            partialBytesOnDisk = 500L,
+            totalSizeBytes = 1_000L,
+        )!!
+
+        assertEquals(DownloadStatus.Running, snapshot.status)
+        assertTrue(snapshot.running)
+        assertEquals(500L, snapshot.bytesDownloaded)
+        assertEquals(50, snapshot.percent)
+    }
+
+    @Test
+    fun resolveDownloadSnapshot_keepsFailedErrorAndSavedBytes() {
+        val failed = DownloadProgressSnapshot(
+            running = false,
+            percent = 0,
+            errorFa = "خطا",
+        )
+
+        val snapshot = resolveDownloadSnapshot(
+            workSnapshot = failed,
+            partialBytesOnDisk = 250L,
+            totalSizeBytes = 1_000L,
+        )!!
+
+        assertEquals(DownloadStatus.Failed, snapshot.status)
+        assertEquals("خطا", snapshot.errorFa)
+        assertEquals(250L, snapshot.bytesDownloaded)
+        assertEquals(25, snapshot.percent)
+    }
+
+    @Test
+    fun resolveDownloadSnapshot_returnsNullWhenIdleAndNoPartialBytes() {
+        assertNull(
+            resolveDownloadSnapshot(
+                workSnapshot = null,
+                partialBytesOnDisk = 0L,
+                totalSizeBytes = 1_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun buildOfflineModelsUi_marksOnlyRecommendedNotInstalledModel() {
+        val specs = GemmaModelCatalog.ALL
+        val e2b = GemmaModelCatalog.ID_GEMMA4_E2B
+        val e4b = GemmaModelCatalog.ID_GEMMA4_E4B
+
+        val ui = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = listOf(e2b),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+            recommendedModelId = e4b,
+        )
+
+        assertEquals(4, ui.size)
+        assertEquals(specs.map { it.id }, ui.map { it.spec.id })
+        assertTrue(ui.first { it.spec.id == e4b }.isRecommended)
+        assertTrue(ui.filter { it.spec.id != e4b }.none { it.isRecommended })
+
+        val uiWithRecommendedInstalled = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = listOf(e2b),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+            recommendedModelId = e2b,
+        )
+        assertTrue(uiWithRecommendedInstalled.none { it.isRecommended })
+
+        val uiWithoutRecommendation = buildOfflineModelsUi(
+            specs = specs,
+            activeModelId = "",
+            installedIds = emptyList(),
+            advisories = emptyMap(),
+            downloads = emptyMap(),
+        )
+        assertTrue(uiWithoutRecommendation.none { it.isRecommended })
+    }
+
     // ================================================================
     // Helpers
     // ================================================================

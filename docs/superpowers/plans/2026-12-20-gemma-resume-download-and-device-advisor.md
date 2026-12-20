@@ -202,21 +202,21 @@
   - `buildOfflineModelsUi(..., recommendedModelId: String? = null)` (defaulted so all existing callers stay valid)
   - `fun resolveDownloadSnapshot(workSnapshot: DownloadProgressSnapshot?, partialBytesOnDisk: Long, totalSizeBytes: Long): DownloadProgressSnapshot?`
 
-- [ ] **Step 1: Write failing tests in `OfflineModelUiTest.kt`**
+- [x] **Step 1: Write failing tests in `OfflineModelUiTest.kt`**
   - `resolveDownloadSnapshot_reportsPausedProgressFromDiskWhenNoActiveWork`: `workSnapshot = null`, `partialBytesOnDisk = 1_000_000_000L`, `totalSizeBytes = 2_000_000_000L` -> `status == Paused`, `running == false`, `percent == 50`, `bytesDownloaded == 1_000_000_000L`, `errorFa == null`.
   - `resolveDownloadSnapshot_keepsRunningAndUsesMaxOfWorkAndDiskBytes`: `workSnapshot = Running(percent = 10, bytes = 200L)`, `partialBytesOnDisk = 500L`, `totalSizeBytes = 1_000L` -> `status == Running`, `bytesDownloaded == 500L`, `percent == 50`.
   - `resolveDownloadSnapshot_keepsFailedErrorAndSavedBytes`: `workSnapshot = Failed(percent = 0, errorFa = "خطا")`, `partialBytesOnDisk = 250L`, `totalSizeBytes = 1_000L` -> `status == Failed`, `errorFa == "خطا"`, `bytesDownloaded == 250L`, `percent == 25`.
   - `resolveDownloadSnapshot_returnsNullWhenIdleAndNoPartialBytes`: `workSnapshot = null`, `partialBytesOnDisk = 0L` -> `null`.
   - `buildOfflineModelsUi_marksOnlyRecommendedNotInstalledModel`: verifies `isRecommended == true` only for `recommendedModelId`, and `false` for all others (and still keeps all 4 models visible).
 
-- [ ] **Step 2: Run `OfflineModelUiTest` to verify failure**
+- [x] **Step 2: Run `OfflineModelUiTest` to verify failure**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.domain.offline.OfflineModelUiTest" --offline --no-configuration-cache`
   - Expected: FAIL.
 
-- [ ] **Step 3: Implement in `OfflineModelUi.kt`**
+- [x] **Step 3: Implement in `OfflineModelUi.kt`**
   - Add `DownloadStatus`, default `status` on `DownloadProgressSnapshot`, default `isRecommended` on `OfflineModelUi`, defaulted `recommendedModelId` on `buildOfflineModelsUi`, and `resolveDownloadSnapshot`.
 
-- [ ] **Step 4: Run `OfflineModelUiTest` to verify pass**
+- [x] **Step 4: Run `OfflineModelUiTest` to verify pass**
   - Run: `.\gradlew.bat :app:testDebugUnitTest --tests "com.rialkhan.app.domain.offline.OfflineModelUiTest" --offline --no-configuration-cache`
   - Expected: PASS.
 
