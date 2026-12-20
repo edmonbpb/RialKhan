@@ -6,6 +6,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import kotlin.math.pow
 
 /**
@@ -48,12 +49,65 @@ class ThemeContractTest {
     @Test
     fun glassMorphismDayUsesTheErgonomicTokens() {
         val day = AppThemeMode.GLASSMORPHISM.day
-        assertEquals(Color(0xFFF1F5F9), day.background)
-        assertEquals(Color(0xFFFFFFFF), day.surface)
-        assertEquals(Color(0xFFE2E8F0), day.cardBorder)
+        assertEquals(Color(0xFFE6ECF2), day.background)
+        assertEquals(Color(0xFFF6F8FA), day.surface)
+        assertEquals(Color(0xFFCBD5E1), day.cardBorder)
         assertEquals(Color(0xFF0F172A), day.onSurface)
         assertEquals(Color(0xFF334155), day.onSurfaceVariant)
         assertEquals(Color(0xFF0F766E), day.primary)
+    }
+
+    /** Owner feedback 2026-12-20 — Day mode must never burn the eye with harsh pure-white surfaces. */
+    @Test
+    fun dayThemesAvoidHarshPureWhiteSurfaces() {
+        AppThemeMode.entries.forEach { mode ->
+            val day = mode.day
+            assertNotEquals("${mode.name} day background must not be pure white", Color.White, day.background)
+            assertNotEquals("${mode.name} day surface must not be pure white", Color.White, day.surface)
+            val bgLuminance = luminance(day.background)
+            assertTrue(
+                "${mode.name} day background luminance $bgLuminance exceeds 0.90",
+                bgLuminance <= 0.90f,
+            )
+            val surfaceLuminance = luminance(day.surface)
+            assertTrue(
+                "${mode.name} day surface luminance $surfaceLuminance exceeds 0.96",
+                surfaceLuminance <= 0.96f,
+            )
+        }
+    }
+
+    /** Owner feedback 2026-12-20 — the status bar is never part of the light day surface. */
+    @Test
+    fun statusBarIsExcludedFromDayThemeAndKeepsWhiteIcons() {
+        val themeSource = sourceOf("app/src/main/java/com/rialkhan/app/ui/theme/Theme.kt")
+        val activitySource = sourceOf("app/src/main/java/com/rialkhan/app/MainActivity.kt")
+
+        assertTrue(
+            "Theme.kt must keep the status bar icons white in both day and night",
+            themeSource.contains("isAppearanceLightStatusBars = false"),
+        )
+        assertTrue(
+            "MainActivity.kt must paint a dark strip under the status bar above all content",
+            activitySource.contains("windowInsetsTopHeight(WindowInsets.statusBars)"),
+        )
+        assertTrue(
+            "the status bar strip must use the dark OLED background, not the day surface",
+            activitySource.contains(".background(OledDarkBackground)"),
+        )
+        val topBarSource = activitySource.substringAfter("fun RialKhanTopBar()", "")
+        assertTrue(
+            "RialKhanTopBar must not add its own status bar inset on top of the dark strip",
+            topBarSource.contains("windowInsets = WindowInsets(0.dp)"),
+        )
+    }
+
+    private fun sourceOf(relativePath: String): String {
+        val found = listOf(File(""), File("app"), File(".."), File("../app"), File("../../app"))
+            .map { File(it, relativePath) }
+            .firstOrNull { it.isFile }
+            ?: throw AssertionError("could not find $relativePath from ${File("").absolutePath}")
+        return found.readText()
     }
 
     /** DESIGN_SYSTEM.md §2.2 — the deep OLED night tokens. */

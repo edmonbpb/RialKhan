@@ -13,15 +13,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -76,6 +80,7 @@ import com.rialkhan.app.ui.screens.account.LoginScreen
 import com.rialkhan.app.ui.screens.account.VerifyPendingScreen
 import com.rialkhan.app.ui.theme.LocalThemeColors
 import com.rialkhan.app.ui.theme.MinTouchTarget
+import com.rialkhan.app.ui.theme.OledDarkBackground
 import com.rialkhan.app.ui.theme.Radius
 import com.rialkhan.app.ui.theme.RialKhanTheme
 import com.rialkhan.app.ui.theme.Space
@@ -160,13 +165,30 @@ class MainActivity : FragmentActivity() {
                 dayNight = dayNight,
                 typographyConfig = typography,
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    if (locked) {
-                        LockScreen(onUnlockClick = { showBiometricPrompt(choice) })
-                    } else if (showsAccountGate()) {
-                        AccountGate(viewModel = viewModel)
-                    } else {
-                        RialKhanMainApp(viewModel = viewModel)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Owner feedback 2026-12-20 — the status/notification bar is excluded from the
+                    // day palette: a dedicated dark strip sits above every screen so the white
+                    // system icons stay legible in both Day and Night modes.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(OledDarkBackground),
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        ) {
+                            if (locked) {
+                                LockScreen(onUnlockClick = { showBiometricPrompt(choice) })
+                            } else if (showsAccountGate()) {
+                                AccountGate(viewModel = viewModel)
+                            } else {
+                                RialKhanMainApp(viewModel = viewModel)
+                            }
+                        }
                     }
                 }
             }
@@ -412,7 +434,8 @@ fun RialKhanMainApp(viewModel: MainViewModel) {
         // composer left 135px of nothing between the input box and the keyboard (measured on the
         // SM-A155F: composer bottom y=1048, keyboard top y=1186). Only while the keyboard is up.
         contentWindowInsets =
-            if (imeIsVisible) WindowInsets(0.dp, 0.dp, 0.dp, 0.dp) else WindowInsets.safeDrawing,
+            if (imeIsVisible) WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
+            else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         bottomBar = {
             // The keyboard is measured at 1152px of the 2340px screen and the navigation strip is a
             // further 360px that the keyboard now covers. Reserving both leaves the chat list 63px
@@ -549,6 +572,9 @@ fun RialKhanTopBar() {
     // beside it; the value named here is that newer overload's own default.
     TopAppBar(
         expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
+        // The dark status-bar strip already reserves the top inset; letting the app bar add it a
+        // second time would push the word mark down by the status bar height on edge-to-edge builds.
+        windowInsets = WindowInsets(0.dp),
         title = {
             Text(
                 text = "ریال‌خوان",

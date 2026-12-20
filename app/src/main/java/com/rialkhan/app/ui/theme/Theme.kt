@@ -1,5 +1,9 @@
 package com.rialkhan.app.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
@@ -9,9 +13,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
 val LocalThemeColors = staticCompositionLocalOf { AppThemeMode.GLASSMORPHISM.night }
 val LocalIsDarkTheme = staticCompositionLocalOf { true }
@@ -36,6 +44,23 @@ fun RialKhanTheme(
     val isDark = dayNight.resolve(systemIsDark = isSystemInDarkTheme())
     val basePalette = themeMode.paletteFor(isDark)
     val palette = typographyConfig.colorPreference.apply(basePalette)
+
+    // Owner feedback 2026-12-20 — the status bar never belongs to the light day surface. Icons
+    // stay white over the dedicated dark strip that MainActivity paints above the app, and only
+    // the navigation bar follows the day/night mode.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = !isDark
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                @Suppress("DEPRECATION")
+                window.statusBarColor = OledDarkBackground.toArgb()
+            }
+        }
+    }
 
     val colorScheme = if (isDark) {
         darkColorScheme(
@@ -98,4 +123,11 @@ fun RialKhanTheme(
             content = content,
         )
     }
+}
+
+/** Resolves the hosting [Activity] through any [ContextWrapper] chain the Compose tree sits in. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

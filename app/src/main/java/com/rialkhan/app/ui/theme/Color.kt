@@ -7,9 +7,9 @@ import androidx.compose.ui.graphics.Color
 /*  Ergonomic light tokens — DESIGN_SYSTEM.md §2.1                             */
 /* -------------------------------------------------------------------------- */
 
-val ErgonomicLightBackground = Color(0xFFF1F5F9)
-val ErgonomicLightCard = Color(0xFFFFFFFF)
-val ErgonomicLightBorder = Color(0xFFE2E8F0)
+val ErgonomicLightBackground = Color(0xFFE6ECF2)
+val ErgonomicLightCard = Color(0xFFF6F8FA)
+val ErgonomicLightBorder = Color(0xFFCBD5E1)
 val ErgonomicLightText = Color(0xFF0F172A)
 val ErgonomicLightTextSecondary = Color(0xFF334155)
 val ErgonomicLightPrimary = Color(0xFF0F766E)
@@ -161,16 +161,16 @@ internal fun dayTheme(
     ink: Color = ErgonomicLightText,
     inkSecondary: Color = ErgonomicLightTextSecondary,
     border: Color = ErgonomicLightBorder,
-    surfaceTint: Color = Color(0xFFEFF3F8),
+    surfaceTint: Color = Color(0xFFDCE4ED),
 ): ThemeColors = ThemeColors(
     isDark = false,
     style = style,
     primary = primary,
-    onPrimary = card,
+    onPrimary = Color.White,
     secondary = secondary,
-    onSecondary = card,
+    onSecondary = Color.White,
     tertiary = tertiary,
-    onTertiary = card,
+    onTertiary = Color.White,
     background = background,
     onBackground = ink,
     surface = card,
