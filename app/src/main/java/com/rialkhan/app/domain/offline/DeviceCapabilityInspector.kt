@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
+import com.rialkhan.app.domain.engine.PersianNumberUtil
 
 /**
  * برچسب مشورتیِ suitability یک مدل برای دستگاه. هیچ‌کدام از این حالت‌ها مدل را پنهان یا غیرفعال
@@ -120,7 +121,7 @@ object DeviceCapabilityRules {
             return ModelRecommendation(
                 recommendedModelId = best.id,
                 perModelAdvisory = advisories,
-                summaryReasonFa = "«${best.displayNameFa}» برای این گوشی پیشنهاد می‌شود: رم کل ${modelSizeGiBFa(profile.totalRamBytes)}، فضای آزاد ${modelSizeGiBFa(profile.freeStorageBytes)}، پردازندهٔ ${profile.primaryAbi} با ${profile.cpuCores} هسته.",
+                summaryReasonFa = "«${best.displayNameFa}» برای این گوشی پیشنهاد می‌شود: رم کل ${modelSizeGiBFa(profile.totalRamBytes)}، فضای آزاد ${modelSizeGiBFa(profile.freeStorageBytes)}، پردازندهٔ ${profile.primaryAbi} با ${PersianNumberUtil.toPersianDisplay(profile.cpuCores.toString())} هسته.",
                 warningsFa = warnings,
             )
         }
@@ -141,7 +142,7 @@ object DeviceCapabilityRules {
             }
             if (ramShort.isNotEmpty()) {
                 val need = ramShort.minByOrNull { it.recommendedRamGb }!!
-                warnings += "حافظهٔ رم کافی نیست؛ «${need.displayNameFa}» حداقل ${need.recommendedRamGb} گیگابایت رم نیاز دارد ولی رم کل دستگاه ${modelSizeGiBFa(profile.totalRamBytes)} است."
+                warnings += "حافظهٔ رم کافی نیست؛ «${need.displayNameFa}» حداقل ${PersianNumberUtil.toPersianDisplay(need.recommendedRamGb.toString())} گیگابایت رم نیاز دارد ولی رم کل دستگاه ${modelSizeGiBFa(profile.totalRamBytes)} است."
             }
         }
         return ModelRecommendation(

@@ -967,7 +967,10 @@ private fun OfflineModelCard(
                                 "${modelSizeGiBFa(model.spec.sizeBytes)} " +
                                 "(${PersianNumberUtil.toPersianDisplay(download.percent.toString())}٪)",
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Space.Small),
+                            verticalArrangement = Arrangement.spacedBy(Space.Small),
+                        ) {
                             Button(
                                 onClick = { viewModel.pauseModelDownload(model.spec.id) },
                                 modifier = Modifier.heightIn(min = MinTouchTarget),
@@ -1083,7 +1086,10 @@ private fun SavedDownloadActions(
     onDiscard: () -> Unit,
 ) {
     val palette = LocalThemeColors.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.Small)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Space.Small),
+        verticalArrangement = Arrangement.spacedBy(Space.Small),
+    ) {
         Button(
             onClick = onResume,
             modifier = Modifier.heightIn(min = MinTouchTarget),
