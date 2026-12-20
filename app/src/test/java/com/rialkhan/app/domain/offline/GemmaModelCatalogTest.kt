@@ -209,6 +209,60 @@ class GemmaModelCatalogTest {
     }
 
     @Test
+    fun resumeStorageCheckTreatsCorruptOversizedPartialAsZero() {
+        val spec = GemmaModelCatalog.requireById(GemmaModelCatalog.ID_GEMMA4_E2B)
+        val oversizedPartial = spec.sizeBytes + 10L
+        val freeStorageBytes = DeviceCapabilityRules.STORAGE_HEADROOM_BYTES + 10L
+
+        assertFalse(
+            DeviceCapabilityRules.hasEnoughStorageToResume(spec, oversizedPartial, freeStorageBytes),
+        )
+        assertEquals(
+            DeviceAdvisory.InsufficientDiskSpace,
+            DeviceCapabilityRules.assessModelFitWithPartial(
+                spec = spec,
+                totalRamBytes = 8_000_000_000L,
+                freeStorageBytes = freeStorageBytes,
+                partialBytes = oversizedPartial,
+            ),
+        )
+        // Oversized corrupt .part must behave exactly like no partial at all.
+        assertEquals(
+            DeviceCapabilityRules.hasEnoughStorageToResume(spec, partialBytes = 0L, freeStorageBytes = freeStorageBytes),
+            DeviceCapabilityRules.hasEnoughStorageToResume(spec, oversizedPartial, freeStorageBytes),
+        )
+        assertEquals(
+            DeviceCapabilityRules.assessModelFitWithPartial(
+                spec = spec,
+                totalRamBytes = 8_000_000_000L,
+                freeStorageBytes = freeStorageBytes,
+                partialBytes = 0L,
+            ),
+            DeviceCapabilityRules.assessModelFitWithPartial(
+                spec = spec,
+                totalRamBytes = 8_000_000_000L,
+                freeStorageBytes = freeStorageBytes,
+                partialBytes = oversizedPartial,
+            ),
+        )
+
+        // A valid near-complete partial still passes with the same free storage.
+        val validPartial = spec.sizeBytes - 5L
+        assertTrue(
+            DeviceCapabilityRules.hasEnoughStorageToResume(spec, validPartial, freeStorageBytes),
+        )
+        assertEquals(
+            DeviceAdvisory.Recommended,
+            DeviceCapabilityRules.assessModelFitWithPartial(
+                spec = spec,
+                totalRamBytes = 8_000_000_000L,
+                freeStorageBytes = freeStorageBytes,
+                partialBytes = validPartial,
+            ),
+        )
+    }
+
+    @Test
     fun recommendBestModel_highEndPhonePrefersGemma4E4B() {
         val rec = DeviceCapabilityRules.recommendBestModel(
             specs = GemmaModelCatalog.ALL,

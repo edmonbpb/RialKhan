@@ -58,7 +58,9 @@ object DeviceCapabilityRules {
         partialBytes: Long,
         freeStorageBytes: Long,
     ): Boolean {
-        val remaining = (spec.sizeBytes - partialBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+        // A .part larger than the model is corrupt; the engine discards it and restarts from zero.
+        val effectivePartial = if (partialBytes > spec.sizeBytes) 0L else partialBytes.coerceAtLeast(0L)
+        val remaining = (spec.sizeBytes - effectivePartial).coerceAtLeast(0L)
         return remaining + STORAGE_HEADROOM_BYTES <= freeStorageBytes
     }
 
