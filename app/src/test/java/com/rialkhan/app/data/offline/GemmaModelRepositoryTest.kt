@@ -784,6 +784,18 @@ class GemmaModelRepositoryTest {
     }
 
     @Test
+    fun speedMeter_keepsPreviousSpeedDuringSubWindowCallback() {
+        var now = 0L
+        val meter = DownloadSpeedMeter(nowMs = { now })
+
+        now = 1_000L
+        assertEquals(1_000_000L, meter.update(1_000_000L))
+
+        now = 1_100L
+        assertEquals(1_000_000L, meter.update(1_500_000L))
+    }
+
+    @Test
     fun speedMeter_resetsCleanlyWhenDownloadRestartsFromZero() {
         var now = 0L
         val meter = DownloadSpeedMeter(nowMs = { now })

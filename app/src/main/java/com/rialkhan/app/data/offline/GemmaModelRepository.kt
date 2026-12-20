@@ -168,7 +168,7 @@ class DownloadSpeedMeter(
         }
         val now = nowMs()
         val elapsedMs = now - lastSampleMs
-        if (elapsedMs < minWindowMs) return 0L
+        if (elapsedMs < minWindowMs) return smoothedSpeed.toLong()
         val deltaBytes = bytes - lastBytes
         lastBytes = bytes
         lastSampleMs = now
